@@ -206,6 +206,25 @@ void main() {
     expect(done.spatialAiPending, isFalse);
   });
 
+  test('uses output_data quality when the result field is absent', () async {
+    setUpQueue(spatialAiEnabled: true);
+    final pano = await writePano();
+    assets['a1'] = makeAsset('a1', panoPath: pano);
+    api.spatialPollResults.add({
+      'id': 'spatial-job-1',
+      'status': 'completed',
+      'output_data': {
+        'quality': {'overall_score': 82.1},
+      },
+    });
+
+    await queue.enqueue(assets['a1']!);
+    await queue.pump();
+    await queue.pump();
+
+    expect(assets['a1']!.spatialQualityScore, 82.1);
+  });
+
   test('spatial job failure is non-fatal: tour stays published and viewable',
       () async {
     setUpQueue(spatialAiEnabled: true);

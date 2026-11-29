@@ -169,8 +169,11 @@ class SpatialAiStepsRunner {
             final result = Map<String, dynamic>.from(
               status['result'] as Map? ?? {},
             );
+            final output = Map<String, dynamic>.from(
+              status['output_data'] as Map? ?? {},
+            );
             final quality = Map<String, dynamic>.from(
-              result['quality'] as Map? ?? {},
+              (result['quality'] ?? output['quality']) as Map? ?? {},
             );
             final score = (quality['overall_score'] as num?)?.toDouble();
             log(job, 'spatial-ai', 'spatial navigation ready', step: 'pollSpatial');
