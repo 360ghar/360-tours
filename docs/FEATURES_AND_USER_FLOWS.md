@@ -15,7 +15,7 @@ Canonical, code-derived inventory of every feature and user flow in the monorepo
 Each section documents its route/screen inventory, then every feature as a user story with a numbered flow, expected behavior, and acceptance criteria derived from the code. A `**Known gap:**` line flags places where behavior differs from intent (with file:line evidence) — those feed the verification-and-fix pass.
 # Web App — 360 Viewer: Features & User Flows
 
-**360 Viewer** is the web app of the 360Ghar monorepo: a React 19 + TypeScript SPA (Vite 7) for creating, editing, publishing, and viewing 360° virtual property tours, backed by the shared FastAPI backend (`/api/v1`) with Supabase auth. Rendering uses `@photo-sphere-viewer` (markers/gyroscope/stereo plugins); server state is TanStack Query, client state is Zustand. The app is an internal tool gated to staff roles (`agent`/`admin`), while public viewers (buyers/tenants) consume published tours via `/view/:id`, and `/embed/:id` — the same routes the Flutter mobile app loads in its WebView (byte-parity contract with `mobile/`).
+**360 Viewer** is the web app of the 360Ghar monorepo: a React 19 + TypeScript SPA (Vite 7) for creating, editing, publishing, and viewing 360° virtual property tours, backed by the shared FastAPI backend (`/api/v1`) with Supabase auth. Rendering uses `@photo-sphere-viewer` (markers/gyroscope/stereo plugins); server state is TanStack Query, client state is Zustand. Any signed-in 360Ghar user can create tours, while public viewers (buyers/tenants) consume published tours via `/view/:id`, and `/embed/:id` — the same routes the Flutter mobile app loads in its WebView (byte-parity contract with `mobile/`).
 
 **How to read this doc:** the route inventory maps every registered route to its page file; each feature below is written as a user story with a concrete numbered flow, expected behavior, and testable acceptance criteria, all derived from the code. A `**Known gap:**` line at the end of a feature flags places where the code behaves differently from intent (each carries file:line evidence); those are inputs for a later verification-and-fix pass, not fixes made here. API endpoints are named as `<METHOD /path>`; all paths are relative to the API base (`/api/v1`).
 
@@ -27,7 +27,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 | `/login` | `src/pages/auth/LoginPage.tsx` | Sign in via phone/email (password or OTP) or Google | public |
 | `/register` | `src/pages/auth/RegisterPage.tsx` | Create account (identifier + name + OTP + set password) | public |
 | `/forgot-password` | `src/pages/auth/ForgotPasswordPage.tsx` | Reset password via OTP (phone/email) | public |
-| `/auth/callback` | `src/pages/auth/AuthCallbackPage.tsx` | Google OAuth code exchange + staff-gate, then redirect; no chrome | public |
+| `/auth/callback` | `src/pages/auth/AuthCallbackPage.tsx` | Google OAuth code exchange, then redirect; no chrome | public |
 | `/dashboard` | `src/pages/dashboard/DashboardPage.tsx` | Overview: stats cards, storage bar, weekly views chart, recent tours | protected |
 | `/tours` | `src/pages/tours/ToursPage.tsx` | Tour list: search, status filter, grid/list, cursor pagination, row actions | protected |
 | `/tours/create` | `src/pages/tours/TourCreatePage.tsx` | Create tour: choose path (guided capture / upload / AI), info form, upload scenes | protected |
@@ -90,7 +90,7 @@ Each section documents its route/screen inventory, then every feature as a user 
   4. Otherwise (unverified existing user, or unknown identifier treated as signup) → OTP step: Supabase `requestEmailOtp`/`requestOtp` (`shouldCreateUser: !exists`), user enters the 6-digit code (`useWebOtp` autofill on Android Chrome), `authStore.verifyLoginOtp` establishes the session.
   5. If the account has no password (passwordless/unknown identifier), a mandatory, non-skippable "set password" step runs against the OTP session (`setPasswordAndComplete` → `supabaseAuth.updatePassword`), then navigates to the return path.
   6. User exits by navigating away; session persists via Supabase (`360ghar:auth-tokens` storage key).
-- **User story:** "As a staff user, I want to sign in with phone/email via password or OTP, so that I can access my tours securely from any device."
+- **User story:** "As a 360Ghar user, I want to sign in with phone/email via password or OTP, so that I can access my tours securely from any device."
 - **Expected behavior:**
   - Errors render inline (`role="alert"`) with mapped Supabase messages; OTP resend shows a 30s cooldown.
   - A failed identifier-status call never creates an account or sends an OTP.
@@ -110,7 +110,7 @@ Each section documents its route/screen inventory, then every feature as a user 
   3. OTP step: user enters code (autofill supported); `verifyEmailOtp`/`verifyOtp` establishes the session.
   4. Set-password step: password + confirmation validated (zod schema, min length), `supabaseAuth.updatePassword` runs on the OTP session, `fetchCurrentUser()` hydrates, then navigation to `/dashboard` (`replace`).
   5. User exits to the app; new account is active immediately.
-- **User story:** "As a new staff member, I want to register with my phone or email, so that I can start creating tours."
+- **User story:** "As a new 360Ghar user, I want to register with my phone or email, so that I can start creating tours."
 - **Expected behavior:**
   - Full name is required; terms checkbox is required; both surface inline errors.
   - Resend OTP has a 30s cooldown and only starts after a confirmed send.
@@ -140,16 +140,14 @@ Each section documents its route/screen inventory, then every feature as a user 
 - **User flow:**
   1. User clicks "Continue with Google" on `/login` or `/register`; the return path is stashed in `sessionStorage` (`stashOAuthNext`) and the browser redirects to Google (`signInWithGoogle`).
   2. Google redirects back to `/auth/callback?code=…`; `AuthCallbackPage` (no chrome) runs `exchangeCodeForSession`, then `GET /users/me`.
-  3. Staff gate: only roles `agent`/`admin` proceed; anyone else is signed out and bounced to `/login?error=not_staff`.
-  4. Staff users get `setLastAuthMethod('google', …)` + `POST /auth/last-method`, then navigate to the stashed return path (default `/dashboard`). Errors navigate to `/login?error=…` with a mapped message.
-- **User story:** "As a staff user, I want to sign in with my Google account, so that I skip password entry and land where I was going."
+  3. The user gets `setLastAuthMethod('google', …)` + `POST /auth/last-method`, then navigate to the stashed return path (default `/dashboard`). Errors navigate to `/login?error=…` with a mapped message.
+- **User story:** "As a 360Ghar user, I want to sign in with my Google account, so that I skip password entry and land where I was going."
 - **Expected behavior:**
-  - `?error=not_staff` and `?error=auth` render friendly messages on the login page.
+  - `?error=auth` renders a friendly message on the login page.
   - The return path survives the OAuth round trip via sessionStorage.
   - Double-invocation of the callback effect is guarded by a `handledRef` (StrictMode safety).
 - **Acceptance criteria:**
-  - Given a staff Google account, when the callback completes, then the user lands on the stashed path with a session.
-  - Given a non-staff Google account, when the callback completes, then the session is cleared and `/login?error=not_staff` is shown.
+  - Given any Google account, when the callback completes, then the user lands on the stashed path with a session.
   - Given a callback without a `code`, when loaded, then the user is redirected to `/login?error=auth`.
 - **Known gap:** The return path is consumed at AuthCallbackPage.tsx:38 (`consumeOAuthNext`) inside an effect that depends on a `handledRef` guard to survive React StrictMode double-mounting; the next-path handling is fragile in dev (the stash can be consumed while the effect re-runs).
 
@@ -396,6 +394,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 - **Pages/Components:** `components/features/TourSettingsPanel.tsx`, `utils/embedCode.ts`
 - **User flow:**
   1. User opens Settings (toolbar or More menu). General tab: title, description, visibility (private/unlisted/public), starting scene (`initial_scene_id`).
+  - General tab also has "Linked property": the owner's listings from `GET /properties/me` plus "Unlinked". Save sends `property_id` (null unlinks) through `PATCH /tours/{id}`. The linked listing title shows on the tour card (`ToursPage`, grid and list) and under the title in the owner viewer header (`TourViewPage`).
   2. Viewer tab: auto-rotate (+ speed slider 0.1–5), show navigation bar, enable fullscreen, VR mode, gyroscope (+ auto-start gyroscope).
   3. Embed tab: read-only share link (copy), embed options (width/height), iframe embed code, and responsive 16:9 embed code.
   4. "Save Changes" → `handleSettingsSave` → `updateTourDraft(updates)` + `PATCH /tours/:id` → toast + panel closes (Save shows a saving state while in flight). Cancel just closes, discarding in-progress edits.
@@ -742,7 +741,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   2. Back camera initializes at 1080p (`ResolutionPreset.high`), session dir created under `Documents/captures/<timestamp>`, orientation engine (accelerometer + magnetometer, low-pass filtered, yaw zeroed at start) starts streaming at ~30 Hz.
   3. Overlay shows the current target dot (16 targets: 8 horizon @ 45°, 4 up @ +45°, 4 down @ -45°), a center reticle, ghost dots for upcoming targets, and an edge arrow when the target is off-screen. Text instructions: "Turn left/right", "Tilt up/down", "Hold the phone upright" (roll > 15°), "Hold…".
   4. When the phone is aimed within 5° of the target and stable (±2° over the recent window), a 400 ms dwell ring fills and the frame auto-captures; manual shutter and "Skip" are always available. A haptic fires on every saved frame.
-  5. After the 16th target (or skipping the last with ≥4 frames) the review sheet appears: frame strip, name field ("Living room"), "Save scan". With <4 frames it stays aiming with "Need N more shots — turn toward an uncovered area".
+  5. After the 16th target (or skipping the last with ≥4 frames) the review sheet appears: frame strip, name field ("Living room"), "Save scan". For a new tour (not a room) the sheet also shows an optional "Linked property" picker (`widgets/property_picker.dart`, `GET /properties/me`; hidden when the user owns no listing). The pick is stored on `ScanAsset.propertyId` and sent as `property_id` on `POST /tours`. With <4 frames it stays aiming with "Need N more shots — turn toward an uncovered area".
   6. "Save scan" (existing asset context: "Add room") creates a `ScanAsset`/`Room` locally with `status: stitching`, then kicks off stitching + upload in the background (`unawaited`) and returns to `/` (or to `/asset/:id/rooms` for a room).
   7. App backgrounding pauses the camera + orientation stream; resume re-initializes them.
 - **User story:** "As a photographer, I want to be guided through a complete room capture in under a minute, so that I never miss a coverage angle."
