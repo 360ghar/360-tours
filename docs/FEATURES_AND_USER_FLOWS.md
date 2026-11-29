@@ -394,6 +394,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 - **Pages/Components:** `components/features/TourSettingsPanel.tsx`, `utils/embedCode.ts`
 - **User flow:**
   1. User opens Settings (toolbar or More menu). General tab: title, description, visibility (private/unlisted/public), starting scene (`initial_scene_id`).
+  - General tab also has "Linked property": the owner's listings from `GET /properties/me` plus "Unlinked". Save sends `property_id` (null unlinks) through `PATCH /tours/{id}`. The linked listing title shows on the tour card (`ToursPage`, grid and list) and under the title in the owner viewer header (`TourViewPage`).
   2. Viewer tab: auto-rotate (+ speed slider 0.1–5), show navigation bar, enable fullscreen, VR mode, gyroscope (+ auto-start gyroscope).
   3. Embed tab: read-only share link (copy), embed options (width/height), iframe embed code, and responsive 16:9 embed code.
   4. "Save Changes" → `handleSettingsSave` → `updateTourDraft(updates)` + `PATCH /tours/:id` → toast + panel closes (Save shows a saving state while in flight). Cancel just closes, discarding in-progress edits.
@@ -740,7 +741,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   2. Back camera initializes at 1080p (`ResolutionPreset.high`), session dir created under `Documents/captures/<timestamp>`, orientation engine (accelerometer + magnetometer, low-pass filtered, yaw zeroed at start) starts streaming at ~30 Hz.
   3. Overlay shows the current target dot (16 targets: 8 horizon @ 45°, 4 up @ +45°, 4 down @ -45°), a center reticle, ghost dots for upcoming targets, and an edge arrow when the target is off-screen. Text instructions: "Turn left/right", "Tilt up/down", "Hold the phone upright" (roll > 15°), "Hold…".
   4. When the phone is aimed within 5° of the target and stable (±2° over the recent window), a 400 ms dwell ring fills and the frame auto-captures; manual shutter and "Skip" are always available. A haptic fires on every saved frame.
-  5. After the 16th target (or skipping the last with ≥4 frames) the review sheet appears: frame strip, name field ("Living room"), "Save scan". With <4 frames it stays aiming with "Need N more shots — turn toward an uncovered area".
+  5. After the 16th target (or skipping the last with ≥4 frames) the review sheet appears: frame strip, name field ("Living room"), "Save scan". For a new tour (not a room) the sheet also shows an optional "Linked property" picker (`widgets/property_picker.dart`, `GET /properties/me`; hidden when the user owns no listing). The pick is stored on `ScanAsset.propertyId` and sent as `property_id` on `POST /tours`. With <4 frames it stays aiming with "Need N more shots — turn toward an uncovered area".
   6. "Save scan" (existing asset context: "Add room") creates a `ScanAsset`/`Room` locally with `status: stitching`, then kicks off stitching + upload in the background (`unawaited`) and returns to `/` (or to `/asset/:id/rooms` for a room).
   7. App backgrounding pauses the camera + orientation stream; resume re-initializes them.
 - **User story:** "As a photographer, I want to be guided through a complete room capture in under a minute, so that I never miss a coverage angle."

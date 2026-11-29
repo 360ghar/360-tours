@@ -86,6 +86,7 @@ class BackendApi {
   Future<TourDto> createTour({
     required String title,
     String? description,
+    int? propertyId,
     String? idempotencyKey,
   }) =>
       _send(
@@ -94,6 +95,8 @@ class BackendApi {
           data: {
             'title': clampName(title),
             'description': ?description,
+            // The caller must own the listing; the backend answers 403 if not.
+            'property_id': ?propertyId,
             // The backend derives is_public from visibility. Do not send it.
             'visibility': TourVisibility.unlisted.toJson(),
           },
@@ -101,6 +104,10 @@ class BackendApi {
         ),
         (data) => TourDto.fromJson(asJsonMap(data, 'tour')),
       );
+
+  /// Every listing the caller owns, for the property picker.
+  Future<List<PropertySummaryDto>> getMyProperties() =>
+      _listAll('/properties/me', PropertySummaryDto.fromJson);
 
   Future<TourDetailDto> getTour(String tourId) => _send(
         () => _dio.get<dynamic>('/tours/$tourId'),

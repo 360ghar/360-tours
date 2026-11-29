@@ -1292,9 +1292,101 @@
     "type": "object"
   },
   "SceneStitchRequest": {
+    "$defs": {
+      "CameraProfileIn": {
+        "additionalProperties": false,
+        "description": "Camera geometry the capture was planned with (fallback 55x69 when\nabsent \u2014 matches the mobile documented fallback profile). FOVs must be\nstrictly below 180\u00b0: the pinhole projection is singular at 180\u00b0.",
+        "properties": {
+          "horizontal_fov": {
+            "default": 55.0,
+            "exclusiveMaximum": 180,
+            "exclusiveMinimum": 1,
+            "title": "Horizontal Fov",
+            "type": "number"
+          },
+          "vertical_fov": {
+            "default": 69.0,
+            "exclusiveMaximum": 180,
+            "exclusiveMinimum": 1,
+            "title": "Vertical Fov",
+            "type": "number"
+          }
+        },
+        "title": "CameraProfileIn",
+        "type": "object"
+      },
+      "SceneFrameMetadata": {
+        "additionalProperties": false,
+        "description": "Per-frame capture metadata for the metadata-driven cloud stitcher.\n\nWhen omitted (legacy requests), the frame is assumed to carry no\norientation and the legacy OpenCV path is used.",
+        "properties": {
+          "low_quality": {
+            "default": false,
+            "title": "Low Quality",
+            "type": "boolean"
+          },
+          "pitch": {
+            "default": 0.0,
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Pitch",
+            "type": "number"
+          },
+          "roll": {
+            "default": 0.0,
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Roll",
+            "type": "number"
+          },
+          "target_index": {
+            "anyOf": [
+              {
+                "maximum": 63,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Client bookkeeping only (capture-plan slot); the blend worker does not consume it.",
+            "title": "Target Index"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "yaw": {
+            "default": 0.0,
+            "description": "Degrees, east-positive",
+            "maximum": 360,
+            "minimum": -360,
+            "title": "Yaw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "SceneFrameMetadata",
+        "type": "object"
+      }
+    },
     "additionalProperties": false,
-    "description": "Request payload for cloud panorama stitching of captured frames.",
+    "description": "Request payload for cloud panorama stitching of captured frames.\n\nBackward compatible: `frame_urls` alone (legacy) still works \u2014 the\nworker falls back to the OpenCV path. When `frames` (with orientation\nmetadata) is present, the metadata-driven equirect blend is used.",
     "properties": {
+      "camera_profile": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CameraProfileIn"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "frame_urls": {
         "items": {
           "type": "string"
@@ -1303,6 +1395,22 @@
         "minItems": 2,
         "title": "Frame Urls",
         "type": "array"
+      },
+      "frames": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/SceneFrameMetadata"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Frames"
       }
     },
     "required": [
@@ -1660,6 +1768,20 @@
         ],
         "default": false,
         "title": "Is Public"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Listing this tour shows. The caller must own it.",
+        "title": "Property Id"
       },
       "settings": {
         "anyOf": [

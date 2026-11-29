@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Copy,
   Check,
@@ -36,6 +37,8 @@ import {
   RadioGroupItem,
 } from '@/components/ui';
 import { resolveTourSettings } from '@/utils/tourSettings';
+import { propertiesApi } from '@/api';
+import { QUERY_KEYS } from '@/constants';
 import { API_LIMITS } from '@/lib/api/limits.gen';
 import type { Tour, TourSettings, Scene, TourVisibility } from '@/types';
 import {
@@ -57,12 +60,14 @@ export interface TourSettingsSave {
   description: string | null;
   visibility: TourVisibility;
   settings: TourSettings;
+  /** The linked listing. null unlinks the tour. */
+  property_id: number | null;
 }
 
 interface TourSettingsPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tour: Pick<Tour, 'id' | 'title' | 'description' | 'visibility' | 'settings'>;
+  tour: Pick<Tour, 'id' | 'title' | 'description' | 'visibility' | 'settings' | 'property_id'>;
   scenes: Scene[];
   onSave: (save: TourSettingsSave) => void;
   isLoading?: boolean;
@@ -96,6 +101,8 @@ function toPanelSettings(stored: TourSettings | null | undefined): PanelSettings
 }
 
 const FIRST_SCENE_VALUE = '__first_scene__';
+// Radix Select cannot hold an empty value, so "no property" has its own token.
+const UNLINKED_VALUE = '__unlinked__';
 
 export function TourSettingsPanel({
   open,
@@ -109,6 +116,21 @@ export function TourSettingsPanel({
   const [description, setDescription] = useState(tour.description || '');
   const [visibility, setVisibility] = useState<TourVisibility>(tour.visibility || 'private');
   const [settings, setSettings] = useState<PanelSettings>(() => toPanelSettings(tour.settings));
+  const [propertyId, setPropertyId] = useState<number | null>(tour.property_id ?? null);
+
+  // The owner's listings, read only while the dialog is open.
+  const {
+    data: properties,
+    isLoading: isLoadingProperties,
+    isError: isPropertiesError,
+  } = useQuery({
+    queryKey: [QUERY_KEYS.MY_PROPERTIES],
+    queryFn: () => propertiesApi.getMyProperties(),
+    enabled: open,
+  });
+  // A link to a listing outside the list (an admin set it) still shows as selected.
+  const linkedIsListed =
+    propertyId === null || !properties || properties.some(p => p.id === propertyId);
 
   const [embedOptions, setEmbedOptions] = useState<EmbedOptions>({
     width: '100%',
@@ -139,7 +161,8 @@ export function TourSettingsPanel({
     setDescription(tour.description || '');
     setVisibility(tour.visibility || 'private');
     setSettings(toPanelSettings(tour.settings));
-  }, [open, tour.title, tour.description, tour.visibility, tour.settings]);
+    setPropertyId(tour.property_id ?? null);
+  }, [open, tour.title, tour.description, tour.visibility, tour.settings, tour.property_id]);
 
   useEffect(() => {
     setEmbedOptions(prev => ({
@@ -170,6 +193,7 @@ export function TourSettingsPanel({
       visibility,
       // A cleared starting scene goes as null: an omitted key would keep the stored one.
       settings: { ...settings, initial_scene_id: settings.initial_scene_id ?? null },
+      property_id: propertyId,
     });
   };
 
@@ -303,6 +327,39 @@ export function TourSettingsPanel({
                     </div>
                   </div>
                 </RadioGroup>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="linked-property">Linked property</Label>
+                <Select
+                  value={propertyId === null ? UNLINKED_VALUE : String(propertyId)}
+                  onValueChange={value =>
+                    setPropertyId(value === UNLINKED_VALUE ? null : Number(value))
+                  }
+                  disabled={isLoadingProperties}
+                >
+                  <SelectTrigger id="linked-property">
+                    <SelectValue
+                      placeholder={isLoadingProperties ? 'Loading properties...' : 'Unlinked'}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={UNLINKED_VALUE}>Unlinked</SelectItem>
+                    {!linkedIsListed && (
+                      <SelectItem value={String(propertyId)}>Property #{propertyId}</SelectItem>
+                    )}
+                    {properties?.map(property => (
+                      <SelectItem key={property.id} value={String(property.id)}>
+                        {property.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-sm text-[var(--color-text-muted)]">
+                  {isPropertiesError
+                    ? 'Could not load your properties. Close and reopen to try again.'
+                    : 'The listing this tour shows. A published tour appears on that listing.'}
+                </p>
               </div>
 
               {scenes.length > 0 && (
