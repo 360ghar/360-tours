@@ -66,6 +66,10 @@ export type ResolvedTourSettings = Omit<
 export type TourCreateInput = Schemas['TourCreate'];
 export type TourUpdateInput = Schemas['TourUpdate'];
 
+// ─── Properties (listings a tour can be linked to) ──────────────────────
+/** A row of `GET /properties/me`. A tour links to one through `property_id`. */
+export type Property = Schemas['Property'];
+
 // ─── Floor plans (the `floor_plans` table is the only source) ───────────
 export type FloorPlanMarker = Schemas['FloorPlanMarker'];
 export type FloorPlanMarkerInput = Schemas['FloorPlanMarkerIn'];

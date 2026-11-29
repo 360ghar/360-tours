@@ -113,6 +113,26 @@ if (!HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = () => undefined;
 }
 
+// Radix Select and Dialog can request focus synchronously from each other's
+// focus handlers. JSDOM dispatches those handlers recursively, which can
+// exhaust the stack before a test interaction completes. Preserve the real
+// focus implementation while ignoring only a nested request from the same
+// event.
+const originalFocus = HTMLElement.prototype.focus;
+let focusing = false;
+Object.defineProperty(HTMLElement.prototype, 'focus', {
+  configurable: true,
+  value: function focus(this: HTMLElement, options?: FocusOptions) {
+    if (focusing) return;
+    focusing = true;
+    try {
+      originalFocus.call(this, options);
+    } finally {
+      focusing = false;
+    }
+  },
+});
+
 // Mock clipboard API
 Object.defineProperty(navigator, 'clipboard', {
   value: {
