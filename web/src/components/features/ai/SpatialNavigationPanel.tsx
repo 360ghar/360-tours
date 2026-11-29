@@ -240,7 +240,7 @@ function SuccessState({
                 Warnings
               </div>
               <ul className="mt-1 list-disc pl-5 text-xs text-[var(--color-text-muted)]">
-                {warnings.map(warning => (
+                {warnings.map((warning: string) => (
                   <li key={warning}>{warning}</li>
                 ))}
               </ul>
@@ -255,7 +255,7 @@ function SuccessState({
 
           {(result.scenes?.length ?? 0) > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {result.scenes.map(scene => (
+              {result.scenes.map((scene: SpatialGenerationResult['scenes'][number]) => (
                 <Badge key={scene.scene_id ?? scene.room_type} variant="secondary">
                   {scene.room_type ?? 'room'}
                   {typeof scene.room_confidence === 'number'

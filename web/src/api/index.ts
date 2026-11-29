@@ -28,4 +28,5 @@ export type {
   ReelOptions,
   ReelResult,
   AIJobStatusResponse,
+  SpatialGenerationResult,
 } from './ai';
