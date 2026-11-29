@@ -143,6 +143,7 @@ void main() {
         createdAt: DateTime(2026, 1, 1),
         remoteTourId: 'tour-1',
         shareCode: 'abc123',
+        propertyId: 42,
         frameOrientations: const [
           FrameOrientation(yaw: 10, pitch: -5, roll: 1),
         ],
@@ -151,6 +152,9 @@ void main() {
       expect(back.remoteTourId, 'tour-1');
       expect(back.shareCode, 'abc123');
       expect(back.frameOrientations.single.pitch, -5);
+      expect(back.propertyId, 42);
+      // copyWith keeps the link, so a status change never drops it.
+      expect(back.copyWith(status: AssetStatus.ready).propertyId, 42);
 
       const room = Room(
           id: 'r', assetId: 'x', name: 'R', remoteSceneId: 'scene-9');

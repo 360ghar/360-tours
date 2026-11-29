@@ -36,6 +36,14 @@ void main() {
       expect(tour.shortCode, isNull);
     });
 
+    test('a linked tour carries property_id, and toJson writes it back', () {
+      expect(TourDto.fromJson(obj(data['created'])).propertyId, isNull);
+      final tour = TourDto.fromJson(obj(data['linked']));
+      expect(tour.propertyId, 42);
+      expect(tour.toJson()['property_id'], 42);
+      expect(TourDto.fromJson(tour.toJson()).propertyId, 42);
+    });
+
     test('publish returns the short code the public link is built from', () {
       final tour = TourDto.fromJson(obj(data['published']));
       expect(tour.status, TourStatus.published);

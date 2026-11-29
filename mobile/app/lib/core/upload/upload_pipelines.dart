@@ -55,6 +55,7 @@ extension _Pipelines on UploadQueue {
         case 'createTour':
           final tour = await _api.createTour(
             title: asset.name,
+            propertyId: asset.propertyId,
             idempotencyKey: 'tour-${asset.id}',
           );
           // Persist the id before anything else can throw, so a later failure

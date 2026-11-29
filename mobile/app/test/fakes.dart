@@ -121,6 +121,7 @@ class FakeBackendApi extends BackendApi {
 
   /// `Idempotency-Key` of each create call, in call order.
   final tourKeys = <String?>[];
+  final tourPropertyIds = <int?>[];
   final sceneKeys = <String?>[];
 
   /// Scenes `getTour` reports (the lookup after a lost create response).
@@ -167,9 +168,11 @@ class FakeBackendApi extends BackendApi {
   Future<TourDto> createTour({
     required String title,
     String? description,
+    int? propertyId,
     String? idempotencyKey,
   }) async {
     tourKeys.add(idempotencyKey);
+    tourPropertyIds.add(propertyId);
     if (failWithAuth) throw const ApiException(statusCode: 401, message: 'no');
     final error = tourError;
     if (error != null) throw error;
@@ -180,6 +183,7 @@ class FakeBackendApi extends BackendApi {
       status: TourStatus.draft,
       visibility: TourVisibility.unlisted,
       shortCode: null,
+      propertyId: propertyId,
     );
   }
 

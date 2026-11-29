@@ -15,6 +15,7 @@ export const QUERY_KEYS = {
   AI_JOBS: 'ai-jobs',
   CAPTURE_SESSIONS: 'capture-sessions',
   CAPTURE_SESSION: 'capture-session',
+  MY_PROPERTIES: 'my-properties',
   // Anonymous viewer queries. The string values are load-bearing: they are the
   // cache keys the public/embed viewers already share.
   PUBLIC_TOUR: 'public-tour',
