@@ -137,6 +137,10 @@ class SpatialAiStepsRunner {
           );
           job['spatialJobId'] = response['id'];
           job['pollCount'] = 0;
+          // Persist the server id before any follow-up await. If polling or
+          // updating the asset fails, the next pump must resume this job
+          // instead of submitting a duplicate request.
+          await store.upsert(_collection, job);
           log(
             job,
             'spatial-ai',

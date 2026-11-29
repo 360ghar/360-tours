@@ -21,6 +21,7 @@ class _FakeApi extends BackendApi {
 
   /// Served by [getAiJob] for 'spatial-*' job ids (one per poll).
   final spatialPollResults = <Map<String, dynamic>>[];
+  bool failSpatialPoll = false;
 
   @override
   Future<Map<String, dynamic>> createTour({
@@ -104,6 +105,7 @@ class _FakeApi extends BackendApi {
   Future<Map<String, dynamic>> getAiJob(String jobId) async {
     calls.add('getAiJob:$jobId');
     if (jobId.startsWith('spatial')) {
+      if (failSpatialPoll) throw StateError('poll failed');
       if (spatialPollResults.isEmpty) {
         return {'id': jobId, 'status': 'processing', 'progress': 40};
       }
@@ -289,6 +291,21 @@ void main() {
 
     expect(api.calls.where((c) => c == 'requestSpatial'), isEmpty);
     expect(assets['a1']!.spatialQualityScore, 77.0);
+  });
+
+  test('persists the spatial job id before polling can fail', () async {
+    setUpQueue(spatialAiEnabled: true);
+    final pano = await writePano();
+    assets['a1'] = makeAsset('a1', panoPath: pano);
+    api.failSpatialPoll = true;
+
+    await queue.enqueue(assets['a1']!);
+    await queue.pump();
+
+    final jobs = await store.readAll('upload_queue');
+    final spatialJob = jobs.singleWhere((j) => j['kind'] == 'spatial');
+    expect(spatialJob['spatialJobId'], 'spatial-job-1');
+    expect(spatialJob['step'], 'pollSpatial');
   });
 
   test('poll give-up marks spatialAiFailed but keeps the tour live', () async {
