@@ -71,7 +71,10 @@ export function SpatialNavigationPanel({
 
   const latestIsTerminal = latestJob && !['pending', 'processing', 'queued'].includes(latestJob.status);
   const latestIsCompleted = latestJob?.status === 'completed';
-  const showProcessing = !!activeJobId && !latestIsTerminal;
+  // Keep the newly requested job visible while the list refetch catches up.
+  // The previous job may still be terminal for one render after retry.
+  const showProcessing =
+    !!runningJobId || (!!activeJobId && !latestIsTerminal);
 
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', tourId] });

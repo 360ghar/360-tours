@@ -141,6 +141,23 @@ describe('SpatialNavigationPanel', () => {
     expect(screen.queryByText(/never blocks viewing/i)).not.toBeInTheDocument();
   });
 
+  it('keeps the new job processing while a retry refetch shows the old terminal job', async () => {
+    getJobsMock.mockResolvedValue({ items: [completedJob], next_cursor: null });
+    requestSpatialGenerationMock.mockResolvedValue({
+      job: spatialJob({ id: 'spatial-new', status: 'pending', progress: 0 }),
+    });
+    getJobStatusMock.mockResolvedValue({
+      job: spatialJob({ id: 'spatial-new', status: 'pending', progress: 0 }),
+    });
+
+    render(<SpatialNavigationPanel tourId="tour-1" sceneCount={3} tourStatus="published" />);
+    await userEvent.click(await screen.findByRole('button', { name: /regenerate/i }));
+    await flushPromises();
+
+    expect(requestSpatialGenerationMock).toHaveBeenCalledWith('tour-1');
+    expect(await screen.findByText(/waiting to start/i)).toBeInTheDocument();
+  });
+
   it('shows failure state with retry while the tour stays available', async () => {
     const failedJob = spatialJob({
       status: 'failed',

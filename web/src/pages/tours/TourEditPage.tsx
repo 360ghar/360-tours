@@ -178,6 +178,12 @@ export function TourEditPage() {
     enabled: !!id,
   });
 
+  const { data: spatialJobs } = useQuery({
+    queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', id],
+    queryFn: () => aiApi.getJobs({ tour_id: id!, limit: 10 }),
+    enabled: !!id,
+  });
+
   // Update tour mutation
   const updateMutation = useMutation({
     mutationFn: () => {
@@ -266,14 +272,21 @@ export function TourEditPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
       toast('success', 'Your tour is now live and can be shared.', { title: 'Tour published' });
-      // Phase 5: kick off AI spatial navigation automatically after publish.
-      // Non-blocking and non-fatal — if it fails the published tour stands.
+      // Spatial navigation needs at least two scenes and must not duplicate an
+      // active request already running for this tour. A failed enqueue leaves
+      // the published tour live without invalidating stale job data.
+      const hasActiveSpatialJob = (spatialJobs?.items ?? []).some(
+        job =>
+          job.job_type === 'spatial_generation' &&
+          ['pending', 'processing', 'queued'].includes(job.status)
+      );
+      if (sceneCount < 2 || hasActiveSpatialJob) return;
       void aiApi
         .requestSpatialGeneration(id!)
-        .catch(() => undefined)
         .then(() => {
           queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', id] });
-        });
+        })
+        .catch(() => undefined);
     },
     onError: () => {
       toast('error', 'Something went wrong. Please try again.', { title: 'Failed to publish' });
