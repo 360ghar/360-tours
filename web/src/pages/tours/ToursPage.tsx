@@ -14,9 +14,10 @@ import {
   List,
   Images,
   Clock,
+  Building2,
 } from 'lucide-react';
 import { Card, CardContent, Button, Input, Badge, Skeleton, SkeletonCard } from '@/components/ui';
-import { toursApi } from '@/api';
+import { propertiesApi, toursApi } from '@/api';
 import { useUIStore, confirm } from '@/stores';
 import { ROUTES, QUERY_KEYS, TOUR_STATUS_OPTIONS } from '@/constants';
 import { formatCompactNumber, formatRelativeTime } from '@/utils/format';
@@ -107,6 +108,15 @@ export function ToursPage() {
   });
 
   const tours = data?.items || [];
+
+  // Titles of the linked listings, read only when a tour on this page has a link.
+  const { data: properties } = useQuery({
+    queryKey: [QUERY_KEYS.MY_PROPERTIES],
+    queryFn: () => propertiesApi.getMyProperties(),
+    enabled: tours.some(tour => tour.property_id != null),
+  });
+  const propertyTitle = (tour: Tour) =>
+    properties?.find(property => property.id === tour.property_id)?.title;
   const total = data?.total;
   const hasMore = data?.has_more ?? false;
   const canGoBack = cursorHistory.length > 0;
@@ -304,6 +314,7 @@ export function ToursPage() {
             <TourCard
               key={tour.id}
               tour={tour}
+              propertyTitle={propertyTitle(tour)}
               onEdit={() => navigate(`/tours/${tour.id}/edit`)}
               onDelete={() => handleDelete(tour)}
               onDuplicate={() => handleDuplicate(tour)}
@@ -316,6 +327,7 @@ export function ToursPage() {
             <TourListItem
               key={tour.id}
               tour={tour}
+              propertyTitle={propertyTitle(tour)}
               onEdit={() => navigate(`/tours/${tour.id}/edit`)}
               onDelete={() => handleDelete(tour)}
               onDuplicate={() => handleDuplicate(tour)}
@@ -346,12 +358,14 @@ export function ToursPage() {
 // Tour Card Component
 interface TourCardProps {
   tour: Tour;
+  /** Title of the linked listing, when the tour has one. */
+  propertyTitle?: string;
   onEdit: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
 }
 
-function TourCard({ tour, onEdit, onDelete, onDuplicate }: TourCardProps) {
+function TourCard({ tour, propertyTitle, onEdit, onDelete, onDuplicate }: TourCardProps) {
   const [showMenu, setShowMenu] = useState(false);
 
   return (
@@ -389,6 +403,7 @@ function TourCard({ tour, onEdit, onDelete, onDuplicate }: TourCardProps) {
             <h3 className="truncate font-semibold text-[var(--color-text-primary)]">
               {tour.title}
             </h3>
+            {propertyTitle && <LinkedProperty title={propertyTitle} />}
             <div className="mt-2 flex items-center gap-4 text-sm text-[var(--color-text-muted)]">
               <span className="flex items-center gap-1">
                 <Eye className="h-3.5 w-3.5" />
@@ -473,7 +488,7 @@ function TourCard({ tour, onEdit, onDelete, onDuplicate }: TourCardProps) {
 }
 
 // Tour List Item Component
-function TourListItem({ tour, onEdit, onDelete, onDuplicate }: TourCardProps) {
+function TourListItem({ tour, propertyTitle, onEdit, onDelete, onDuplicate }: TourCardProps) {
   return (
     <Card className="transition-shadow hover:shadow-md">
       <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
@@ -508,6 +523,7 @@ function TourListItem({ tour, onEdit, onDelete, onDuplicate }: TourCardProps) {
               {tour.status}
             </Badge>
           </div>
+          {propertyTitle && <LinkedProperty title={propertyTitle} />}
           <div className="mt-1 flex items-center gap-4 text-sm text-[var(--color-text-muted)]">
             <span className="flex items-center gap-1">
               <Eye className="h-3.5 w-3.5" />
@@ -547,5 +563,14 @@ function TourListItem({ tour, onEdit, onDelete, onDuplicate }: TourCardProps) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function LinkedProperty({ title }: { title: string }) {
+  return (
+    <p className="mt-1 flex min-w-0 items-center gap-1 text-sm text-[var(--color-text-secondary)]">
+      <Building2 className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+      <span className="truncate">{title}</span>
+    </p>
   );
 }

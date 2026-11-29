@@ -435,9 +435,10 @@ class CaptureController extends Notifier<CaptureState> {
   }
 
   /// Name the scan and hand it off: save asset (or a room on an existing
-  /// asset), kick stitching, enqueue upload.
+  /// asset), kick stitching, enqueue upload. [propertyId] links the new tour
+  /// to a listing; a room ignores it (its tour already exists).
   Future<void> saveScan(String name, String ownerId,
-      {String? intoAssetId}) async {
+      {String? intoAssetId, int? propertyId}) async {
     // Read everything needed by the background work BEFORE any await —
     // this is an autoDispose notifier and `ref` dies with the screen.
     final assets = ref.read(assetRepositoryProvider);
@@ -473,6 +474,7 @@ class CaptureController extends Notifier<CaptureState> {
       createdAt: DateTime.now(),
       framePaths: state.framePaths,
       frameOrientations: state.frameOrientations,
+      propertyId: propertyId,
     );
     await assets.saveAsset(asset);
 

@@ -52,6 +52,19 @@ void main() {
       expect(tour.shortCode, isNull);
     });
 
+    test('POST /tours: a picked property goes as property_id', () async {
+      final sent = <RequestOptions>[];
+      final api = apiAnswering(
+          (_) => jsonBody(tours['linked'], status: 201),
+          log: sent);
+      final tour = await api.createTour(title: 'Flat 4B', propertyId: 42);
+
+      final body = bodyOf(sent.single);
+      expectDeclaredKeys(schemas, 'TourCreate', body);
+      expect(body['property_id'], 42);
+      expect(tour.propertyId, 42);
+    });
+
     test('POST /tours/{id}/scenes: no order_index, key on the call', () async {
       final sent = <RequestOptions>[];
       final api = apiAnswering(
@@ -185,6 +198,18 @@ void main() {
       expect(sent.first.queryParameters, {'limit': 100});
       final next = (hotspots['list_page'] as Map)['next_cursor'];
       expect(sent.last.queryParameters, {'limit': 100, 'cursor': next});
+    });
+
+    test('GET /properties/me: the picker reads id and title', () async {
+      final sent = <RequestOptions>[];
+      final api = apiAnswering(
+          (_) => jsonBody(fixture('properties')['mine_page']),
+          log: sent);
+      final all = await api.getMyProperties();
+
+      expect(sent.single.path, '/properties/me');
+      expect(all.map((p) => (p.id, p.title)),
+          [(42, 'Flat 4B, Sector 54'), (43, 'Villa 12')]);
     });
 
     test('floor plans: all pages', () async {

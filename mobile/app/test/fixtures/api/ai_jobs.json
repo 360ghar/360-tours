@@ -17,6 +17,7 @@
     "result": {
       "height": 4096,
       "image_url": "https://res.cloudinary.com/demo/image/upload/tours/3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11/stitched",
+      "quality": null,
       "width": 8192
     }
   },
