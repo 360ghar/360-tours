@@ -21,11 +21,13 @@ import 'core/upload/upload_queue.dart';
 import 'core/upload/upload_sweep.dart';
 import 'features/assets/data/local_asset_repository.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
-import 'features/capture/presentation/capture_controller.dart' show sweepOrphanedCaptures;
+import 'features/capture/presentation/capture_controller.dart'
+    show sweepOrphanedCaptures;
 import 'features/share/data/api_share_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Env.load();
 
   if (!Env.hasSupabase) {
     // Fail loudly at startup instead of mysteriously at first sign-in.
@@ -56,6 +58,7 @@ Future<void> main() async {
     saveRoom: (r) => assets.saveRoom(r),
     // The queue runs only the signed-in account's jobs.
     currentOwnerId: () => auth.currentUser?.id,
+    spatialAiEnabled: Env.spatialAiEnabled,
   );
   assets = LocalAssetRepository(
     store,
@@ -72,12 +75,9 @@ Future<void> main() async {
   // signed in runs nothing, so the sweep waits for a user.
   void resumeUploads(AppUser? user) {
     if (user == null) return;
-    unawaited(sweepStuckUploads(
-      store: store,
-      ownerId: user.id,
-      queue: queue,
-      api: api,
-    ));
+    unawaited(
+      sweepStuckUploads(store: store, ownerId: user.id, queue: queue, api: api),
+    );
   }
 
   // Reclaim capture folders of sessions that were never saved.
@@ -100,16 +100,18 @@ Future<void> main() async {
     }
   });
 
-  runApp(ProviderScope(
-    overrides: [
-      authRepositoryProvider.overrideWithValue(auth),
-      assetRepositoryProvider.overrideWithValue(assets),
-      shareRepositoryProvider.overrideWithValue(share),
-      backendApiProvider.overrideWithValue(api),
-      uploadQueueProvider.overrideWithValue(queue),
-    ],
-    child: const ToursApp(),
-  ));
+  runApp(
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(auth),
+        assetRepositoryProvider.overrideWithValue(assets),
+        shareRepositoryProvider.overrideWithValue(share),
+        backendApiProvider.overrideWithValue(api),
+        uploadQueueProvider.overrideWithValue(queue),
+      ],
+      child: const ToursApp(),
+    ),
+  );
 }
 
 class ToursApp extends ConsumerStatefulWidget {
@@ -137,15 +139,19 @@ class _ToursAppState extends ConsumerState<ToursApp> {
     // Cold start: the URI that launched the app only arrives via
     // getInitialLink, never through the stream — without this the link that
     // opened the app is silently dropped.
-    appLinks.getInitialLink().then((uri) {
-      if (uri != null) _onLink(uri);
-    }).catchError((Object _) {
-      // No initial URI (normal cold start) — nothing to do.
-    });
+    appLinks
+        .getInitialLink()
+        .then((uri) {
+          if (uri != null) _onLink(uri);
+        })
+        .catchError((Object _) {
+          // No initial URI (normal cold start) — nothing to do.
+        });
     // A deep link that arrives while signed out is stashed and re-runs once
     // a session exists (the router parks on /splash until then).
-    _authSub =
-        ref.read(authRepositoryProvider).authStateChanges().listen((user) {
+    _authSub = ref.read(authRepositoryProvider).authStateChanges().listen((
+      user,
+    ) {
       final pending = _pendingDeepLink;
       if (user != null && pending != null) {
         _pendingDeepLink = null;
@@ -180,8 +186,10 @@ class _ToursAppState extends ConsumerState<ToursApp> {
       // Not owned by this device: open the web viewer in the system browser
       // instead of silently ignoring the link.
       try {
-        await launchUrl(deepLinkBrowserUrl(uri),
-            mode: LaunchMode.externalApplication);
+        await launchUrl(
+          deepLinkBrowserUrl(uri),
+          mode: LaunchMode.externalApplication,
+        );
       } catch (e) {
         debugPrint('Could not open deep link in browser: $e');
       }

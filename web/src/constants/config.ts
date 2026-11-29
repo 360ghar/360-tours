@@ -22,3 +22,4 @@ export const ALLOWED_IMAGE_TYPES = (
 // App Configuration
 export const APP_NAME = import.meta.env.VITE_APP_NAME || '360 Tours';
 export const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.0';
+export const ENABLE_AI_FEATURES = import.meta.env.VITE_ENABLE_AI_FEATURES === 'true';

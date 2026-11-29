@@ -9,6 +9,7 @@ import 'package:tours360/core/upload/upload_queue.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 import 'package:tours360/features/capture/domain/capture_targets.dart';
 import 'package:tours360/features/capture/domain/stitcher_service.dart';
+import 'package:tours360/features/capture/domain/stitching/panorama_quality.dart';
 import 'package:tours360/features/capture/presentation/capture_controller.dart';
 
 import 'fakes.dart';
@@ -24,13 +25,29 @@ class _FakeStitcher extends StitcherService {
     required List<String> framePaths,
     required List<FrameOrientation> orientations,
     required String outDir,
+    CameraProfile? profile,
+    List<bool>? lowQualityFlags,
     bool preferDevice = true,
+    int? blendWidth,
+    int? blendHeight,
   }) async {
     if (fail) throw StateError('stitch boom');
     final pano = '$outDir/panorama.jpg';
     await File(pano).writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
     await File('$outDir/thumb.jpg').writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
-    return StitchResult(panoramaPath: pano, thumbnailPath: '$outDir/thumb.jpg');
+    return StitchResult(
+      panoramaPath: pano,
+      thumbnailPath: '$outDir/thumb.jpg',
+      metrics: const PanoramaMetrics(
+        width: 2,
+        height: 1,
+        coveragePercent: 100,
+        horizontalCoveragePercent: 100,
+        verticalCoveragePercent: 100,
+        sharpnessScore: 100,
+        overallScore: 100,
+      ),
+    );
   }
 }
 
@@ -46,24 +63,30 @@ void main() {
   tearDown(() => container.dispose());
 
   test('skip on last target with too few frames sets needMoreShots', () {
-    controller.setStateForTest(CaptureState(
-      phase: CapturePhase.aiming,
-      targetIndex: kCaptureTargets.length - 1,
-      framePaths: const ['a', 'b', 'c'],
-    ));
+    controller.setStateForTest(
+      CaptureState(
+        phase: CapturePhase.aiming,
+        targetIndex: kFallbackCapturePlan.total - 1,
+        plan: kFallbackCapturePlan,
+        framePaths: const ['a', 'b', 'c'],
+      ),
+    );
     controller.skipTarget();
     final state = container.read(captureControllerProvider);
     expect(state.phase, CapturePhase.aiming);
     expect(state.needMoreShots, isTrue);
-    expect(state.targetIndex, kCaptureTargets.length - 1);
+    expect(state.targetIndex, kFallbackCapturePlan.total - 1);
   });
 
   test('skip on last target with >= 4 frames goes to review', () {
-    controller.setStateForTest(CaptureState(
-      phase: CapturePhase.aiming,
-      targetIndex: kCaptureTargets.length - 1,
-      framePaths: const ['a', 'b', 'c', 'd'],
-    ));
+    controller.setStateForTest(
+      CaptureState(
+        phase: CapturePhase.aiming,
+        targetIndex: kFallbackCapturePlan.total - 1,
+        plan: kFallbackCapturePlan,
+        framePaths: const ['a', 'b', 'c', 'd'],
+      ),
+    );
     controller.skipTarget();
     final state = container.read(captureControllerProvider);
     expect(state.phase, CapturePhase.review);
@@ -71,11 +94,13 @@ void main() {
   });
 
   test('skip mid-sequence advances targetIndex without review', () {
-    controller.setStateForTest(const CaptureState(
-      phase: CapturePhase.aiming,
-      targetIndex: 2,
-      framePaths: ['a'],
-    ));
+    controller.setStateForTest(
+      const CaptureState(
+        phase: CapturePhase.aiming,
+        targetIndex: 2,
+        framePaths: ['a'],
+      ),
+    );
     controller.skipTarget();
     final state = container.read(captureControllerProvider);
     expect(state.phase, CapturePhase.aiming);
@@ -109,14 +134,14 @@ void main() {
     tearDown(() => dir.delete(recursive: true));
 
     ScanAsset failedAsset() => ScanAsset(
-          id: 'a1',
-          ownerId: 'u1',
-          name: 'Room a1',
-          status: AssetStatus.failed,
-          createdAt: DateTime(2026, 7, 23),
-          framePaths: ['${dir.path}/frame_0.jpg'],
-          frameOrientations: const [FrameOrientation(yaw: 0, pitch: 0)],
-        );
+      id: 'a1',
+      ownerId: 'u1',
+      name: 'Room a1',
+      status: AssetStatus.failed,
+      createdAt: DateTime(2026, 7, 23),
+      framePaths: ['${dir.path}/frame_0.jpg'],
+      frameOrientations: const [FrameOrientation(yaw: 0, pitch: 0)],
+    );
 
     test('re-stitches a failed asset and enqueues the upload', () async {
       await repo.saveAsset(failedAsset());
@@ -175,7 +200,8 @@ void main() {
       await File('${oldOrphan.path}/frame_0.jpg').writeAsBytes([1]);
 
       final young = Directory(
-          '${captures.path}/${DateTime.now().millisecondsSinceEpoch}');
+        '${captures.path}/${DateTime.now().millisecondsSinceEpoch}',
+      );
       await young.create(recursive: true);
       await File('${young.path}/frame_0.jpg').writeAsBytes([1]);
 
@@ -197,12 +223,21 @@ void main() {
 
       await sweepOrphanedCaptures(store: store, docsDir: dir);
 
-      expect(await oldOrphan.exists(), isFalse,
-          reason: 'old + unreferenced capture dirs are swept');
-      expect(await young.exists(), isTrue,
-          reason: 'fresh sessions must never be swept');
-      expect(await oldReferenced.exists(), isTrue,
-          reason: 'frames referenced by an asset are kept for cloud re-stitch');
+      expect(
+        await oldOrphan.exists(),
+        isFalse,
+        reason: 'old + unreferenced capture dirs are swept',
+      );
+      expect(
+        await young.exists(),
+        isTrue,
+        reason: 'fresh sessions must never be swept',
+      );
+      expect(
+        await oldReferenced.exists(),
+        isTrue,
+        reason: 'frames referenced by an asset are kept for cloud re-stitch',
+      );
     });
   });
 
@@ -245,18 +280,20 @@ void main() {
       expect(await old.exists(), isFalse);
     });
 
-    test('deletes nothing while a corrupt collection file waits for restore',
-        () async {
-      final dir = await Directory.systemTemp.createTemp('sweep_c');
-      addTearDown(() => dir.delete(recursive: true));
-      final old = Directory('${dir.path}/captures/5555');
-      await old.create(recursive: true);
-      await File('${old.path}/frame_0.jpg').writeAsBytes([1]);
-      await File('${dir.path}/assets.json.corrupt-1').writeAsString('{}');
+    test(
+      'deletes nothing while a corrupt collection file waits for restore',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('sweep_c');
+        addTearDown(() => dir.delete(recursive: true));
+        final old = Directory('${dir.path}/captures/5555');
+        await old.create(recursive: true);
+        await File('${old.path}/frame_0.jpg').writeAsBytes([1]);
+        await File('${dir.path}/assets.json.corrupt-1').writeAsString('{}');
 
-      await sweepOrphanedCaptures(store: LocalStore(dir), docsDir: dir);
+        await sweepOrphanedCaptures(store: LocalStore(dir), docsDir: dir);
 
-      expect(await old.exists(), isTrue);
-    });
+        expect(await old.exists(), isTrue);
+      },
+    );
   });
 }

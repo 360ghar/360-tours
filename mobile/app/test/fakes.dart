@@ -213,6 +213,7 @@ class FakeBackendApi extends BackendApi {
   Future<void> uploadToCloudinary({
     required PresignedUploadDto presigned,
     required File file,
+    void Function(double fraction)? onProgress,
   }) async {
     final error = uploadError;
     if (error != null) {

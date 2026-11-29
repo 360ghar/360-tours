@@ -19,8 +19,10 @@ class AssetListScreen extends ConsumerWidget {
       return Scaffold(
         appBar: AppBar(title: const Text('My Assets')),
         body: const Center(
-          child: Text('Not signed in',
-              style: TextStyle(color: AppColors.inkDim)),
+          child: Text(
+            'Not signed in',
+            style: TextStyle(color: AppColors.inkDim),
+          ),
         ),
       );
     }
@@ -85,8 +87,7 @@ class AssetListScreen extends ConsumerWidget {
                 child: GridView.builder(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     mainAxisSpacing: 14,
                     crossAxisSpacing: 14,
@@ -125,7 +126,9 @@ class AssetListScreen extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not sign out. Please try again.')),
+          const SnackBar(
+            content: Text('Could not sign out. Please try again.'),
+          ),
         );
       }
     }
@@ -147,15 +150,19 @@ class _EmptyState extends StatelessWidget {
             Text(
               'No scans yet.',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+              ),
             ),
             const SizedBox(height: 10),
             const Text(
               'Stand in the middle of a room, tap Scan, and follow '
               'the dots. Sixteen shots, under a minute.',
-              style: TextStyle(color: AppColors.inkDim, fontSize: 16, height: 1.4),
+              style: TextStyle(
+                color: AppColors.inkDim,
+                fontSize: 16,
+                height: 1.4,
+              ),
             ),
           ],
         ),
@@ -188,8 +195,11 @@ class _AssetCard extends ConsumerWidget {
                   else
                     const ColoredBox(
                       color: AppColors.surfaceRaised,
-                      child: Icon(Icons.panorama_horizontal,
-                          color: AppColors.inkFaint, size: 36),
+                      child: Icon(
+                        Icons.panorama_horizontal,
+                        color: AppColors.inkFaint,
+                        size: 36,
+                      ),
                     ),
                   if (asset.status != AssetStatus.ready)
                     Positioned(
@@ -210,13 +220,17 @@ class _AssetCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        fontWeight: FontWeight.w600, fontSize: 15),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     _relativeDate(asset.createdAt),
                     style: const TextStyle(
-                        color: AppColors.inkFaint, fontSize: 13),
+                      color: AppColors.inkFaint,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
@@ -238,7 +252,9 @@ class _StatusBadge extends StatelessWidget {
     final (label, color) = switch (status) {
       AssetStatus.capturing => ('Capturing', AppColors.inkDim),
       AssetStatus.stitching => ('Stitching…', AppColors.accent),
+      AssetStatus.uploading => ('Uploading…', AppColors.accent),
       AssetStatus.pendingCloudStitch => ('Uploading…', AppColors.accent),
+      AssetStatus.processing3d => ('Processing…', AppColors.accent),
       AssetStatus.failed => ('Failed', AppColors.danger),
       AssetStatus.ready => ('Ready', AppColors.success),
     };
@@ -251,7 +267,10 @@ class _StatusBadge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-            color: color, fontSize: 12, fontWeight: FontWeight.w600),
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

@@ -261,6 +261,7 @@ class BackendApi {
   Future<void> uploadToCloudinary({
     required PresignedUploadDto presigned,
     required File file,
+    void Function(double fraction)? onProgress,
   }) async {
     final form = FormData.fromMap({
       'file': await MultipartFile.fromFile(file.path),
@@ -272,7 +273,15 @@ class BackendApi {
         connectTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 60),
         sendTimeout: const Duration(seconds: 60),
-      )).post<dynamic>(presigned.signedUrl, data: form);
+      )).post<dynamic>(
+        presigned.signedUrl,
+        data: form,
+        onSendProgress: onProgress == null
+            ? null
+            : (sent, total) {
+                if (total > 0) onProgress(sent / total);
+              },
+      );
     } on DioException catch (e) {
       throw ApiException.fromDio(e, fromStorage: true);
     }
@@ -313,6 +322,23 @@ class BackendApi {
   Future<AiJobSnapshotDto> getAiJob(String jobId) => _send(
         () => _dio.get<dynamic>('/ai/jobs/$jobId'),
         (data) => AiJobSnapshotDto.fromJson(asJsonMap(data, 'job')),
+      );
+
+  /// Starts optional AI spatial navigation for a published tour. The current
+  /// deployed route accepts no request body, so capture metrics stay local.
+  Future<Map<String, dynamic>> requestSpatialAi(
+    String tourId, {
+    List<Map<String, dynamic>>? captureMetrics,
+  }) =>
+      _send(
+        () => _dio.post<dynamic>('/ai/tours/$tourId/connect-spatial'),
+        (data) {
+          final response = asJsonMap(data, 'spatial job');
+          final job = response['job'];
+          return job is Map
+              ? Map<String, dynamic>.from(job)
+              : response;
+        },
       );
 
   // ---- Auth helpers ----------------------------------------------------------

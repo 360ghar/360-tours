@@ -133,24 +133,23 @@ class TourDto {
   final int? propertyId;
 
   factory TourDto.fromJson(Map<String, dynamic> j) => TourDto(
-        id: _str(j, 'id', 'tour'),
-        title: _str(j, 'title', 'tour'),
-        status: TourStatus.fromJson(_required(j, 'status', 'tour')),
-        visibility:
-            TourVisibility.fromJson(_required(j, 'visibility', 'tour')),
-        shortCode: _optStr(j, 'short_code'),
-        propertyId: (j['property_id'] as num?)?.toInt(),
-      );
+    id: _str(j, 'id', 'tour'),
+    title: _str(j, 'title', 'tour'),
+    status: TourStatus.fromJson(_required(j, 'status', 'tour')),
+    visibility: TourVisibility.fromJson(_required(j, 'visibility', 'tour')),
+    shortCode: _optStr(j, 'short_code'),
+    propertyId: (j['property_id'] as num?)?.toInt(),
+  );
 
   /// The wire keys this DTO reads, with the backend's names.
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'status': status?.toJson(),
-        'visibility': visibility?.toJson(),
-        'short_code': shortCode,
-        'property_id': propertyId,
-      };
+    'id': id,
+    'title': title,
+    'status': status?.toJson(),
+    'visibility': visibility?.toJson(),
+    'short_code': shortCode,
+    'property_id': propertyId,
+  };
 }
 
 /// `TourWithScenes` (owner) or `PublicTourWithScenes`, read from
@@ -170,9 +169,9 @@ class TourDetailDto {
 
   /// The wire keys this DTO reads. Scenes and floor plans are read-only here.
   Map<String, dynamic> toJson() => {
-        ...tour.toJson(),
-        'main_scene_id': mainSceneId,
-      };
+    ...tour.toJson(),
+    'main_scene_id': mainSceneId,
+  };
 
   /// The scene with the lowest `order_index`, or null when the tour has none.
   final String? mainSceneId;
@@ -180,17 +179,17 @@ class TourDetailDto {
   final List<FloorPlanDto> floorPlans;
 
   factory TourDetailDto.fromJson(Map<String, dynamic> j) => TourDetailDto(
-        tour: TourDto.fromJson(j),
-        mainSceneId: _optStr(j, 'main_scene_id'),
-        scenes: [
-          for (final s in _objects(j['scenes'], 'tour.scenes'))
-            SceneDto.fromJson(s),
-        ],
-        floorPlans: [
-          for (final f in _objects(j['floor_plans'], 'tour.floor_plans'))
-            FloorPlanDto.fromJson(f),
-        ],
-      );
+    tour: TourDto.fromJson(j),
+    mainSceneId: _optStr(j, 'main_scene_id'),
+    scenes: [
+      for (final s in _objects(j['scenes'], 'tour.scenes'))
+        SceneDto.fromJson(s),
+    ],
+    floorPlans: [
+      for (final f in _objects(j['floor_plans'], 'tour.floor_plans'))
+        FloorPlanDto.fromJson(f),
+    ],
+  );
 }
 
 /// A row of `GET /properties/me`: only what the property picker shows.
@@ -224,12 +223,12 @@ class SceneDto {
   final int orderIndex;
 
   factory SceneDto.fromJson(Map<String, dynamic> j) => SceneDto(
-        id: _str(j, 'id', 'scene'),
-        tourId: _str(j, 'tour_id', 'scene'),
-        title: _optStr(j, 'title'),
-        imageUrl: _str(j, 'image_url', 'scene'),
-        orderIndex: _int(j, 'order_index', 'scene'),
-      );
+    id: _str(j, 'id', 'scene'),
+    tourId: _str(j, 'tour_id', 'scene'),
+    title: _optStr(j, 'title'),
+    imageUrl: _str(j, 'image_url', 'scene'),
+    orderIndex: _int(j, 'order_index', 'scene'),
+  );
 }
 
 /// `Hotspot`. The single typed hotspot of the app: the editor list reads it and
@@ -259,7 +258,9 @@ class HotspotDto {
 
   factory HotspotDto.fromJson(Map<String, dynamic> j) {
     final position = j['position'];
-    final pos = position == null ? null : asJsonMap(position, 'hotspot.position');
+    final pos = position == null
+        ? null
+        : asJsonMap(position, 'hotspot.position');
     return HotspotDto(
       id: _str(j, 'id', 'hotspot'),
       sceneId: _str(j, 'scene_id', 'hotspot'),
@@ -323,16 +324,16 @@ class FloorPlanDto {
   final List<FloorPlanMarkerDto> markers;
 
   factory FloorPlanDto.fromJson(Map<String, dynamic> j) => FloorPlanDto(
-        id: _str(j, 'id', 'floor plan'),
-        tourId: _str(j, 'tour_id', 'floor plan'),
-        name: _str(j, 'name', 'floor plan'),
-        imageUrl: _str(j, 'image_url', 'floor plan'),
-        floorNumber: _int(j, 'floor_number', 'floor plan'),
-        markers: [
-          for (final m in _objects(j['markers'], 'floor plan.markers'))
-            FloorPlanMarkerDto.fromJson(m),
-        ],
-      );
+    id: _str(j, 'id', 'floor plan'),
+    tourId: _str(j, 'tour_id', 'floor plan'),
+    name: _str(j, 'name', 'floor plan'),
+    imageUrl: _str(j, 'image_url', 'floor plan'),
+    floorNumber: _int(j, 'floor_number', 'floor plan'),
+    markers: [
+      for (final m in _objects(j['markers'], 'floor plan.markers'))
+        FloorPlanMarkerDto.fromJson(m),
+    ],
+  );
 }
 
 /// `PresignedUploadResponseItem`. Every field the Cloudinary form needs is
@@ -379,16 +380,16 @@ class PresignedUploadDto {
 
   /// Same keys as the backend, so a job saved by an earlier build still loads.
   Map<String, dynamic> toJson() => {
-        'upload_id': uploadId,
-        'signed_url': signedUrl,
-        'signature': signature,
-        'api_key': apiKey,
-        'timestamp': timestamp,
-        'public_id': publicId,
-        'path': path,
-        'public_url': publicUrl,
-        'type': type,
-      };
+    'upload_id': uploadId,
+    'signed_url': signedUrl,
+    'signature': signature,
+    'api_key': apiKey,
+    'timestamp': timestamp,
+    'public_id': publicId,
+    'path': path,
+    'public_url': publicUrl,
+    'type': type,
+  };
 }
 
 /// `UploadConfirmResponse`: the media row of the confirmed upload.
@@ -437,12 +438,12 @@ class AiJobDto {
       status == AIJobStatus.cancelled;
 
   factory AiJobDto.fromJson(Map<String, dynamic> j) => AiJobDto(
-        id: _str(j, 'id', 'job'),
-        jobType: AIJobType.fromJson(j['job_type']),
-        status: AIJobStatus.fromJson(_required(j, 'status', 'job')),
-        progress: _int(j, 'progress', 'job'),
-        errorMessage: _optStr(j, 'error_message'),
-      );
+    id: _str(j, 'id', 'job'),
+    jobType: AIJobType.fromJson(j['job_type']),
+    status: AIJobStatus.fromJson(_required(j, 'status', 'job')),
+    progress: _int(j, 'progress', 'job'),
+    errorMessage: _optStr(j, 'error_message'),
+  );
 }
 
 /// `StitchResult`: the `result` of a completed `panorama_stitch` job.
@@ -458,27 +459,39 @@ class StitchResultDto {
   final int height;
 
   factory StitchResultDto.fromJson(Map<String, dynamic> j) => StitchResultDto(
-        imageUrl: _str(j, 'image_url', 'stitch result'),
-        width: _int(j, 'width', 'stitch result'),
-        height: _int(j, 'height', 'stitch result'),
-      );
+    imageUrl: _str(j, 'image_url', 'stitch result'),
+    width: _int(j, 'width', 'stitch result'),
+    height: _int(j, 'height', 'stitch result'),
+  );
 }
 
 /// `AIJobResponse` (start of a job, no result) and `AIJobStatusResponse`
 /// (`job` plus the typed `result`).
 class AiJobSnapshotDto {
-  const AiJobSnapshotDto({required this.job, this.stitch});
+  const AiJobSnapshotDto({
+    required this.job,
+    this.stitch,
+    this.result,
+    this.outputData = const {},
+  });
 
   final AiJobDto job;
   final StitchResultDto? stitch;
+  final Map<String, dynamic>? result;
+  final Map<String, dynamic> outputData;
 
   factory AiJobSnapshotDto.fromJson(Map<String, dynamic> j) {
     final result = j['result'];
+    final outputData = j['output_data'];
     return AiJobSnapshotDto(
       job: AiJobDto.fromJson(asJsonMap(j['job'], 'job response')),
       stitch: result is Map && result['image_url'] != null
           ? StitchResultDto.fromJson(asJsonMap(result, 'job result'))
           : null,
+      result: result is Map ? Map<String, dynamic>.from(result) : null,
+      outputData: outputData is Map
+          ? Map<String, dynamic>.from(outputData)
+          : const {},
     );
   }
 }
@@ -527,7 +540,7 @@ class AuthConfigDto {
   final String? googleIosClientId;
 
   factory AuthConfigDto.fromJson(Map<String, dynamic> j) => AuthConfigDto(
-        googleWebClientId: _optStr(j, 'google_web_client_id'),
-        googleIosClientId: _optStr(j, 'google_ios_client_id'),
-      );
+    googleWebClientId: _optStr(j, 'google_web_client_id'),
+    googleIosClientId: _optStr(j, 'google_ios_client_id'),
+  );
 }

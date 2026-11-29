@@ -2975,6 +2975,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/flatmates/maintenance/pause-stale-listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause stale flatmate listings (cron)
+         * @description Auto-pause flatmate/PG listings that have not been updated recently.
+         *
+         *     Cron-only (``X-Cron-Secret``). Runs nightly from
+         *     ``.github/workflows/flatmates-maintenance-nightly.yml``; it used to run
+         *     inline on every property browse/search/recommendation request and on the
+         *     admin moderation queue, which opened a write transaction (and a Supavisor
+         *     client) before the search cache was even checked.
+         */
+        post: operations["pause_stale_listings_api_v1_flatmates_maintenance_pause_stale_listings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/devices/register": {
         parameters: {
             query?: never;
@@ -5133,6 +5159,26 @@ export interface paths {
          *     Creates descriptions for each scene based on panorama content.
          */
         post: operations["generate_tour_descriptions_api_v1_ai_tours__tour_id__descriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List AI jobs
+         * @description List the current user's AI jobs with optional tour and status filters.
+         */
+        get: operations["list_ai_jobs_api_v1_ai_jobs_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9947,6 +9993,25 @@ export interface components {
         CursorPage_AIConversationSummary_: {
             /** Items */
             items: components["schemas"]["AIConversationSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+            /** Limit */
+            limit: number;
+            /**
+             * Total
+             * @description Set only when the request sets include_total=true; otherwise null.
+             */
+            total: number | null;
+        };
+        /** CursorPage[AIJobBase] */
+        CursorPage_AIJobBase_: {
+            /** Items */
+            items: components["schemas"]["AIJobBase"][];
             /** Next Cursor */
             next_cursor: string | null;
             /**
@@ -17778,6 +17843,14 @@ export interface components {
             direction: string;
             /** Type */
             type?: string | null;
+        };
+        /**
+         * StaleListingPauseResult
+         * @description How many flatmate/PG listings the maintenance job auto-paused.
+         */
+        StaleListingPauseResult: {
+            /** Paused */
+            paused: number;
         };
         /** StampDutyCalculationRequest */
         StampDutyCalculationRequest: {
@@ -27012,6 +27085,46 @@ export interface operations {
             };
         };
     };
+    pause_stale_listings_api_v1_flatmates_maintenance_pause_stale_listings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cron-secret"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaleListingPauseResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorEnvelope"];
+                };
+            };
+            /** @description Error. Every non-2xx response has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     devices_register_api_v1_notifications_devices_register_post: {
         parameters: {
             query?: never;
@@ -32173,6 +32286,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AIJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorEnvelope"];
+                };
+            };
+            /** @description Error. Every non-2xx response has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_ai_jobs_api_v1_ai_jobs_get: {
+        parameters: {
+            query?: {
+                /** @description Filter by tour */
+                tour_id?: string | null;
+                /** @description Filter by job status */
+                status?: components["schemas"]["AIJobStatus"] | null;
+                /** @description Opaque pagination cursor from a prior response's next_cursor. */
+                cursor?: string | null;
+                /** @description Max items to return (1-100). */
+                limit?: number;
+                /** @description If true, include a total count (extra COUNT query). */
+                include_total?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_AIJobBase_"];
                 };
             };
             /** @description Validation Error */

@@ -28,6 +28,8 @@ export type {
   DescriptionOptions,
   TourGenerationOptions,
   TourGenerationResponse,
+  CaptureMetricsEntry,
+  SpatialGenerationResult,
 } from './ai';
 export {
   readDescriptions,

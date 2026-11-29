@@ -37,6 +37,17 @@ bool presignStale(Map<String, dynamic> job) {
 /// risk), and re-presigns when the stored Cloudinary signature is likely
 /// expired.
 String resumeStep(Map<String, dynamic> job) {
+  if (job['kind'] == 'spatial') {
+    if (job['spatialJobId'] != null &&
+        job['step'] != 'spatialFailed' &&
+        job['lastStep'] != 'spatialFailed') {
+      return 'pollSpatial';
+    }
+    job.remove('spatialJobId');
+    job.remove('pollCount');
+    job.remove('nextPollAt');
+    return 'requestSpatial';
+  }
   final defaultStep = job['kind'] == 'room' ? 'presign' : 'createTour';
   var step = (job['lastStep'] as String?) ?? defaultStep;
   // A tour already exists — don't recreate it.

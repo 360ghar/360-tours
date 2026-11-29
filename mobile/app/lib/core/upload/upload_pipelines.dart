@@ -26,7 +26,10 @@ extension _Pipelines on UploadQueue {
       // not leave the asset without it (a later delete would orphan the tour).
       final jobTourId = job['tourId'] as String?;
       if (jobTourId != null && asset.remoteTourId == null) {
-        await _saveIfAlive(asset.id, (c) => c.copyWith(remoteTourId: jobTourId));
+        await _saveIfAlive(
+          asset.id,
+          (c) => c.copyWith(remoteTourId: jobTourId),
+        );
       }
       // The main scene already exists — never upload the panorama or create a
       // scene again. A scene id on the job only (a build before the asset
@@ -36,12 +39,15 @@ extension _Pipelines on UploadQueue {
         job['sceneId'] = knownScene;
         if (asset.remoteSceneId == null) {
           await _saveIfAlive(
-              asset.id, (c) => c.copyWith(remoteSceneId: knownScene));
+            asset.id,
+            (c) => c.copyWith(remoteSceneId: knownScene),
+          );
         }
         if (stepsBeforeScene.contains(job['step'])) job['step'] = 'publish';
       }
       final ranUploadStep = await _advanceUpload(
         job,
+        assetId: asset.id,
         tourId: job['tourId'] as String?,
         panoramaPath: asset.panoramaPath,
         // StateError stays internal; the message IS the user-facing lastError
@@ -62,7 +68,10 @@ extension _Pipelines on UploadQueue {
           // still remembers the tour it already created.
           job['tourId'] = tour.id;
           await _store.upsert(UploadQueue._collection, job);
-          await _saveIfAlive(asset.id, (c) => c.copyWith(remoteTourId: tour.id));
+          await _saveIfAlive(
+            asset.id,
+            (c) => c.copyWith(remoteTourId: tour.id),
+          );
           job['step'] = 'presign';
         case 'createScene':
           final sceneId = await _sceneFor(
@@ -74,11 +83,15 @@ extension _Pipelines on UploadQueue {
           );
           job['sceneId'] = sceneId;
           await _store.upsert(UploadQueue._collection, job);
-          await _saveIfAlive(asset.id, (c) => c.copyWith(remoteSceneId: sceneId));
+          await _saveIfAlive(
+            asset.id,
+            (c) => c.copyWith(remoteSceneId: sceneId),
+          );
           job['step'] = 'publish';
         case 'publish':
           final tour = await _api.publishTour(job['tourId'] as String);
-          final needsCloudStitch = job['cloudStitch'] == true ||
+          final needsCloudStitch =
+              job['cloudStitch'] == true ||
               (asset.status == AssetStatus.pendingCloudStitch &&
                   asset.framePaths.isNotEmpty);
           job['cloudStitch'] = needsCloudStitch;
@@ -88,9 +101,11 @@ extension _Pipelines on UploadQueue {
           // when produced — a transient null must not wipe an existing value.
           await _saveIfAlive(asset.id, (c) {
             var u = c.copyWith(
-                status: needsCloudStitch
-                    ? AssetStatus.pendingCloudStitch
-                    : AssetStatus.ready);
+              status: needsCloudStitch
+                  ? AssetStatus.pendingCloudStitch
+                  : AssetStatus.ready,
+              published: true,
+            );
             if (panoramaUrl != null) u = u.copyWith(panoramaUrl: panoramaUrl);
             if (shareCode != null) u = u.copyWith(shareCode: shareCode);
             return u;
@@ -102,6 +117,18 @@ extension _Pipelines on UploadQueue {
             job['step'] = 'uploadFrames';
           } else {
             job['step'] = 'done';
+          }
+          if (spatialAiEnabled && job['spatialEnqueued'] != true) {
+            // The child write is the durable hand-off. Keep publish as the
+            // retry point until it succeeds so a local-store failure cannot
+            // silently lose the optional spatial job.
+            try {
+              await _enqueueSpatialJob(asset);
+              job['spatialEnqueued'] = true;
+            } catch (_) {
+              job['step'] = 'publish';
+              rethrow;
+            }
           }
         // The local stitch was the naive fallback: ship the raw frames and
         // ask the backend to re-stitch with OpenCV (it replaces the scene
@@ -121,7 +148,18 @@ extension _Pipelines on UploadQueue {
                 tourId: job['tourId'] as String,
                 fileSize: file.lengthSync(),
               );
-              await _api.uploadToCloudinary(presigned: presigned, file: file);
+              await _api.uploadToCloudinary(
+                presigned: presigned,
+                file: file,
+                onProgress: (fraction) => _progress.add(
+                  UploadProgress(
+                    assetId: asset.id,
+                    step: 'uploadFrames',
+                    attempt: job['attempts'] as int? ?? 0,
+                    bytesFraction: fraction,
+                  ),
+                ),
+              );
               await _api.confirmUpload(presigned.uploadId);
               (job['frameUrls'] as List).add(presigned.publicUrl);
             } else {
@@ -152,7 +190,9 @@ extension _Pipelines on UploadQueue {
                 'Only ${urls.length} of ${asset.framePaths.length} frames '
                 'uploaded — please re-capture';
             await _saveIfAlive(
-                asset.id, (c) => c.copyWith(status: AssetStatus.failed));
+              asset.id,
+              (c) => c.copyWith(status: AssetStatus.failed),
+            );
             job['step'] = 'done';
           } else {
             // Too few frames to cloud re-stitch, but nothing was lost: the
@@ -161,7 +201,9 @@ extension _Pipelines on UploadQueue {
             job['lastError'] =
                 'Cloud re-stitch skipped: fewer than 2 frames were captured';
             await _saveIfAlive(
-                asset.id, (c) => c.copyWith(status: AssetStatus.ready));
+              asset.id,
+              (c) => c.copyWith(status: AssetStatus.ready),
+            );
             job['step'] = 'done';
           }
         case 'awaitStitch':
@@ -181,7 +223,9 @@ extension _Pipelines on UploadQueue {
         job,
         e,
         onGiveUp: () => _saveIfAlive(
-            asset.id, (c) => c.copyWith(status: AssetStatus.failed)),
+          asset.id,
+          (c) => c.copyWith(status: AssetStatus.failed),
+        ),
       );
       return gaveUp ? _Step.progressed : _Step.errored;
     }
@@ -193,30 +237,40 @@ extension _Pipelines on UploadQueue {
   /// build does not know). After [UploadQueue.stitchTimeout] a job that never
   /// finished is reported as failed.
   Future<bool> _checkStitchJob(
-      Map<String, dynamic> job, ScanAsset asset) async {
+    Map<String, dynamic> job,
+    ScanAsset asset,
+  ) async {
     final snapshot = await _api.getAiJob(job['stitchJobId'] as String);
     switch (snapshot.job.status) {
       case AIJobStatus.completed:
         await _saveIfAlive(
-            asset.id, (c) => c.copyWith(status: AssetStatus.ready));
+          asset.id,
+          (c) => c.copyWith(status: AssetStatus.ready),
+        );
         job['lastError'] = null;
       case AIJobStatus.failed || AIJobStatus.cancelled:
-        final reason = snapshot.job.errorMessage ??
+        final reason =
+            snapshot.job.errorMessage ??
             (snapshot.job.status == AIJobStatus.cancelled
                 ? 'The job was cancelled.'
                 : 'The server could not stitch the frames.');
         job['lastError'] = 'Cloud stitch failed: $reason';
         await _saveIfAlive(
-            asset.id, (c) => c.copyWith(status: AssetStatus.failed));
+          asset.id,
+          (c) => c.copyWith(status: AssetStatus.failed),
+        );
       case AIJobStatus.pending || AIJobStatus.processing || null:
-        final started = job['stitchStartedAt'] as int? ??
+        final started =
+            job['stitchStartedAt'] as int? ??
             DateTime.now().millisecondsSinceEpoch;
         final waited = DateTime.now().millisecondsSinceEpoch - started;
         if (waited < UploadQueue.stitchTimeout.inMilliseconds) return false;
         job['lastError'] =
             'Cloud stitch did not finish in time. Retry to ask again.';
         await _saveIfAlive(
-            asset.id, (c) => c.copyWith(status: AssetStatus.failed));
+          asset.id,
+          (c) => c.copyWith(status: AssetStatus.failed),
+        );
     }
     job['step'] = 'done';
     return true;
@@ -256,6 +310,7 @@ extension _Pipelines on UploadQueue {
       _resetIfPresignStale(job);
       final ranUploadStep = await _advanceUpload(
         job,
+        assetId: asset.id,
         tourId: tourId,
         panoramaPath: room.panoramaPath,
         missingFileMessage:
@@ -274,11 +329,13 @@ extension _Pipelines on UploadQueue {
           );
           job['sceneId'] = sceneId;
           await _store.upsert(UploadQueue._collection, job);
-          await saveRoomIfAlive(room.copyWith(
-            remoteSceneId: sceneId,
-            panoramaUrl: job['panoramaUrl'] as String?,
-            status: 'ready',
-          ));
+          await saveRoomIfAlive(
+            room.copyWith(
+              remoteSceneId: sceneId,
+              panoramaUrl: job['panoramaUrl'] as String?,
+              status: 'ready',
+            ),
+          );
           job['step'] = 'done';
       }
       job['attempts'] = 0;
@@ -293,10 +350,9 @@ extension _Pipelines on UploadQueue {
         // Terminal failure must surface on the room, not leave it stuck at
         // "Uploading…" forever (focus g).
         onGiveUp: () async {
-          await saveRoomIfAlive(room.copyWith(
-            status: 'failed',
-            lastError: describeError(e),
-          ));
+          await saveRoomIfAlive(
+            room.copyWith(status: 'failed', lastError: describeError(e)),
+          );
         },
       );
       return gaveUp ? _Step.progressed : _Step.errored;
@@ -307,10 +363,10 @@ extension _Pipelines on UploadQueue {
   /// exist yet.
   Future<bool> _mainSceneInFlight(String assetId) async {
     final jobs = await _store.readAll(UploadQueue._collection);
-    return jobs.any((j) =>
-        j['assetId'] == assetId &&
-        j['kind'] != 'room' &&
-        j['step'] != 'done');
+    return jobs.any(
+      (j) =>
+          j['assetId'] == assetId && j['kind'] != 'room' && j['step'] != 'done',
+    );
   }
 
   // ---- Shared ------------------------------------------------------------------
@@ -333,7 +389,9 @@ extension _Pipelines on UploadQueue {
     if (known != null) return known;
     if (job['sceneRequested'] == true) {
       final detail = await _api.getTour(tourId);
-      final found = detail.scenes.where((s) => s.imageUrl == imageUrl).firstOrNull;
+      final found = detail.scenes
+          .where((s) => s.imageUrl == imageUrl)
+          .firstOrNull;
       if (found != null) return found.id;
     }
     job['sceneRequested'] = true;
@@ -351,7 +409,9 @@ extension _Pipelines on UploadQueue {
   /// older build). The caller signs again.
   PresignedUploadDto? _storedPresign(Map<String, dynamic> job) {
     try {
-      return PresignedUploadDto.fromJson(asJsonMap(job['presigned'], 'presign'));
+      return PresignedUploadDto.fromJson(
+        asJsonMap(job['presigned'], 'presign'),
+      );
     } on FormatException {
       return null;
     }
@@ -362,6 +422,7 @@ extension _Pipelines on UploadQueue {
   /// current step belongs to the caller's own switch.
   Future<bool> _advanceUpload(
     Map<String, dynamic> job, {
+    required String assetId,
     required String? tourId,
     required String? panoramaPath,
     required String missingFileMessage,
@@ -400,6 +461,14 @@ extension _Pipelines on UploadQueue {
         await _api.uploadToCloudinary(
           presigned: presigned,
           file: File(panoramaPath),
+          onProgress: (fraction) => _progress.add(
+            UploadProgress(
+              assetId: assetId,
+              step: 'putCloudinary',
+              attempt: job['attempts'] as int? ?? 0,
+              bytesFraction: fraction,
+            ),
+          ),
         );
         job['step'] = 'confirm';
         return true;
@@ -417,7 +486,9 @@ extension _Pipelines on UploadQueue {
         // Fail closed: only a complete upload may become a scene image. Any
         // other status (pending, or one this build does not know) is retried.
         if (confirmed.uploadStatus != UploadStatus.complete) {
-          throw StateError('The server has not finished processing the upload.');
+          throw StateError(
+            'The server has not finished processing the upload.',
+          );
         }
         job['panoramaUrl'] = presigned.publicUrl;
         job['step'] = nextStep;

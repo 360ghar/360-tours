@@ -15285,6 +15285,66 @@
         ]
       }
     },
+    "/api/v1/flatmates/maintenance/pause-stale-listings": {
+      "post": {
+        "tags": [
+          "flatmates-admin"
+        ],
+        "summary": "Pause stale flatmate listings (cron)",
+        "description": "Auto-pause flatmate/PG listings that have not been updated recently.\n\nCron-only (``X-Cron-Secret``). Runs nightly from\n``.github/workflows/flatmates-maintenance-nightly.yml``; it used to run\ninline on every property browse/search/recommendation request and on the\nadmin moderation queue, which opened a write transaction (and a Supavisor\nclient) before the search cache was even checked.",
+        "operationId": "pause_stale_listings_api_v1_flatmates_maintenance_pause_stale_listings_post",
+        "parameters": [
+          {
+            "name": "x-cron-secret",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cron-Secret"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaleListingPauseResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every non-2xx response has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notifications/devices/register": {
       "post": {
         "tags": [
@@ -24531,6 +24591,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AIJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every non-2xx response has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ai/jobs": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "List AI jobs",
+        "description": "List the current user's AI jobs with optional tour and status filters.",
+        "operationId": "list_ai_jobs_api_v1_ai_jobs_get",
+        "parameters": [
+          {
+            "name": "tour_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by tour",
+              "title": "Tour Id"
+            },
+            "description": "Filter by tour"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AIJobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by job status",
+              "title": "Status"
+            },
+            "description": "Filter by job status"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque pagination cursor from a prior response's next_cursor.",
+              "title": "Cursor"
+            },
+            "description": "Opaque pagination cursor from a prior response's next_cursor."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Max items to return (1-100).",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Max items to return (1-100)."
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "If true, include a total count (extra COUNT query).",
+              "default": false,
+              "title": "Include Total"
+            },
+            "description": "If true, include a total count (extra COUNT query)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_AIJobBase_"
                 }
               }
             }
@@ -39533,6 +39723,58 @@
           "total"
         ],
         "title": "CursorPage[AIConversationSummary]"
+      },
+      "CursorPage_AIJobBase_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AIJobBase"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Set only when the request sets include_total=true; otherwise null."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor",
+          "has_more",
+          "limit",
+          "total"
+        ],
+        "title": "CursorPage[AIJobBase]"
       },
       "CursorPage_ActivityItem_": {
         "properties": {
@@ -64604,6 +64846,20 @@
         ],
         "title": "StaircaseInfo",
         "description": "Information about staircase."
+      },
+      "StaleListingPauseResult": {
+        "properties": {
+          "paused": {
+            "type": "integer",
+            "title": "Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "title": "StaleListingPauseResult",
+        "description": "How many flatmate/PG listings the maintenance job auto-paused."
       },
       "StampDutyCalculationRequest": {
         "properties": {

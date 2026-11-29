@@ -80,7 +80,7 @@ void main() {
     });
 
     test('an asset that is still unreadable stays quarantined', () async {
-      final json = asset('a1').toJson()..['status'] = 'processing3d';
+      final json = asset('a1').toJson()..['status'] = 'futureStatus';
       await hold('assets', json);
 
       await sweep();

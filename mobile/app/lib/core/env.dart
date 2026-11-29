@@ -1,11 +1,47 @@
+import 'package:flutter/services.dart' show rootBundle;
+
 // Build-time environment. Override with --dart-define; defaults point at prod.
 class Env {
-  static const apiBase = String.fromEnvironment(
-    'API_BASE',
-    defaultValue: 'https://api.360ghar.com/api/v1',
-  );
+  static const _apiBaseDefine = String.fromEnvironment('API_BASE');
 
   static const _apiRootDefine = String.fromEnvironment('API_ROOT');
+  static const _viewerBaseDefine = String.fromEnvironment('VIEWER_BASE');
+  static const _supabaseUrlDefine = String.fromEnvironment('SUPABASE_URL');
+  static const _supabaseAnonKeyDefine = String.fromEnvironment(
+    'SUPABASE_ANON_KEY',
+  );
+  static const _spatialAiEnabledDefine = String.fromEnvironment(
+    'SPATIAL_AI_ENABLED',
+  );
+
+  static Map<String, String>? _fileValues;
+
+  /// Read the optional bundled `.env` asset. Missing assets are valid in tests
+  /// and old builds, so they leave the compile-time defaults in place.
+  static Future<void> load() async {
+    try {
+      final raw = await rootBundle.loadString('.env');
+      final values = <String, String>{};
+      for (final line in raw.split('\n')) {
+        final value = line.trim();
+        if (value.isEmpty || value.startsWith('#')) continue;
+        final separator = value.indexOf('=');
+        if (separator <= 0) continue;
+        values[value.substring(0, separator).trim()] = value
+            .substring(separator + 1)
+            .trim();
+      }
+      _fileValues = values;
+    } catch (_) {
+      _fileValues = const {};
+    }
+  }
+
+  static String _resolve(String define, String key, String fallback) =>
+      define.isNotEmpty ? define : (_fileValues?[key] ?? fallback);
+
+  static String get apiBase =>
+      _resolve(_apiBaseDefine, 'API_BASE', 'https://api.360ghar.com/api/v1');
 
   /// Root of the API host (share links live at /v/{code}, not under /api/v1).
   /// `API_ROOT` when set, else [apiBase] without `/api/v1`, so a build that
@@ -14,15 +50,23 @@ class Env {
   /// because the backend renders the QR code with that host.
   static String get apiRoot => _apiRootDefine.isNotEmpty
       ? _apiRootDefine
-      : apiBase.replaceFirst(RegExp(r'/api/v1/?$'), '');
+      : _resolve(
+          '',
+          'API_ROOT',
+          apiBase.replaceFirst(RegExp(r'/api/v1/?$'), ''),
+        );
 
-  static const viewerBase = String.fromEnvironment(
-    'VIEWER_BASE',
-    defaultValue: 'https://tours.360ghar.com',
-  );
+  static String get viewerBase =>
+      _resolve(_viewerBaseDefine, 'VIEWER_BASE', 'https://tours.360ghar.com');
 
-  static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-  static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static String get supabaseUrl =>
+      _resolve(_supabaseUrlDefine, 'SUPABASE_URL', '');
+  static String get supabaseAnonKey =>
+      _resolve(_supabaseAnonKeyDefine, 'SUPABASE_ANON_KEY', '');
+
+  static bool get spatialAiEnabled =>
+      _resolve(_spatialAiEnabledDefine, 'SPATIAL_AI_ENABLED', 'false') ==
+      'true';
 
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
