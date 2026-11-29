@@ -118,6 +118,7 @@ class TourDto {
     required this.status,
     required this.visibility,
     required this.shortCode,
+    this.propertyId,
   });
 
   final String id;
@@ -128,6 +129,9 @@ class TourDto {
   /// Set when the tour is published. The public link is `/v/{short_code}`.
   final String? shortCode;
 
+  /// The listing this tour shows (`property_id`), or null when unlinked.
+  final int? propertyId;
+
   factory TourDto.fromJson(Map<String, dynamic> j) => TourDto(
         id: _str(j, 'id', 'tour'),
         title: _str(j, 'title', 'tour'),
@@ -135,7 +139,18 @@ class TourDto {
         visibility:
             TourVisibility.fromJson(_required(j, 'visibility', 'tour')),
         shortCode: _optStr(j, 'short_code'),
+        propertyId: (j['property_id'] as num?)?.toInt(),
       );
+
+  /// The wire keys this DTO reads, with the backend's names.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'status': status?.toJson(),
+        'visibility': visibility?.toJson(),
+        'short_code': shortCode,
+        'property_id': propertyId,
+      };
 }
 
 /// `TourWithScenes` (owner) or `PublicTourWithScenes`, read from
@@ -149,6 +164,15 @@ class TourDetailDto {
   });
 
   final TourDto tour;
+
+  /// The linked listing (`property_id`), or null when unlinked.
+  int? get propertyId => tour.propertyId;
+
+  /// The wire keys this DTO reads. Scenes and floor plans are read-only here.
+  Map<String, dynamic> toJson() => {
+        ...tour.toJson(),
+        'main_scene_id': mainSceneId,
+      };
 
   /// The scene with the lowest `order_index`, or null when the tour has none.
   final String? mainSceneId;
@@ -166,6 +190,20 @@ class TourDetailDto {
           for (final f in _objects(j['floor_plans'], 'tour.floor_plans'))
             FloorPlanDto.fromJson(f),
         ],
+      );
+}
+
+/// A row of `GET /properties/me`: only what the property picker shows.
+class PropertySummaryDto {
+  const PropertySummaryDto({required this.id, required this.title});
+
+  final int id;
+  final String title;
+
+  factory PropertySummaryDto.fromJson(Map<String, dynamic> j) =>
+      PropertySummaryDto(
+        id: _int(j, 'id', 'property'),
+        title: _str(j, 'title', 'property'),
       );
 }
 

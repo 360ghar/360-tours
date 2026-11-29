@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Pencil, Share2, BarChart3 } from 'lucide-react';
+import { ArrowLeft, Pencil, Share2, BarChart3, Building2 } from 'lucide-react';
 import {
   Button,
   PageLoader,
@@ -13,7 +13,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui';
-import { toursApi } from '@/api';
+import { propertiesApi, toursApi } from '@/api';
 import { QUERY_KEYS, ROUTES } from '@/constants';
 import { formatCompactNumber, formatDate } from '@/utils/format';
 import { PanoramaViewer } from '@/components/features/PanoramaViewer';
@@ -40,6 +40,14 @@ export function TourViewPage() {
     queryFn: () => toursApi.getScenes(id!),
     enabled: !!id,
   });
+
+  // The linked listing's title. Only the owner's listings are readable here.
+  const { data: properties } = useQuery({
+    queryKey: [QUERY_KEYS.MY_PROPERTIES],
+    queryFn: () => propertiesApi.getMyProperties(),
+    enabled: tour?.property_id != null,
+  });
+  const propertyTitle = properties?.find(p => p.id === tour?.property_id)?.title;
 
   const sortedScenes = useMemo(
     () => (scenes ? [...scenes].sort((a, b) => a.order_index - b.order_index) : undefined),
@@ -91,6 +99,12 @@ export function TourViewPage() {
                 {tour.status}
               </Badge>
             </div>
+            {propertyTitle && (
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-text-secondary)]">
+                <Building2 className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                {propertyTitle}
+              </p>
+            )}
             {tour.description && (
               <p className="mt-1 text-[var(--color-text-muted)]">{tour.description}</p>
             )}
