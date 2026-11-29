@@ -13,6 +13,23 @@ import 'package:tours360/core/upload/upload_queue.dart';
 /// The spatial job is a SEPARATE, non-fatal job kind: it is enqueued at
 /// publish, polls the backend job, and its failure NEVER marks the asset
 /// failed or hides the published tour (regression).
+class _FailingSpatialEnqueueStore extends LocalStore {
+  _FailingSpatialEnqueueStore(super.dir);
+
+  bool failNextSpatialEnqueue = true;
+
+  @override
+  Future<void> upsert(String collection, Map<String, dynamic> item) {
+    if (failNextSpatialEnqueue &&
+        collection == 'upload_queue' &&
+        item['kind'] == 'spatial') {
+      failNextSpatialEnqueue = false;
+      return Future<void>.error(StateError('spatial enqueue write failed'));
+    }
+    return super.upsert(collection, item);
+  }
+}
+
 class _FakeApi extends BackendApi {
   _FakeApi() : super(Dio());
 
@@ -159,6 +176,32 @@ void main() {
     await f.writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
     return f.path;
   }
+
+  test('retries spatial enqueue when the child store write fails', () async {
+    final failingStore = _FailingSpatialEnqueueStore(dir);
+    store = failingStore;
+    setUpQueue(spatialAiEnabled: true);
+    final pano = await writePano();
+    assets['a1'] = makeAsset('a1', panoPath: pano);
+
+    await store.upsert('upload_queue', {
+      'id': 'a1',
+      'kind': 'asset',
+      'assetId': 'a1',
+      'step': 'createTour',
+      'attempts': 0,
+    });
+    await queue.pump();
+
+    var jobs = await store.readAll('upload_queue');
+    expect(jobs.where((j) => j['kind'] == 'spatial'), isEmpty);
+    expect(jobs.single['spatialEnqueued'], isNull);
+
+    await queue.pump();
+    jobs = await store.readAll('upload_queue');
+    expect(jobs.any((j) => j['kind'] == 'spatial'), isTrue);
+    expect(jobs.singleWhere((j) => j['kind'] == 'asset')['spatialEnqueued'], isTrue);
+  });
 
   test('spatial job runs after publish when enabled and stores the score',
       () async {

@@ -309,8 +309,16 @@ class UploadStepsRunner {
         // Phase 5: AI spatial navigation runs as a SEPARATE non-fatal job —
         // independent of cloud refinement, never blocking the live tour.
         if (spatialAiEnabled && job['spatialEnqueued'] != true) {
-          job['spatialEnqueued'] = true;
-          await _enqueueSpatialJob(asset);
+          // Mark the parent only after the child is durably enqueued. If the
+          // store write fails, keep publish as the retry point so the child
+          // is attempted again instead of silently losing spatial AI.
+          try {
+            await _enqueueSpatialJob(asset);
+            job['spatialEnqueued'] = true;
+          } catch (_) {
+            job['step'] = 'publish';
+            rethrow;
+          }
         }
       // The local stitch was the naive blend: ship the raw frames and ask
       // the backend to re-stitch with the metadata-driven cloud stitcher.
