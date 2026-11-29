@@ -9,6 +9,7 @@ export type {
 export { toursApi } from './tours';
 export type { TourLikeCount, TourListParams } from './tours';
 export { usersApi } from './users';
+export { propertiesApi } from './properties';
 export { uploadApi } from './upload';
 export type { UploadOptions, MediaListParams, BatchDeleteResponse } from './upload';
 export { captureApi } from './capture';
