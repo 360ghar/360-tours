@@ -5,7 +5,7 @@ test.describe('Landing Page', () => {
     await page.goto('/');
 
     // Check page title
-    await expect(page).toHaveTitle(/360 Viewer/);
+    await expect(page).toHaveTitle(/360 Tours/);
 
     // Check hero section is visible
     await expect(page.locator('h1')).toBeVisible();
