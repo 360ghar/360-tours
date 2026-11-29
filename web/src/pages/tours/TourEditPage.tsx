@@ -48,7 +48,7 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui';
-import { toursApi } from '@/api';
+import { aiApi, toursApi } from '@/api';
 import { errorText } from '@/api/errors';
 import { QUERY_KEYS, ROUTES } from '@/constants';
 import { useTourEditorStore } from '@/stores';
@@ -162,6 +162,12 @@ export function TourEditPage() {
     enabled: !!id,
   });
 
+  const { data: spatialJobs } = useQuery({
+    queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', id],
+    queryFn: () => aiApi.getJobs({ tour_id: id!, limit: 10 }),
+    enabled: !!id,
+  });
+
   // Update tour mutation
   const updateMutation = useMutation({
     mutationFn: () => {
@@ -242,6 +248,20 @@ export function TourEditPage() {
       }
       toast('success', 'Your tour is now live and can be shared.', { title: 'Tour published' });
       setShowShare(true);
+
+      const hasActiveSpatialJob = (spatialJobs?.items ?? []).some(
+        job =>
+          job.job_type === 'spatial_connect' &&
+          (job.status === 'pending' || job.status === 'processing')
+      );
+      if (sceneCount < 2 || hasActiveSpatialJob) return;
+
+      void aiApi
+        .requestSpatialGeneration(id!)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', id] });
+        })
+        .catch(() => undefined);
     },
     onError: error => {
       toast('error', errorText(error, 'Something went wrong. Please try again.'), {

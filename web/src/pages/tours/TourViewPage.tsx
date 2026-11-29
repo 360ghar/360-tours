@@ -14,11 +14,12 @@ import {
   TooltipTrigger,
 } from '@/components/ui';
 import { propertiesApi, toursApi } from '@/api';
-import { QUERY_KEYS, ROUTES } from '@/constants';
+import { ENABLE_AI_FEATURES, QUERY_KEYS, ROUTES } from '@/constants';
 import { formatCompactNumber, formatDate } from '@/utils/format';
 import { PanoramaViewer } from '@/components/features/PanoramaViewer';
 import { ShareModal } from '@/components/features/ShareModal';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
+import { SpatialNavigationPanel } from '@/components/features/ai/SpatialNavigationPanel';
 import type { Hotspot } from '@/types';
 
 export function TourViewPage() {
@@ -195,6 +196,14 @@ export function TourViewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {ENABLE_AI_FEATURES && id && (
+        <SpatialNavigationPanel
+          tourId={id}
+          sceneCount={scenes?.length ?? 0}
+          tourStatus={tour.status}
+        />
+      )}
 
       {/* Scenes Grid */}
       {sortedScenes && sortedScenes.length > 0 && (

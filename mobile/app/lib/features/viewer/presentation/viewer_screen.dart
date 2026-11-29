@@ -12,83 +12,87 @@ import '../../assets/presentation/asset_providers.dart';
 /// In-app 360 viewer: the web viewer's chromeless /embed/{tourId} page in a
 /// WebView — same renderer the public share link uses.
 class ViewerScreen extends ConsumerStatefulWidget {
-  const ViewerScreen({super.key, required this.assetId});
+  const ViewerScreen({super.key, required this.assetId, this.mode = 'pano'});
 
   final String assetId;
+
+  /// 'pano' → /embed/{id}; '3d' → /view3d/{id}
+  final String mode;
 
   @override
   ConsumerState<ViewerScreen> createState() => _ViewerScreenState();
 }
 
 class _ViewerScreenState extends ConsumerState<ViewerScreen> {
+  /// Generous load budget for the SPA shell + tour fetch + panorama bytes;
+  /// a dead viewer host or a stalled request must surface an error instead
+  /// of an endless spinner.
+  static const _loadTimeout = Duration(seconds: 45);
+
   WebViewController? _controller;
   bool _loading = true;
   String? _error;
   String? _tourId;
   bool _loadStarted = false;
-  bool _timedOut = false;
-  Timer? _loadTimeout;
-
-  /// Longest we wait for the main frame before offering a retry — a slow
-  /// or dead tour must not leave an eternal spinner under "Loading…".
-  static const _loadTimeoutMs = 30 * 1000;
+  Timer? _timeout;
 
   void _load(String tourId) {
     _tourId = tourId;
-    final url = '${Env.viewerBase}/embed/$tourId?minimal=1&branding=0';
+    // Single canonical viewer host (Env.viewerBase) — never fall back to a
+    // dead domain. Verified live: https://tours.360ghar.com.
+    final url = widget.mode == '3d'
+        ? '${Env.viewerBase}/view3d/$tourId'
+        : '${Env.viewerBase}/embed/$tourId?minimal=1&branding=0';
+    debugPrint('[viewer] loading $url');
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(AppColors.background)
       ..setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (_) {
-          if (!mounted) return;
-          setState(() {
-            _loading = false;
-            _loadTimeout?.cancel();
-            // The page made it eventually — drop a timeout message.
-            if (_timedOut) {
-              _timedOut = false;
+        onPageStarted: (_) {
+          if (mounted) {
+            setState(() {
+              _loading = true;
               _error = null;
-            }
+            });
+          }
+          _timeout?.cancel();
+          _timeout = Timer(_loadTimeout, () {
+            if (!mounted) return;
+            setState(() {
+              _loading = false;
+              _error =
+                  'The tour is taking too long to load. Check your connection and try again.';
+            });
           });
         },
-        onWebResourceError: (e) {
-          // Only main-frame failures are fatal: subframe errors (thumbnails,
-          // iframes) must not kill a working viewer.
-          if (e.isForMainFrame == true) _fail('Could not load the tour.');
+        onPageFinished: (_) {
+          _timeout?.cancel();
+          if (mounted) setState(() => _loading = false);
         },
         onHttpError: (e) {
-          // The platform interface exposes only the request URI here, so
-          // treat an HTTP error on the page we loaded as fatal; errors on
-          // subresources are ignored (same policy as onWebResourceError).
-          final requestUri = e.request?.uri;
-          if (requestUri == null) return;
-          final base = requestUri.replace(queryParameters: null);
-          final loaded = Uri.parse(url).replace(queryParameters: null);
-          if (base == loaded) _fail('Could not load the tour.');
+          final code = e.response?.statusCode;
+          _fail(
+            'The tour could not be loaded (HTTP ${code ?? 'error'}). '
+            'Check your connection and try again.',
+          );
+        },
+        onWebResourceError: (e) {
+          if (e.isForMainFrame ?? true) {
+            _fail('Could not load the tour. Check your connection and try '
+                'again.');
+          }
         },
       ))
       ..loadRequest(Uri.parse(url));
     _controller = controller;
-    _loading = true;
-    _error = null;
-    _timedOut = false;
-    _loadTimeout?.cancel();
-    _loadTimeout = Timer(const Duration(milliseconds: _loadTimeoutMs), () {
-      if (!mounted || !_loading || _error != null) return;
-      setState(() {
-        _timedOut = true;
-        _error = 'Still loading? The tour may be unavailable.';
-      });
-    });
   }
 
   void _fail(String message) {
-    _loadTimeout?.cancel();
+    _timeout?.cancel();
     if (!mounted) return;
     setState(() {
-      _error = message;
       _loading = false;
+      _error = message;
     });
   }
 
@@ -112,16 +116,22 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
+  @override
+  void dispose() {
+    _timeout?.cancel();
+    super.dispose();
+  }
+
   void _retry() {
     final tourId = _tourId;
     if (tourId == null) return;
-    setState(() => _load(tourId));
-  }
-
-  @override
-  void dispose() {
-    _loadTimeout?.cancel();
-    super.dispose();
+    setState(() {
+      _error = null;
+      _loading = true;
+      _controller = null;
+      _loadStarted = false;
+    });
+    _maybeStartLoad(tourId);
   }
 
   @override
@@ -157,18 +167,30 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   ),
                 if (_error != null)
                   Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!,
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off,
+                            size: 40,
+                            color: AppColors.inkFaint,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
                             style:
-                                const TextStyle(color: AppColors.inkDim)),
-                        const SizedBox(height: 16),
-                        FilledButton.tonal(
-                          onPressed: _retry,
-                          child: const Text('Retry'),
-                        ),
-                      ],
+                                const TextStyle(color: AppColors.inkDim),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.tonal(
+                            onPressed: _retry,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -184,7 +206,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     if (assetAsync.isLoading || asset == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_isStillUploading(asset.status)) {
+    if (_isStillUploading(asset.status) || asset.cloudStitchPending) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -194,6 +216,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
             Text('This tour is still uploading…',
                 style: TextStyle(color: AppColors.inkDim)),
           ],
+        ),
+      );
+    }
+    if (asset.status == AssetStatus.failed) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            'This tour could not be uploaded. Return to the scan and retry '
+            'the upload.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.inkDim),
+          ),
         ),
       );
     }
@@ -213,7 +248,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   bool _isStillUploading(AssetStatus status) => switch (status) {
         AssetStatus.capturing => true,
         AssetStatus.stitching => true,
+        AssetStatus.uploading => true,
         AssetStatus.pendingCloudStitch => true,
+        AssetStatus.processing3d => true,
         AssetStatus.ready => false,
         AssetStatus.failed => false,
       };

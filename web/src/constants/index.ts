@@ -8,6 +8,7 @@ export {
   ALLOWED_IMAGE_TYPES,
   APP_NAME,
   APP_VERSION,
+  ENABLE_AI_FEATURES,
 } from './config';
 
 export { ROUTES, NAV_ITEMS } from './routes';
