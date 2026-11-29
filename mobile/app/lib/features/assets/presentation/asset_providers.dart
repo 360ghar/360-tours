@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
-import '../../../core/upload/upload_queue.dart';
+import '../../../core/upload/upload_progress.dart';
 
 /// Restarts [assetProvider] when the signed-in account changes.
 final _authUserProvider = StreamProvider.autoDispose<AppUser?>(

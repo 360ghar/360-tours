@@ -10,30 +10,13 @@ import '../models/api_dtos.dart';
 import '../models/models.dart';
 import '../models/wire_enums.dart';
 import '../storage/local_store.dart';
+import 'upload_progress.dart';
 import 'upload_step_rules.dart';
 
 part 'upload_pipelines.dart';
 
 /// Outcome of advancing a single job one step.
 enum _Step { progressed, idle, errored }
-
-class UploadProgress {
-  const UploadProgress({
-    required this.assetId,
-    required this.step,
-    required this.attempt,
-    this.bytesFraction,
-    this.framesUploaded,
-    this.framesTotal,
-  });
-
-  final String assetId;
-  final String step;
-  final int attempt;
-  final double? bytesFraction;
-  final int? framesUploaded;
-  final int? framesTotal;
-}
 
 Duration _defaultPollInterval(int _) => UploadQueue.stitchPollInterval;
 
