@@ -5,20 +5,23 @@
   command = "npm run build"
   publish = "dist"
   # Skip the build when neither web/ nor the shared embed fixture changed
-  # (mobile-only and docs-only commits). Runs from `base`; exit 0 skips.
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../docs/embed-parity-golden.html"
+  # (mobile-only and docs-only commits). Runs from `base`; exit 1 builds, exit 0 skips
+  # (https://docs.netlify.com/build/configure-builds/ignore-builds/).
+  # Build when there is no cached commit, or when the cached commit equals the
+  # current one (Netlify sets CACHED_COMMIT_REF = COMMIT_REF on a rebuild). The
+  # diff also covers netlify.toml, because a change to it alters the build.
+  ignore = "[ -n \"$CACHED_COMMIT_REF\" ] && [ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- . ../docs/embed-parity-golden.html ../netlify.toml"
 
 [build.environment]
   NODE_VERSION = "22"
   # Set in the Netlify site settings, not here: VITE_API_BASE_URL,
   # VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, VITE_APP_URL.
 
-[[headers]]
-  for = "/assets/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
+# Cache headers live in web/public/_headers (shared with Cloudflare).
 
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
+# SPA fallback for Netlify. It is here and not in web/public/_redirects because
+# Cloudflare rejects that rule (it uses not_found_handling in web/wrangler.jsonc).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

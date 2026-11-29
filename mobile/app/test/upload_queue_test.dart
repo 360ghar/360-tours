@@ -20,7 +20,8 @@ void main() {
   late UploadQueue queue;
   late bool saveAssetThrowsOnce;
 
-  ScanAsset makeAsset(String id, {String? panoPath, String? tourId}) =>
+  ScanAsset makeAsset(String id,
+          {String? panoPath, String? tourId, int? propertyId}) =>
       ScanAsset(
         id: id,
         ownerId: 'u1',
@@ -29,6 +30,7 @@ void main() {
         createdAt: DateTime(2026, 7, 23),
         panoramaPath: panoPath,
         remoteTourId: tourId,
+        propertyId: propertyId,
       );
 
   setUp(() async {
@@ -743,6 +745,15 @@ void main() {
 
       expect(api.tourKeys, ['tour-a1']);
       expect(api.sceneKeys, ['scene-a1', 'scene-a1']);
+    });
+
+    test('the property picked after capture links the new tour', () async {
+      final pano = await writePano();
+      assets['a1'] = makeAsset('a1', panoPath: pano, propertyId: 42);
+      await queue.enqueue(assets['a1']!);
+      await queue.pump();
+
+      expect(api.tourPropertyIds, [42]);
     });
 
     test('a retry after a lost scene response adopts the scene it finds',

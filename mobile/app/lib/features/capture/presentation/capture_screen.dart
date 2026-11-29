@@ -11,6 +11,7 @@ import '../../../core/models/api_dtos.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import 'capture_controller.dart';
+import 'widgets/property_picker.dart';
 import 'widgets/target_overlay.dart';
 
 /// Guided 360° capture: full-bleed camera, projected target dots, auto
@@ -253,6 +254,7 @@ class _ReviewSheet extends ConsumerStatefulWidget {
 class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
   final _name = TextEditingController();
   bool _saving = false;
+  int? _propertyId;
 
   @override
   void dispose() {
@@ -266,7 +268,8 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
     setState(() => _saving = true);
     final controller = ref.read(captureControllerProvider.notifier);
     final intoAssetId = widget.intoAssetId;
-    await controller.saveScan(_name.text, user.id, intoAssetId: intoAssetId);
+    await controller.saveScan(_name.text, user.id,
+        intoAssetId: intoAssetId, propertyId: _propertyId);
     if (!mounted) return;
     if (intoAssetId != null) {
       context.go('/asset/$intoAssetId/rooms');
@@ -338,6 +341,12 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
               ),
               onSubmitted: (_) => _save(),
             ),
+            // A room joins a tour that already exists: only a new tour links.
+            if (widget.intoAssetId == null)
+              PropertyPicker(
+                value: _propertyId,
+                onChanged: (id) => setState(() => _propertyId = id),
+              ),
             const Spacer(),
             SizedBox(
               width: double.infinity,
