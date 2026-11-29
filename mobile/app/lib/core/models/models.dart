@@ -103,6 +103,10 @@ class ScanAsset {
   /// Per-frame device orientation, parallel to [framePaths].
   final List<FrameOrientation> frameOrientations;
 
+  /// Backend listing the tour is linked to on create (`property_id`), picked
+  /// after capture. Null leaves the tour unlinked.
+  final int? propertyId;
+
   const ScanAsset({
     required this.id,
     required this.ownerId,
@@ -118,6 +122,7 @@ class ScanAsset {
     this.remoteTourId,
     this.remoteSceneId,
     this.frameOrientations = const [],
+    this.propertyId,
   });
 
   ScanAsset copyWith({
@@ -160,6 +165,7 @@ class ScanAsset {
             ? this.remoteSceneId
             : remoteSceneId as String?,
         frameOrientations: frameOrientations ?? this.frameOrientations,
+        propertyId: propertyId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -178,6 +184,7 @@ class ScanAsset {
         'remoteSceneId': remoteSceneId,
         'frameOrientations':
             frameOrientations.map((o) => o.toJson()).toList(),
+        'propertyId': propertyId,
       };
 
   /// Strict: a record that cannot be read as an asset throws
@@ -234,6 +241,7 @@ class ScanAsset {
               : throw const FormatException(
                   'asset: frameOrientations holds a non-object'),
       ],
+      propertyId: (json['propertyId'] as num?)?.toInt(),
     );
   }
 }
