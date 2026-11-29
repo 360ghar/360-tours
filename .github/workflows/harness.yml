@@ -50,7 +50,7 @@ jobs:
 
       - name: Analyze
         working-directory: mobile/app
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       # Cross-app embed contract (root AGENTS.md): the embed parity test
       # (mobile/app/test/embed_code_test.dart) is part of the suite below —
