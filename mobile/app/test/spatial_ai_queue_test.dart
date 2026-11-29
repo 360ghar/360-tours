@@ -347,6 +347,28 @@ void main() {
     expect(assets['a1']!.spatialAiFailed, isTrue);
   });
 
+  test('preserves the spatial poll cap when resuming a stored job', () async {
+    setUpQueue(spatialAiEnabled: true);
+    assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+    await store.upsert('upload_queue', {
+      'id': 'spatial-a1',
+      'kind': 'spatial',
+      'assetId': 'a1',
+      'step': 'requestSpatial',
+      'attempts': 0,
+      'spatialJobId': 'spatial-job-1',
+      'pollCount': 60,
+    });
+
+    await queue.pump();
+
+    final job = (await store.readAll('upload_queue')).single;
+    expect(job['step'], 'spatialFailed');
+    expect(job['pollCount'], 61);
+    expect(assets['a1']!.spatialAiFailed, isTrue);
+    expect(api.calls, contains('getAiJob:spatial-job-1'));
+  });
+
   test('poll give-up marks spatialAiFailed but keeps the tour live', () async {
     setUpQueue(spatialAiEnabled: true);
     final pano = await writePano();

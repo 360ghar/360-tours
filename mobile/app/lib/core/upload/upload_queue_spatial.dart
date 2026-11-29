@@ -128,7 +128,10 @@ class SpatialAiStepsRunner {
         // A stored job id means the server already created it (lost
         // response) — resume polling instead of duplicating.
         if (job['spatialJobId'] != null) {
-          job['pollCount'] = 0;
+          // Keep the persisted budget across a crash between the request and
+          // the first poll. Resetting it here would allow an endless job to
+          // bypass the terminal poll cap after every restart.
+          job['pollCount'] = (job['pollCount'] as int?) ?? 0;
           job['step'] = 'pollSpatial';
         } else {
           final response = await api.requestSpatialAi(
