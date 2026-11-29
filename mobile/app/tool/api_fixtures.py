@@ -29,6 +29,7 @@ import gen_enums  # noqa: E402
 from app.api.api_v1.endpoints.auth import AuthConfigResponse  # noqa: E402
 from app.infrastructure.errors import ErrorEnvelope, ValidationErrorEnvelope  # noqa: E402
 from app.schemas.pagination import CursorPage  # noqa: E402
+from app.schemas.property import Property  # noqa: E402
 from app.schemas.storage import (  # noqa: E402
     PresignedUploadItem,
     PresignedUploadRequest,
@@ -88,6 +89,26 @@ def tour(**extra):
         "created_at": NOW,
         "updated_at": NOW,
         "user_id": 7,
+    }
+    base.update(extra)
+    return base
+
+
+def listing(**extra):
+    base = {
+        "id": 42,
+        "owner_id": 7,
+        "title": "Flat 4B, Sector 54",
+        "property_type": "apartment",
+        "purpose": "rent",
+        "status": "available",
+        "base_price": 5_000_000,
+        "is_available": True,
+        "view_count": 0,
+        "like_count": 0,
+        "interest_count": 0,
+        "created_at": NOW,
+        "updated_at": NOW,
     }
     base.update(extra)
     return base
@@ -184,6 +205,7 @@ def fixtures():
                 tour(status="published", short_code="aB3xZ9", published_at=LATER),
             ),
             "published_no_short_code": dump(Tour, tour(status="published")),
+            "linked": dump(Tour, tour(property_id=42)),
             "detail": dump(
                 TourWithScenes,
                 {
@@ -361,6 +383,10 @@ def fixtures():
                     }
                 },
             ),
+        },
+        # GET /properties/me: the listings a new tour can be linked to.
+        "properties": {
+            "mine_page": page(Property, [listing(), listing(id=43, title="Villa 12")]),
         },
         # The wire values of every enum the app uses (the same source as
         # lib/core/models/wire_enums.dart), so tests need no access outside the repo.

@@ -317,6 +317,7 @@ export function TourEditPage() {
           description: saved.description,
           visibility: saved.visibility,
           settings: saved.settings,
+          property_id: saved.property_id,
         });
         markAsSaved();
         queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
