@@ -19,8 +19,9 @@ Source of truth for the wire contract: the backend's `docs/openapi.json` and `co
 
 | Method | HTTP | Returns |
 |--------|------|---------|
-| `createTour` | `POST /tours` (`title`, `description`, `visibility: unlisted`) | `TourDto` |
-| `getTour` | `GET /tours/{id}` | `TourDetailDto` (`main_scene_id`, `scenes`, `floor_plans`) |
+| `createTour` | `POST /tours` (`title`, `description`, `visibility: unlisted`, optional `property_id` picked on the capture review sheet and kept on `ScanAsset.propertyId`; the backend answers 403 for a listing the user does not own) | `TourDto` (`property_id`) |
+| `getMyProperties` | `GET /properties/me` (all pages) | `List<PropertySummaryDto>` (`id`, `title`) |
+| `getTour` | `GET /tours/{id}` | `TourDetailDto` (`main_scene_id`, `scenes`, `floor_plans`, `property_id`) |
 | `publishTour` | `POST /tours/{id}/publish` | `TourDto` (`short_code`) |
 | `deleteTour` | `DELETE /tours/{id}` | none |
 | `getAnalytics` | `GET /tours/{id}/analytics` | `TourAnalyticsDto` |

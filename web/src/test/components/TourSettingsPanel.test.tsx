@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { fireEvent, render, screen } from '../test-utils';
-import { TourSettingsPanel } from '@/components/features/TourSettingsPanel';
-import { makeTour } from '@/test/fixtures';
+import { fireEvent, render, screen, userEvent, waitFor } from '../test-utils';
+import { TourSettingsPanel, type TourSettingsSave } from '@/components/features/TourSettingsPanel';
+import { propertiesApi } from '@/api';
+import { makeProperty, makeTour } from '@/test/fixtures';
 import type { Tour } from '@/types';
 
 const baseTour: Tour = makeTour({
@@ -10,7 +11,13 @@ const baseTour: Tour = makeTour({
   description: 'Original description',
 });
 
-function Harness({ tour }: { tour: Tour }) {
+function Harness({
+  tour,
+  onSave = vi.fn(),
+}: {
+  tour: Tour;
+  onSave?: (save: TourSettingsSave) => void;
+}) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -20,13 +27,61 @@ function Harness({ tour }: { tour: Tour }) {
         onOpenChange={setOpen}
         tour={tour}
         scenes={[]}
-        onSave={vi.fn()}
+        onSave={onSave}
       />
     </>
   );
 }
 
 describe('TourSettingsPanel', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mockProperties() {
+    return vi
+      .spyOn(propertiesApi, 'getMyProperties')
+      .mockResolvedValue([
+        makeProperty({ id: 7, title: 'Sea View Flat' }),
+        makeProperty({ id: 8, title: 'Garden Villa' }),
+      ]);
+  }
+
+  async function openPicker() {
+    const picker = screen.getByRole('combobox', { name: 'Linked property' });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await userEvent.click(picker);
+  }
+
+  it('links the tour to a picked property on save', async () => {
+    mockProperties();
+    const onSave = vi.fn();
+    render(<Harness tour={baseTour} onSave={onSave} />);
+
+    await openPicker();
+    await userEvent.click(await screen.findByRole('option', { name: 'Garden Villa' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ property_id: 8 }));
+  });
+
+  it('sends null when the user picks Unlinked', async () => {
+    mockProperties();
+    const onSave = vi.fn();
+    render(<Harness tour={makeTour({ title: 'Linked', property_id: 7 })} onSave={onSave} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Linked property' })).toHaveTextContent(
+        'Sea View Flat'
+      )
+    );
+    await openPicker();
+    await userEvent.click(await screen.findByRole('option', { name: 'Unlinked' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ property_id: null }));
+  });
+
   it('Cancel discards edits: reopening the dialog shows the persisted values', async () => {
     render(<Harness tour={baseTour} />);
 
