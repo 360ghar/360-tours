@@ -7,6 +7,7 @@
 import type {
   FloorPlan,
   Hotspot,
+  Property,
   PublicScene,
   PublicTour,
   Scene,
@@ -98,6 +99,7 @@ export function makeTour(overrides: Partial<Tour> = {}): Tour {
   return {
     id: 'tour-1',
     user_id: 1,
+    property_id: null,
     title: 'Test Tour',
     description: null,
     status: 'draft',
@@ -115,6 +117,26 @@ export function makeTour(overrides: Partial<Tour> = {}): Tour {
     created_at: FIXTURE_TIME,
     updated_at: FIXTURE_TIME,
     deleted_at: null,
+    ...overrides,
+  };
+}
+
+/** A row of `GET /properties/me` with only the required keys set. */
+export function makeProperty(overrides: Partial<Property> = {}): Property {
+  return {
+    id: 101,
+    owner_id: 1,
+    title: 'Test Flat',
+    property_type: 'apartment',
+    purpose: 'rent',
+    status: 'available',
+    base_price: 0,
+    is_available: true,
+    view_count: 0,
+    like_count: 0,
+    interest_count: 0,
+    created_at: FIXTURE_TIME,
+    updated_at: FIXTURE_TIME,
     ...overrides,
   };
 }
