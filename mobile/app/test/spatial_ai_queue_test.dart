@@ -327,6 +327,26 @@ void main() {
     expect(spatialJob['step'], 'pollSpatial');
   });
 
+  test('unknown spatial steps become a terminal non-fatal failure', () async {
+    setUpQueue(spatialAiEnabled: true);
+    assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+    await store.upsert('upload_queue', {
+      'id': 'spatial-a1',
+      'kind': 'spatial',
+      'assetId': 'a1',
+      'step': 'unexpectedStep',
+      'attempts': 7,
+    });
+
+    await queue.pump();
+
+    final job = (await store.readAll('upload_queue')).single;
+    expect(job['step'], 'spatialFailed');
+    expect(job['lastStep'], 'unexpectedStep');
+    expect(job['lastError'], contains('unknown spatial upload step'));
+    expect(assets['a1']!.spatialAiFailed, isTrue);
+  });
+
   test('poll give-up marks spatialAiFailed but keeps the tour live', () async {
     setUpQueue(spatialAiEnabled: true);
     final pano = await writePano();

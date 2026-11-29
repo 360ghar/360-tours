@@ -336,6 +336,25 @@ void main() {
     expect(api.calls, isEmpty);
   });
 
+  test('unknown asset steps fail instead of silently completing', () async {
+    assets['a1'] = makeAsset('a1');
+    await store.upsert('upload_queue', {
+      'id': 'a1',
+      'kind': 'asset',
+      'assetId': 'a1',
+      'step': 'unexpectedStep',
+      'attempts': 7,
+    });
+
+    await queue.pump();
+
+    final job = (await store.readAll('upload_queue')).single;
+    expect(job['step'], 'failed');
+    expect(job['lastStep'], 'unexpectedStep');
+    expect(job['lastError'], contains('unknown upload step'));
+    expect(assets['a1']!.status, AssetStatus.failed);
+  });
+
   test('room job waits for the tour, then uploads a scene', () async {
     final pano = await writePano();
     assets['a1'] = makeAsset('a1', panoPath: pano);

@@ -208,6 +208,8 @@ class SpatialAiStepsRunner {
             }
           }
         }
+      default:
+        throw StateError('unknown spatial upload step: ${job['step']}');
     }
     return null;
   }

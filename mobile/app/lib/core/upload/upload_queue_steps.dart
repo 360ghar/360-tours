@@ -502,6 +502,8 @@ class UploadStepsRunner {
             }
           }
         }
+      default:
+        throw StateError('unknown upload step: ${job['step']}');
     }
     return null;
   }
