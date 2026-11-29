@@ -459,6 +459,32 @@ void main() {
       expect(assets['legacy']!.status, AssetStatus.ready);
     });
 
+    test('keeps frame metadata aligned when an earlier frame is missing',
+        () async {
+      final pano = await writePano();
+      final asset = makeNaiveAsset('missing', panoPath: pano);
+      await writeFrameFiles([asset.framePaths[0], asset.framePaths[2]]);
+      assets['missing'] = asset;
+      api.stitchPollResults.add({
+        'id': 'stitch-job-1',
+        'status': 'completed',
+        'result': {'image_url': 'https://res.cloudinary.example/refined.jpg'},
+      });
+
+      await queue.enqueue(asset);
+      await queue.pump();
+
+      final request = api.stitchRequests.single;
+      final frames = request['frames'] as List;
+      expect(frames, hasLength(2));
+      expect(frames[0]['yaw'], 0.0);
+      expect(frames[0]['target_index'], 0);
+      expect(frames[0]['low_quality'], isFalse);
+      expect(frames[1]['yaw'], 240.0);
+      expect(frames[1]['target_index'], 16);
+      expect(frames[1]['low_quality'], isFalse);
+    });
+
     test(
       'job failure keeps the tour published and flags refinement failed',
       () async {
