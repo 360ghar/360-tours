@@ -54,7 +54,10 @@ jobs:
         run: npm run lint
 
       - name: Run tests with coverage
-        run: npm run test:coverage
+        # Keep the full suite while limiting worker concurrency on the hosted
+        # runner. Vitest workers otherwise exhaust the runner's memory on the
+        # component tests and terminate with a RegExpCompiler OOM.
+        run: npm run test:coverage -- --maxWorkers=1 --minWorkers=1
 
       - name: Build
         run: npm run build
