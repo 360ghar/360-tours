@@ -207,9 +207,23 @@ export function AITourWizard({ open, onOpenChange, onComplete }: AITourWizardPro
         },
         setUploadProgress
       );
+      // The request can finish after the dialog closes and a new generation
+      // starts. Only the session that submitted this request may update state.
+      if (
+        generationTokenRef.current !== sessionToken ||
+        jobTokenRef.current !== sessionToken
+      ) {
+        return;
+      }
       setJobId(response.job.id);
       setGeneratedTourId(response.tour_id ?? null);
     } catch (err) {
+      if (
+        generationTokenRef.current !== sessionToken ||
+        jobTokenRef.current !== sessionToken
+      ) {
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Failed to start tour generation');
       setStep('options');
     }
@@ -288,6 +302,9 @@ export function AITourWizard({ open, onOpenChange, onComplete }: AITourWizardPro
   };
 
   const handleJobError = (job: unknown, errorMessage: string) => {
+    // Ignore callbacks from a job that belongs to a closed or superseded
+    // wizard session.
+    if (jobTokenRef.current !== generationTokenRef.current) return;
     setJobId(null);
     setGeneratedTourId(null);
     setError(errorMessage);
