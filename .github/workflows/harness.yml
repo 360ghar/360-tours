@@ -38,6 +38,10 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Create optional environment asset
+        working-directory: mobile/app
+        run: touch .env
+
       - name: Docs harness
         run: bash ./scripts/check_docs_harness.sh
 
