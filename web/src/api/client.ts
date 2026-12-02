@@ -5,6 +5,7 @@ import { envelopeMessage, parseApiError } from './errors';
 
 const MAX_RETRY_ATTEMPTS = 3;
 const MAX_TOKEN_RETRY_ATTEMPTS = 1;
+const MAX_RETRY_WAIT_MS = 5000;
 
 /**
  * Only these HTTP methods are safe to replay automatically. A 5xx or network
@@ -32,6 +33,27 @@ let isRefreshingToken = false;
 let refreshPromise: Promise<string | null> | null = null;
 
 const authExpiredListeners: Array<() => void> = [];
+
+function retryAfterMs(headers: unknown): number | null {
+  const responseHeaders = headers as {
+    get?: (name: string) => string | null;
+    'retry-after'?: unknown;
+  } | undefined;
+  const raw = typeof responseHeaders?.get === 'function'
+    ? responseHeaders.get('retry-after')
+    : responseHeaders?.['retry-after'];
+  if (raw === undefined || raw === null || raw === '') return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(String(raw));
+  return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
+}
+
+function retryDelayMs(headers: unknown, retryCount: number): number | null {
+  const retryAfter = retryAfterMs(headers);
+  if (retryAfter !== null) return retryAfter > MAX_RETRY_WAIT_MS ? null : retryAfter;
+  return Math.min(1000 * 2 ** retryCount, MAX_RETRY_WAIT_MS);
+}
 
 export function onAuthExpired(listener: () => void): () => void {
   authExpiredListeners.push(listener);
@@ -231,14 +253,11 @@ apiClient.interceptors.response.use(
         if (retryCount < MAX_RETRY_ATTEMPTS) {
           extendedRequest._rateLimitRetryCount = retryCount + 1;
 
-          const retryAfter = error.response.headers?.['retry-after'];
-          const parsedRetryAfter = parseInt(retryAfter as string, 10);
-          const delayMs = Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0
-            ? parsedRetryAfter * 1000
-            : Math.min(1000 * 2 ** retryCount, 10000);
-
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-          return apiClient(originalRequest);
+          const delayMs = retryDelayMs(error.response.headers, retryCount);
+          if (delayMs !== null) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            return apiClient(originalRequest);
+          }
         }
       }
 
@@ -256,9 +275,11 @@ apiClient.interceptors.response.use(
         const retryCount = extendedRequest._serverRetryCount || 0;
         if (retryCount < MAX_RETRY_ATTEMPTS) {
           extendedRequest._serverRetryCount = retryCount + 1;
-          const delayMs = Math.min(1000 * 2 ** retryCount, 10000);
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-          return apiClient(originalRequest);
+          const delayMs = retryDelayMs(error.response?.headers, retryCount);
+          if (delayMs !== null) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            return apiClient(originalRequest);
+          }
         }
       }
 

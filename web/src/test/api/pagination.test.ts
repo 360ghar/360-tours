@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { clampLimit, fetchAllPages, MAX_PAGE_LIMIT } from '@/api/pagination';
+import { clampLimit, fetchAllPages, ListTruncatedError, MAX_PAGE_LIMIT } from '@/api/pagination';
 import type { CursorPaginatedResponse } from '@/types';
 
 function page<T>(items: T[], next: string | null): CursorPaginatedResponse<T> {
@@ -28,6 +28,20 @@ describe('fetchAllPages', () => {
     const fetchPage = vi.fn().mockResolvedValue(page([1], 'same'));
     await expect(fetchAllPages(fetchPage)).resolves.toEqual([1, 1]);
     expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('raises a truncation error when the page cap is reached', async () => {
+    let count = 0;
+    const fetchPage = vi.fn().mockImplementation(async () => {
+      count += 1;
+      return page([count], `cursor-${count}`);
+    });
+
+    await expect(fetchAllPages(fetchPage, 3)).rejects.toMatchObject({
+      name: 'ListTruncatedError',
+      items: [1, 2, 3],
+      maxPages: 3,
+    } satisfies Partial<ListTruncatedError<number>>);
   });
 });
 
