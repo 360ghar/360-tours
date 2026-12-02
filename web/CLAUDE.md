@@ -65,6 +65,8 @@ Production build values (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABAS
 
 tours.360ghar.com is the Cloudflare Worker `360-tours-web`, static assets only (`web/wrangler.jsonc`, since 2026-11-08). Build `npm run build`, deploy `npx wrangler deploy`, both in `web/`. `not_found_handling: single-page-application` is the SPA fallback; do not add `/* /index.html 200` to `web/public/_redirects` (Cloudflare rejects it as an infinite loop). Headers are in `web/public/_headers`. The route `tours.360ghar.com/*` sits on a proxied CNAME that still points at Netlify; deleting the route rolls back to Netlify.
 
+Workers Builds branch previews use `web` as the root directory, `npm run build` as the build command, and `npx wrangler preview` as the deploy command.
+
 ## Project Structure
 
 ```
