@@ -359,6 +359,30 @@ describe('API Client', () => {
       }
     });
 
+    it('does not retry when Retry-After exceeds the bounded wait', async () => {
+      (supabaseAuth.getAccessToken as Mock).mockResolvedValue('token');
+
+      const originalAdapter = apiClient.defaults.adapter;
+      let callCount = 0;
+      apiClient.defaults.adapter = async (config) => {
+        callCount++;
+        throw new axios.AxiosError('Too Many Requests', '429', config as never, undefined, {
+          status: 429,
+          data: {},
+          statusText: 'Too Many Requests',
+          headers: { 'retry-after': '6' },
+          config: config as never,
+        });
+      };
+
+      try {
+        await expect(apiClient.get('/test')).rejects.toBeTruthy();
+        expect(callCount).toBe(1);
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
     it('falls back to exponential backoff for invalid Retry-After header', async () => {
       (supabaseAuth.getAccessToken as Mock).mockResolvedValue('token');
 
