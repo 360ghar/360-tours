@@ -49,7 +49,7 @@ dependencies:
   image: ^4.12.0
   google_sign_in: ^7.2.0
   sign_in_with_apple: ^8.2.0
-  opencv_dart: ^2.2.2
+  opencv_dart: ^2.3.3
   supabase_flutter: ^2.17.2
   dio: ^5.11.1
   connectivity_plus: ^7.3.2
