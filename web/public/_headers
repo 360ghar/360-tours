@@ -4,3 +4,8 @@
 
 /sw.js
   Cache-Control: no-cache
+
+# Embeds are alternate presentations of public tours, not search landing pages.
+# Send the existing React robots policy even when a crawler does not execute JS.
+/embed/*
+  X-Robots-Tag: noindex, nofollow
