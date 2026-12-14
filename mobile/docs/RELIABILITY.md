@@ -44,7 +44,9 @@ API parks the job on `waiting-auth`; a 4xx other than 408 and 429 fails the job
 at once (a retry cannot change the answer); a 401 from Cloudinary signs again;
 anything else retries with backoff, honouring `Retry-After` (cap 5 minutes). The
 text stored in `lastError` is the envelope message (`describeError`), never raw
-Dio output.
+Dio output. An explicit retry clears the delay, error and attempt counters.
+Automatic sign-in recovery keeps its hold count so a dead session eventually
+reaches a visible failure.
 
 **Startup sweep.** `sweepStuckUploads` (`upload_sweep.dart`) runs at app start and
 after each sign-in, for the signed-in account only. It re-enqueues an asset or

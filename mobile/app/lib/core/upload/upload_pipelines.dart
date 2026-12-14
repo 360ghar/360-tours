@@ -11,7 +11,13 @@ part of 'upload_queue.dart';
 ///   scenes, so it protects nothing today: the persisted ids above (and the
 ///   scene lookup in [_sceneFor]) are the real guard.
 extension _Pipelines on UploadQueue {
-  // ---- Asset (main panorama) -------------------------------------------------
+  Future<_Step> _saveProgress(Map<String, dynamic> job) async {
+    job['attempts'] = 0;
+    job.remove('nextRetryAt');
+    job.remove('authHolds');
+    await _store.upsert(UploadQueue._collection, job);
+    return _Step.progressed;
+  }
 
   Future<_Step> _advanceAsset(Map<String, dynamic> job, ScanAsset asset) async {
     try {
@@ -213,13 +219,9 @@ extension _Pipelines on UploadQueue {
             return _Step.errored; // a timer polls again; skip this pass
           }
       }
-      job['attempts'] = 0;
-      job.remove('nextRetryAt');
-      job.remove('authHolds'); // a successful call proves the session is alive
-      await _store.upsert(UploadQueue._collection, job);
-      return _Step.progressed;
+      return await _saveProgress(job);
     } catch (e) {
-      final gaveUp = await _failWithBackoff(
+      return _failWithBackoff(
         job,
         e,
         onGiveUp: () => _saveIfAlive(
@@ -227,7 +229,6 @@ extension _Pipelines on UploadQueue {
           (c) => c.copyWith(status: AssetStatus.failed),
         ),
       );
-      return gaveUp ? _Step.progressed : _Step.errored;
     }
   }
 
@@ -338,24 +339,17 @@ extension _Pipelines on UploadQueue {
           );
           job['step'] = 'done';
       }
-      job['attempts'] = 0;
-      job.remove('nextRetryAt');
-      job.remove('authHolds'); // a successful call proves the session is alive
-      await _store.upsert(UploadQueue._collection, job);
-      return _Step.progressed;
+      return await _saveProgress(job);
     } catch (e) {
-      final gaveUp = await _failWithBackoff(
+      return _failWithBackoff(
         job,
         e,
-        // Terminal failure must surface on the room, not leave it stuck at
-        // "Uploading…" forever (focus g).
         onGiveUp: () async {
           await saveRoomIfAlive(
             room.copyWith(status: 'failed', lastError: describeError(e)),
           );
         },
       );
-      return gaveUp ? _Step.progressed : _Step.errored;
     }
   }
 
