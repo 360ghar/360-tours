@@ -551,7 +551,6 @@ Same overlay/content pattern as Dialog. Confirm action uses `buttonVariants({ va
 | `lg` | 32×32px |
 
 - Color: `text-[--color-primary-600]`, uses `Loader2` icon with `animate-spin`
-- LoadingOverlay: `bg-[--color-background]/80 backdrop-blur-sm`
 - PageLoader: `min-h-[50vh]`
 
 ### ScrollArea
