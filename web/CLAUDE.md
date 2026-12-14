@@ -81,8 +81,8 @@ src/
 │   ├── features/         # tour editor + feature components (PanoramaViewer, Hotspot*, FloorPlan*, …)
 │   ├── layout/           # PublicLayout, AuthLayout, DashboardLayout, Header, Sidebar
 │   ├── landing/          # marketing sections (incl. Demo360Viewer)
-│   ├── common/           # GlobalErrorHandler, MetaTags, OfflineIndicator, Skeletons
-│   └── animations/       # useInView, useStaggerAnimation
+│   ├── common/           # GlobalErrorHandler, MetaTags, OfflineIndicator
+│   └── animations/       # useInView
 ├── pages/                # route-level screens (lazy-loaded except entry pages)
 ├── stores/               # zustand stores (auth, tourEditor, viewer, ui, confirm)
 ├── hooks/                # utility/IO hooks (NO tanstack-query wrappers)
