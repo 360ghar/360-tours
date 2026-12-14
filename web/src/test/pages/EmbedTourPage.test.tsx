@@ -99,14 +99,14 @@ const mockTour: PublicTour = makePublicTour({
   scenes: [mockScene, kitchenScene],
 });
 
-function renderPage() {
+function renderPage(url = '/embed/tour-1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/embed/tour-1']}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/embed/:id" element={<EmbedTourPage />} />
         </Routes>
@@ -215,6 +215,14 @@ describe('EmbedTourPage postMessage', () => {
       expect(readyCall).toBeDefined();
     });
     expect(screen.queryByText('Failed to load tour')).not.toBeInTheDocument();
+  });
+
+  it('opens the linked room and lets the visitor leave it', async () => {
+    renderPage('/embed/tour-1?scene=scene-2');
+    expect(await screen.findByTestId('hotspot-hs-kitchen')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Living Room' }));
+    expect(screen.getByTestId('hotspot-hs-nav')).toBeInTheDocument();
+    expect(screen.queryByTestId('hotspot-hs-kitchen')).not.toBeInTheDocument();
   });
 
   it('opens info content and switches scenes from hotspot clicks', async () => {

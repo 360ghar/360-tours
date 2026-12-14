@@ -127,14 +127,14 @@ const makeTour = (overrides: Partial<PublicTour> = {}): PublicTour =>
     ...overrides,
   });
 
-function renderPage() {
+function renderPage(url = '/view/tour-1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/view/tour-1']}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/view/:id" element={<PublicTourPage />} />
         </Routes>
@@ -199,6 +199,15 @@ describe('PublicTourPage states', () => {
     // The count comes from the `{like_count}` answer of POST /like.
     await waitFor(() => expect(withinLikeButtonCount('Unlike this tour')).toBe('8'));
     expect(toursApi.likePublicTour).toHaveBeenCalledWith('tour-1');
+  });
+
+  it('opens the linked room and lets the visitor leave it', async () => {
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour());
+    renderPage('/view/tour-1?scene=scene-b');
+    expect(await screen.findByTestId('hotspot-hs-bedroom')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Living Room' }));
+    expect(screen.getByTestId('hotspot-hs-nav')).toBeInTheDocument();
+    expect(screen.queryByTestId('hotspot-hs-bedroom')).not.toBeInTheDocument();
   });
 
   it('opens the info card and navigates when hotspot markers are clicked', async () => {

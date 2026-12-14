@@ -17,14 +17,11 @@ export function publicTourQuery(id: string | undefined) {
   });
 }
 
-export function usePublicTourViewer(
-  route: 'public' | 'embed',
-  id: string | undefined,
-  tour: PublicTour | undefined,
-  params: URLSearchParams
-) {
-  const scope = id ? getViewerSceneScope(route, id) : null;
-  const currentSceneId = useViewerStore(state =>
+type ViewerRoute = 'public' | 'embed';
+
+function useSceneSelection(route: ViewerRoute, id: string | undefined, start: string | null) {
+  const scope = id ? getViewerSceneScope(route, id, start) : null;
+  const selectedId = useViewerStore(state =>
     scope ? (state.currentSceneIdsByScope[scope] ?? null) : null
   );
   const setScene = useViewerStore(state => state.setCurrentSceneForScope);
@@ -43,28 +40,31 @@ export function usePublicTourViewer(
     [scope, clearScope]
   );
 
+  return { selectedId, setCurrentScene };
+}
+
+export function usePublicTourViewer(
+  route: ViewerRoute,
+  id: string | undefined,
+  tour: PublicTour | undefined,
+  params: URLSearchParams
+) {
+  const start = params.get('scene');
+  const { selectedId, setCurrentScene } = useSceneSelection(route, id, start);
   const playableTour = tour && isPlayablePublicTour(tour) ? tour : undefined;
   const scenes = playableTour?.scenes;
   const sortedScenes = useMemo(
     () => [...(scenes ?? [])].sort((a, b) => a.order_index - b.order_index),
     [scenes]
   );
-  const selection = sortedScenes.findIndex(scene => scene.id === currentSceneId);
-  const currentIndex = sortedScenes.length ? Math.max(0, selection) : -1;
-  const currentScene = sortedScenes[currentIndex];
   const validId = (candidate?: string | null) =>
     candidate && sortedScenes.some(scene => scene.id === candidate) ? candidate : undefined;
-  const requested = validId(params.get('scene'));
   const initialScene =
-    requested ?? validId(playableTour?.settings?.initial_scene_id) ?? sortedScenes[0]?.id;
-
-  useEffect(() => {
-    if (!initialScene) {
-      if (route === 'public' && currentSceneId !== null) setCurrentScene(null);
-    } else if (selection < 0 || (requested && requested !== currentSceneId)) {
-      setCurrentScene(initialScene);
-    }
-  }, [initialScene, currentSceneId, selection, requested, route, setCurrentScene]);
+    validId(start) ?? validId(playableTour?.settings?.initial_scene_id) ?? sortedScenes[0]?.id;
+  // A deep link sets the opening room. A later hotspot or thumbnail choice takes priority.
+  const currentSceneId = validId(selectedId) ?? initialScene ?? null;
+  const currentIndex = sortedScenes.findIndex(scene => scene.id === currentSceneId);
+  const currentScene = sortedScenes[currentIndex];
 
   const viewerSettings = useMemo(
     () => tour && resolveViewerSettings(tour.settings, params, route),

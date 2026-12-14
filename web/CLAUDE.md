@@ -124,7 +124,7 @@ Router is `createBrowserRouter` (`src/lib/router.tsx`). Entry pages (`HomePage`,
 
 - **`authStore`** — `user` (the generated `SelfUser`; `id` is an integer), `tokens`, `isAuthenticated`, `isLoading`; actions `login`, `loginWithPassword`, `verifyLoginOtp`, `setPasswordAndComplete`, `logout`, `fetchCurrentUser`, `checkAuth` (subscribes to Supabase `onAuthStateChange` once). `isAuthError` signs out only on 401/403/SESSION_EXPIRED — **5xx/network errors do NOT sign out** (survives transient backend outages).
 - **`tourEditorStore`** — `currentTour`, `currentSceneId`, `selectedHotspotId`, panel flags, `hasUnsavedChanges`, and `pendingChanges` (tour fields only). There is **no** undo/redo stack. Scene/hotspot create/update/delete persist through `toursApi` endpoints inside the feature components and are deliberately not modelled as drafts; `mergeScenes` only mirrors fresh `[SCENES, tourId]` query data into the store.
-- **`viewerStore`** — per-scope `currentSceneId` keyed `"${route}:${tourId}"` so public/embed viewers stay isolated.
+- **`viewerStore`** — stores a selection for each route, tour and optional opening scene. A link opens the requested scene once. The viewer can then move to any scene.
 - **`uiStore`** — `theme: 'light'|'dark'|'system'`, `sidebarCollapsed`, `toasts[]`; `persist` middleware (only `theme` + `sidebarCollapsed`); exports `applyTheme`.
 - **`confirmStore`** — imperative `confirm()` replacing `window.confirm`, rendered by `<ConfirmDialog>`.
 
