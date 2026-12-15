@@ -18,3 +18,7 @@ This is a two-app monorepo: `web/` (React) and `mobile/` (Flutter). Each is self
 ## Features & user flows
 
 `docs/FEATURES_AND_USER_FLOWS.md` is the canonical, code-derived inventory of every feature and user flow in both apps — routes/screens, user stories, expected behavior, acceptance criteria, and known gaps (with file:line evidence). `docs/VERIFICATION_LOG.md` records verification results and known errors. Keep both in sync whenever behavior changes.
+
+## Tours v2 (active)
+
+`docs/design/2026-12-15-tours-v2-design.md` is the approved cross-repo design for tours v2 (AR capture, 360 upload, video, floor plan, map/building, web/mobile/VR viewing). Its research is in `docs/research/2026-12-15-tours-v2-research.md`. Per-workstream ExecPlans live in each app's own plan folder.
