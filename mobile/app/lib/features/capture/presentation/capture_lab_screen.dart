@@ -79,6 +79,12 @@ class _CaptureLabScreenState extends ConsumerState<CaptureLabScreen> {
               style: const TextStyle(color: AppColors.ink),
             ),
             const SizedBox(height: 12),
+            if (s.zipPath != null)
+              FilledButton.tonal(
+                onPressed: c.shareAgain,
+                child: const Text('Share again'),
+              ),
+            const SizedBox(height: 8),
             OutlinedButton(
               onPressed: c.reset,
               child: const Text('New session'),

@@ -67,7 +67,7 @@ void main() {
     test('portrait upright: image x points down, a 90 deg roll', () {
       // The sensor grid is landscape; held in portrait, image x is vertical.
       final m = logPoseFromCoreMotion(Quat.axisAngle(_x, 90)).toMatrix();
-      expect(m[3].abs(), closeTo(1, 1e-9)); // R[1][0]: world-y part of image x
+      expect(m[3], closeTo(-1, 1e-9)); // R[1][0]: world-y part of image x
     });
   });
 

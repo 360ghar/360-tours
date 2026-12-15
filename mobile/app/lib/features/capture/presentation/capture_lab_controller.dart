@@ -12,20 +12,13 @@ import '../data/pano_frame_mapping.dart';
 import '../domain/capture_log.dart';
 import '../domain/capture_targets.dart';
 import '../domain/pose_conversion.dart';
+import 'capture_lab_state.dart';
+
+export 'capture_lab_state.dart';
 
 /// Capture lab (tours v2 WS1 M1.0): a dev tool that records pose-tagged
 /// frames and exports a capture log v1 zip for the backend replay harness.
 /// See `docs/exec-plans/active/ws1-m1-0-capture-spike.md`.
-
-enum CaptureLabMode {
-  arkitMain('A · ARKit + main lens'),
-  motionUltrawide('B · Ultra-wide + gyro');
-
-  const CaptureLabMode(this.label);
-  final String label;
-}
-
-enum CaptureLabPhase { idle, starting, running, busy, done }
 
 /// Plugin facade; tests override it with a fake host API and pose stream.
 final panoCaptureProvider = Provider<PanoCapture>((ref) => PanoCapture());
@@ -51,89 +44,6 @@ final captureLabControllerProvider =
     NotifierProvider.autoDispose<CaptureLabController, CaptureLabState>(
       CaptureLabController.new,
     );
-
-const Object _keep = Object();
-
-class CaptureLabState {
-  final CapabilityMsg? capability;
-  final CaptureLabMode mode;
-  final bool tripodReference;
-  final CaptureLabPhase phase;
-  final List<CaptureTarget> targets;
-  final int targetIndex;
-  final int frameCount;
-  final bool locked;
-
-  /// Live aim, degrees. Yaw is relative to the first pose of the session.
-  final double? yawDeg;
-  final double? pitchDeg;
-  final String? trackingQuality;
-  final String? error;
-  final String? zipPath;
-
-  const CaptureLabState({
-    this.capability,
-    this.mode = CaptureLabMode.arkitMain,
-    this.tripodReference = false,
-    this.phase = CaptureLabPhase.idle,
-    this.targets = const [],
-    this.targetIndex = 0,
-    this.frameCount = 0,
-    this.locked = false,
-    this.yawDeg,
-    this.pitchDeg,
-    this.trackingQuality,
-    this.error,
-    this.zipPath,
-  });
-
-  CaptureTarget? get currentTarget =>
-      targetIndex < targets.length ? targets[targetIndex] : null;
-
-  /// Null when [m] can run on this device, else the reason.
-  String? unavailableReason(CaptureLabMode m) {
-    final cap = capability;
-    if (cap == null) return 'checking the device';
-    final ok = switch (m) {
-      CaptureLabMode.arkitMain => cap.arkitHighRes,
-      CaptureLabMode.motionUltrawide =>
-        cap.ultraWideAvailable && cap.motionAvailable,
-    };
-    return ok ? null : (cap.reason ?? 'not available on this device');
-  }
-
-  CaptureLabState copyWith({
-    CapabilityMsg? capability,
-    CaptureLabMode? mode,
-    bool? tripodReference,
-    CaptureLabPhase? phase,
-    List<CaptureTarget>? targets,
-    int? targetIndex,
-    int? frameCount,
-    bool? locked,
-    Object? yawDeg = _keep,
-    Object? pitchDeg = _keep,
-    Object? trackingQuality = _keep,
-    Object? error = _keep,
-    Object? zipPath = _keep,
-  }) => CaptureLabState(
-    capability: capability ?? this.capability,
-    mode: mode ?? this.mode,
-    tripodReference: tripodReference ?? this.tripodReference,
-    phase: phase ?? this.phase,
-    targets: targets ?? this.targets,
-    targetIndex: targetIndex ?? this.targetIndex,
-    frameCount: frameCount ?? this.frameCount,
-    locked: locked ?? this.locked,
-    yawDeg: identical(yawDeg, _keep) ? this.yawDeg : yawDeg as double?,
-    pitchDeg: identical(pitchDeg, _keep) ? this.pitchDeg : pitchDeg as double?,
-    trackingQuality: identical(trackingQuality, _keep)
-        ? this.trackingQuality
-        : trackingQuality as String?,
-    error: identical(error, _keep) ? this.error : error as String?,
-    zipPath: identical(zipPath, _keep) ? this.zipPath : zipPath as String?,
-  );
-}
 
 class CaptureLabController extends Notifier<CaptureLabState> {
   StreamSubscription<PoseMsg>? _poses;
@@ -260,6 +170,8 @@ class CaptureLabController extends Notifier<CaptureLabState> {
       final index = _frames.length;
       final msg = await _capture.capture(index);
       if (!ref.mounted) return;
+      // Without any pose event, the first frame starts the clock.
+      _clockOriginS ??= msg.pose.timestampS;
       _frames.add(
         frameFromMsg(
           msg,
@@ -271,7 +183,7 @@ class CaptureLabController extends Notifier<CaptureLabState> {
                   yawDeg: target.yaw,
                   pitchDeg: target.pitch,
                 ),
-          clockOriginS: _clockOriginS ?? msg.pose.timestampS,
+          clockOriginS: _clockOriginS!,
         ),
       );
       state = state.copyWith(
@@ -325,6 +237,19 @@ class CaptureLabController extends Notifier<CaptureLabState> {
     }
   }
 
+  /// Opens the share sheet again for the saved zip (for example after a
+  /// cancelled sheet or a failed AirDrop).
+  Future<void> shareAgain() async {
+    final zip = state.zipPath;
+    if (state.phase != CaptureLabPhase.done || zip == null) return;
+    try {
+      await ref.read(captureLabShareProvider)(zip);
+    } on Object catch (e) {
+      if (!ref.mounted) return;
+      state = state.copyWith(error: _message(e));
+    }
+  }
+
   /// Stops a running session without saving it, or clears a finished one.
   Future<void> reset() async {
     await _stopQuietly();
@@ -340,9 +265,14 @@ class CaptureLabController extends Notifier<CaptureLabState> {
     if (!ref.mounted) return;
     _clockOriginS ??= pose.timestampS;
     final yp = yawPitchFromLogPose(logQuatOf(pose));
-    _yawOriginDeg ??= yp.yawDeg;
+    // Yaw is ill-conditioned near the poles: take the origin from the first
+    // pose that is not close to straight up or down.
+    if (_yawOriginDeg == null && yp.pitchDeg.abs() < _kYawOriginMaxPitchDeg) {
+      _yawOriginDeg = yp.yawDeg;
+    }
+    final origin = _yawOriginDeg;
     state = state.copyWith(
-      yawDeg: _wrap180(yp.yawDeg - _yawOriginDeg!),
+      yawDeg: origin == null ? null : _wrap180(yp.yawDeg - origin),
       pitchDeg: yp.pitchDeg,
       trackingQuality: pose.trackingQuality,
     );
@@ -377,6 +307,9 @@ class CaptureLabController extends Notifier<CaptureLabState> {
   static String _message(Object e) =>
       e is PanoCaptureException ? (e.message ?? e.code) : e.toString();
 }
+
+/// Poses steeper than this do not set the yaw origin.
+const double _kYawOriginMaxPitchDeg = 60;
 
 /// Wraps an angle to (-180, 180].
 double _wrap180(double deg) {

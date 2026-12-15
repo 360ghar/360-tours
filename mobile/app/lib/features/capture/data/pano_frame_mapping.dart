@@ -10,7 +10,7 @@ import '../domain/pose_conversion.dart';
 
 /// Log-convention orientation of a plugin pose (CoreMotion is converted).
 Quat logQuatOf(PoseMsg pose) {
-  final q = Quat(w: pose.qw, x: pose.qx, y: pose.qy, z: pose.qz);
+  final q = Quat(w: pose.qw, x: pose.qx, y: pose.qy, z: pose.qz).normalized;
   return switch (pose.frame) {
     PoseFrameMsg.arkitCamera => logPoseFromArkit(q),
     PoseFrameMsg.coremotionDevice => logPoseFromCoreMotion(q),

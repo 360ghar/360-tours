@@ -1284,15 +1284,16 @@ Worst 3 by mean truth error — main: 00102 bathroom 0.320° (components 10 + 8)
 
 ## Mobile capture lab and `pano_capture` (WS1 M1.0, M0–M3)
 
-Date: 2026-12-16. Commits on `refactor/untangle-2026-12-15` in `360-tours`: `79a58db` (capture log model), `546f3ef` (pose conversion), `de34b31` (Pigeon API), `e1051f3` (Swift modes A and B), `1d297f4` (Capture lab). Plan: `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`.
+Date: 2026-12-16. Commits on `refactor/untangle-2026-12-15` in `360-tours`: `79a58db` (capture log model), `546f3ef` (pose conversion), `de34b31` (Pigeon API), `e1051f3` (Swift modes A and B), `1d297f4` (Capture lab), then review fixes (photo size after the preset applies, interrupted-session guard, landscape check, quaternion normalisation, clock and yaw origin, share again). Plan: `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`.
 
 | Check | Command (from `mobile/app` unless stated) | Result |
 |---|---|---|
-| App tests | `flutter test` | 430 passed, 1 skipped (existing) — PASS |
+| App tests | `flutter test` | 434 passed, 1 skipped (existing) — PASS |
 | Plugin tests | `cd packages/pano_capture && flutter test` | 3 passed — PASS |
 | Analyzer | `flutter analyze` (app and plugin) | no issues — PASS |
 | Harness | `./scripts/check_docs_harness.sh`, `dart run scripts/check_architecture.dart` (from `mobile/`) | pass (9 existing size warnings) — PASS |
-| Swift compiles | `flutter build ios --simulator --debug` | built in 444 s (first), 15 s (incremental) — PASS |
+| Swift compiles | `flutter build ios --simulator --debug` | built in 444 s (first), 15–34 s (incremental) — PASS |
+| Device slice links | `flutter build ios --debug --no-codesign` | built `build/ios/iphoneos/Runner.app` in 199 s; no signing material used — PASS |
 | Golden parity | `test/capture_log_test.dart` | Dart encoder equals `docs/capture-log-v1.example.json` byte for byte — PASS |
 
 **End-to-end contract check** (local, not in CI). A synthetic capture (`00101` kids bedroom, main camera, portrait, 33 frames of 640×480) was fed through the Capture lab controller with a fake plugin that returns the synthetic frames and poses. The lab's zip and the original synthetic folder were both replayed with `uv run python scripts/replay_capture.py <input> --out <dir> --width 2048` in `360ghar-backend`:

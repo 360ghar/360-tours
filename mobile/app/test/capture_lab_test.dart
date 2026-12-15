@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,18 +22,19 @@ IntrinsicsMsg _k() => IntrinsicsMsg(
   height: 3024,
 );
 
-PoseMsg _pose(double t) => PoseMsg(
-  qw: 1,
-  qx: 0,
-  qy: 0,
-  qz: 0,
-  px: 0,
-  py: 0,
-  pz: 0,
-  frame: PoseFrameMsg.arkitCamera,
-  trackingQuality: 'good',
-  timestampS: t,
-);
+PoseMsg _pose(double t, {double qw = 1, double qx = 0, double qy = 0}) =>
+    PoseMsg(
+      qw: qw,
+      qx: qx,
+      qy: qy,
+      qz: 0,
+      px: 0,
+      py: 0,
+      pz: 0,
+      frame: PoseFrameMsg.arkitCamera,
+      trackingQuality: 'good',
+      timestampS: t,
+    );
 
 class _FakeApi extends PanoCaptureHostApi {
   _FakeApi({this.arkit = true});
@@ -174,6 +176,50 @@ void main() {
     expect([for (final f in frames) f['timestamp_s']], [2.0, 4.0, 6.0]);
   });
 
+  test('without pose events the first frame starts the clock', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.c.loadCapability();
+    await h.c.start();
+    for (var i = 0; i < 3; i++) {
+      await h.c.capture();
+    }
+    await h.c.finish();
+    final log = jsonDecode(
+      File('${h.api.config!.outputDir}/session.json').readAsStringSync(),
+    );
+    expect([for (final f in log['frames']) f['timestamp_s']], [0.0, 2.0, 4.0]);
+  });
+
+  test('share again reopens the sheet for the saved zip', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.c.loadCapability();
+    await h.c.start();
+    await h.c.capture();
+    await h.c.finish();
+    await h.c.shareAgain();
+    expect(h.shared, [h.s.zipPath, h.s.zipPath]);
+  });
+
+  test('a steep first pose does not set the yaw origin', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.c.loadCapability();
+    await h.c.start();
+    // Pitched down 80 deg about camera +x: yaw is ill-conditioned here.
+    final down = (-80 / 2) * 3.141592653589793 / 180;
+    h.poses.add(_pose(100, qw: _cos(down), qx: _sin(down)));
+    await pumpEventQueue();
+    expect(h.s.yawDeg, isNull);
+    expect(h.s.pitchDeg, closeTo(-80, 1e-9));
+    // Level, turned right 30 deg (-30 deg about world +y): origin is here.
+    final turn = (-30 / 2) * 3.141592653589793 / 180;
+    h.poses.add(_pose(101, qw: _cos(turn), qy: _sin(turn)));
+    await pumpEventQueue();
+    expect(h.s.yawDeg, closeTo(0, 1e-9));
+  });
+
   test('without ARKit the lab defaults to mode B', () async {
     final h = _Harness(arkit: false);
     addTearDown(h.dispose);
@@ -249,3 +295,6 @@ void main() {
     expect(find.text('Start'), findsOne);
   });
 }
+
+double _cos(double a) => math.cos(a);
+double _sin(double a) => math.sin(a);

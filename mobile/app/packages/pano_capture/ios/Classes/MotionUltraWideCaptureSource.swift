@@ -12,9 +12,11 @@ enum SharedMotion {
 /// (`.xArbitraryZVertical`, no compass).
 ///
 /// Poses are raw `CMAttitude` quaternions (`frame = coremotionDevice`); Dart
-/// converts them to the log convention. Frames are re-encoded from
-/// `cgImageRepresentation()`, which is always the sensor-native grid, so the
-/// stored JPEG has orientation 1 whatever the connection rotation is.
+/// converts them to the log convention. The photo connection is set to the
+/// sensor-native rotation, and frames are re-encoded from
+/// `cgImageRepresentation()` (pixels as stored, EXIF orientation not applied),
+/// so the JPEG has no orientation tag. A frame that is not landscape fails
+/// loudly: the pose conversion assumes the sensor-native grid.
 final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhotoCaptureDelegate {
   var onPose: ((PoseMsg) -> Void)?
   var onError: ((String, String) -> Void)?
@@ -91,8 +93,11 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
         }
         self.session.addInput(input)
         self.session.addOutput(self.output)
-        self.configureOutput(device)
+        self.configureOutput()
         self.session.commitConfiguration()
+        // The .photo preset applies at commit; only now does activeFormat
+        // list its photo sizes. Set before startRunning (AVFoundation docs).
+        self.selectLargestPhotoSize(device)
       } catch {
         completion(.failure(CaptureErrors.captureFailed("cannot open the ultra-wide camera: \(error)")))
         return
@@ -132,6 +137,14 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
     sessionQueue.async {
       guard self.running else {
         completion(.failure(CaptureErrors.notRunning()))
+        return
+      }
+      // An interrupted session (app in the background, phone call) has no
+      // active connection, and capturePhoto would raise an exception.
+      guard let connection = self.output.connection(with: .video), connection.isEnabled,
+        connection.isActive
+      else {
+        completion(.failure(CaptureErrors.captureFailed("the camera is not active; try again")))
         return
       }
       let settings: AVCapturePhotoSettings
@@ -188,6 +201,11 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
     }
     guard let image = photo.cgImageRepresentation() else {
       shot.completion(.failure(CaptureErrors.captureFailed("the photo has no image data")))
+      return
+    }
+    guard image.width >= image.height else {
+      shot.completion(
+        .failure(CaptureErrors.captureFailed("the photo is not in the sensor-native grid")))
       return
     }
     guard let match = nearestSample(to: CMTimeGetSeconds(photo.timestamp)) else {
@@ -266,17 +284,13 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
     return (best, gap <= 0.05 ? "good" : "limited")
   }
 
-  private func configureOutput(_ device: AVCaptureDevice) {
-    if #available(iOS 16, *) {
-      let largest = device.activeFormat.supportedMaxPhotoDimensions.max {
-        Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height)
-      }
-      if let largest { output.maxPhotoDimensions = largest }
-    } else {
+  /// Inside the session configuration batch.
+  private func configureOutput() {
+    if #unavailable(iOS 16) {
       output.isHighResolutionCaptureEnabled = true
     }
     output.maxPhotoQualityPrioritization = .quality
-    // Sensor-native orientation (Decision Log); the re-encode guarantees it.
+    // Sensor-native orientation (Decision Log).
     if let connection = output.connection(with: .video) {
       if #available(iOS 17, *) {
         if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
@@ -284,6 +298,15 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
         connection.videoOrientation = .landscapeRight
       }
     }
+  }
+
+  /// After `commitConfiguration`, before `startRunning`.
+  private func selectLargestPhotoSize(_ device: AVCaptureDevice) {
+    guard #available(iOS 16, *) else { return }
+    let largest = device.activeFormat.supportedMaxPhotoDimensions.max {
+      Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height)
+    }
+    if let largest { output.maxPhotoDimensions = largest }
   }
 
   private func maxPhotoSize(_ device: AVCaptureDevice) -> (w: Int, h: Int) {

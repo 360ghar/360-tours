@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pano_capture/pano_capture.dart';
@@ -93,6 +94,25 @@ void main() {
     expect(yp.pitchDeg, closeTo(0, 1e-6));
     expect(f.pose.position, isNull);
     expect(f.pose.trackingBackend, TrackingBackend.coremotion);
+  });
+
+  test('float32 ARKit quaternions are written with unit norm', () {
+    // ARKit sends float32; the backend accepts |norm - 1| <= 1e-3.
+    final q = Quat.axisAngle(const [0.3, -1, 0.2], 37);
+    final f32 = Float32List.fromList([q.w, q.x, q.y, q.z]);
+    final pose = PoseMsg(
+      qw: f32[0],
+      qx: f32[1],
+      qy: f32[2],
+      qz: f32[3],
+      frame: PoseFrameMsg.arkitCamera,
+      trackingQuality: 'good',
+      timestampS: 0,
+    );
+    final o = logQuatOf(pose);
+    final norm = math.sqrt(o.w * o.w + o.x * o.x + o.y * o.y + o.z * o.z);
+    expect(norm, closeTo(1, 1e-12));
+    expect(o.y, closeTo(q.y, 1e-6));
   });
 
   test('exposure is null unless duration and ISO are both positive', () {

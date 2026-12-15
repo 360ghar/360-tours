@@ -49,6 +49,13 @@ class Quat {
 
   Quat get conjugate => Quat(w: w, x: -x, y: -y, z: -z);
 
+  /// Unit-length copy. Native poses arrive as float32 (ARKit), so their
+  /// norm is off by about 1e-7.
+  Quat get normalized {
+    final n = math.sqrt(w * w + x * x + y * y + z * z);
+    return Quat(w: w / n, x: x / n, y: y / n, z: z / n);
+  }
+
   /// Row-major 3x3 rotation matrix.
   List<double> toMatrix() => [
     1 - 2 * (y * y + z * z),
