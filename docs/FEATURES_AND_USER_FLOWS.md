@@ -651,7 +651,8 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 | `/` | `features/assets/presentation/asset_list_screen.dart` | Local asset library (grid of scans, status badges) |
 | `/capture` | `features/capture/presentation/capture_screen.dart` | Guided 360° capture, fullscreen dialog; `?assetId=` turns it into "add a room" for an existing asset |
 | `/lidar` | `features/lidar/presentation/lidar_scan_screen.dart` | Apple RoomPlan LiDAR room scan (Pro iPhones) |
-| `/settings` | `features/settings/presentation/settings_screen.dart` | Processing preference + capture hardware (LiDAR, Insta360) |
+| `/capture-lab` | `features/capture/presentation/capture_lab_screen.dart` | Dev tool (debug builds or `CAPTURE_LAB=true`): records a capture log v1 session for the stitch replay harness |
+| `/settings` | `features/settings/presentation/settings_screen.dart` | Processing preference + capture hardware (LiDAR, Insta360); Capture lab tile in debug / `CAPTURE_LAB` builds |
 | `/asset/:id` | `features/assets/presentation/asset_detail_screen.dart` | Asset detail: status, actions hub, delete |
 | `/asset/:id/view` | `features/viewer/presentation/viewer_screen.dart` | In-app WebView viewer (embed page) |
 | `/asset/:id/share` | `features/share/presentation/share_screen.dart` | Public link, native share sheet, QR code, embed code |
@@ -771,6 +772,21 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   1. Saving a room adds a tile to `/asset/:id/rooms` and eventually shows "Uploaded".
   2. The room's panorama uploads to the same tour as the main asset.
 - **Failure surfacing:** a room can fail at two points and both are visible. A stitch failure before the room is ever enqueued records `status: 'failed'` + `lastError` on the `Room` itself (`capture_controller.dart` `_stitchRoomAndUpload`); an upload failure is recorded by the queue job (`_advanceRoom`'s `onGiveUp`, or 8 auth holds). The room tile reads either source, so no room can sit on "Uploading…" indefinitely, and delete is always available.
+
+#### Feature: Capture lab (dev tool, tours v2 WS1 M1.0)
+
+- **Screens/Components:** `capture_lab_screen.dart`, `capture_lab_controller.dart`, `data/pano_frame_mapping.dart`, `data/capture_log_writer.dart`, `domain/capture_log.dart`, `domain/pose_conversion.dart`, plugin `packages/pano_capture`; entry tile in Settings.
+- **User flow:**
+  1. Settings → "Capture lab" (shown only in debug builds or with `--dart-define=CAPTURE_LAB=true`) → `/capture-lab`.
+  2. Pick mode A (ARKit + main lens, iOS 16+) or B (ultra-wide + gyro); a mode this phone cannot run is disabled with the reason. Optional "Tripod reference capture" toggle.
+  3. Start → the plan comes from the real lens intrinsics (portrait hold) plus a nadir shot. The screen shows the target, the current yaw/pitch and the difference, and the tracking state. Lock fixes exposure, white balance and focus. Capture takes one still; Skip moves to the next target.
+  4. Finish & share → `session.json` (capture log v1) and the frames are zipped and the share sheet opens (AirDrop to a Mac). Discard stops without saving.
+- **User story:** "As the 360Ghar team, I want pose-tagged captures from real iPhones, so that we can measure stitch quality per capture mode before building the production capture UX."
+- **Expected behavior:** No camera preview (numeric guidance only). Frame times count from the first pose of the session. `exposure` is null unless duration and ISO are both positive. A failed shot shows the error and keeps the session.
+- **Acceptance criteria:**
+  1. The zip replays with `360ghar-backend/scripts/replay_capture.py` (end-to-end check in `docs/VERIFICATION_LOG.md`).
+  2. `session.json` has one frame per shot, with the target index of the plan.
+- **Known gap:** not yet run on a physical iPhone (M5 device gate).
 
 ### 4. Stitching & Processing
 

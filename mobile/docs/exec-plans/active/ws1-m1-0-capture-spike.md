@@ -28,7 +28,7 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 - [x] (2026-12-16) M1 `pano_capture` plugin: Pigeon API, Dart facade + tests (3 tests).
 - [x] (2026-12-16) M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes (first build 444 s, incremental 15 s). Not run on a device yet (M5).
 - [x] (2026-12-16) M3 Capture lab screen, controller, writer, boundary mapping, share (`capture_lab_test.dart` 6, `pano_frame_mapping_test.dart` 8, `capture_log_writer_test.dart` 3). App suite 430 pass.
-- [ ] M4 Docs: native-plugins.md, feature-map.md, VERIFICATION_LOG.md.
+- [x] (2026-12-16) M4 Docs: native-plugins.md, feature-map.md, root FEATURES_AND_USER_FLOWS.md and VERIFICATION_LOG.md (results, end-to-end check, empty M5 gate table).
 - [ ] M5 Device gate on physical iPhones (human run) and default-mode decision.
 
 ## Surprises & Discoveries
@@ -96,7 +96,9 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 
 ## Outcomes & Retrospective
 
-(Fill at M3 and at the gate.)
+At M3 (2026-12-16): everything an agent can verify without a phone is done. The Dart side (log model, pose conversion, boundary mapping, writer, lab controller) has 33 unit tests, and the Swift side compiles for the simulator. A synthetic capture sent through the lab controller and replayed from its zip gives the same report as the source folder, so the phone-to-replay contract holds. Not known yet: whether ARKit keeps `normal` tracking under pure rotation, the real CoreMotion sign convention (`kCoreMotionQuatIsDeviceToReference`), and the real lens behaviour (focus lock, ultra-wide distortion correction). Next: a TestFlight or debug build with `--dart-define=CAPTURE_LAB=true` on physical iPhones (M5; WS7 step 1 for TestFlight).
+
+(Fill again at the gate.)
 
 ## Context and Orientation
 
@@ -206,6 +208,8 @@ Seed-set evaluation (2026-12-16, OpenCV 5.0.0, deterministic alignment, first 20
     worst 3 by truth mean, ultrawide: 00102 living room 0.067°, 00102 bathroom 0.065°, 00101 bathroom 0.057° (all one component)
 
 Full-size mode-A smoke (2026-12-16, local): 25 frames of 4032×3024 (fx 2843.5, cx 2016.25, cy 1511.75 as in the contract golden), 90° roll (portrait hold), rendered from an 8192 px procedural panorama, replayed at 8192 px wide with `replay_capture`: 14.5 s (align 6.5 s, compose 7.4 s), peak RSS 4.5 GB, one component of 25, coverage 0.9999, truth mean 0.005° / max_main 0.010°, seam residual 0.31 px. A worker for M1.3 needs at least 6 GB of memory per job at this frame size.
+
+End-to-end lab check (2026-12-16, local): synthetic `00101` kids bedroom (main camera, portrait, 33 frames) → Capture lab controller with a fake plugin → zip → `replay_capture --width 2048`. Every report field except `mode` equals the replay of the source folder (components [29, 1, 1, 1, 1], pose correction 0.7456° / 1.5853°, seam residual 0.7197 / 2.2927 px, overlap diff 2.943). Table in the root `docs/VERIFICATION_LOG.md`.
 
 Seam residual is in pixels of an 8192 px wide equirect. One frame pixel is about 2.8 px there for the main lens (f = 470) and about 5.2 px for the ultra-wide (f = 250), so the ultra-wide residual is the larger number at the same keypoint noise.
 

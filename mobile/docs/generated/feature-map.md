@@ -31,7 +31,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | analytics | presentation | Uses `assetProvider` |
 | assets | data, presentation | `asset_providers.dart` shared; local repository |
 | auth | data, presentation | Supabase |
-| capture | domain, presentation | Orientation, targets, stitch, controller, overlay |
+| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay; capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool) |
 | lidar | presentation | RoomPlan UI |
 | settings | domain, presentation | Processing preference |
 | share | data, domain, presentation | Embed + API share |
@@ -51,6 +51,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 |---------|------|
 | lidar_scanner | `app/packages/lidar_scanner/` |
 | insta360_capture | `app/packages/insta360_capture/` |
+| pano_capture | `app/packages/pano_capture/` (Pigeon; ARKit / ultra-wide + CoreMotion stills) |
 
 ## tests (`app/test/`)
 
@@ -58,6 +59,11 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 |------|--------|
 | `capture_controller_test.dart` | Capture controller |
 | `capture_targets_test.dart` | Target geometry |
+| `capture_log_test.dart` | Capture log v1 encoder equals the contract golden byte for byte |
+| `pose_conversion_test.dart` | ARKit / CoreMotion pose to log convention, yaw and pitch |
+| `pano_frame_mapping_test.dart` | Plugin messages to capture log frames |
+| `capture_log_writer_test.dart` | `session.json` and session zip layout |
+| `capture_lab_test.dart` | Capture lab with a fake plugin: start, capture, finish, share |
 | `embed_code_test.dart` | Embed snippet compatibility |
 | `local_store_test.dart` | Persistence |
 | `local_store_schema_test.dart` | Schema header, quarantine and its recovery, owner filter, strict models |

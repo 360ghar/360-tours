@@ -1281,3 +1281,48 @@ Worst 3 by mean truth error — main: 00102 bathroom 0.320° (components 10 + 8)
 | 6 | Seam residual cannot see frames outside the match graph | 00102 bathroom (components 10 + 8): seam residual < 1 px | New `overlap_diff_gray` (true / aligned / seed poses: 1.35 / 2.06 / 4.29 on 00102 bathroom) and `main_component_fraction` (`5141732`) |
 
 **Limits.** Synthetic frames come from one centre of projection, so they show no parallax, and the seed panoramas are low resolution. A frame attached by one edge whose inliers cluster in a small area keeps part of its seed error inside the main component; a per-frame constraint check is M1.3 work. Real captures (mode A, mode B, tripod reference) are the M5 device gate in `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`. NOT-RUN(b): no device capture yet.
+
+## Mobile capture lab and `pano_capture` (WS1 M1.0, M0–M3)
+
+Date: 2026-12-16. Commits on `refactor/untangle-2026-12-15` in `360-tours`: `79a58db` (capture log model), `546f3ef` (pose conversion), `de34b31` (Pigeon API), `e1051f3` (Swift modes A and B), `1d297f4` (Capture lab). Plan: `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`.
+
+| Check | Command (from `mobile/app` unless stated) | Result |
+|---|---|---|
+| App tests | `flutter test` | 430 passed, 1 skipped (existing) — PASS |
+| Plugin tests | `cd packages/pano_capture && flutter test` | 3 passed — PASS |
+| Analyzer | `flutter analyze` (app and plugin) | no issues — PASS |
+| Harness | `./scripts/check_docs_harness.sh`, `dart run scripts/check_architecture.dart` (from `mobile/`) | pass (9 existing size warnings) — PASS |
+| Swift compiles | `flutter build ios --simulator --debug` | built in 444 s (first), 15 s (incremental) — PASS |
+| Golden parity | `test/capture_log_test.dart` | Dart encoder equals `docs/capture-log-v1.example.json` byte for byte — PASS |
+
+**End-to-end contract check** (local, not in CI). A synthetic capture (`00101` kids bedroom, main camera, portrait, 33 frames of 640×480) was fed through the Capture lab controller with a fake plugin that returns the synthetic frames and poses. The lab's zip and the original synthetic folder were both replayed with `uv run python scripts/replay_capture.py <input> --out <dir> --width 2048` in `360ghar-backend`:
+
+| Field | Synthetic folder | Lab zip |
+|---|---|---|
+| mode | `synthetic` | `arkit_main` |
+| frames / components | 33 / [29, 1, 1, 1, 1] | 33 / [29, 1, 1, 1, 1] |
+| pairs kept / rejected | 75 / 37 | 75 / 37 |
+| pose correction mean / max | 0.7456° / 1.5853° | 0.7456° / 1.5853° |
+| seam residual mean / p95 at 8192 | 0.7197 / 2.2927 px | 0.7197 / 2.2927 px |
+| overlap diff (grey) | 2.943 | 2.943 |
+| capture duration | 48.0 s | 48.0 s |
+
+All fields other than `mode` are equal — PASS. The Dart log, the boundary mapping, the zip layout and the backend loader agree.
+
+**Not verified here:** the Swift capture paths on a physical iPhone (ARKit high-resolution frames, ultra-wide photos, exposure/white-balance/focus lock, CoreMotion sign conventions). NOT-RUN(b): needs a device. These are M5.
+
+### M5 device gate (human run, to fill)
+
+Per room: mode A handheld, mode B handheld, mode A on a tripod with a nodal slider. Replay each zip at 8192 px (`uv run python scripts/replay_capture.py <zip> --out <dir>`). Targets: pose correction mean < 1°; tracking good ≥ 95 % (A); median time ≤ 90 s (A) / ≤ 50 s (B); `main_component_fraction` ≥ 0.9. Compare `overlap_diff_gray` only within a room.
+
+| Room | Mode | Phone (model) | Frames | Time (s) | Tracking good | Pose correction mean / max | Main-comp fraction | Overlap diff | Seam mean / p95 | Isolated | Coverage | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Small bedroom | A handheld | | | | | | | | | | | NOT-RUN(b) |
+| Small bedroom | B handheld | | | | | | | | | | | NOT-RUN(b) |
+| Small bedroom | A tripod | | | | | | | | | | | NOT-RUN(b) |
+| Living room | A handheld | | | | | | | | | | | NOT-RUN(b) |
+| Living room | B handheld | | | | | | | | | | | NOT-RUN(b) |
+| Living room | A tripod | | | | | | | | | | | NOT-RUN(b) |
+| Bathroom | A handheld | | | | | | | | | | | NOT-RUN(b) |
+| Bathroom | B handheld | | | | | | | | | | | NOT-RUN(b) |
+| Bathroom | A tripod | | | | | | | | | | | NOT-RUN(b) |
