@@ -22,7 +22,7 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 
 - [x] (2026-12-15) Spike (backend, synthetic frames from seed panoramas): pose-seeded bundle adjustment per connected component reaches 0.13–0.15° mean error from 0.77° seed error. See Surprises.
 - [x] (2026-12-15) Plans written: this file + backend plan.
-- [x] (2026-12-15) Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval): `360ghar-backend/app/services/capture_stitch/`, 47 tests, seed-set evaluation in Artifacts.
+- [x] (2026-12-15) Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval): `360ghar-backend/app/services/capture_stitch/`, 54 tests, seed-set evaluation and a full-size mode-A smoke in Artifacts.
 - [ ] M0 Capture-log model in Dart with golden parity test.
 - [ ] M1 `pano_capture` plugin: Pigeon API, Dart facade + tests.
 - [ ] M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes.
@@ -43,8 +43,12 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 - Observation: `BestOf2NearestMatcher` can return a pair with confidence > 1 and no homography (the refit on inliers fails after the confidence is set). The first gate skipped such pairs, so they reached the bundle adjustment unchecked.
   Evidence: seed set 2026-12-15 — pair (0, 10) of 00103 entrance (confidence 1.06, 23 inliers, `H` = None) froze a 22-frame adjustment at the seed poses (pose correction 0.0, seam residual 22.6 px); in 00101 bathroom one frame moved 12.2°. The gate now rejects a pair it cannot check.
 - Observation: `BundleAdjusterRay` refines focal length even with a zero refinement mask (focal 468.7–471.1 after adjustment, logged 470). The composer uses the logged intrinsics, so the refined rotations did not match. `BundleAdjusterReproj` with a zero mask keeps the intrinsics fixed.
-  Evidence: 20 seed panoramas, main lens — worst main-component error 1.55° (Ray) vs 0.90° (Reproj) on 00103 living room; median mean error 0.135° vs 0.133°.
-- Observation: on synthetic captures the ultra-wide plan (19 frames) forms one component in 20 of 20 seed panoramas; the main-lens plan (25 frames) does in 2 of 20, and 6 of 20 split into two multi-frame components (plain bathroom and bedroom walls). Frames outside the largest component keep seed-level error (0.5–0.9°). Synthetic frames have no parallax, so this is an early signal for M5, not a result.
+  Evidence: 20 seed panoramas, main lens, error in the main-component gauge — median `max_main` 0.102° (Ray) vs 0.078° (Reproj); median mean 0.117° vs 0.123°; worst case the same for both (about 0.9°, a weakly attached frame, see below). The fixed-intrinsics argument is the reason for the switch; the accuracy gain is small.
+- Observation: on synthetic captures the ultra-wide plan (19 frames) forms one component in 20 of 20 seed panoramas; the main-lens plan (25 frames) does in 2 of 20, and 7 of 20 split into two multi-frame components (plain bathroom and bedroom walls). Frames outside the largest component keep seed-level error (0.5–0.9°). The gate is not the cause: on the procedural panorama and on 00102 bathroom and master bedroom, no rejected pair had a homography within 1° of the truth (rejected confident pairs were 2–10° off). The narrow main lens sees less texture per frame, so its homographies are worse. Synthetic frames have no parallax, so this is an early signal for M5, not a result.
+- Observation: alignment was not repeatable. `BestOf2NearestMatcher` draws from OpenCV's global RNG, which `parallel_for_` passes to its workers, so the same capture kept different pairs on different runs.
+  Evidence: 00103 living room, 16 RNG seeds — 8 attached frame 16 to the main component through one edge, (15, 16), whose 24 inliers sit in a small area. The edge cannot fix rotation about that area, so frame 16 kept its seed error (0.91°) inside the main component; in the other 8 runs it was isolated with the same error. `align_frames` now seeds the RNG; a repeatability test pins it. A per-frame constraint check (inlier spread) is M1.3 work.
+- Observation: the first composer estimated block gains on full-resolution placements: 50 s and +3.3 GB for 25 frames of 12 MP at 4096 px wide, and the process was killed at 8192 px. Gains are now estimated on the 1024 px seam copy and applied at full resolution, as OpenCV's stitching pipeline does.
+- Observation: seam residual only measures matched inliers, the same points the adjustment minimises, so it cannot see frames outside the match graph (00102 bathroom: components 10 + 8, seam residual below 1 px). The report now has `overlap_diff_gray`, the mean grey difference where two frames overlap after gain compensation. With true / aligned / seed poses: 2.82 / 3.74 / 14.17 (procedural panorama), 1.35 / 2.06 / 4.29 (00102 bathroom).
 
 ## Decision Log
 
@@ -68,6 +72,10 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
   Rationale: spike evidence above. Date/Author: 2026-12-15 / Claude
 - Decision: `BundleAdjusterReproj` with a zero refinement mask replaces `BundleAdjusterRay`; the gate rejects a pair without a homography and decides both directions of a pair together.
   Rationale: Surprises above. M1.3 inherits both. Date/Author: 2026-12-15 / Claude
+- Decision: `align_frames` seeds OpenCV's RNG (`RNG_SEED = 0`) so one capture always gives one result.
+  Rationale: Surprises above; a gate decision needs repeatable numbers. Date/Author: 2026-12-16 / Claude
+- Decision: the M5 default-mode rule compares `overlap_diff_gray` within each room, and `main_component_fraction` is a target; seam residual is a secondary check.
+  Rationale: seam residual cannot see frames outside the match graph, and its pixel size differs per lens. The overlap difference depends on scene texture, so it is compared only between captures of the same room. Date/Author: 2026-12-16 / Claude
 - Decision: truth error fits the global rotation on the largest component and reports `mean` (all frames) and `max_main` (largest component); the report lists component sizes.
   Rationale: a fit over all frames let isolated seed poses skew the main component by up to 1.5°; the composer places every frame relative to the largest component. Date/Author: 2026-12-15 / Claude
 
@@ -137,8 +145,8 @@ Test `app/test/capture_lab_test.dart` with a fake `PanoCapture`: start → captu
 1. Pose sanity (10 s): in each mode, turn right → yaw rises; tilt up → pitch rises. Fix `kCoreMotionQuatIsDeviceToReference` if mode B fails.
 2. Three rooms (small bedroom, living room, bathroom). Per room: mode A handheld, mode B handheld, mode A on tripod + nodal slider. AirDrop each zip.
 3. On the Mac: `cd 360ghar-backend && uv run python scripts/replay_capture.py <zip> --out <dir>`.
-4. Table per capture: mode, frames, `capture_duration_s`, `tracking_good_fraction`, `pose_correction_deg.mean/max`, `seam_residual_px_at_8192.mean/p95`, isolated, coverage.
-5. Starting targets: pose correction mean < 1°; tracking good ≥ 95 % (A); median time ≤ 90 s (A) / ≤ 50 s (B). Default mode = lower median seam residual; if the other mode's residual is within 20 % and its median time is ≤ 2/3, pick the faster one. Record in the Decision Log.
+4. Table per capture: mode, frames, `capture_duration_s`, `tracking_good_fraction`, `pose_correction_deg.mean/max`, `main_component_fraction`, `overlap_diff_gray`, `seam_residual_px_at_8192.mean/p95`, isolated, coverage.
+5. Starting targets: pose correction mean < 1°; tracking good ≥ 95 % (A); median time ≤ 90 s (A) / ≤ 50 s (B); `main_component_fraction` ≥ 0.9. Default mode = lower `overlap_diff_gray` in most rooms (compare within a room only; the tripod capture of the same room is the floor). If the other mode's overlap difference is within 20 % and its median time is ≤ 2/3, pick the faster one. Seam residual is a secondary check. Record in the Decision Log.
 
 ## Concrete Steps
 
@@ -173,14 +181,16 @@ Spike (2026-12-15, backend venv, OpenCV 5.0.0; 25 frames 480×640, f = 470; jitt
     00103 living: seed mean 0.769° max 1.734° → final mean 0.137° max 0.739° (isolated 10–14)
     00102 + 5° outliers on 3, 20: both isolated, keep seed pose
 
-Seed-set evaluation (2026-12-15, OpenCV 5.0.0, first 20 seed panoramas in sorted order, default noise jitter 1° + drift 2°, replay at 2048 px wide; `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>` in `360ghar-backend`):
+Seed-set evaluation (2026-12-16, OpenCV 5.0.0, deterministic alignment, first 20 seed panoramas in sorted order, default noise jitter 1° + drift 2°, replay at 2048 px wide; `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>` in `360ghar-backend`):
 
-    camera     frames  failed  median truth mean  median max_main  worst max_main  median coverage  median seam mean / worst p95 (px @8192)  median isolated  median s
-    main       25      0       0.110°             0.077°           0.424°          1.0 (min 0.9994) 0.60 / 2.59                                3                3.5
-    ultrawide  19      0       0.049°             0.073°           0.218°          1.0 (min 0.9997) 1.64 / 6.60                                0                6.3
+    camera     frames  failed  truth mean (median / max)  max_main (median / worst)  main-comp fraction (median)  coverage (median / min)  overlap diff (median / max)  seam mean / worst p95 (px @8192)  median s
+    main       25      0       0.122° / 0.320°            0.063° / 0.206°            0.82                         1.0 / 0.9993             3.28 / 5.47                  0.60 / 2.53                       1.9
+    ultrawide  19      0       0.050° / 0.067°            0.071° / 0.189°            1.0                          1.0 / 0.9997             2.35 / 3.41                  1.64 / 6.52                       3.4
 
-    worst 3 by truth mean, main:      00102 bathroom 0.350° (components 10+7), 00102 master bedroom 0.282° (14+5), 00104 bathroom 0.231° (16+5)
-    worst 3 by truth mean, ultrawide: 00102 bathroom 0.069°, 00102 living room 0.063°, 00101 bathroom 0.055° (all one component)
+    worst 3 by truth mean, main:      00102 bathroom 0.320° (components 10+8), 00102 master bedroom 0.267° (13+5), 00104 bathroom 0.223° (16+5)
+    worst 3 by truth mean, ultrawide: 00102 living room 0.067°, 00102 bathroom 0.065°, 00101 bathroom 0.057° (all one component)
+
+Full-size mode-A smoke (2026-12-16, local): 25 frames of 4032×3024 (fx 2843.5, cx 2016.25, cy 1511.75 as in the contract golden), 90° roll (portrait hold), rendered from an 8192 px procedural panorama, replayed at 8192 px wide with `replay_capture`: 14.5 s (align 6.5 s, compose 7.4 s), peak RSS 4.5 GB, one component of 25, coverage 0.9999, truth mean 0.005° / max_main 0.010°, seam residual 0.31 px. A worker for M1.3 needs at least 6 GB of memory per job at this frame size.
 
 Seam residual is in pixels of an 8192 px wide equirect. One frame pixel is about 2.8 px there for the main lens (f = 470) and about 5.2 px for the ultra-wide (f = 250), so the ultra-wide residual is the larger number at the same keypoint noise.
 

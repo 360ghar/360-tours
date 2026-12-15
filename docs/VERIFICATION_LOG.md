@@ -1254,25 +1254,30 @@ its author.
 
 # Verification Log — Capture stitch replay (tours v2 WS1 M1.0)
 
-Date: 2026-12-15. Code: `360ghar-backend/app/services/capture_stitch/` (commits `1dc3a36`..`7243d8b` on `refactor/untangle-2026-12-15`). Plan: `360ghar-backend/docs/superpowers/plans/2026-12-15-capture-replay-harness.md`. Contract: `docs/capture-log-v1.md`.
+Dates: 2026-12-15 and 2026-12-16. Code: `360ghar-backend/app/services/capture_stitch/` (commits `1dc3a36`..`5141732` and later on `refactor/untangle-2026-12-15`). Plan: `360ghar-backend/docs/superpowers/plans/2026-12-15-capture-replay-harness.md`. Contract: `docs/capture-log-v1.md`.
 
-**Tests:** `uv run python -m pytest -q tests/unit/services/capture_stitch/` — 47 passed (with and without the repo conftest). `uv run ruff check app/`, `uv run mypy app/services/capture_stitch/` and `uv run python scripts/validate_docs_contracts.py` pass.
+**Tests:** `uv run python -m pytest -q tests/unit/services/capture_stitch/` — 54 passed (with and without the repo conftest). `uv run ruff check app/`, `uv run mypy app/services/capture_stitch/` and `uv run python scripts/validate_docs_contracts.py` pass.
 
-**Seed-set evaluation.** Synthetic captures from the first 20 seed panoramas (`360ghar-backend/seed_data/hardcoded/properties/`, sorted, 1774×887 WebP, git-ignored), seed noise ±1° jitter + 2° drift, replay at 2048 px wide. Command (in `360ghar-backend`): `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>`. Targets from the plan: median truth error < 0.3°, median coverage ≥ 0.98.
+**Seed-set evaluation** (2026-12-16, deterministic alignment). Synthetic captures from the first 20 seed panoramas (`360ghar-backend/seed_data/hardcoded/properties/`, sorted, 1774×887 WebP, git-ignored), seed noise ±1° jitter + 2° drift, replay at 2048 px wide. Command (in `360ghar-backend`): `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>`. Targets from the plan: median truth error < 0.3°, median coverage ≥ 0.98.
 
-| Camera | Frames | Failed | Median truth error (mean) | Median / worst max_main | Median coverage (min) | Median seam residual mean / worst p95 at 8192 | Status |
-|---|---|---|---|---|---|---|---|
-| main (480×640, f = 470) | 25 | 0 | 0.110° | 0.077° / 0.424° | 1.0 (0.9994) | 0.60 px / 2.59 px | PASS |
-| ultrawide (480×640, f = 250) | 19 | 0 | 0.049° | 0.073° / 0.218° | 1.0 (0.9997) | 1.64 px / 6.60 px | PASS |
+| Camera | Frames | Failed | Truth error mean (median / max) | max_main (median / worst) | Main-component fraction (median) | Coverage (median / min) | Overlap diff, grey (median / max) | Seam residual mean / worst p95 at 8192 | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| main (480×640, f = 470) | 25 | 0 | 0.122° / 0.320° | 0.063° / 0.206° | 0.82 | 1.0 / 0.9993 | 3.28 / 5.47 | 0.60 px / 2.53 px | PASS |
+| ultrawide (480×640, f = 250) | 19 | 0 | 0.050° / 0.067° | 0.071° / 0.189° | 1.0 | 1.0 / 0.9997 | 2.35 / 3.41 | 1.64 px / 6.52 px | PASS |
 
-Worst 3 by mean truth error — main: 00102 bathroom 0.350° (components 10 + 7), 00102 master bedroom 0.282° (14 + 5), 00104 bathroom 0.231° (16 + 5). Ultrawide: 00102 bathroom 0.069°, 00102 living room 0.063°, 00101 bathroom 0.055° (one component each). Seed error before alignment: mean 0.77°.
+Worst 3 by mean truth error — main: 00102 bathroom 0.320° (components 10 + 8), 00102 master bedroom 0.267° (13 + 5), 00104 bathroom 0.223° (16 + 5). Ultrawide: 00102 living room 0.067°, 00102 bathroom 0.065°, 00101 bathroom 0.057° (one component each). Seed error before alignment: mean 0.77°.
 
-**Errors found and fixed during the evaluation** (first run, main lens):
+**Full-size mode-A smoke** (2026-12-16, local, not in CI): 25 frames of 4032×3024 with the contract golden's intrinsics, 90° roll (portrait hold), from an 8192 px procedural panorama, replayed at 8192 px: 14.5 s, peak RSS 4.5 GB, one component, coverage 0.9999, truth mean 0.005°, seam residual 0.31 px — PASS. CI runs a reduced version (`test_replay_mode_a_shape`).
+
+**Errors found and fixed:**
 
 | # | Error | Evidence | Fix |
 |---|---|---|---|
 | 1 | A pair with confidence > 1 and no homography skipped the pose-prior gate and entered the bundle adjustment | 00103 entrance: pair (0, 10), `H` = None; the 22-frame adjustment stayed at the seed poses (pose correction 0.0°, seam residual 22.6 px, truth 0.769°). 00101 bathroom: one frame moved 12.2° | `align._gate_pairs` rejects a pair without a 3×3 homography and decides both directions together (`69056e7`) |
-| 2 | `BundleAdjusterRay` refined focal length despite a zero refinement mask | focal 468.7–471.1 after adjustment, logged 470; worst main-component error 1.55° | `BundleAdjusterReproj` with a zero mask (`69056e7`); worst 0.90°, then 0.42° with fix 1 |
+| 2 | `BundleAdjusterRay` refined focal length despite a zero refinement mask, but the composer uses the logged intrinsics | focal 468.7–471.1 after adjustment, logged 470. In the main-component gauge: median max_main 0.102° (Ray) vs 0.078° (Reproj) | `BundleAdjusterReproj` with a zero mask (`69056e7`) |
 | 3 | Truth error fitted the global rotation on all frames, so isolated seed poses skewed main-component frames up to 1.5° | 00101 kids bedroom: max 1.54° with an all-frame fit, 0.18° with a main-component fit | Fit on the largest component; report `max_main` and `components` (`d73ce28`) |
+| 4 | Alignment was not repeatable: OpenCV's matcher draws from the global RNG | 00103 living room, 16 RNG seeds: 8 runs attached a weakly constrained frame to the main component (max_main 0.91° vs 0.05°) | `align_frames` seeds the RNG; `test_alignment_is_repeatable` (`8cac65b`) |
+| 5 | Block gains were estimated on full-resolution placements | 25 × 12 MP frames: 50 s and +3.3 GB at 4096 px; killed (exit 137) at 8192 px | Gains estimated on the 1024 px seam copy, applied at full resolution (`5141732`) |
+| 6 | Seam residual cannot see frames outside the match graph | 00102 bathroom (components 10 + 8): seam residual < 1 px | New `overlap_diff_gray` (true / aligned / seed poses: 1.35 / 2.06 / 4.29 on 00102 bathroom) and `main_component_fraction` (`5141732`) |
 
-**Limits.** Synthetic frames come from one centre of projection, so they show no parallax, and the seed panoramas are low resolution. Real captures (mode A, mode B, tripod reference) are the M5 device gate in `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`. NOT-RUN(b): no device capture yet.
+**Limits.** Synthetic frames come from one centre of projection, so they show no parallax, and the seed panoramas are low resolution. A frame attached by one edge whose inliers cluster in a small area keeps part of its seed error inside the main component; a per-frame constraint check is M1.3 work. Real captures (mode A, mode B, tripod reference) are the M5 device gate in `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`. NOT-RUN(b): no device capture yet.
