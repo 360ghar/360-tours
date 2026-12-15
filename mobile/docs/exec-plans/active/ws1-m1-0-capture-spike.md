@@ -23,7 +23,8 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 - [x] (2026-12-15) Spike (backend, synthetic frames from seed panoramas): pose-seeded bundle adjustment per connected component reaches 0.13–0.15° mean error from 0.77° seed error. See Surprises.
 - [x] (2026-12-15) Plans written: this file + backend plan.
 - [x] (2026-12-15) Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval): `360ghar-backend/app/services/capture_stitch/`, 54 tests, seed-set evaluation and a full-size mode-A smoke in Artifacts.
-- [ ] M0 Capture-log model in Dart with golden parity test.
+- [x] (2026-12-16) M0 Capture-log model in Dart with golden parity test (`capture_log.dart`, `test/capture_log_test.dart`, 5 tests).
+- [x] (2026-12-16) M0b Pose conversion (`pose_conversion.dart`, `test/pose_conversion_test.dart`, 11 tests; all ExecPlan cases pass as hand-checked).
 - [ ] M1 `pano_capture` plugin: Pigeon API, Dart facade + tests.
 - [ ] M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes.
 - [ ] M3 Capture lab screen + writer + share; widget test.
@@ -72,6 +73,8 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
   Rationale: spike evidence above. Date/Author: 2026-12-15 / Claude
 - Decision: `BundleAdjusterReproj` with a zero refinement mask replaces `BundleAdjusterRay`; the gate rejects a pair without a homography and decides both directions of a pair together.
   Rationale: Surprises above. M1.3 inherits both. Date/Author: 2026-12-15 / Claude
+- Decision: one quaternion type, `Quat` in `pose_conversion.dart`; the capture log uses it for `orientation_quat` (no separate `CaptureLogQuat`). The capture log has no distortion class: M1.0 always writes `distortion: null`.
+  Rationale: one type for the conversion and the log; YAGNI for distortion until M1.3. Date/Author: 2026-12-16 / Claude
 - Decision: `align_frames` seeds OpenCV's RNG (`RNG_SEED = 0`) so one capture always gives one result.
   Rationale: Surprises above; a gate decision needs repeatable numbers. Date/Author: 2026-12-16 / Claude
 - Decision: the M5 default-mode rule compares `overlap_diff_gray` within each room, and `main_component_fraction` is a target; seam residual is a secondary check.

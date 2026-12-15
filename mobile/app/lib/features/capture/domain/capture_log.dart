@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'pose_conversion.dart';
+
 /// Capture log v1 (`tours360.capture-log/1`): the per-session record the
 /// Capture lab writes next to its JPEG frames. The backend replay harness
 /// (`360ghar-backend/scripts/replay_capture.py`) reads it.
@@ -55,11 +57,11 @@ class CaptureLogDevice {
   });
 
   Map<String, Object?> toJson() => {
-        'platform': platform,
-        'model': model,
-        'os_version': osVersion,
-        'app_version': appVersion,
-      };
+    'platform': platform,
+    'model': model,
+    'os_version': osVersion,
+    'app_version': appVersion,
+  };
 }
 
 /// The planned shot this frame answers (`null` for an unplanned frame).
@@ -75,10 +77,10 @@ class CaptureLogTarget {
   });
 
   Map<String, Object?> toJson() => {
-        'index': index,
-        'yaw_deg': yawDeg,
-        'pitch_deg': pitchDeg,
-      };
+    'index': index,
+    'yaw_deg': yawDeg,
+    'pitch_deg': pitchDeg,
+  };
 }
 
 /// Pinhole intrinsics in pixels of the stored image.
@@ -98,24 +100,6 @@ class CaptureLogIntrinsics {
   Map<String, Object?> toJson() => {'fx': fx, 'fy': fy, 'cx': cx, 'cy': cy};
 }
 
-/// Unit quaternion `{w, x, y, z}`, camera-to-world, log convention (ARKit
-/// camera axes: x right, y up, looks along -z; world y up).
-class CaptureLogQuat {
-  final double w;
-  final double x;
-  final double y;
-  final double z;
-
-  const CaptureLogQuat({
-    required this.w,
-    required this.x,
-    required this.y,
-    required this.z,
-  });
-
-  Map<String, Object?> toJson() => {'w': w, 'x': x, 'y': y, 'z': z};
-}
-
 class CaptureLogPosition {
   final double x;
   final double y;
@@ -127,7 +111,8 @@ class CaptureLogPosition {
 }
 
 class CaptureLogPose {
-  final CaptureLogQuat orientation;
+  /// Camera-to-world, log convention (see `pose_conversion.dart`).
+  final Quat orientation;
 
   /// Metres in the session's world frame; `null` without 6-DoF tracking.
   final CaptureLogPosition? position;
@@ -142,11 +127,16 @@ class CaptureLogPose {
   });
 
   Map<String, Object?> toJson() => {
-        'orientation_quat': orientation.toJson(),
-        'position_m': position?.toJson(),
-        'tracking_quality': trackingQuality.wire,
-        'tracking_backend': trackingBackend.wire,
-      };
+    'orientation_quat': {
+      'w': orientation.w,
+      'x': orientation.x,
+      'y': orientation.y,
+      'z': orientation.z,
+    },
+    'position_m': position?.toJson(),
+    'tracking_quality': trackingQuality.wire,
+    'tracking_backend': trackingBackend.wire,
+  };
 }
 
 class CaptureLogExposure {
@@ -160,8 +150,11 @@ class CaptureLogExposure {
     required this.locked,
   });
 
-  Map<String, Object?> toJson() =>
-      {'duration_s': durationS, 'iso': iso, 'locked': locked};
+  Map<String, Object?> toJson() => {
+    'duration_s': durationS,
+    'iso': iso,
+    'locked': locked,
+  };
 }
 
 class CaptureLogWhiteBalance {
@@ -210,18 +203,18 @@ class CaptureLogFrame {
       'frames/${index.toString().padLeft(4, '0')}.jpg';
 
   Map<String, Object?> toJson() => {
-        'index': index,
-        'file': file,
-        'target': target?.toJson(),
-        'timestamp_s': timestampS,
-        'resolution': [width, height],
-        'intrinsics': intrinsics.toJson(),
-        // Reserved for a lens-distortion table (M1.3); M1.0 always writes null.
-        'distortion': null,
-        'pose': pose.toJson(),
-        'exposure': exposure?.toJson(),
-        'white_balance': whiteBalance?.toJson(),
-      };
+    'index': index,
+    'file': file,
+    'target': target?.toJson(),
+    'timestamp_s': timestampS,
+    'resolution': [width, height],
+    'intrinsics': intrinsics.toJson(),
+    // Reserved for a lens-distortion table (M1.3); M1.0 always writes null.
+    'distortion': null,
+    'pose': pose.toJson(),
+    'exposure': exposure?.toJson(),
+    'white_balance': whiteBalance?.toJson(),
+  };
 }
 
 class CaptureLog {
@@ -242,13 +235,13 @@ class CaptureLog {
   });
 
   Map<String, Object?> toJson() => {
-        'schema': kCaptureLogSchema,
-        'session_id': sessionId,
-        'created_at': _isoSeconds(createdAt),
-        'mode': mode.wire,
-        'device': device.toJson(),
-        'frames': [for (final f in frames) f.toJson()],
-      };
+    'schema': kCaptureLogSchema,
+    'session_id': sessionId,
+    'created_at': _isoSeconds(createdAt),
+    'mode': mode.wire,
+    'device': device.toJson(),
+    'frames': [for (final f in frames) f.toJson()],
+  };
 }
 
 /// The exact bytes of `session.json`: 2-space indent and a trailing newline.

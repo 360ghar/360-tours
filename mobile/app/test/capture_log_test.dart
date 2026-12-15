@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/features/capture/domain/capture_log.dart';
+import 'package:tours360/features/capture/domain/pose_conversion.dart';
 
 /// Capture log v1 parity: the Dart encoder must reproduce the contract golden
 /// byte for byte. Three copies must stay identical:
@@ -17,76 +18,73 @@ const _intrinsics = CaptureLogIntrinsics(
 );
 
 CaptureLog _goldenSession() => CaptureLog(
-      sessionId: '3f1c2a9e-5b7d-4e21-9c0a-6d8e2f4b1a77',
-      createdAt: DateTime.utc(2026, 12, 15, 10, 30),
-      mode: CaptureLogMode.arkitMain,
-      device: const CaptureLogDevice(
-        platform: 'ios',
-        model: 'iPhone16,1',
-        osVersion: '26.5',
-        appVersion: '1.0.0+1',
+  sessionId: '3f1c2a9e-5b7d-4e21-9c0a-6d8e2f4b1a77',
+  createdAt: DateTime.utc(2026, 12, 15, 10, 30),
+  mode: CaptureLogMode.arkitMain,
+  device: const CaptureLogDevice(
+    platform: 'ios',
+    model: 'iPhone16,1',
+    osVersion: '26.5',
+    appVersion: '1.0.0+1',
+  ),
+  frames: [
+    CaptureLogFrame(
+      index: 0,
+      file: CaptureLogFrame.fileForIndex(0),
+      target: const CaptureLogTarget(index: 0, yawDeg: 0, pitchDeg: 0),
+      timestampS: 0,
+      width: 4032,
+      height: 3024,
+      intrinsics: _intrinsics,
+      pose: const CaptureLogPose(
+        orientation: Quat(w: 1, x: 0, y: 0, z: 0),
+        position: CaptureLogPosition(x: 0, y: 0, z: 0),
+        trackingQuality: TrackingQuality.good,
+        trackingBackend: TrackingBackend.arkit,
       ),
-      frames: [
-        CaptureLogFrame(
-          index: 0,
-          file: CaptureLogFrame.fileForIndex(0),
-          target: const CaptureLogTarget(index: 0, yawDeg: 0, pitchDeg: 0),
-          timestampS: 0,
-          width: 4032,
-          height: 3024,
-          intrinsics: _intrinsics,
-          pose: const CaptureLogPose(
-            orientation: CaptureLogQuat(w: 1, x: 0, y: 0, z: 0),
-            position: CaptureLogPosition(x: 0, y: 0, z: 0),
-            trackingQuality: TrackingQuality.good,
-            trackingBackend: TrackingBackend.arkit,
-          ),
-          exposure: const CaptureLogExposure(
-            durationS: 0.0166667,
-            iso: 320,
-            locked: true,
-          ),
-          whiteBalance: const CaptureLogWhiteBalance(
-            gainsRgb: [1.85, 1, 1.62],
-            locked: true,
-          ),
-        ),
-        CaptureLogFrame(
-          index: 1,
-          file: CaptureLogFrame.fileForIndex(1),
-          target: null,
-          timestampS: 3.25,
-          width: 4032,
-          height: 3024,
-          intrinsics: _intrinsics,
-          pose: const CaptureLogPose(
-            orientation: CaptureLogQuat(
-              w: 0.9238795,
-              x: 0,
-              y: -0.3826834,
-              z: 0,
-            ),
-            position: null,
-            trackingQuality: TrackingQuality.limited,
-            trackingBackend: TrackingBackend.arkit,
-          ),
-          exposure: null,
-          whiteBalance: null,
-        ),
-      ],
-    );
+      exposure: const CaptureLogExposure(
+        durationS: 0.0166667,
+        iso: 320,
+        locked: true,
+      ),
+      whiteBalance: const CaptureLogWhiteBalance(
+        gainsRgb: [1.85, 1, 1.62],
+        locked: true,
+      ),
+    ),
+    CaptureLogFrame(
+      index: 1,
+      file: CaptureLogFrame.fileForIndex(1),
+      target: null,
+      timestampS: 3.25,
+      width: 4032,
+      height: 3024,
+      intrinsics: _intrinsics,
+      pose: const CaptureLogPose(
+        orientation: Quat(w: 0.9238795, x: 0, y: -0.3826834, z: 0),
+        position: null,
+        trackingQuality: TrackingQuality.limited,
+        trackingBackend: TrackingBackend.arkit,
+      ),
+      exposure: null,
+      whiteBalance: null,
+    ),
+  ],
+);
 
 void main() {
-  final fixture =
-      File('test/fixtures/capture_log_v1_example.json').readAsStringSync();
+  final fixture = File(
+    'test/fixtures/capture_log_v1_example.json',
+  ).readAsStringSync();
 
   test('encoder reproduces the contract golden byte for byte', () {
     expect(encodeCaptureLog(_goldenSession()), fixture);
   });
 
   test('app fixture equals the contract golden', () {
-    final golden =
-        File('../../docs/capture-log-v1.example.json').readAsStringSync();
+    final golden = File(
+      '../../docs/capture-log-v1.example.json',
+    ).readAsStringSync();
     expect(fixture, golden);
   });
 
