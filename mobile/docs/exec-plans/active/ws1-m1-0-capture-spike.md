@@ -22,7 +22,7 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 
 - [x] (2026-12-15) Spike (backend, synthetic frames from seed panoramas): pose-seeded bundle adjustment per connected component reaches 0.13–0.15° mean error from 0.77° seed error. See Surprises.
 - [x] (2026-12-15) Plans written: this file + backend plan.
-- [ ] Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval).
+- [x] (2026-12-15) Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval): `360ghar-backend/app/services/capture_stitch/`, 47 tests, seed-set evaluation in Artifacts.
 - [ ] M0 Capture-log model in Dart with golden parity test.
 - [ ] M1 `pano_capture` plugin: Pigeon API, Dart facade + tests.
 - [ ] M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes.
@@ -40,6 +40,11 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 - Observation: seed panoramas are git-ignored and only 1774×887 — CI tests use a procedural panorama instead; seeds are a local evaluation set.
 - Observation: existing plugins (`lidar_scanner`, `insta360_capture`) use hand-written MethodChannels and have no Dart tests.
 - Observation: the `archive` package is already in `pubspec.lock` (via `image`); adding it as a direct dependency costs no new download.
+- Observation: `BestOf2NearestMatcher` can return a pair with confidence > 1 and no homography (the refit on inliers fails after the confidence is set). The first gate skipped such pairs, so they reached the bundle adjustment unchecked.
+  Evidence: seed set 2026-12-15 — pair (0, 10) of 00103 entrance (confidence 1.06, 23 inliers, `H` = None) froze a 22-frame adjustment at the seed poses (pose correction 0.0, seam residual 22.6 px); in 00101 bathroom one frame moved 12.2°. The gate now rejects a pair it cannot check.
+- Observation: `BundleAdjusterRay` refines focal length even with a zero refinement mask (focal 468.7–471.1 after adjustment, logged 470). The composer uses the logged intrinsics, so the refined rotations did not match. `BundleAdjusterReproj` with a zero mask keeps the intrinsics fixed.
+  Evidence: 20 seed panoramas, main lens — worst main-component error 1.55° (Ray) vs 0.90° (Reproj) on 00103 living room; median mean error 0.135° vs 0.133°.
+- Observation: on synthetic captures the ultra-wide plan (19 frames) forms one component in 20 of 20 seed panoramas; the main-lens plan (25 frames) does in 2 of 20, and 6 of 20 split into two multi-frame components (plain bathroom and bedroom walls). Frames outside the largest component keep seed-level error (0.5–0.9°). Synthetic frames have no parallax, so this is an early signal for M5, not a result.
 
 ## Decision Log
 
@@ -61,6 +66,10 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
   Rationale: dev tool; TestFlight builds for the gate pass the define. Date/Author: 2026-12-15 / Claude
 - Decision: bundle adjustment runs per connected component; isolated frames keep the seed pose (backend plan Task 4).
   Rationale: spike evidence above. Date/Author: 2026-12-15 / Claude
+- Decision: `BundleAdjusterReproj` with a zero refinement mask replaces `BundleAdjusterRay`; the gate rejects a pair without a homography and decides both directions of a pair together.
+  Rationale: Surprises above. M1.3 inherits both. Date/Author: 2026-12-15 / Claude
+- Decision: truth error fits the global rotation on the largest component and reports `mean` (all frames) and `max_main` (largest component); the report lists component sizes.
+  Rationale: a fit over all frames let isolated seed poses skew the main component by up to 1.5°; the composer places every frame relative to the largest component. Date/Author: 2026-12-15 / Claude
 
 ## Outcomes & Retrospective
 
@@ -163,6 +172,17 @@ Spike (2026-12-15, backend venv, OpenCV 5.0.0; 25 frames 480×640, f = 470; jitt
     00102 living: seed mean 0.769° max 1.734° → final mean 0.152° max 0.573° (isolated 12, 13, 14)
     00103 living: seed mean 0.769° max 1.734° → final mean 0.137° max 0.739° (isolated 10–14)
     00102 + 5° outliers on 3, 20: both isolated, keep seed pose
+
+Seed-set evaluation (2026-12-15, OpenCV 5.0.0, first 20 seed panoramas in sorted order, default noise jitter 1° + drift 2°, replay at 2048 px wide; `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>` in `360ghar-backend`):
+
+    camera     frames  failed  median truth mean  median max_main  worst max_main  median coverage  median seam mean / worst p95 (px @8192)  median isolated  median s
+    main       25      0       0.110°             0.077°           0.424°          1.0 (min 0.9994) 0.60 / 2.59                                3                3.5
+    ultrawide  19      0       0.049°             0.073°           0.218°          1.0 (min 0.9997) 1.64 / 6.60                                0                6.3
+
+    worst 3 by truth mean, main:      00102 bathroom 0.350° (components 10+7), 00102 master bedroom 0.282° (14+5), 00104 bathroom 0.231° (16+5)
+    worst 3 by truth mean, ultrawide: 00102 bathroom 0.069°, 00102 living room 0.063°, 00101 bathroom 0.055° (all one component)
+
+Seam residual is in pixels of an 8192 px wide equirect. One frame pixel is about 2.8 px there for the main lens (f = 470) and about 5.2 px for the ultra-wide (f = 250), so the ultra-wide residual is the larger number at the same keypoint noise.
 
 ## Interfaces and Dependencies
 

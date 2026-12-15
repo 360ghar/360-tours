@@ -117,7 +117,7 @@ Have (360G) / competitor-only / gap. **Gaps (no competitor does it well):**
 - Detection/blur: Grounding DINO (Apache); **EgoBlur** (Apache, faces + plates).
 - Inpaint: **LaMa** (Apache) for nadir and small holes on cube faces. FLUX.2-klein-4B (Apache) as base for own 360/edit LoRA.
 - Floor plan: vision-LLM → strict JSON (pattern: `Nyxera0x/blueprint` Claude skill, MIT); Blender headless worker (`bpy` 5.3 needs Python 3.13 → separate container); Cycles equirect camera; Infinigen (BSD-3), Holodeck (Apache) for furnishing ideas; SpatialGen (code MIT, weights OpenRAIL-M).
-- Stitching: OpenCV detail API (BundleAdjusterRay seeded by poses, pair mask, GraphCut seams, MultiBand, BlocksGain). `opencv_dart` wraps only high-level `Stitcher`. Hugin CLI (GPLv2) seeded pipeline as server fallback.
+- Stitching: OpenCV detail API (BundleAdjusterReproj with fixed intrinsics seeded by poses — `BundleAdjusterRay` refines focal length whatever the refinement mask says, found 2026-12-15; pair mask, GraphCut seams, MultiBand, BlocksGain). `opencv_dart` wraps only high-level `Stitcher`. Hugin CLI (GPLv2) seeded pipeline as server fallback.
 - Viewers: PSV 5.15 (tiles adapters, VirtualTour); R3F 9.8 + @react-three/xr 6.6 + Spark for XR; PlayCanvas/SuperSplat viewer; Pannellum JSON as reference.
 - MCP/skills (internal tooling): Atlas MCP + `worldlabsai/skills`; Blender Lab MCP (official, GPL); `ahujasid/mcp-for-blender` (39k★); LichtFeld MCP; Unity `CoplayDev/unity-mcp`; Unreal `ChiR24/Unreal_mcp`; `cloudinary/mcp-servers`; fal + Replicate hosted MCP. None for COLMAP or Skybox.
 
@@ -134,6 +134,6 @@ Have (360G) / competitor-only / gap. **Gaps (no competitor does it well):**
 - Shot plans (calc, portrait, 30 % overlap): **A** main lens + ARKit: 10 / 7 / 7 / zenith / nadir = 26 shots, 65–90 s. **B** ultra-wide + gyro: 6 / 4 / 4 = 14 shots, 35–50 s.
 - Parallax: at 8192 px width, error ≈ 1304·b/Z px. 1 cm at 1 m = 13 px. Body rotation (~22 cm) = ~285 px. Warn > 2 cm, block > 4 cm (windowed, not absolute).
 - Settings: lock AE/AWB; 50 Hz antibanding (India); pin one physical lens; no stabilisation; meter 3–4 horizon directions, lock ~0.7 EV under mean.
-- Split: on device = pose reprojection 4096×2048 + coverage map + low-res ORB residual → re-shoot while standing. Cloud = SIFT, pose-predicted pair mask, reject pairs > 3° from prior, `BundleAdjusterRay` seeded, keep unmatched frames at seed pose, BlocksGain → GraphCut → MultiBand, LaMa nadir with stored fill mask → 8192×4096.
+- Split: on device = pose reprojection 4096×2048 + coverage map + low-res ORB residual → re-shoot while standing. Cloud = SIFT, pose-predicted pair mask, reject pairs > 3° from prior, `BundleAdjusterReproj` (intrinsics fixed) seeded, keep unmatched frames at seed pose, BlocksGain → GraphCut → MultiBand, LaMa nadir with stored fill mask → 8192×4096.
 - Resolution ceiling ≈ 2π·fx: 12 MP main ~19K px; ultra-wide ~9.5K; current 2048 output wastes most of it.
 - Device matrix: iPhone SE 3, 11, 13, 15, 16 Pro; Pixel 8a, Galaxy A35, S24, Redmi Note 13/14, 4 GB budget phone. Tests: body rotation, blank walls, tiles/jaali, glossy floors, bright windows, 50 Hz banding, fans/people, low light, VIO faults, lens switching, EXIF orientation, heat/memory/background, poles. Ground truth: tripod + nodal slider.

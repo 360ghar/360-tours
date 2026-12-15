@@ -1251,3 +1251,28 @@ and every failure has one root cause — the local test database's `visit_status
 member rename in `app/models/enums.py` are uncommitted work in progress on the visits/engagement
 surfaces, untouched by this change; applying the migration to the local test database is left to
 its author.
+
+# Verification Log — Capture stitch replay (tours v2 WS1 M1.0)
+
+Date: 2026-12-15. Code: `360ghar-backend/app/services/capture_stitch/` (commits `1dc3a36`..`7243d8b` on `refactor/untangle-2026-12-15`). Plan: `360ghar-backend/docs/superpowers/plans/2026-12-15-capture-replay-harness.md`. Contract: `docs/capture-log-v1.md`.
+
+**Tests:** `uv run python -m pytest -q tests/unit/services/capture_stitch/` — 47 passed (with and without the repo conftest). `uv run ruff check app/`, `uv run mypy app/services/capture_stitch/` and `uv run python scripts/validate_docs_contracts.py` pass.
+
+**Seed-set evaluation.** Synthetic captures from the first 20 seed panoramas (`360ghar-backend/seed_data/hardcoded/properties/`, sorted, 1774×887 WebP, git-ignored), seed noise ±1° jitter + 2° drift, replay at 2048 px wide. Command (in `360ghar-backend`): `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>`. Targets from the plan: median truth error < 0.3°, median coverage ≥ 0.98.
+
+| Camera | Frames | Failed | Median truth error (mean) | Median / worst max_main | Median coverage (min) | Median seam residual mean / worst p95 at 8192 | Status |
+|---|---|---|---|---|---|---|---|
+| main (480×640, f = 470) | 25 | 0 | 0.110° | 0.077° / 0.424° | 1.0 (0.9994) | 0.60 px / 2.59 px | PASS |
+| ultrawide (480×640, f = 250) | 19 | 0 | 0.049° | 0.073° / 0.218° | 1.0 (0.9997) | 1.64 px / 6.60 px | PASS |
+
+Worst 3 by mean truth error — main: 00102 bathroom 0.350° (components 10 + 7), 00102 master bedroom 0.282° (14 + 5), 00104 bathroom 0.231° (16 + 5). Ultrawide: 00102 bathroom 0.069°, 00102 living room 0.063°, 00101 bathroom 0.055° (one component each). Seed error before alignment: mean 0.77°.
+
+**Errors found and fixed during the evaluation** (first run, main lens):
+
+| # | Error | Evidence | Fix |
+|---|---|---|---|
+| 1 | A pair with confidence > 1 and no homography skipped the pose-prior gate and entered the bundle adjustment | 00103 entrance: pair (0, 10), `H` = None; the 22-frame adjustment stayed at the seed poses (pose correction 0.0°, seam residual 22.6 px, truth 0.769°). 00101 bathroom: one frame moved 12.2° | `align._gate_pairs` rejects a pair without a 3×3 homography and decides both directions together (`69056e7`) |
+| 2 | `BundleAdjusterRay` refined focal length despite a zero refinement mask | focal 468.7–471.1 after adjustment, logged 470; worst main-component error 1.55° | `BundleAdjusterReproj` with a zero mask (`69056e7`); worst 0.90°, then 0.42° with fix 1 |
+| 3 | Truth error fitted the global rotation on all frames, so isolated seed poses skewed main-component frames up to 1.5° | 00101 kids bedroom: max 1.54° with an all-frame fit, 0.18° with a main-component fit | Fit on the largest component; report `max_main` and `components` (`d73ce28`) |
+
+**Limits.** Synthetic frames come from one centre of projection, so they show no parallax, and the seed panoramas are low resolution. Real captures (mode A, mode B, tripod reference) are the M5 device gate in `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`. NOT-RUN(b): no device capture yet.
