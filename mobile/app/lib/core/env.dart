@@ -13,6 +13,7 @@ class Env {
   static const _spatialAiEnabledDefine = String.fromEnvironment(
     'SPATIAL_AI_ENABLED',
   );
+  static const _captureLabDefine = String.fromEnvironment('CAPTURE_LAB');
 
   static Map<String, String>? _fileValues;
 
@@ -67,6 +68,11 @@ class Env {
   static bool get spatialAiEnabled =>
       _resolve(_spatialAiEnabledDefine, 'SPATIAL_AI_ENABLED', 'false') ==
       'true';
+
+  /// Shows the Capture lab (tours v2 WS1 M1.0 dev tool) in release builds.
+  /// Debug builds always show it.
+  static bool get captureLab =>
+      _resolve(_captureLabDefine, 'CAPTURE_LAB', 'false') == 'true';
 
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;

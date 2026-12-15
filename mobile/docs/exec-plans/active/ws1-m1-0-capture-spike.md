@@ -25,9 +25,9 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
 - [x] (2026-12-15) Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval): `360ghar-backend/app/services/capture_stitch/`, 54 tests, seed-set evaluation and a full-size mode-A smoke in Artifacts.
 - [x] (2026-12-16) M0 Capture-log model in Dart with golden parity test (`capture_log.dart`, `test/capture_log_test.dart`, 5 tests).
 - [x] (2026-12-16) M0b Pose conversion (`pose_conversion.dart`, `test/pose_conversion_test.dart`, 11 tests; all ExecPlan cases pass as hand-checked).
-- [ ] M1 `pano_capture` plugin: Pigeon API, Dart facade + tests.
-- [ ] M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes.
-- [ ] M3 Capture lab screen + writer + share; widget test.
+- [x] (2026-12-16) M1 `pano_capture` plugin: Pigeon API, Dart facade + tests (3 tests).
+- [x] (2026-12-16) M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes (first build 444 s, incremental 15 s). Not run on a device yet (M5).
+- [x] (2026-12-16) M3 Capture lab screen, controller, writer, boundary mapping, share (`capture_lab_test.dart` 6, `pano_frame_mapping_test.dart` 8, `capture_log_writer_test.dart` 3). App suite 430 pass.
 - [ ] M4 Docs: native-plugins.md, feature-map.md, VERIFICATION_LOG.md.
 - [ ] M5 Device gate on physical iPhones (human run) and default-mode decision.
 
@@ -75,6 +75,18 @@ Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-sh
   Rationale: Surprises above. M1.3 inherits both. Date/Author: 2026-12-15 / Claude
 - Decision: one quaternion type, `Quat` in `pose_conversion.dart`; the capture log uses it for `orientation_quat` (no separate `CaptureLogQuat`). The capture log has no distortion class: M1.0 always writes `distortion: null`.
   Rationale: one type for the conversion and the log; YAGNI for distortion until M1.3. Date/Author: 2026-12-16 / Claude
+- Decision: `checkCapability` also returns `DeviceMsg` (`platform`, `model` = machine identifier such as `iPhone16,1`, `osVersion`, `appVersion` = `<short>+<build>`), an addition to the pinned Pigeon definitions.
+  Rationale: the capture log needs the exact phone for the device matrix; the app has no device-info package and Dart cannot read the machine identifier. Date/Author: 2026-12-16 / Claude
+- Decision: mode A `startSession` returns the streaming frame's intrinsics at the streaming resolution, not values scaled to the still size; every `FrameMsg` carries the intrinsics of the stored image, scaled from `camera.imageResolution` to the captured buffer.
+  Rationale: no API reports the high-resolution still size before the first shot; both formats are 4:3 from the same sensor, so the field of view for planning is the same. Date/Author: 2026-12-16 / Claude
+- Decision: mode B re-encodes each photo from `cgImageRepresentation()` (sensor-native grid) and takes the CoreMotion sample closest to `photo.timestamp` (host clock). A gap over 50 ms marks the pose `limited`; over 0.5 s the newest sample is used.
+  Rationale: guarantees EXIF orientation 1 whatever the connection rotation does, and ties the pose to the shutter, not to the button press. Date/Author: 2026-12-16 / Claude
+- Decision: Lock also locks focus when the device supports it; stop returns exposure, white balance and focus to continuous auto.
+  Rationale: focus breathing changes the field of view between frames, and mode B uses one field of view for all frames. Date/Author: 2026-12-16 / Claude
+- Decision: mode B photos use `photoQualityPrioritization = .balanced` (output maximum `.quality`).
+  Rationale: avoids multi-frame fusion delay per shot; M5 measures capture time. Date/Author: 2026-12-16 / Claude
+- Decision: the lab writes `exposure: null` unless both duration and ISO are > 0, and frame times count from the first pose after start (clamped at 0).
+  Rationale: the backend contract requires both values > 0; the first pose marks the session start, so `capture_duration_s` includes the time to the first shot. Date/Author: 2026-12-16 / Claude
 - Decision: `align_frames` seeds OpenCV's RNG (`RNG_SEED = 0`) so one capture always gives one result.
   Rationale: Surprises above; a gate decision needs repeatable numbers. Date/Author: 2026-12-16 / Claude
 - Decision: the M5 default-mode rule compares `overlap_diff_gray` within each room, and `main_component_fraction` is a target; seam residual is a secondary check.

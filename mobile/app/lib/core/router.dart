@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import '../features/analytics/presentation/analytics_screen.dart';
 import '../features/assets/presentation/asset_detail_screen.dart';
 import '../features/assets/presentation/asset_list_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
+import '../features/capture/presentation/capture_lab_screen.dart';
 import '../features/capture/presentation/capture_screen.dart';
 import '../features/lidar/presentation/lidar_scan_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -16,6 +18,7 @@ import '../features/tours/presentation/floor_plan_screen.dart';
 import '../features/tours/presentation/hotspot_editor_screen.dart';
 import '../features/tours/presentation/room_list_screen.dart';
 import '../features/viewer/presentation/viewer_screen.dart';
+import 'env.dart';
 import 'models/models.dart';
 import 'providers.dart';
 
@@ -83,19 +86,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/capture',
         pageBuilder: (_, state) => MaterialPage(
           fullscreenDialog: true,
-          child: CaptureScreen(
-            assetId: state.uri.queryParameters['assetId'],
-          ),
+          child: CaptureScreen(assetId: state.uri.queryParameters['assetId']),
         ),
       ),
-      GoRoute(
-        path: '/lidar',
-        builder: (_, _) => const LidarScanScreen(),
-      ),
-      GoRoute(
-        path: '/settings',
-        builder: (_, _) => const SettingsScreen(),
-      ),
+      GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+      if (kDebugMode || Env.captureLab)
+        GoRoute(
+          path: '/capture-lab',
+          builder: (_, _) => const CaptureLabScreen(),
+        ),
       GoRoute(
         path: '/asset/:id',
         builder: (_, state) =>
@@ -103,9 +103,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: 'view',
-            builder: (_, state) => ViewerScreen(
-              assetId: state.pathParameters['id']!,
-            ),
+            builder: (_, state) =>
+                ViewerScreen(assetId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'share',
@@ -148,8 +147,6 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
-    );
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }
