@@ -19,6 +19,13 @@ extension _Pipelines on UploadQueue {
     return _Step.progressed;
   }
 
+  Future<_Step> _pollLater(Map<String, dynamic> job, Duration delay) async {
+    job['lastError'] = null;
+    await _saveProgress(job);
+    Timer(delay, pump);
+    return _Step.errored;
+  }
+
   Future<_Step> _advanceAsset(Map<String, dynamic> job, ScanAsset asset) async {
     try {
       _resetIfPresignStale(job);
@@ -214,9 +221,7 @@ extension _Pipelines on UploadQueue {
           }
         case 'awaitStitch':
           if (!await _checkStitchJob(job, asset)) {
-            await _store.upsert(UploadQueue._collection, job);
-            Timer(UploadQueue.stitchPollInterval, pump);
-            return _Step.errored; // a timer polls again; skip this pass
+            return await _pollLater(job, UploadQueue.stitchPollInterval);
           }
       }
       return await _saveProgress(job);

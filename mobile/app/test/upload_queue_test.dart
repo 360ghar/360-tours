@@ -535,6 +535,37 @@ void main() {
       expect((await store.readAll('upload_queue')).single['step'], 'done');
     });
 
+    test('a pending stitch poll clears old failures without restarting the job',
+        () async {
+      assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+      final started = DateTime.now().millisecondsSinceEpoch;
+      await store.upsert('upload_queue', {
+        'id': 'asset-a1',
+        'assetId': 'a1',
+        'step': 'awaitStitch',
+        'stitchJobId': 'stitch-1',
+        'stitchStartedAt': started,
+        'attempts': 7,
+        'authHolds': 7,
+        'nextRetryAt': 1,
+        'lastError': 'Network timeout',
+      });
+      api.jobStatuses
+        ..clear()
+        ..add(AIJobStatus.processing);
+
+      await queue.pump();
+
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'awaitStitch');
+      expect(job['stitchStartedAt'], started);
+      expect(job['stitchJobId'], 'stitch-1');
+      expect(job['attempts'], 0);
+      expect(job['authHolds'], isNull);
+      expect(job['nextRetryAt'], isNull);
+      expect(job['lastError'], isNull);
+    });
+
     test('a failed job fails the asset with the server reason', () async {
       api.jobStatuses
         ..clear()

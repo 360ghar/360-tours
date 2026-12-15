@@ -402,18 +402,13 @@ class UploadQueue {
                 job['nextPollAt'] = DateTime.now()
                     .add(delay)
                     .millisecondsSinceEpoch;
-                await _store.upsert(_collection, job);
-                Timer(delay, pump);
-                return _Step.errored;
+                return await _pollLater(job, delay);
               }
           }
         default:
           throw StateError('unknown spatial upload step: ${job['step']}');
       }
-      job['attempts'] = 0;
-      job.remove('nextRetryAt');
-      await _store.upsert(_collection, job);
-      return _Step.progressed;
+      return await _saveProgress(job);
     } catch (e) {
       return _failWithBackoff(
         job,
