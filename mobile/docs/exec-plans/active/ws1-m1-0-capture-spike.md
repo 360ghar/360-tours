@@ -1,0 +1,172 @@
+# Tours v2 WS1 M1.0 — native capture plugin, capture lab and device gate
+
+This ExecPlan is a living document. Maintain Progress, Surprises & Discoveries,
+Decision Log, and Outcomes & Retrospective per docs/PLANS.md.
+
+Design: `../../../../docs/design/2026-12-15-tours-v2-design.md` (WS1 M1.0).
+Backend half (replay harness, synthetic fixtures): `360ghar-backend/docs/superpowers/plans/2026-12-15-capture-replay-harness.md`.
+Contract between the two: `../../../../docs/capture-log-v1.md` and `../../../../docs/capture-log-v1.example.json`.
+
+## Purpose / Big Picture
+
+After this change a developer with an iPhone opens a dev-only **Capture lab** in the 360 Tours app, captures one room in one of two modes, and AirDrops a capture-log zip to a Mac. On the Mac, `uv run python scripts/replay_capture.py <zip> --out <dir>` (backend) turns it into an 8192×4096 panorama and a `report.json` (pose error, seam residual, coverage, tracking, capture time).
+
+- **Mode A** — ARKit world tracking + main (wide) lens + `captureHighResolutionFrame` (iOS 16+), about 26 shots.
+- **Mode B** — ultra-wide lens via AVFoundation + CoreMotion `.xArbitraryZVertical` pose, about 14 shots.
+
+Three captures per room (A, B, and A on a tripod with a nodal slider as the parallax-free reference) decide which mode becomes the default for M1.1. That is the M1.0 gate.
+
+Out of scope here (M1.1+): live camera preview, world-fixed target dots, auto-shutter, coverage sphere, pivot ring, Hindi text, on-device preview stitch, upload to the backend, Android.
+
+## Progress
+
+- [x] (2026-12-15) Spike (backend, synthetic frames from seed panoramas): pose-seeded bundle adjustment per connected component reaches 0.13–0.15° mean error from 0.77° seed error. See Surprises.
+- [x] (2026-12-15) Plans written: this file + backend plan.
+- [ ] Backend plan Tasks 1–7 (contract, geometry, synthetic, align, compose, replay, eval).
+- [ ] M0 Capture-log model in Dart with golden parity test.
+- [ ] M1 `pano_capture` plugin: Pigeon API, Dart facade + tests.
+- [ ] M2 Swift: mode A (ARKit), mode B (ultra-wide + CoreMotion), frame writer; `flutter build ios --simulator --debug` passes.
+- [ ] M3 Capture lab screen + writer + share; widget test.
+- [ ] M4 Docs: native-plugins.md, feature-map.md, VERIFICATION_LOG.md.
+- [ ] M5 Device gate on physical iPhones (human run) and default-mode decision.
+
+## Surprises & Discoveries
+
+- Observation: OpenCV's `BestOf2NearestMatcher` fits `H` on keypoints centred on the image centre; using the plain `K` to recover the relative rotation rejected every pair.
+  Evidence: spike 2026-12-15 — "pairs kept 0 rejected 138" with `K`; 76 kept with centred `Kc`.
+- Observation: running `BundleAdjusterRay` over all frames moves frames that have no confident pair (plain ceilings) by 23–35° and skews the gauge for every other frame.
+  Evidence: spike, seed pano 00102 living room — frames 12/13/14 at 34.6°/3.1°/23.3° error. Per-component bundle adjustment fixes it (max 0.57°).
+- Observation: independent ±2° seed noise per frame breaks a 3° pair gate (relative error reaches 4°). Real gyro error is mostly slow drift; the synthetic noise model is ±1° jitter + 2° drift.
+- Observation: seed panoramas are git-ignored and only 1774×887 — CI tests use a procedural panorama instead; seeds are a local evaluation set.
+- Observation: existing plugins (`lidar_scanner`, `insta360_capture`) use hand-written MethodChannels and have no Dart tests.
+- Observation: the `archive` package is already in `pubspec.lock` (via `image`); adding it as a direct dependency costs no new download.
+
+## Decision Log
+
+- Decision: Pigeon (`pigeon: ^26.3.4`, dev dependency of the plugin) for the plugin API instead of hand-written channels.
+  Rationale: typed messages on both sides; Kotlin output later (M1.5) from the same file. Generated files are committed.
+  Date/Author: 2026-12-15 / Claude
+- Decision: native code writes JPEG files and returns typed metadata; Dart builds `session.json`.
+  Rationale: 12 MP images never cross the platform channel; the JSON contract lives in testable Dart.
+  Date/Author: 2026-12-15 / Claude
+- Decision: host method `captureFrame(int index)` instead of the design's `captureTarget(id)`; the target plan stays in Dart.
+  Rationale: native code needs no plan in M1.0. Date/Author: 2026-12-15 / Claude
+- Decision: CoreMotion → log-convention conversion happens in Dart (`pose_conversion.dart`), not Swift.
+  Rationale: the axis maths is the classic bug source; Dart has unit tests, Swift here has none. Native sends the raw `CMAttitude` quaternion with `frame = coremotionDevice`. Date/Author: 2026-12-15 / Claude
+- Decision: frames are stored in sensor-native orientation (EXIF orientation 1). Mode B sets the photo connection to `videoRotationAngle = 0` (iOS 17+) / `videoOrientation = .landscapeRight` (iOS 15–16).
+  Rationale: intrinsics and pose then refer to the stored pixel grid; no EXIF rotation bugs. Date/Author: 2026-12-15 / Claude
+- Decision: no live preview and a manual shutter in M1.0; guidance is numeric (target vs current yaw/pitch).
+  Rationale: the gate measures pose and stitch quality; preview is M1.1 work. Date/Author: 2026-12-15 / Claude
+- Decision: Capture lab is reachable only when `kDebugMode` or `--dart-define=CAPTURE_LAB=true`.
+  Rationale: dev tool; TestFlight builds for the gate pass the define. Date/Author: 2026-12-15 / Claude
+- Decision: bundle adjustment runs per connected component; isolated frames keep the seed pose (backend plan Task 4).
+  Rationale: spike evidence above. Date/Author: 2026-12-15 / Claude
+
+## Outcomes & Retrospective
+
+(Fill at M3 and at the gate.)
+
+## Context and Orientation
+
+- Capture feature: `app/lib/features/capture/` — `domain/capture_targets.dart` (`CameraProfile`, `CaptureTargetPlanner.createPlan`, `kHFovDeg = 55`, `kVFovDeg = 69` guess), `domain/orientation_engine.dart` (`flutter_rotation_sensor`, `ReferenceFrame.arbitrary`), `presentation/capture_screen.dart` (current capture flow; not changed here).
+- Native plugin pattern: `app/packages/lidar_scanner/` (`pubspec.yaml` with `flutter.plugin.platforms.ios.pluginClass`, `ios/<name>.podspec`, `ios/Classes/*.swift`), referenced from `app/pubspec.yaml` by `path:`.
+- Router: `app/lib/core/router.dart` (`GoRoute` list). Settings: `app/lib/features/settings/presentation/settings_screen.dart`. Env flags: `app/lib/core/env.dart` (`_resolve(define, envKey, default)` pattern, e.g. `spatialAiEnabled`).
+- iOS target 15.0 (`app/ios/Podfile:2`); keep it. Team `HMWGCVU4SV`. `Info.plist` already has `NSCameraUsageDescription` and `NSMotionUsageDescription`.
+- Terms: **pose** = camera-to-world rotation (+ optional position). **Log convention** = ARKit camera axes (x right, y up, looks along −z), world y up, unit quaternion `{w,x,y,z}`. **Sensor-native grid** = the landscape pixel grid the sensor delivers.
+
+## Plan of Work
+
+**M0 — Capture-log model (Dart).** New `app/lib/features/capture/domain/capture_log.dart`: immutable classes mirroring capture log v1 (`CaptureLog`, `CaptureLogFrame`, `CaptureLogPose`, `CaptureLogIntrinsics`, `CaptureLogTarget`, `CaptureLogExposure`, `CaptureLogWhiteBalance`, `CaptureLogDevice`) with `toJson()` in contract field order, and `String encodeCaptureLog(CaptureLog log)` = `JsonEncoder.withIndent('  ').convert(log.toJson()) + '\n'`. Copy the golden to `app/test/fixtures/capture_log_v1_example.json`. Test `app/test/capture_log_test.dart`: build the same two-frame session in code → `encodeCaptureLog` equals the fixture byte for byte; the fixture equals `../../docs/capture-log-v1.example.json` (path relative to `app/`). Keep the example free of exponent-format numbers (Dart `1e-7` vs Python `1e-07`).
+
+**M0b — Pose conversion (Dart).** New `app/lib/features/capture/domain/pose_conversion.dart`:
+- `Quat` value type (`w,x,y,z`), `Mat3` helpers (or `List<double>` row-major) — no new package.
+- `Quat logPoseFromArkit(Quat q)` → identity.
+- `Quat logPoseFromCoreMotion(Quat deviceAttitude)` → `W · R(q) · M` where `M` (camera axes in device frame, columns) = `[[0,1,0],[-1,0,0],[0,0,1]]` and `W` (CoreMotion Z-up world → log Y-up world) = `[[1,0,0],[0,0,1],[0,-1,0]]`. `R(q)` is the device-to-reference rotation. A single constant `kCoreMotionQuatIsDeviceToReference = true` documents the assumption; M5 step 1 checks it on device (yaw increases turning right, pitch increases tilting up) and flips to the conjugate if not.
+- `(double yawDeg, double pitchDeg) yawPitchFromLogPose(Quat q)`: forward `f = −R(q)[:,2]`; `yaw = atan2(f.x, −f.z)`, `pitch = asin(f.y)` (degrees). Matches backend `yaw_pitch_from_rotation` after `arkit_to_cv`.
+Tests `app/test/pose_conversion_test.dart` (hand-checked 2026-12-15):
+- ARKit: identity → (yaw 0, pitch 0); `axisAngle(+y, −90°)` → yaw +90; `axisAngle(+x, +30°)` → pitch +30.
+- CoreMotion (`R(q)` = device-to-reference): `Rx(90°)` (portrait upright, back camera at the horizon) → (0, 0); `Rx(120°)` → pitch +30; `Rz(−90°)·Rx(90°)` → yaw +90; identity (phone flat, screen up) → pitch −90.
+
+**M1 — Plugin package `app/packages/pano_capture/`.** Files: `pubspec.yaml` (iOS `pluginClass: PanoCapturePlugin`; dev deps `pigeon: ^26.3.4`, `flutter_test`, `flutter_lints`), `pigeons/messages.dart`, generated `lib/src/messages.g.dart` + `ios/Classes/Messages.g.swift`, facade `lib/pano_capture.dart`, `ios/pano_capture.podspec` (`s.platform = :ios, '15.0'`, `s.frameworks = 'ARKit', 'AVFoundation', 'CoreMotion', 'CoreImage'`), `test/pano_capture_test.dart`. Add `pano_capture: path: packages/pano_capture` and `archive` (constraint matching the lock) to `app/pubspec.yaml`.
+
+Pigeon definitions (exact):
+
+    enum PoseFrameMsg { arkitCamera, coremotionDevice }
+    enum PoseSourceMsg { arkit, coremotion }
+    enum LensMsg { wide, ultraWide }
+    class CapabilityMsg { bool arkitHighRes; bool ultraWideAvailable; bool motionAvailable; String? reason; }
+    class SessionConfigMsg { PoseSourceMsg poseSource; LensMsg lens; String outputDir; }
+    class IntrinsicsMsg { double fx; double fy; double cx; double cy; int width; int height; }
+    class PoseMsg { double qw; double qx; double qy; double qz; double? px; double? py; double? pz;
+                    PoseFrameMsg frame; String trackingQuality; double timestampS; }
+    class FrameMsg { int index; String filePath; IntrinsicsMsg intrinsics; PoseMsg pose;
+                     double? exposureDurationS; double? iso; bool exposureLocked;
+                     List<double>? wbGainsRgb; bool wbLocked; }
+    @HostApi() abstract class PanoCaptureHostApi {
+      CapabilityMsg checkCapability();
+      @async IntrinsicsMsg startSession(SessionConfigMsg config);   // intrinsics of the frames captureFrame will return
+      @async void lockExposureAndWhiteBalance();
+      @async FrameMsg captureFrame(int index);                        // writes <outputDir>/frames/%04d.jpg
+      @async void stopSession();
+    }
+    @EventChannelApi() abstract class PanoCaptureEventApi { PoseMsg poseUpdates(); }   // ≤ 30 Hz
+
+`trackingQuality` ∈ `good | limited | unavailable`. Errors are `PlatformException` codes `unsupported`, `permission_denied`, `session_not_running`, `capture_failed`; the facade `PanoCapture` (constructor takes an optional `PanoCaptureHostApi` and an optional pose `Stream<PoseMsg>` for tests) rethrows them as `PanoCaptureException(code, message)`. Facade methods: `capability()`, `start(config)`, `lock()`, `capture(index)`, `stop()`, getter `poses`.
+
+**M2 — Swift.** `ios/Classes/PanoCapturePlugin.swift` (registers both APIs, owns one `CaptureSource?`), `CaptureSource.swift` (protocol: `start`, `lock`, `capture(index:)`, `stop`, `onPose`), `ArkitCaptureSource.swift` (`@available(iOS 16, *)`), `MotionUltraWideCaptureSource.swift`, `FrameWriter.swift` (CVPixelBuffer/`Data` → `frames/%04d.jpg`, JPEG quality 0.92, creates the folder).
+- Mode A: `ARWorldTrackingConfiguration`, `worldAlignment = .gravity`, `videoFormat = recommendedVideoFormatForHighResolutionFrameCapturing ?? default`. Capture: `session.captureHighResolutionFrame` → `frame.capturedImage`; intrinsics `frame.camera.intrinsics` (fx `[0][0]`, fy `[1][1]`, cx `[2][0]`, cy `[2][1]`) with `frame.camera.imageResolution`; pose `frame.camera.transform` (rotation → quaternion, translation → position), `frame = arkitCamera`; tracking `.normal → good`, `.limited → limited`, `.notAvailable → unavailable`; exposure `frame.camera.exposureDuration`; ISO and WB gains from `configurableCaptureDeviceForPrimaryCamera`. Lock: that device, `exposureMode = .locked`, `setWhiteBalanceModeLocked(with: deviceWhiteBalanceGains)`. Pose stream from `session(_:didUpdate:)`, throttled to 30 Hz. `startSession` returns intrinsics scaled from the current frame to the high-res format size.
+- Mode B: `AVCaptureSession` (`.photo`), `.builtInUltraWideCamera` (else `unsupported`), `AVCapturePhotoOutput` JPEG; connection rotation as in the Decision Log; intrinsics `fx = fy = (W/2)/tan(fov/2)` with `fov = geometricDistortionCorrectedVideoFieldOfView` when distortion correction is on (default), else `videoFieldOfView`, `cx = W/2`, `cy = H/2`, `W×H` = `photo.resolvedSettings.photoDimensions`; pose = latest `CMDeviceMotion.attitude.quaternion` from `CMMotionManager` at 60 Hz with `.xArbitraryZVertical`, `frame = coremotionDevice`, `trackingQuality = good`; exposure/ISO/WB from the device.
+- Both: `checkCapability` (ARKit `ARWorldTrackingConfiguration.isSupported` and iOS ≥ 16 → `arkitHighRes`; ultra-wide device exists; `CMMotionManager.isDeviceMotionAvailable`), camera permission request in `startSession` (`permission_denied` when refused).
+
+**M3 — Capture lab.** `app/lib/features/capture/presentation/capture_lab_screen.dart` + `capture_lab_controller.dart` (Riverpod `Notifier`), `app/lib/features/capture/data/capture_log_writer.dart` (`Future<File> writeSessionJson(CaptureLog, Directory)`, `Future<File> zipSession(Directory)` with `archive`), `Env.captureLab` (`CAPTURE_LAB`, default `false`) in `core/env.dart`, route `/capture-lab` in `core/router.dart` and a Settings tile, both shown only when `kDebugMode || Env.captureLab`.
+Screen flow: pick mode (disabled with reason from `capability()`), Start → `start()` returns intrinsics → portrait `CameraProfile(hFovDeg: 2·atan(H/2/fy), vFovDeg: 2·atan(W/2/fx), name: 'lab-a'|'lab-b')` → `CaptureTargetPlanner().createPlan(profile)` + nadir target `(0, −90)` → shows "Target k/N yaw/pitch", "You yaw/pitch (Δ)", tracking quality, buttons Lock (once), Capture, Skip, Finish & share. Finish writes `session.json` (mode `arkit_main` or `motion_ultrawide`; `tripod_reference` via a toggle), zips, and opens the share sheet (`share_plus`, injectable for tests).
+Test `app/test/capture_lab_test.dart` with a fake `PanoCapture`: start → capture 3 frames → Finish → the written `session.json` parses, has 3 frames with targets 0..2, `mode = "arkit_main"`, and the share callback got the zip path.
+
+**M4 — Docs.** `docs/references/native-plugins.md` (pano_capture section: API, modes, device-only), `docs/generated/feature-map.md` (capture lab, plugin, new tests), root `../docs/VERIFICATION_LOG.md` (gate table).
+
+**M5 — Device gate (human, physical iPhones).**
+1. Pose sanity (10 s): in each mode, turn right → yaw rises; tilt up → pitch rises. Fix `kCoreMotionQuatIsDeviceToReference` if mode B fails.
+2. Three rooms (small bedroom, living room, bathroom). Per room: mode A handheld, mode B handheld, mode A on tripod + nodal slider. AirDrop each zip.
+3. On the Mac: `cd 360ghar-backend && uv run python scripts/replay_capture.py <zip> --out <dir>`.
+4. Table per capture: mode, frames, `capture_duration_s`, `tracking_good_fraction`, `pose_correction_deg.mean/max`, `seam_residual_px_at_8192.mean/p95`, isolated, coverage.
+5. Starting targets: pose correction mean < 1°; tracking good ≥ 95 % (A); median time ≤ 90 s (A) / ≤ 50 s (B). Default mode = lower median seam residual; if the other mode's residual is within 20 % and its median time is ≤ 2/3, pick the faster one. Record in the Decision Log.
+
+## Concrete Steps
+
+Working directory `360-tours/mobile` unless stated.
+
+    cd app/packages/pano_capture && flutter pub get && dart run pigeon --input pigeons/messages.dart
+    cd app && flutter pub get && flutter analyze && flutter test
+    cd app/packages/pano_capture && flutter test
+    cd app && flutter build ios --simulator --debug
+    ./scripts/check_docs_harness.sh && dart run scripts/check_architecture.dart
+
+Commit after each milestone (`feat(mobile): …`, `docs(mobile): …`), on the current branch.
+
+## Validation and Acceptance
+
+- `flutter analyze` clean; `flutter test` all green in `app/` and in `app/packages/pano_capture/`.
+- `capture_log_test.dart` proves byte parity with the golden; the backend proves the same from its side (backend plan Task 1).
+- `flutter build ios --simulator --debug` compiles the Swift (ARKit does not run in the simulator; the plugin reports `arkitHighRes = false` there).
+- Harness scripts pass.
+- Gate: M5 table filled, default mode chosen.
+
+## Idempotence and Recovery
+
+Pigeon generation is re-runnable; regenerate after any change to `pigeons/messages.dart` and commit both outputs. The capture lab writes each session to a new folder under the app's temporary directory; a failed session leaves only that folder. Nothing here touches the backend API or user data.
+
+## Artifacts and Notes
+
+Spike (2026-12-15, backend venv, OpenCV 5.0.0; 25 frames 480×640, f = 470; jitter 1°, drift 2°):
+
+    00101 living: seed mean 0.769° max 1.734° → final mean 0.126° max 0.573° (isolated 11, 12)
+    00102 living: seed mean 0.769° max 1.734° → final mean 0.152° max 0.573° (isolated 12, 13, 14)
+    00103 living: seed mean 0.769° max 1.734° → final mean 0.137° max 0.739° (isolated 10–14)
+    00102 + 5° outliers on 3, 20: both isolated, keep seed pose
+
+## Interfaces and Dependencies
+
+- `package:pano_capture/pano_capture.dart`: `PanoCapture`, `PanoCaptureException`, and the Pigeon message types above.
+- `features/capture/domain/capture_log.dart`: `encodeCaptureLog(CaptureLog) → String`.
+- `features/capture/domain/pose_conversion.dart`: `logPoseFromArkit`, `logPoseFromCoreMotion`, `yawPitchFromLogPose`.
+- New dependencies: `archive` (direct), `pigeon ^26.3.4` (dev, plugin only).
