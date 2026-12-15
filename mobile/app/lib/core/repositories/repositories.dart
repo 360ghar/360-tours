@@ -1,6 +1,3 @@
-// Repository contracts. Feature code depends on these abstractions only;
-// concrete impls are local-first with backend/API hooks where needed.
-
 import '../models/models.dart';
 
 abstract class AuthRepository {
@@ -31,6 +28,5 @@ abstract class AssetRepository {
 abstract class ShareRepository {
   /// Creates (or returns the existing) short link for an asset.
   Future<ShareLink> createLink(ScanAsset asset);
-  Future<ShareLink?> getLink(String code);
   Future<ViewAnalytics> getAnalytics(String tourId);
 }

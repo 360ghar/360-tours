@@ -7,15 +7,10 @@ import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
 import '../../../core/storage/local_store.dart';
 import '../../../core/upload/upload_queue.dart';
-import '../domain/stitcher_service.dart';
+import '../domain/stitching/stitcher_service.dart';
 
-/// Re-runs the stitch ladder for a failed asset that still has raw frames but
-/// no panorama (focus-path (a) in docs/VERIFICATION_LOG.md) and enqueues the
-/// upload once a panorama exists. Keeps the layers clean: UI calls this one
-/// function; no Dio or queue internals reach widgets.
-///
-/// Returns `null` on success, or a user-facing error message on failure
-/// ("Stitching failed: `reason` — try re-capturing").
+/// Retry only when the original frames still exist and no panorama was saved.
+/// Returns a displayable error, or null on success.
 Future<String?> retryStitch({
   required ScanAsset asset,
   required AssetRepository assets,
@@ -55,11 +50,7 @@ Future<String?> retryStitch({
   }
 }
 
-/// Deletes capture session directories whose session was never saved (no
-/// asset or room references any file inside them, so cloud re-stitch would
-/// never need them) and that are older than [maxAge], so in-flight sessions
-/// are never swept. Call once at startup after the store is available —
-/// main.dart wires it (see the W3e fix report).
+/// Cloud re-stitching needs saved frames. Recent folders may still be in use.
 Future<void> sweepOrphanedCaptures({
   required LocalStore store,
   Directory? docsDir,

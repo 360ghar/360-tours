@@ -776,7 +776,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 #### Feature: On-device stitch ladder + cloud re-stitch
 
-- **Screens/Components:** `capture/domain/stitcher_service.dart`, `capture/domain/capture_targets.dart` (FOV constants), `core/models/models.dart` (`AssetStatus`)
+- **Screens/Components:** `capture/domain/stitching/stitcher_service.dart`, `capture/domain/capture_targets.dart` (FOV constants), `core/models/models.dart` (`AssetStatus`)
 - **User flow:**
   1. After Save, `StitcherService.stitch` runs in the background: Rung 1 = OpenCV spherical stitcher (frames downscaled to ≤1600 px, 90 s timeout, output padded to 2:1 equirect); Rung 2 = pure-Dart naive compositing (isolate, 2048×1024, per-frame yaw/pitch inverse-mapped through a pinhole model) which always succeeds.
   2. When `ProcessingPreference.cloudFirst` is set, the OpenCV rung is skipped and frames go straight to the cloud (`preferDevice: false`).
@@ -905,7 +905,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 - **Screens/Components:** `features/share/presentation/share_screen.dart`, `features/share/data/api_share_repository.dart`, `features/share/domain/embed_code.dart`, `core/models/models.dart` (`ShareLink`)
 - **User flow:**
   1. `/asset/:id/share` (needs `remoteTourId`): `ApiShareRepository.createLink` reuses the asset's `shareCode` if present; otherwise `POST /tours/:id/publish` mints it, and the code is persisted back to the asset.
-  2. The public link is `${apiRoot}/v/<code>` — a backend OG page that redirects to the web viewer; if the backend returns no `short_code`, the fallback URL is `${viewerBase}/view/<tourId>`.
+  2. The public link uses `/v/<code>` and opens the web viewer. If the server omits the short code, the app shows a publish error and offers a retry.
   3. "Share" opens the system share sheet with the link; "Copy link" copies it; QR code loads from `GET /tours/:id/qr-code` (rendered as bytes; "QR unavailable" on error).
   4. The embed section shows a generated iframe (`generateEmbedCode(tourId)`: `src="${viewerBase}/embed/<tourId>"`, width 100%, height 480, allowfullscreen, sandbox, lazy-loading, `style="border: none; border-radius: 8px;"`), copyable.
   5. Publish failures surface as "Could not publish the tour. Check your connection and try again." with a Try again button (`SharePublishException`).
@@ -918,7 +918,6 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   2. Second visit uses the persisted code with no API call.
   3. Copy link / copy embed code show snackbar confirmations.
   4. A publish network failure shows the friendly error and allows retry (invalidate).
-- **Known gap:** dead code: `ShareLink.embedCode` getter (`models.dart:334`, an `<iframe src="$url?embed=1" width="800" height="450">` snippet) is never used — the share screen uses `generateEmbedCode` from `embed_code.dart` instead; `ShareRepository.getLink` is a stub returning null (`api_share_repository.dart:66`) and never called in-app. `url_launcher` is declared in `pubspec.yaml` but unused anywhere in `lib/`.
 
 ### 9. Tour Viewing (Embed)
 
@@ -1024,5 +1023,4 @@ The mobile `viewer` and `share` features load web routes at runtime over WebView
 
 - **Persistence:** all app data lives in JSON collections under the app documents dir (`assets`, `rooms`, `upload_queue`), written atomically (tmp file + rename) and streamed via `LocalStore.watch`.
 - **Local store format:** each collection file is `{"schemaVersion": 1, "items": [...]}`. A corrupt, wrong-shape or newer-schema file is renamed `.corrupt-<ts>` (newest 3 kept). One unreadable record moves to `<collection>_quarantine` (newest 50 kept) and the rest of the list still loads. The asset repository filters by `ownerId` on the raw record before it parses, and an unknown status fails closed. `recoverQuarantined` runs at start and after sign-in and restores quarantined records and files that this build can read; data that is still unreadable stays quarantined with no screen to list it. Sign-out empties the image caches and keeps the local store (TD-023).
-- **Known gap:** there is no boot-time sweep for orphaned capture frames: `main()` only pumps the upload queue (`main.dart:68`), so `Documents/captures/*` directories from aborted capture sessions are never cleaned.
-- **Dead code inventory:** `ShareLink.embedCode` (`models.dart:334`), `getLink` stub (`api_share_repository.dart:66`), `AssetType.lidar` (never assigned), `BackendApi.deleteHotspot` (never called), `url_launcher` dependency (`pubspec.yaml:44`), and the `assets`/`viewer` features have no domain/data layers (presentation-only).
+- At startup, `sweepOrphanedCaptures` checks capture folders at least 24 hours old. It keeps files linked to saved or quarantined assets and rooms. It skips cleanup when a collection is marked corrupt.

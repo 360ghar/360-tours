@@ -8,8 +8,8 @@ import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 import 'package:tours360/features/capture/domain/capture_targets.dart';
-import 'package:tours360/features/capture/domain/stitcher_service.dart';
 import 'package:tours360/features/capture/domain/stitching/panorama_quality.dart';
+import 'package:tours360/features/capture/domain/stitching/stitcher_service.dart';
 import 'package:tours360/features/capture/presentation/capture_controller.dart';
 
 import 'fakes.dart';

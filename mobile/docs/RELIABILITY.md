@@ -65,7 +65,7 @@ as "Paused — sign in to resume", and delete is always available.
 
 ## Stitch ladder
 
-`features/capture/domain/stitcher_service.dart`:
+`features/capture/domain/stitching/stitcher_service.dart`:
 
 1. **OpenCV device stitch** (optional, timeout 90s) when `preferDevice` is true.
 2. **Naive orientation compositing** in an isolate — always produces a 2:1 equirect (visible seams OK).
