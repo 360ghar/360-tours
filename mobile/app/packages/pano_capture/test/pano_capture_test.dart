@@ -36,6 +36,12 @@ class _FakeApi extends PanoCaptureHostApi {
     ultraWideAvailable: false,
     motionAvailable: true,
     reason: 'no ultra-wide camera',
+    device: DeviceMsg(
+      platform: 'ios',
+      model: 'iPhone16,1',
+      osVersion: '26.5',
+      appVersion: '1.0.0+1',
+    ),
   );
 
   @override
@@ -73,6 +79,7 @@ void main() {
     final cap = await capture.capability();
     expect(cap.ultraWideAvailable, isFalse);
     expect(cap.reason, 'no ultra-wide camera');
+    expect(cap.device.model, 'iPhone16,1');
 
     final k = await capture.start(
       SessionConfigMsg(

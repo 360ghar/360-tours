@@ -1,0 +1,180 @@
+import ARKit
+import AVFoundation
+import CoreMotion
+import Flutter
+import UIKit
+
+/// Flutter entry point: registers the Pigeon host API and the pose event
+/// channel, and owns at most one running `CaptureSource`. All replies to Dart
+/// happen on the main thread.
+public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
+  private var source: CaptureSource?
+  private let poseHandler = PoseStreamHandler()
+
+  public static func register(with registrar: FlutterPluginRegistrar) {
+    let instance = PanoCapturePlugin()
+    PanoCaptureHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
+    PoseUpdatesStreamHandler.register(
+      with: registrar.messenger(), streamHandler: instance.poseHandler)
+    registrar.publish(instance)
+  }
+
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    source?.stop()
+    source = nil
+  }
+
+  // MARK: PanoCaptureHostApi
+
+  func checkCapability() throws -> CapabilityMsg {
+    var reasons: [String] = []
+    var arkit = false
+    if #available(iOS 16, *) {
+      arkit =
+        ARWorldTrackingConfiguration.isSupported
+        && ARWorldTrackingConfiguration.recommendedVideoFormatForHighResolutionFrameCapturing != nil
+      if !arkit { reasons.append("ARKit high-resolution capture is not available") }
+    } else {
+      reasons.append("ARKit high-resolution capture needs iOS 16")
+    }
+    let ultraWide =
+      AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back) != nil
+    if !ultraWide { reasons.append("no rear ultra-wide camera") }
+    let motion = SharedMotion.manager.isDeviceMotionAvailable
+    if !motion { reasons.append("device motion is not available") }
+    return CapabilityMsg(
+      arkitHighRes: arkit, ultraWideAvailable: ultraWide, motionAvailable: motion,
+      reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "), device: Self.deviceInfo())
+  }
+
+  func startSession(
+    config: SessionConfigMsg, completion: @escaping (Result<IntrinsicsMsg, Error>) -> Void
+  ) {
+    source?.stop()
+    source = nil
+    Self.requestCameraAccess { [weak self] granted in
+      guard let self else { return }
+      guard granted else {
+        completion(.failure(CaptureErrors.permissionDenied("camera access was refused")))
+        return
+      }
+      let created: CaptureSource
+      do {
+        created = try Self.makeSource(config)
+      } catch {
+        completion(.failure(error))
+        return
+      }
+      created.onPose = { [weak self] pose in
+        DispatchQueue.main.async { self?.poseHandler.send(pose) }
+      }
+      created.onError = { [weak self] code, message in
+        DispatchQueue.main.async { self?.poseHandler.fail(code: code, message: message) }
+      }
+      self.source = created
+      created.start { result in
+        DispatchQueue.main.async {
+          if case .failure = result, self.source === created {
+            created.stop()
+            self.source = nil
+          }
+          completion(result)
+        }
+      }
+    }
+  }
+
+  func lockExposureAndWhiteBalance(completion: @escaping (Result<Void, Error>) -> Void) {
+    guard let source else {
+      completion(.failure(CaptureErrors.notRunning()))
+      return
+    }
+    source.lock { result in DispatchQueue.main.async { completion(result) } }
+  }
+
+  func captureFrame(index: Int64, completion: @escaping (Result<FrameMsg, Error>) -> Void) {
+    guard let source else {
+      completion(.failure(CaptureErrors.notRunning()))
+      return
+    }
+    source.capture(index: Int(index)) { result in DispatchQueue.main.async { completion(result) } }
+  }
+
+  func stopSession(completion: @escaping (Result<Void, Error>) -> Void) {
+    source?.stop()
+    source = nil
+    completion(.success(()))
+  }
+
+  // MARK: Helpers
+
+  private static func makeSource(_ config: SessionConfigMsg) throws -> CaptureSource {
+    let writer: FrameWriter
+    do {
+      writer = try FrameWriter(outputDir: config.outputDir)
+    } catch {
+      throw CaptureErrors.captureFailed("cannot create the frames folder: \(error)")
+    }
+    switch (config.poseSource, config.lens) {
+    case (.arkit, .wide):
+      if #available(iOS 16, *) { return ArkitCaptureSource(writer: writer) }
+      throw CaptureErrors.unsupported("ARKit high-resolution capture needs iOS 16")
+    case (.coremotion, .ultraWide):
+      return MotionUltraWideCaptureSource(writer: writer)
+    case (.arkit, .ultraWide):
+      throw CaptureErrors.unsupported("ARKit cannot use the ultra-wide camera")
+    case (.coremotion, .wide):
+      throw CaptureErrors.unsupported("CoreMotion with the main lens is not a capture mode")
+    }
+  }
+
+  /// Capture log `device` fields. `model` is the machine identifier
+  /// (`iPhone16,1`), which names the exact phone; `UIDevice.model` does not.
+  private static func deviceInfo() -> DeviceMsg {
+    var info = utsname()
+    uname(&info)
+    let model = withUnsafeBytes(of: &info.machine) { raw in
+      String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+    }
+    let bundle = Bundle.main.infoDictionary ?? [:]
+    let short = bundle["CFBundleShortVersionString"] as? String ?? "0.0.0"
+    let build = bundle["CFBundleVersion"] as? String ?? "0"
+    return DeviceMsg(
+      platform: "ios", model: model, osVersion: UIDevice.current.systemVersion,
+      appVersion: "\(short)+\(build)")
+  }
+
+  private static func requestCameraAccess(_ done: @escaping (Bool) -> Void) {
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .authorized:
+      done(true)
+    case .notDetermined:
+      AVCaptureDevice.requestAccess(for: .video) { granted in
+        DispatchQueue.main.async { done(granted) }
+      }
+    default:
+      done(false)
+    }
+  }
+}
+
+/// Holds the Dart listener of `poseUpdates`. Main thread only.
+final class PoseStreamHandler: PoseUpdatesStreamHandler {
+  private var sink: PigeonEventSink<PoseMsg>?
+
+  override func onListen(withArguments arguments: Any?, sink: PigeonEventSink<PoseMsg>) {
+    self.sink = sink
+  }
+
+  override func onCancel(withArguments arguments: Any?) {
+    sink = nil
+  }
+
+  func send(_ pose: PoseMsg) {
+    sink?.success(pose)
+  }
+
+  func fail(code: String, message: String) {
+    sink?.error(code: code, message: message, details: nil)
+  }
+}

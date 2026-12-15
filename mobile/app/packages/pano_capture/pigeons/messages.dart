@@ -21,12 +21,33 @@ enum PoseSourceMsg { arkit, coremotion }
 
 enum LensMsg { wide, ultraWide }
 
+/// Device fields of capture log v1 (`device`).
+class DeviceMsg {
+  DeviceMsg({
+    required this.platform,
+    required this.model,
+    required this.osVersion,
+    required this.appVersion,
+  });
+
+  /// `ios` or `android`.
+  String platform;
+
+  /// Machine identifier, for example `iPhone16,1`.
+  String model;
+  String osVersion;
+
+  /// `<short version>+<build>`, for example `1.0.0+1`.
+  String appVersion;
+}
+
 class CapabilityMsg {
   CapabilityMsg({
     required this.arkitHighRes,
     required this.ultraWideAvailable,
     required this.motionAvailable,
     this.reason,
+    required this.device,
   });
 
   /// ARKit world tracking and `captureHighResolutionFrame` (iOS 16+).
@@ -36,6 +57,7 @@ class CapabilityMsg {
 
   /// Why a mode is unavailable, for the UI.
   String? reason;
+  DeviceMsg device;
 }
 
 class SessionConfigMsg {

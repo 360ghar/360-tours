@@ -20,6 +20,7 @@ import 'src/messages.g.dart';
 export 'src/messages.g.dart'
     show
         CapabilityMsg,
+        DeviceMsg,
         FrameMsg,
         IntrinsicsMsg,
         LensMsg,

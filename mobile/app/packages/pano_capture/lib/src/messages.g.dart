@@ -115,12 +115,72 @@ enum LensMsg {
   ultraWide,
 }
 
+/// Device fields of capture log v1 (`device`).
+class DeviceMsg {
+  DeviceMsg({
+    required this.platform,
+    required this.model,
+    required this.osVersion,
+    required this.appVersion,
+  });
+
+  /// `ios` or `android`.
+  String platform;
+
+  /// Machine identifier, for example `iPhone16,1`.
+  String model;
+
+  String osVersion;
+
+  /// `<short version>+<build>`, for example `1.0.0+1`.
+  String appVersion;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      platform,
+      model,
+      osVersion,
+      appVersion,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static DeviceMsg decode(Object result) {
+    result as List<Object?>;
+    return DeviceMsg(
+      platform: result[0]! as String,
+      model: result[1]! as String,
+      osVersion: result[2]! as String,
+      appVersion: result[3]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! DeviceMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(platform, other.platform) && _deepEquals(model, other.model) && _deepEquals(osVersion, other.osVersion) && _deepEquals(appVersion, other.appVersion);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+}
+
 class CapabilityMsg {
   CapabilityMsg({
     required this.arkitHighRes,
     required this.ultraWideAvailable,
     required this.motionAvailable,
     this.reason,
+    required this.device,
   });
 
   /// ARKit world tracking and `captureHighResolutionFrame` (iOS 16+).
@@ -133,12 +193,15 @@ class CapabilityMsg {
   /// Why a mode is unavailable, for the UI.
   String? reason;
 
+  DeviceMsg device;
+
   List<Object?> _toList() {
     return <Object?>[
       arkitHighRes,
       ultraWideAvailable,
       motionAvailable,
       reason,
+      device,
     ];
   }
 
@@ -152,6 +215,7 @@ class CapabilityMsg {
       ultraWideAvailable: result[1]! as bool,
       motionAvailable: result[2]! as bool,
       reason: result[3] as String?,
+      device: result[4]! as DeviceMsg,
     );
   }
 
@@ -164,7 +228,7 @@ class CapabilityMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(arkitHighRes, other.arkitHighRes) && _deepEquals(ultraWideAvailable, other.ultraWideAvailable) && _deepEquals(motionAvailable, other.motionAvailable) && _deepEquals(reason, other.reason);
+    return _deepEquals(arkitHighRes, other.arkitHighRes) && _deepEquals(ultraWideAvailable, other.ultraWideAvailable) && _deepEquals(motionAvailable, other.motionAvailable) && _deepEquals(reason, other.reason) && _deepEquals(device, other.device);
   }
 
   @override
@@ -474,20 +538,23 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is LensMsg) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    }    else if (value is CapabilityMsg) {
+    }    else if (value is DeviceMsg) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    }    else if (value is SessionConfigMsg) {
+    }    else if (value is CapabilityMsg) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is IntrinsicsMsg) {
+    }    else if (value is SessionConfigMsg) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is PoseMsg) {
+    }    else if (value is IntrinsicsMsg) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is FrameMsg) {
+    }    else if (value is PoseMsg) {
       buffer.putUint8(136);
+      writeValue(buffer, value.encode());
+    }    else if (value is FrameMsg) {
+      buffer.putUint8(137);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -507,14 +574,16 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : LensMsg.values[value];
       case 132:
-        return CapabilityMsg.decode(readValue(buffer)!);
+        return DeviceMsg.decode(readValue(buffer)!);
       case 133:
-        return SessionConfigMsg.decode(readValue(buffer)!);
+        return CapabilityMsg.decode(readValue(buffer)!);
       case 134:
-        return IntrinsicsMsg.decode(readValue(buffer)!);
+        return SessionConfigMsg.decode(readValue(buffer)!);
       case 135:
-        return PoseMsg.decode(readValue(buffer)!);
+        return IntrinsicsMsg.decode(readValue(buffer)!);
       case 136:
+        return PoseMsg.decode(readValue(buffer)!);
+      case 137:
         return FrameMsg.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);

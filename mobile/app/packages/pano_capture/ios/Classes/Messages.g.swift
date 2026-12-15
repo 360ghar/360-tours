@@ -192,6 +192,57 @@ enum LensMsg: Int {
   case ultraWide = 1
 }
 
+/// Device fields of capture log v1 (`device`).
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct DeviceMsg: Hashable {
+  /// `ios` or `android`.
+  var platform: String
+  /// Machine identifier, for example `iPhone16,1`.
+  var model: String
+  var osVersion: String
+  /// `<short version>+<build>`, for example `1.0.0+1`.
+  var appVersion: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> DeviceMsg? {
+    let platform = pigeonVar_list[0] as! String
+    let model = pigeonVar_list[1] as! String
+    let osVersion = pigeonVar_list[2] as! String
+    let appVersion = pigeonVar_list[3] as! String
+
+    return DeviceMsg(
+      platform: platform,
+      model: model,
+      osVersion: osVersion,
+      appVersion: appVersion
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      platform,
+      model,
+      osVersion,
+      appVersion,
+    ]
+  }
+  static func == (lhs: DeviceMsg, rhs: DeviceMsg) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsMessages(lhs.platform, rhs.platform) && deepEqualsMessages(lhs.model, rhs.model) && deepEqualsMessages(lhs.osVersion, rhs.osVersion) && deepEqualsMessages(lhs.appVersion, rhs.appVersion)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("DeviceMsg")
+    deepHashMessages(value: platform, hasher: &hasher)
+    deepHashMessages(value: model, hasher: &hasher)
+    deepHashMessages(value: osVersion, hasher: &hasher)
+    deepHashMessages(value: appVersion, hasher: &hasher)
+  }
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct CapabilityMsg: Hashable {
   /// ARKit world tracking and `captureHighResolutionFrame` (iOS 16+).
@@ -200,6 +251,7 @@ struct CapabilityMsg: Hashable {
   var motionAvailable: Bool
   /// Why a mode is unavailable, for the UI.
   var reason: String? = nil
+  var device: DeviceMsg
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -208,12 +260,14 @@ struct CapabilityMsg: Hashable {
     let ultraWideAvailable = pigeonVar_list[1] as! Bool
     let motionAvailable = pigeonVar_list[2] as! Bool
     let reason: String? = nilOrValue(pigeonVar_list[3])
+    let device = pigeonVar_list[4] as! DeviceMsg
 
     return CapabilityMsg(
       arkitHighRes: arkitHighRes,
       ultraWideAvailable: ultraWideAvailable,
       motionAvailable: motionAvailable,
-      reason: reason
+      reason: reason,
+      device: device
     )
   }
   func toList() -> [Any?] {
@@ -222,13 +276,14 @@ struct CapabilityMsg: Hashable {
       ultraWideAvailable,
       motionAvailable,
       reason,
+      device,
     ]
   }
   static func == (lhs: CapabilityMsg, rhs: CapabilityMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.arkitHighRes, rhs.arkitHighRes) && deepEqualsMessages(lhs.ultraWideAvailable, rhs.ultraWideAvailable) && deepEqualsMessages(lhs.motionAvailable, rhs.motionAvailable) && deepEqualsMessages(lhs.reason, rhs.reason)
+    return deepEqualsMessages(lhs.arkitHighRes, rhs.arkitHighRes) && deepEqualsMessages(lhs.ultraWideAvailable, rhs.ultraWideAvailable) && deepEqualsMessages(lhs.motionAvailable, rhs.motionAvailable) && deepEqualsMessages(lhs.reason, rhs.reason) && deepEqualsMessages(lhs.device, rhs.device)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -237,6 +292,7 @@ struct CapabilityMsg: Hashable {
     deepHashMessages(value: ultraWideAvailable, hasher: &hasher)
     deepHashMessages(value: motionAvailable, hasher: &hasher)
     deepHashMessages(value: reason, hasher: &hasher)
+    deepHashMessages(value: device, hasher: &hasher)
   }
 }
 
@@ -512,14 +568,16 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 132:
-      return CapabilityMsg.fromList(self.readValue() as! [Any?])
+      return DeviceMsg.fromList(self.readValue() as! [Any?])
     case 133:
-      return SessionConfigMsg.fromList(self.readValue() as! [Any?])
+      return CapabilityMsg.fromList(self.readValue() as! [Any?])
     case 134:
-      return IntrinsicsMsg.fromList(self.readValue() as! [Any?])
+      return SessionConfigMsg.fromList(self.readValue() as! [Any?])
     case 135:
-      return PoseMsg.fromList(self.readValue() as! [Any?])
+      return IntrinsicsMsg.fromList(self.readValue() as! [Any?])
     case 136:
+      return PoseMsg.fromList(self.readValue() as! [Any?])
+    case 137:
       return FrameMsg.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -538,20 +596,23 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? LensMsg {
       super.writeByte(131)
       super.writeValue(value.rawValue)
-    } else if let value = value as? CapabilityMsg {
+    } else if let value = value as? DeviceMsg {
       super.writeByte(132)
       super.writeValue(value.toList())
-    } else if let value = value as? SessionConfigMsg {
+    } else if let value = value as? CapabilityMsg {
       super.writeByte(133)
       super.writeValue(value.toList())
-    } else if let value = value as? IntrinsicsMsg {
+    } else if let value = value as? SessionConfigMsg {
       super.writeByte(134)
       super.writeValue(value.toList())
-    } else if let value = value as? PoseMsg {
+    } else if let value = value as? IntrinsicsMsg {
       super.writeByte(135)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameMsg {
+    } else if let value = value as? PoseMsg {
       super.writeByte(136)
+      super.writeValue(value.toList())
+    } else if let value = value as? FrameMsg {
+      super.writeByte(137)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)

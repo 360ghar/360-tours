@@ -57,10 +57,13 @@ dependencies:
   flutter_cache_manager: ^3.6.0
   app_links: ^7.2.2
   crypto: ^3.0.8
+  archive: ^4.5.2
   lidar_scanner:
     path: packages/lidar_scanner
   insta360_capture:
     path: packages/insta360_capture
+  pano_capture:
+    path: packages/pano_capture
 
 dev_dependencies:
   flutter_test:
