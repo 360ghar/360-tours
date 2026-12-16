@@ -14,7 +14,8 @@ import 'support/synthetic_capture.dart';
 /// handheld pose error").
 ///
 /// Measured values (residualWidth 512; 1024 gives the same values within
-/// 0.1, because each frame is box-filtered to the grid density first):
+/// 0.1 on these frames and moves them by at most 0.4 at preview sizes,
+/// with no gap either):
 /// true poses max 0.53 (Precise) / 0.71 (Quick); every frame off a seeded
 /// 1–2° (seeds 1–8) max 17.93 (Precise seed 6) / 16.85 (Quick seed 4); one
 /// frame off 4°: Precise frame 0 11.08, frame 3 16.05; Quick frame 0 15.09,

@@ -13,8 +13,11 @@ import 'panorama_geometry.dart';
 /// sits just above the largest frame residual when every frame has a
 /// seeded 1–2° pose error (17.93; seeds 1–8, Precise and Quick), so normal
 /// handheld error is not flagged. A single 4° frame is not always caught
-/// (10.9–16.1 on horizon frames); see the ExecPlan
-/// (`ws1-m1-1-capture-ux.md`, Artifacts) and the tech-debt tracker.
+/// (10.9–16.1 on horizon frames), and the residual grows with scene
+/// contrast, so a high-contrast room can flag a good frame. Show
+/// [WeakReason.residual] as advice to re-shoot. See the ExecPlan
+/// (`ws1-m1-1-capture-ux.md`, Artifacts) and TD-024 in the tech-debt
+/// tracker.
 const double kResidualThreshold = 18;
 
 /// A target is weak for `coverage` when the uncovered solid angle nearest to

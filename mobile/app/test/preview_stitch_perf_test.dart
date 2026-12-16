@@ -35,11 +35,19 @@ double _maxResidual(ResidualReport r, {Set<int> only = const {}}) => [
     if (only.isEmpty || only.contains(f.targetIndex)) f.meanAbsDiff,
 ].fold(0.0, math.max);
 
-/// The calibration cases of `overlap_residual_test` at preview size.
-void _calibrate(String mode, GuidedPlan plan, List<SyntheticFrame> truth) {
+/// The calibration cases of `overlap_residual_test` at preview size and
+/// [residualWidth].
+void _calibrate(
+  String mode,
+  GuidedPlan plan,
+  List<SyntheticFrame> truth, {
+  int residualWidth = 512,
+}) {
+  mode = '$mode rw=$residualWidth';
   ResidualReport check(List<SyntheticFrame> frames) => checkOverlaps(
     frames: [for (final f in frames) f.toResidualFrame()],
     targets: plan.targets,
+    residualWidth: residualWidth,
     threshold: double.infinity,
   );
   SyntheticFrame relog(SyntheticFrame f, Quat Function(Quat) err) =>
@@ -147,6 +155,8 @@ void main() {
           );
           expect(r.report.coverageFraction, greaterThan(0.99));
           _calibrate(mode, plan, truth);
+          // The box filter is coarser at 512 than at 1024 for these sizes.
+          _calibrate(mode, plan, truth, residualWidth: 1024);
         }
 
         // One full-resolution frame decode, to support the preview
