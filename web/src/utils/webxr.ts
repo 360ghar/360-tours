@@ -7,13 +7,20 @@
 
 export const IMMERSIVE_VR_MODE = 'immersive-vr';
 
+/** navigator.xr sends this event when a headset becomes available or stops being available. */
+export const XR_DEVICE_CHANGE_EVENT = 'devicechange';
+
 export interface XRSystemLike {
   isSessionSupported(mode: string): Promise<boolean>;
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
 }
 
 type NavigatorWithXr = Navigator & { xr?: Partial<XRSystemLike> | null };
 
 const HTTP_PROTOCOLS = ['http:', 'https:'];
+
+const noop = () => undefined;
 
 /**
  * False when navigator or navigator.xr or isSessionSupported is missing, or the
@@ -29,6 +36,34 @@ export async function isImmersiveVrSupported(
     return (await xr.isSessionSupported(IMMERSIVE_VR_MODE)) === true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Calls `listener` on each `devicechange` event of navigator.xr. Returns a
+ * function that removes the listener. When navigator.xr or addEventListener is
+ * missing, or the call throws, nothing is added and the function does nothing.
+ */
+export function onXrDeviceChange(
+  listener: () => void,
+  nav: Navigator | undefined = globalThis.navigator
+): () => void {
+  try {
+    const xr = (nav as NavigatorWithXr | undefined)?.xr;
+    if (!xr || typeof xr.addEventListener !== 'function') return noop;
+    // Call both as methods of xr: a real XRSystem is an EventTarget and needs `this`.
+    xr.addEventListener(XR_DEVICE_CHANGE_EVENT, listener);
+    return () => {
+      try {
+        if (typeof xr.removeEventListener === 'function') {
+          xr.removeEventListener(XR_DEVICE_CHANGE_EVENT, listener);
+        }
+      } catch {
+        // Nothing to clean up when the removal throws.
+      }
+    };
+  } catch {
+    return noop;
   }
 }
 

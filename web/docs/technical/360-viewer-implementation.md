@@ -134,7 +134,8 @@ The viewer MUST gracefully degrade when a VR capability is unavailable.
   `LocalTourPage` do not show it.
 - The link "Enter VR" shows only when
   `navigator.xr.isSessionSupported('immersive-vr')` resolves `true`
-  (`src/utils/webxr.ts`, hook `useImmersiveVrSupport`), `VITE_VR_BASE_URL` is
+  (`src/utils/webxr.ts`, hook `useImmersiveVrSupport`; it checks again on each
+  `navigator.xr` `devicechange` event), `VITE_VR_BASE_URL` is
   a valid `http(s)` URL with no `?` or `#`, and `settings.enable_vr` is not
   `false`.
 - It opens `${VITE_VR_BASE_URL}/t/{tourId}` in a new tab (trailing slashes of

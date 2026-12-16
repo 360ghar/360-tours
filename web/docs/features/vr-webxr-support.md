@@ -26,7 +26,10 @@ On a headset browser, it links to the separate `360-vr` WebXR app.
   1. `navigator.xr.isSessionSupported('immersive-vr')` resolves `true`
      (`isImmersiveVrSupported` in `src/utils/webxr.ts`, through the hook
      `useImmersiveVrSupport`). A missing `navigator.xr`, a `false` result, or
-     a call that throws or rejects hides the link.
+     a call that throws or rejects hides the link. The hook checks again on
+     each `devicechange` event of `navigator.xr` (`onXrDeviceChange`), so the
+     link shows or hides when a headset connects or disconnects, with no
+     reload. Only the latest check sets the result.
   2. `VITE_VR_BASE_URL` is a valid `http:` or `https:` URL. Spaces are trimmed
      and trailing slashes are cut. An empty value, or a value with `?` or `#`,
      counts as unset and hides the link (`readVrBaseUrl`).

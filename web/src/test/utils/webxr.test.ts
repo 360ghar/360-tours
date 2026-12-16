@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   IMMERSIVE_VR_MODE,
+  XR_DEVICE_CHANGE_EVENT,
   buildVrTourUrl,
   isImmersiveVrSupported,
   normalizeBaseUrl,
+  onXrDeviceChange,
   readVrBaseUrl,
 } from '@/utils/webxr';
 
@@ -61,6 +63,72 @@ describe('isImmersiveVrSupported', () => {
     });
     expect(await isImmersiveVrSupported(fakeNav({ isSessionSupported }))).toBe(false);
     expect(isSessionSupported).toHaveBeenCalledWith('immersive-vr');
+  });
+});
+
+describe('onXrDeviceChange', () => {
+  it('calls the listener on each devicechange event until it is removed', () => {
+    const xr = new EventTarget();
+    const listener = vi.fn();
+
+    const stop = onXrDeviceChange(listener, fakeNav(xr));
+    xr.dispatchEvent(new Event('devicechange'));
+    xr.dispatchEvent(new Event('devicechange'));
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(XR_DEVICE_CHANGE_EVENT).toBe('devicechange');
+
+    stop();
+    xr.dispatchEvent(new Event('devicechange'));
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores other events', () => {
+    const xr = new EventTarget();
+    const listener = vi.fn();
+
+    onXrDeviceChange(listener, fakeNav(xr));
+    xr.dispatchEvent(new Event('sessiongranted'));
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('gives a function that does nothing when there is no xr or no addEventListener', () => {
+    const listener = vi.fn();
+
+    expect(() => onXrDeviceChange(listener, {} as unknown as Navigator)()).not.toThrow();
+    expect(() => onXrDeviceChange(listener, fakeNav(null))()).not.toThrow();
+    expect(() =>
+      onXrDeviceChange(listener, fakeNav({ isSessionSupported: vi.fn() }))()
+    ).not.toThrow();
+    expect(() => onXrDeviceChange(listener, undefined)()).not.toThrow();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('does not throw when addEventListener or removeEventListener throws', () => {
+    const throwing = () => {
+      throw new Error('blocked');
+    };
+
+    expect(() =>
+      onXrDeviceChange(vi.fn(), fakeNav({ addEventListener: throwing }))()
+    ).not.toThrow();
+    expect(() =>
+      onXrDeviceChange(
+        vi.fn(),
+        fakeNav({ addEventListener: vi.fn(), removeEventListener: throwing })
+      )()
+    ).not.toThrow();
+  });
+
+  it('removes the same listener that it added', () => {
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    const listener = vi.fn();
+
+    onXrDeviceChange(listener, fakeNav({ addEventListener, removeEventListener }))();
+
+    expect(addEventListener).toHaveBeenCalledWith('devicechange', listener);
+    expect(removeEventListener).toHaveBeenCalledWith('devicechange', listener);
   });
 });
 
