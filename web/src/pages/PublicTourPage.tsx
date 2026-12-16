@@ -3,7 +3,18 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AxiosError } from 'axios';
 import { MetaTags, VirtualTourStructuredData } from '@/components/common/MetaTags';
-import { Share2, Heart, Expand, Minimize, Volume2, VolumeX, Info, Keyboard, X } from 'lucide-react';
+import {
+  Share2,
+  Heart,
+  Expand,
+  Minimize,
+  Volume2,
+  VolumeX,
+  Info,
+  Keyboard,
+  X,
+  Glasses,
+} from 'lucide-react';
 import { Button, PageLoader, Badge } from '@/components/ui';
 import { toursApi } from '@/api';
 import { ROUTES } from '@/constants';
@@ -12,9 +23,10 @@ import { ShareModal } from '@/components/features/ShareModal';
 import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
-import { useTwoFingerSwipe } from '@/hooks';
+import { useImmersiveVrSupport, useTwoFingerSwipe } from '@/hooks';
 import { cn } from '@/utils';
 import { openHotspotLink, watermarkPositionClass } from '@/utils/publicViewer';
+import { buildVrTourUrl, readVrBaseUrl } from '@/utils/webxr';
 import { parseLinkHotspotContent } from '@/types/hotspotContent';
 import type { Hotspot } from '@/types';
 
@@ -56,6 +68,8 @@ export function PublicTourPage() {
   const floorPlans = tour?.floor_plans ?? [];
   const branding = viewerSettings?.branding;
   const currentSceneIdForAnalytics = currentScene?.id;
+  // True only on a browser that supports a WebXR headset session (immersive-vr).
+  const vrSupported = useImmersiveVrSupport();
 
   // Hydrate the like count from the fetched tour. The public tour carries no
   // per-viewer liked flag: the server counts each viewer (client IP) once.
@@ -283,6 +297,11 @@ export function PublicTourPage() {
     );
   }
 
+  // The 360-vr app opens the tour by its id: `${VITE_VR_BASE_URL}/t/{tourId}`.
+  // Use the fetched id, not the route param. No base URL hides the link.
+  const vrTourUrl = buildVrTourUrl(readVrBaseUrl(), tour.id);
+  const showEnterVr = vrSupported && vrTourUrl !== null && viewerSettings?.enable_vr !== false;
+
   return (
     <div
       className="relative h-screen w-screen bg-black"
@@ -384,6 +403,19 @@ export function PublicTourPage() {
             <Heart className={cn('h-5 w-5', isLiked && 'fill-current')} />
             <span className="text-sm tabular-nums">{likeCount}</span>
           </Button>
+          {showEnterVr && (
+            <Button asChild variant="ghost" className="text-white hover:bg-white/20">
+              <a
+                href={vrTourUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackEvent('vr_enter', undefined, undefined, { mode: 'headset' })}
+              >
+                <Glasses className="h-5 w-5" aria-hidden="true" />
+                <span>Enter VR</span>
+              </a>
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"

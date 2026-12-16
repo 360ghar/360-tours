@@ -37,7 +37,6 @@ interface PanoramaViewerProps {
 interface VRSupport {
   gyroscope: boolean;
   stereo: boolean;
-  webxr: boolean;
 }
 
 // hotspot.icon_color is editor-controlled and gets interpolated into a style
@@ -186,7 +185,6 @@ export function PanoramaViewer({
   const [vrSupport, setVrSupport] = useState<VRSupport>({
     gyroscope: false,
     stereo: false,
-    webxr: false,
   });
   const [gyroscopeEnabled, setGyroscopeEnabled] = useState(false);
   const [stereoEnabled, setStereoEnabled] = useState(false);
@@ -316,7 +314,6 @@ export function PanoramaViewer({
       const support: VRSupport = {
         gyroscope: false,
         stereo: false,
-        webxr: false,
       };
 
       // Check for device orientation (gyroscope)
@@ -332,19 +329,6 @@ export function PanoramaViewer({
         } else {
           // Non-iOS or older iOS
           support.gyroscope = true;
-        }
-      }
-
-      // Check for WebXR support
-      if ('xr' in navigator) {
-        try {
-          support.webxr = await (
-            navigator as Navigator & {
-              xr: { isSessionSupported: (mode: string) => Promise<boolean> };
-            }
-          ).xr.isSessionSupported('immersive-vr');
-        } catch {
-          support.webxr = false;
         }
       }
 
