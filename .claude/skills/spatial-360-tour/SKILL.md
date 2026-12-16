@@ -98,7 +98,8 @@ file's true pixel size and the angles stay correct.
 First apply the stop rule (see "Inputs and outputs"). Then make the work folder `<work>`.
 List the panoramas in the seed folder's `equirectangular_images/`. Note the count — it
 decides whether to fan out (Step 2). Read `property.json` for a property name to seed the
-tour title.
+tour title, and to find the source of the panoramas (see `provenance` in "Tours v2 scene
+fields").
 
 ### Step 2 — Analyze every panorama (fan out when there are more than ~3)
 
@@ -186,18 +187,20 @@ are often open-plan with multiple links; an entrance/foyer is a hub.
 
 - `initial_scene_id`: entrance if present, else living_room, else the most-connected scene.
 - `order_index`: a natural walk order (hub → rooms → balcony/bath).
-- Each scene carries `title`, `description`, `caption`, `narration_script`,
-  `metadata.initial_view` (`{yaw, pitch:0, zoom:0}`), and its `hotspots`.
+- Each scene carries `title`, `description`, `caption`, `narration_script`, `provenance`
+  (`"ai_generated"` for seed panoramas), `metadata.initial_view` (`{yaw, pitch:0, zoom:0}`),
+  and its `hotspots`.
 - Each navigation hotspot: `{ id: "<src>-><dst>", type: "navigation", target_scene_id,
   title: <target's title>, position: {yaw, pitch}, custom_data: {auto_generated: true,
   opening_type} }`.
-- Optional tours v2 scene fields: see "Tours v2 scene fields (optional)" below. Omit each
-  field unless it is known.
+- Tours v2 scene fields: see "Tours v2 scene fields" below. Always write `provenance`.
+  Omit `position_m` and `heading_deg` unless they are known.
 
 Write the draft to `<work>/tour.json`, never to the seed folder (see "Inputs and outputs").
 Copy the exact field shapes from `.claude/skills/spatial-360-tour/references/tour-schema.md`.
 A real generated example to match is
 `../360ghar-backend/seed_data/hardcoded/properties/00173-aurelia-sky-residence/tour.json`.
+It is older than tours v2, so it has no `provenance`. Your draft must have it.
 
 ### Step 5 — Verify and fine-tune (this is not optional — it's how positions get correct)
 
@@ -225,21 +228,29 @@ overlay is the check for a draft:
 2. **Interactive harness (seed tour only):** the dev-only `/local/<id>` page shows the seed
    `tour.json` only, never your draft. Use it to walk an existing seed tour, or to read
    angles on a panorama: append `?calibrate=1`, click anywhere, and read the yaw/pitch in the
-   console. It works only for a folder that has a seed `tour.json`. Set it up from `web/`:
+   console. It works only for a folder that has a seed `tour.json`. Set it up from `web/`
+   with a copy of the seed folder:
 
    ```
-   ln -s ../../360ghar-backend/seed_data/hardcoded/properties seed_properties
+   mkdir -p seed_properties
+   cp -R ../../360ghar-backend/seed_data/hardcoded/properties/<id> seed_properties/
    npm run dev
    ```
 
-   Then open `http://localhost:3000/local/<id>`. Git ignores the symlink (`web/.gitignore`).
+   Then open `http://localhost:3000/local/<id>`. Git ignores `seed_properties`
+   (`web/.gitignore`). Use a copy, never a symlink to the backend folder. Through a
+   symlink, a tool that writes to `seed_properties/<id>/` (for example the older copy of
+   this skill in `.agents/skills/spatial-360-tour/`) changes the seed data, and git cannot
+   restore it. If `seed_properties` is a symlink from an earlier setup
+   (`test -L seed_properties` exits 0), remove only the link with `rm seed_properties`
+   (no trailing slash), then copy.
 
 Iterate Step 5 until every puck lands in a doorway and every room is reachable.
 
-## Tours v2 scene fields (optional)
+## Tours v2 scene fields
 
-Tours v2 adds three optional scene fields. They are top-level scene keys, not `metadata`
-keys. Omit each field unless it is known.
+Tours v2 adds three scene fields. They are top-level scene keys, not `metadata` keys.
+Always write `provenance`. Omit `position_m` and `heading_deg` unless they are known.
 
 - `position_m` `{x, y, z, estimated}`: the scene position in metres. +y is up. The origin is
   the first scene. This is the backend `ScenePosition`; `estimated` defaults to `true`.
@@ -247,8 +258,15 @@ keys. Omit each field unless it is known.
   `"estimated": false`: a person confirms a position in the editor.
 - `heading_deg`: the scene heading, in degrees.
 - `provenance`: how the panorama was made. One of `camera_360`, `phone_stitch`,
-  `rendered_from_plan`, `video_keyframe`, `ai_edited`, `ai_generated`. For seed panoramas,
-  omit `provenance` (their source is not known).
+  `rendered_from_plan`, `video_keyframe`, `ai_edited`, `ai_generated`. AI output must carry
+  `provenance`, so that tours v2 can show its label ("AI visualisation — artist's
+  impression").
+  - Seed panoramas are AI output. Each seed `property.json` holds the image-generation
+    data (`style_guide`, `master_grid.prompt`, `master_grid.negative_prompt`). For a seed
+    folder, write `"provenance": "ai_generated"` on every scene.
+  - For panoramas from another source (no generation data in `property.json`), ask the
+    user how they were made. Never omit `provenance` silently, and never guess
+    `camera_360`.
 
 ## Writing the metadata
 

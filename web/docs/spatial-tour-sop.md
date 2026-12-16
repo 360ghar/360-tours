@@ -105,6 +105,13 @@ words. The seed `tour.json` is ground truth for tours v2 (WS2).
 `image_url` stays relative to the seed property folder (for example
 `equirectangular_images/living_room_panorama.webp`), not to the work folder.
 
+Every scene carries `provenance`. The seed panoramas are AI output: each seed
+`property.json` holds the image-generation data (`style_guide`,
+`master_grid.prompt`). Write `"provenance": "ai_generated"` for them. AI output must
+carry `provenance`, so that tours v2 can show its label ("AI visualisation —
+artist's impression"). For panoramas from another source, ask the user how they
+were made.
+
 The file mirrors the API `Scene`/`Hotspot` so it ports 1:1 to the backend; only
 `image_url` differs — relative path locally, Cloudinary URL in production:
 
@@ -112,7 +119,8 @@ The file mirrors the API `Scene`/`Hotspot` so it ports 1:1 to the backend; only
 { "title": "...", "initial_scene_id": "entrance",
   "scenes": [ { "id": "living_room", "title": "Living Room",
     "image_url": "equirectangular_images/living_room_panorama.webp",
-    "order_index": 1, "metadata": { "initial_view": {"yaw":0,"pitch":0,"zoom":0} },
+    "order_index": 1, "provenance": "ai_generated",
+    "metadata": { "initial_view": {"yaw":0,"pitch":0,"zoom":0} },
     "hotspots": [ { "id":"living_room->kitchen", "type":"navigation",
       "target_scene_id":"kitchen", "title":"Kitchen",
       "position": {"yaw":-88,"pitch":-28} } ] } ] }

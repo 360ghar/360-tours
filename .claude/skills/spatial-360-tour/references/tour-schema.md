@@ -10,7 +10,7 @@ relative to the `360-tours` repo root.
 ## Table of contents
 - [Top-level tour object](#top-level-tour-object)
 - [Scene object](#scene-object)
-  - [Tours v2 scene fields (optional)](#tours-v2-scene-fields-optional)
+  - [Tours v2 scene fields](#tours-v2-scene-fields)
 - [Hotspot object](#hotspot-object)
 - [Hotspot content by type](#hotspot-content-by-type)
 - [Coordinate math](#coordinate-math)
@@ -38,6 +38,7 @@ relative to the `360-tours` repo root.
   "narration_script": "As you step in…",   // string, one spoken paragraph (authoring field)
   "image_url": "equirectangular_images/living_room_panorama.webp",  // relative to the seed property folder
   "order_index": 1,                        // number, walk order
+  "provenance": "ai_generated",            // required; see "Tours v2 scene fields"
   "metadata": {
     "initial_view": { "yaw": 0, "pitch": 0, "zoom": 0 }
   },
@@ -53,16 +54,16 @@ Keep them top-level; do not stuff them into `metadata` (which is typed).
 (`{latitude, longitude}`), and `exif` — omit unless you have real values. Default
 `initial_view` is `{yaw:0, pitch:0, zoom:0}` (zoom 0 = wide view).
 
-### Tours v2 scene fields (optional)
+### Tours v2 scene fields
 
-Tours v2 adds three optional top-level scene keys (not `metadata` keys). Omit each field
-unless it is known.
+Tours v2 adds three top-level scene keys (not `metadata` keys). Always write `provenance`.
+Omit `position_m` and `heading_deg` unless they are known.
 
 ```jsonc
 {
   "position_m": { "x": 3.2, "y": 0, "z": -1.5, "estimated": true }, // metres; agent always writes estimated: true
   "heading_deg": 90,                       // number, degrees
-  "provenance": "camera_360"               // omit for seed panoramas; else camera_360 | phone_stitch | rendered_from_plan | video_keyframe | ai_edited | ai_generated
+  "provenance": "ai_generated"             // required; seed panoramas: ai_generated. One of camera_360 | phone_stitch | rendered_from_plan | video_keyframe | ai_edited | ai_generated
 }
 ```
 
@@ -72,7 +73,11 @@ unless it is known.
   `"estimated": false`, because a person confirms a position in the editor.
 - `heading_deg`: degrees.
 - `provenance`: one of `camera_360`, `phone_stitch`, `rendered_from_plan`,
-  `video_keyframe`, `ai_edited`, `ai_generated`. Seed panoramas: omit `provenance`.
+  `video_keyframe`, `ai_edited`, `ai_generated`. AI output must carry it, so that tours v2
+  can show its label ("AI visualisation — artist's impression"). Seed panoramas are AI
+  output: each seed `property.json` holds the image-generation data (`style_guide`,
+  `master_grid.prompt`). Write `ai_generated` for them. For another source, ask the user.
+  Never omit `provenance`.
 
 ## Hotspot object
 

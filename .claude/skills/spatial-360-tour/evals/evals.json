@@ -20,7 +20,8 @@
         { "text": "all navigation links are bidirectional" },
         { "text": "all scenes reachable from initial_scene_id" },
         { "text": "the seed property folder is unchanged (no new or changed tour.json, no _overlay/)" },
-        { "text": "every position_m, if present, has estimated: true" }
+        { "text": "every position_m, if present, has estimated: true" },
+        { "text": "every scene has provenance ai_generated (seed panoramas are AI output)" }
       ]
     },
     {
@@ -42,7 +43,8 @@
         { "text": "all navigation links are bidirectional" },
         { "text": "all scenes reachable from initial_scene_id" },
         { "text": "the seed property folder is unchanged (no new or changed tour.json, no _overlay/)" },
-        { "text": "every position_m, if present, has estimated: true" }
+        { "text": "every position_m, if present, has estimated: true" },
+        { "text": "every scene has provenance ai_generated (seed panoramas are AI output)" }
       ]
     },
     {
@@ -64,7 +66,8 @@
         { "text": "all navigation links are bidirectional" },
         { "text": "all scenes reachable from initial_scene_id" },
         { "text": "the seed property folder is unchanged (no new or changed tour.json, no _overlay/)" },
-        { "text": "every position_m, if present, has estimated: true" }
+        { "text": "every position_m, if present, has estimated: true" },
+        { "text": "every scene has provenance ai_generated (seed panoramas are AI output)" }
       ]
     }
   ]
