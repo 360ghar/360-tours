@@ -118,4 +118,127 @@ void main() {
     expect(log.toJson()['created_at'], '2026-01-02T03:04:05Z');
     expect(log.toJson()['mode'], 'motion_ultrawide');
   });
+  group('decode', () {
+    test('decode then encode equals the golden bytes', () {
+      expect(encodeCaptureLog(decodeCaptureLog(fixture)), fixture);
+    });
+
+    test('decoded values match the golden session', () {
+      final log = decodeCaptureLog(fixture);
+      expect(log.mode, CaptureLogMode.arkitMain);
+      expect(log.createdAt, DateTime.utc(2026, 12, 15, 10, 30));
+      expect(log.frames, hasLength(2));
+      final f0 = log.frames[0];
+      expect(f0.target!.index, 0);
+      expect([f0.width, f0.height], [4032, 3024]);
+      expect(f0.pose.position!.x, 0);
+      expect(f0.exposure!.iso, 320);
+      expect(f0.whiteBalance!.gainsRgb, [1.85, 1.0, 1.62]);
+      final f1 = log.frames[1];
+      expect(f1.target, isNull);
+      expect(f1.pose.position, isNull);
+      expect(f1.pose.trackingQuality, TrackingQuality.limited);
+      expect(f1.pose.orientation.y, -0.3826834);
+      expect(f1.exposure, isNull);
+    });
+
+    test('a backend synthetic capture decodes', () {
+      // The shape of `make_synthetic_capture.py` output (synthetic.py).
+      final log = decodeCaptureLog(jsonEncode(_syntheticLog()));
+      expect(log.mode, CaptureLogMode.synthetic);
+      expect(log.device.platform, 'synthetic');
+      expect(log.device.osVersion, 'n/a');
+      final f = log.frames.single;
+      expect(f.pose.trackingBackend, TrackingBackend.synthetic);
+      expect(f.pose.position, isNull);
+      expect([f.width, f.height], [640, 480]);
+      expect(f.intrinsics.fx, 470);
+      expect(f.target!.yawDeg, 36);
+      expect(f.timestampS, 0.5);
+    });
+
+    test('unknown enum values throw FormatException', () {
+      Map<String, Object?> frame0(Map<String, Object?> log) =>
+          (log['frames'] as List).first as Map<String, Object?>;
+      Map<String, Object?> pose0(Map<String, Object?> log) =>
+          frame0(log)['pose'] as Map<String, Object?>;
+
+      final mode = _syntheticLog()..['mode'] = 'arkit_ultra';
+      expect(() => decodeCaptureLog(jsonEncode(mode)), throwsFormatException);
+      final quality = _syntheticLog();
+      pose0(quality)['tracking_quality'] = 'great';
+      expect(
+        () => decodeCaptureLog(jsonEncode(quality)),
+        throwsFormatException,
+      );
+      final backend = _syntheticLog();
+      pose0(backend)['tracking_backend'] = 'lidar';
+      expect(
+        () => decodeCaptureLog(jsonEncode(backend)),
+        throwsFormatException,
+      );
+    });
+
+    test('a wrong schema, a missing field or a wrong type throws '
+        'FormatException', () {
+      final schema = _syntheticLog()..['schema'] = 'tours360.capture-log/2';
+      expect(() => decodeCaptureLog(jsonEncode(schema)), throwsFormatException);
+      final missing = _syntheticLog()..remove('session_id');
+      expect(
+        () => decodeCaptureLog(jsonEncode(missing)),
+        throwsFormatException,
+      );
+      final badIndex = _syntheticLog();
+      ((badIndex['frames'] as List).first as Map)['index'] = 1.5;
+      expect(
+        () => decodeCaptureLog(jsonEncode(badIndex)),
+        throwsFormatException,
+      );
+      final badResolution = _syntheticLog();
+      ((badResolution['frames'] as List).first as Map)['resolution'] = [640];
+      expect(
+        () => decodeCaptureLog(jsonEncode(badResolution)),
+        throwsFormatException,
+      );
+      expect(() => decodeCaptureLog('[]'), throwsFormatException);
+      expect(() => decodeCaptureLog('{'), throwsFormatException);
+    });
+  });
 }
+
+Map<String, Object?> _syntheticLog() => {
+  'schema': 'tours360.capture-log/1',
+  'session_id': 'synthetic-living_room-7',
+  'created_at': '2026-01-01T00:00:00Z',
+  'mode': 'synthetic',
+  'device': {
+    'platform': 'synthetic',
+    'model': 'synthetic',
+    'os_version': 'n/a',
+    'app_version': 'capture_stitch',
+  },
+  'frames': [
+    {
+      'index': 0,
+      'file': 'frames/0000.jpg',
+      'target': {'index': 0, 'yaw_deg': 36.0, 'pitch_deg': 0.0},
+      'timestamp_s': 0.5,
+      'resolution': [640, 480],
+      'intrinsics': {'fx': 470.0, 'fy': 470.0, 'cx': 319.5, 'cy': 239.5},
+      'distortion': null,
+      'pose': {
+        'orientation_quat': {
+          'w': 0.7071067811865476,
+          'x': 0.0,
+          'y': 0.0,
+          'z': -0.7071067811865476,
+        },
+        'position_m': null,
+        'tracking_quality': 'good',
+        'tracking_backend': 'synthetic',
+      },
+      'exposure': null,
+      'white_balance': null,
+    },
+  ],
+};

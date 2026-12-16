@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'capture_log_enums.dart';
 import 'pose_conversion.dart';
+
+export 'capture_log_enums.dart';
 
 /// Capture log v1 (`tours360.capture-log/1`): the per-session record the
 /// Capture lab writes next to its JPEG frames. The backend replay harness
@@ -11,37 +14,12 @@ import 'pose_conversion.dart';
 /// `test/capture_log_test.dart`), so keep field order and number types:
 /// [double] fields always encode with a decimal point (`0.0`), [int] fields
 /// never do.
+///
+/// [decodeCaptureLog] reads every value the contract lists (also the
+/// backend's `synthetic` captures) and throws [FormatException] on any other
+/// value, a missing field or a wrong type. It ignores `distortion`, which is
+/// reserved; the encoder always writes null.
 const String kCaptureLogSchema = 'tours360.capture-log/1';
-
-/// Capture method recorded in `mode`.
-enum CaptureLogMode {
-  arkitMain('arkit_main'),
-  motionUltrawide('motion_ultrawide'),
-  tripodReference('tripod_reference');
-
-  const CaptureLogMode(this.wire);
-  final String wire;
-}
-
-/// Pose tracking state at the shutter.
-enum TrackingQuality {
-  good('good'),
-  limited('limited'),
-  unavailable('unavailable');
-
-  const TrackingQuality(this.wire);
-  final String wire;
-}
-
-/// Source of a frame's pose.
-enum TrackingBackend {
-  arkit('arkit'),
-  coremotion('coremotion'),
-  gameRotationVector('game_rotation_vector');
-
-  const TrackingBackend(this.wire);
-  final String wire;
-}
 
 class CaptureLogDevice {
   final String platform;
@@ -55,6 +33,13 @@ class CaptureLogDevice {
     required this.osVersion,
     required this.appVersion,
   });
+
+  factory CaptureLogDevice.fromJson(Map<String, dynamic> j) => CaptureLogDevice(
+    platform: _req<String>(j, 'platform'),
+    model: _req<String>(j, 'model'),
+    osVersion: _req<String>(j, 'os_version'),
+    appVersion: _req<String>(j, 'app_version'),
+  );
 
   Map<String, Object?> toJson() => {
     'platform': platform,
@@ -75,6 +60,12 @@ class CaptureLogTarget {
     required this.yawDeg,
     required this.pitchDeg,
   });
+
+  factory CaptureLogTarget.fromJson(Map<String, dynamic> j) => CaptureLogTarget(
+    index: _req<int>(j, 'index'),
+    yawDeg: _dbl(j, 'yaw_deg'),
+    pitchDeg: _dbl(j, 'pitch_deg'),
+  );
 
   Map<String, Object?> toJson() => {
     'index': index,
@@ -97,6 +88,14 @@ class CaptureLogIntrinsics {
     required this.cy,
   });
 
+  factory CaptureLogIntrinsics.fromJson(Map<String, dynamic> j) =>
+      CaptureLogIntrinsics(
+        fx: _dbl(j, 'fx'),
+        fy: _dbl(j, 'fy'),
+        cx: _dbl(j, 'cx'),
+        cy: _dbl(j, 'cy'),
+      );
+
   Map<String, Object?> toJson() => {'fx': fx, 'fy': fy, 'cx': cx, 'cy': cy};
 }
 
@@ -106,6 +105,9 @@ class CaptureLogPosition {
   final double z;
 
   const CaptureLogPosition({required this.x, required this.y, required this.z});
+
+  factory CaptureLogPosition.fromJson(Map<String, dynamic> j) =>
+      CaptureLogPosition(x: _dbl(j, 'x'), y: _dbl(j, 'y'), z: _dbl(j, 'z'));
 
   Map<String, Object?> toJson() => {'x': x, 'y': y, 'z': z};
 }
@@ -125,6 +127,26 @@ class CaptureLogPose {
     required this.trackingQuality,
     required this.trackingBackend,
   });
+
+  factory CaptureLogPose.fromJson(Map<String, dynamic> j) {
+    final q = _obj(j, 'orientation_quat');
+    final position = _optObj(j, 'position_m');
+    return CaptureLogPose(
+      orientation: Quat(
+        w: _dbl(q, 'w'),
+        x: _dbl(q, 'x'),
+        y: _dbl(q, 'y'),
+        z: _dbl(q, 'z'),
+      ),
+      position: position == null ? null : CaptureLogPosition.fromJson(position),
+      trackingQuality: TrackingQuality.fromWire(
+        _req<String>(j, 'tracking_quality'),
+      ),
+      trackingBackend: TrackingBackend.fromWire(
+        _req<String>(j, 'tracking_backend'),
+      ),
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'orientation_quat': {
@@ -150,6 +172,13 @@ class CaptureLogExposure {
     required this.locked,
   });
 
+  factory CaptureLogExposure.fromJson(Map<String, dynamic> j) =>
+      CaptureLogExposure(
+        durationS: _dbl(j, 'duration_s'),
+        iso: _dbl(j, 'iso'),
+        locked: _req<bool>(j, 'locked'),
+      );
+
   Map<String, Object?> toJson() => {
     'duration_s': durationS,
     'iso': iso,
@@ -163,6 +192,17 @@ class CaptureLogWhiteBalance {
   final bool locked;
 
   const CaptureLogWhiteBalance({required this.gainsRgb, required this.locked});
+
+  factory CaptureLogWhiteBalance.fromJson(Map<String, dynamic> j) {
+    final gains = _req<List<dynamic>>(j, 'gains_rgb');
+    if (gains.length != 3 || gains.any((g) => g is! num)) {
+      throw const FormatException('capture log: gains_rgb needs 3 numbers');
+    }
+    return CaptureLogWhiteBalance(
+      gainsRgb: [for (final g in gains) (g as num).toDouble()],
+      locked: _req<bool>(j, 'locked'),
+    );
+  }
 
   Map<String, Object?> toJson() => {'gains_rgb': gainsRgb, 'locked': locked};
 }
@@ -197,6 +237,30 @@ class CaptureLogFrame {
     required this.exposure,
     required this.whiteBalance,
   });
+
+  factory CaptureLogFrame.fromJson(Map<String, dynamic> j) {
+    final resolution = _req<List<dynamic>>(j, 'resolution');
+    if (resolution.length != 2 || resolution.any((v) => v is! int)) {
+      throw const FormatException('capture log: resolution needs 2 ints');
+    }
+    final target = _optObj(j, 'target');
+    final exposure = _optObj(j, 'exposure');
+    final whiteBalance = _optObj(j, 'white_balance');
+    return CaptureLogFrame(
+      index: _req<int>(j, 'index'),
+      file: _req<String>(j, 'file'),
+      target: target == null ? null : CaptureLogTarget.fromJson(target),
+      timestampS: _dbl(j, 'timestamp_s'),
+      width: resolution[0] as int,
+      height: resolution[1] as int,
+      intrinsics: CaptureLogIntrinsics.fromJson(_obj(j, 'intrinsics')),
+      pose: CaptureLogPose.fromJson(_obj(j, 'pose')),
+      exposure: exposure == null ? null : CaptureLogExposure.fromJson(exposure),
+      whiteBalance: whiteBalance == null
+          ? null
+          : CaptureLogWhiteBalance.fromJson(whiteBalance),
+    );
+  }
 
   /// `frames/%04d.jpg` for [index].
   static String fileForIndex(int index) =>
@@ -234,6 +298,35 @@ class CaptureLog {
     required this.frames,
   });
 
+  /// Throws [FormatException] for another schema id, an unknown enum
+  /// value, a missing field or a wrong type.
+  factory CaptureLog.fromJson(Map<String, dynamic> j) {
+    final schema = j['schema'];
+    if (schema != kCaptureLogSchema) {
+      throw FormatException('capture log: schema must be $kCaptureLogSchema');
+    }
+    final createdAt = DateTime.tryParse(_req<String>(j, 'created_at'));
+    if (createdAt == null) {
+      throw const FormatException('capture log: created_at is not a date');
+    }
+    final frames = _req<List<dynamic>>(j, 'frames');
+    return CaptureLog(
+      sessionId: _req<String>(j, 'session_id'),
+      createdAt: createdAt,
+      mode: CaptureLogMode.fromWire(_req<String>(j, 'mode')),
+      device: CaptureLogDevice.fromJson(_obj(j, 'device')),
+      frames: [
+        for (final f in frames)
+          if (f is Map)
+            CaptureLogFrame.fromJson(Map<String, dynamic>.from(f))
+          else
+            throw const FormatException(
+              'capture log: a frame is not an object',
+            ),
+      ],
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'schema': kCaptureLogSchema,
     'session_id': sessionId,
@@ -247,6 +340,29 @@ class CaptureLog {
 /// The exact bytes of `session.json`: 2-space indent and a trailing newline.
 String encodeCaptureLog(CaptureLog log) =>
     '${const JsonEncoder.withIndent('  ').convert(log.toJson())}\n';
+
+/// Reads `session.json` text. Throws [FormatException] (see [CaptureLog]).
+CaptureLog decodeCaptureLog(String json) {
+  final decoded = jsonDecode(json);
+  if (decoded is! Map) {
+    throw const FormatException('capture log: top level is not an object');
+  }
+  return CaptureLog.fromJson(Map<String, dynamic>.from(decoded));
+}
+
+T _req<T>(Map<String, dynamic> j, String key) {
+  final v = j[key];
+  if (v is T) return v;
+  throw FormatException('capture log: "$key" is missing or not a $T');
+}
+
+double _dbl(Map<String, dynamic> j, String key) => _req<num>(j, key).toDouble();
+
+Map<String, dynamic> _obj(Map<String, dynamic> j, String key) =>
+    Map<String, dynamic>.from(_req<Map<dynamic, dynamic>>(j, key));
+
+Map<String, dynamic>? _optObj(Map<String, dynamic> j, String key) =>
+    j[key] == null ? null : _obj(j, key);
 
 String _isoSeconds(DateTime t) {
   final u = t.toUtc();

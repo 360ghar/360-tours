@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:pano_capture/pano_capture.dart';
 
+import '../domain/camera_intrinsics.dart';
 import '../domain/capture_log.dart';
 import '../domain/capture_targets.dart';
 import '../domain/pose_conversion.dart';
@@ -17,23 +18,20 @@ Quat logQuatOf(PoseMsg pose) {
   };
 }
 
+/// Domain intrinsics of a plugin K message.
+CameraIntrinsics intrinsicsFromMsg(IntrinsicsMsg k) => CameraIntrinsics(
+  fx: k.fx,
+  fy: k.fy,
+  cx: k.cx,
+  cy: k.cy,
+  width: k.width,
+  height: k.height,
+);
+
 /// Planner profile for a portrait hold of the sensor-native (landscape)
 /// frame: the short image side is horizontal on screen.
-CameraProfile labCameraProfile(IntrinsicsMsg k, String name) {
-  double fovDeg(num size, double f) =>
-      2 * math.atan(size / 2 / f) * 180 / math.pi;
-  return CameraProfile(
-    hFovDeg: fovDeg(
-      math.min(k.width, k.height),
-      k.width >= k.height ? k.fy : k.fx,
-    ),
-    vFovDeg: fovDeg(
-      math.max(k.width, k.height),
-      k.width >= k.height ? k.fx : k.fy,
-    ),
-    name: name,
-  );
-}
+CameraProfile labCameraProfile(IntrinsicsMsg k, String name) =>
+    CameraProfile.fromIntrinsics(intrinsicsFromMsg(k), name: name);
 
 CaptureLogDevice deviceFromMsg(DeviceMsg device) => CaptureLogDevice(
   platform: device.platform,

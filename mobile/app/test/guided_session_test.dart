@@ -1,0 +1,145 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tours360/features/capture/domain/capture_mode.dart';
+import 'package:tours360/features/capture/domain/guided_session.dart';
+
+import 'support/pose_replay.dart';
+
+GuidedSessionRecord _record() => GuidedSessionRecord(
+  sessionId: 's-1',
+  sessionDir: '/docs/captures/1765880000000',
+  mode: CaptureMode.quick,
+  createdAt: DateTime.utc(2026, 12, 17, 9, 30, 15),
+  plan: planFor(kUltraWideK),
+  frameByTarget: {0: 0, 1: 2, 5: 7},
+  lowQualityTargets: {5, 1},
+  skippedTargets: {3},
+  nextFrameIndex: 8,
+  yawOriginRawDeg: 17.25,
+  pivotAnchor: [0.01, 1.4, -0.02],
+  intoAssetId: 'asset-9',
+  propertyId: 42,
+);
+
+/// Through JSON text, as the store keeps it.
+Map<String, dynamic> _json(GuidedSessionRecord r) =>
+    jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>;
+
+void main() {
+  test('round trip through JSON text keeps every field', () {
+    final r = GuidedSessionRecord.fromJson(_json(_record()))!;
+    expect(r.version, 1);
+    expect(r.sessionId, 's-1');
+    expect(r.sessionDir, '/docs/captures/1765880000000');
+    expect(r.mode, CaptureMode.quick);
+    expect(r.createdAt, DateTime.utc(2026, 12, 17, 9, 30, 15));
+    expect(r.plan.length, planFor(kUltraWideK).length);
+    expect(r.plan.profile.hFovDeg, planFor(kUltraWideK).profile.hFovDeg);
+    expect(r.frameByTarget, {0: 0, 1: 2, 5: 7});
+    expect(r.lowQualityTargets, {1, 5});
+    expect(r.skippedTargets, {3});
+    expect(r.nextFrameIndex, 8);
+    expect(r.yawOriginRawDeg, 17.25);
+    expect(r.pivotAnchor, [0.01, 1.4, -0.02]);
+    expect(r.intoAssetId, 'asset-9');
+    expect(r.propertyId, 42);
+  });
+
+  test('a fresh record round-trips with empty progress and nulls', () {
+    final fresh = GuidedSessionRecord(
+      sessionId: 's-2',
+      sessionDir: '/d',
+      mode: CaptureMode.precise,
+      createdAt: DateTime.utc(2026),
+      plan: planFor(kMainLensK),
+    );
+    final json = _json(fresh);
+    expect(json.containsKey('id'), isFalse);
+    final r = GuidedSessionRecord.fromJson(json)!;
+    expect(r.mode, CaptureMode.precise);
+    expect(r.frameByTarget, isEmpty);
+    expect(r.yawOriginRawDeg, isNull);
+    expect(r.pivotAnchor, isNull);
+    expect(r.propertyId, isNull);
+  });
+
+  group('fromJson returns null, never a default mode', () {
+    final good = _json(_record());
+
+    test('missing mode', () {
+      expect(GuidedSessionRecord.fromJson({...good}..remove('mode')), isNull);
+    });
+
+    test('unknown mode', () {
+      expect(GuidedSessionRecord.fromJson({...good, 'mode': 'turbo'}), isNull);
+      expect(
+        GuidedSessionRecord.fromJson({...good, 'mode': 'arkit_main'}),
+        isNull,
+      );
+    });
+
+    test('version 2 or no version', () {
+      expect(GuidedSessionRecord.fromJson({...good, 'version': 2}), isNull);
+      expect(
+        GuidedSessionRecord.fromJson({...good}..remove('version')),
+        isNull,
+      );
+    });
+
+    test('missing sessionDir or plan', () {
+      expect(
+        GuidedSessionRecord.fromJson({...good}..remove('sessionDir')),
+        isNull,
+      );
+      expect(GuidedSessionRecord.fromJson({...good, 'sessionDir': ''}), isNull);
+      expect(GuidedSessionRecord.fromJson({...good}..remove('plan')), isNull);
+    });
+
+    test('a broken plan or a field of the wrong type', () {
+      expect(
+        GuidedSessionRecord.fromJson({
+          ...good,
+          'plan': {'profile': <String, Object>{}, 'targets': <Object>[]},
+        }),
+        isNull,
+      );
+      expect(
+        GuidedSessionRecord.fromJson({
+          ...good,
+          'frameByTarget': {'x': 1},
+        }),
+        isNull,
+      );
+      expect(
+        GuidedSessionRecord.fromJson({...good, 'nextFrameIndex': '8'}),
+        isNull,
+      );
+      expect(
+        GuidedSessionRecord.fromJson({
+          ...good,
+          'pivotAnchor': [1, 2],
+        }),
+        isNull,
+      );
+      expect(
+        GuidedSessionRecord.fromJson({...good, 'createdAt': 'yesterday'}),
+        isNull,
+      );
+    });
+  });
+
+  test('copyWith updates progress and keeps the identity fields', () {
+    final r = _record().copyWith(
+      frameByTarget: {0: 0},
+      nextFrameIndex: 1,
+      pivotAnchor: [1, 2, 3],
+    );
+    expect(r.mode, CaptureMode.quick);
+    expect(r.sessionDir, '/docs/captures/1765880000000');
+    expect(r.frameByTarget, {0: 0});
+    expect(r.nextFrameIndex, 1);
+    expect(r.pivotAnchor, [1, 2, 3]);
+    expect(r.propertyId, 42);
+  });
+}
