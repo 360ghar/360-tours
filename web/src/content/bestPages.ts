@@ -79,7 +79,7 @@ const PRODUCTS: BestPageProduct[] = [
     name: '360 Tours',
     kind: 'Hosted web app',
     howTours:
-      'Upload 360 images, or capture in the browser or with the mobile app. AI labels rooms and suggests hotspots.',
+      'Upload 360 images, or capture with the 360 Tours mobile app. AI labels rooms and suggests hotspots.',
     pricing: 'Free. The pricing section lists all features at no cost for 360 Ghar users.',
     sourceUrl: 'https://tours.360ghar.com/#pricing',
     checkedOn: CHECKED_ON,
@@ -227,7 +227,7 @@ export const BEST_PAGES: BestPageContent[] = [
       {
         question: 'Does 360 Tours capture the photos for me?',
         answer:
-          'Yes. You can capture in the browser or with the 360 Tours mobile app. You can also upload images that you already have.',
+          'Yes. The 360 Tours mobile app guides you while you capture. You can also upload 360 images that you already have.',
       },
       {
         question: 'Can 360 Tours create a tour automatically?',
