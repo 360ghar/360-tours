@@ -1,9 +1,11 @@
 import Foundation
+import UIKit
 
 /// One capture mode. The plugin owns at most one running source.
 ///
 /// Completions may run on any thread; the plugin moves them to the main
-/// thread before it replies to Dart.
+/// thread before it replies to Dart. `attachPreview` and `detachPreview` run
+/// on the main thread only.
 protocol CaptureSource: AnyObject {
   /// Live pose callback. The source throttles it to at most 30 Hz.
   var onPose: ((PoseMsg) -> Void)? { get set }
@@ -12,10 +14,19 @@ protocol CaptureSource: AnyObject {
 
   /// Starts the session; returns the intrinsics to plan targets with.
   func start(completion: @escaping (Result<IntrinsicsMsg, Error>) -> Void)
-  func lock(completion: @escaping (Result<Void, Error>) -> Void)
-  /// Takes one still and writes `frames/%04d.jpg` for `index`.
-  func capture(index: Int, completion: @escaping (Result<FrameMsg, Error>) -> Void)
+  /// Locks exposure, white balance and focus
+  /// (`AVCaptureDevice.lockCurrentSettings(antibanding50Hz:)`).
+  func lock(antibanding50Hz: Bool, completion: @escaping (Result<LockResultMsg, Error>) -> Void)
+  /// Takes one still and writes `frames/%04d.jpg` for `index`; when
+  /// `previewLongSide` > 0 also `preview/%04d.jpg` (`FrameWriter`).
+  func capture(
+    index: Int, previewLongSide: Int, completion: @escaping (Result<FrameMsg, Error>) -> Void)
   func stop()
+  /// Shows the live camera of this source in `host`, aspect fill. Replaces
+  /// an earlier preview of this source.
+  func attachPreview(to host: UIView)
+  /// Removes the live camera view. Safe to call when none is attached.
+  func detachPreview()
 }
 
 /// Error codes shared with Dart (`PanoCaptureException`).

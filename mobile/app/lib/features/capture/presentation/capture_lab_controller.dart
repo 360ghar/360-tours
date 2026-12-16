@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/capture_log_writer.dart';
+import '../data/pano_capture_provider.dart';
 import '../data/pano_frame_mapping.dart';
 import '../domain/capture_log.dart';
 import '../domain/capture_targets.dart';
@@ -19,9 +20,6 @@ export 'capture_lab_state.dart';
 /// Capture lab (tours v2 WS1 M1.0): a dev tool that records pose-tagged
 /// frames and exports a capture log v1 zip for the backend replay harness.
 /// See `docs/exec-plans/active/ws1-m1-0-capture-spike.md`.
-
-/// Plugin facade; tests override it with a fake host API and pose stream.
-final panoCaptureProvider = Provider<PanoCapture>((ref) => PanoCapture());
 
 /// Folder that holds one subfolder per lab session.
 final captureLabRootProvider = Provider<Future<Directory> Function()>(
@@ -136,6 +134,7 @@ class CaptureLabController extends Notifier<CaptureLabState> {
         targetIndex: 0,
         frameCount: 0,
         locked: false,
+        lockResult: null,
         zipPath: null,
       );
     } on Object catch (e) {
@@ -149,9 +148,13 @@ class CaptureLabController extends Notifier<CaptureLabState> {
     if (state.phase != CaptureLabPhase.running || state.locked) return;
     state = state.copyWith(phase: CaptureLabPhase.busy, error: null);
     try {
-      await _capture.lock();
+      final result = await _capture.lock();
       if (!ref.mounted) return;
-      state = state.copyWith(phase: CaptureLabPhase.running, locked: true);
+      state = state.copyWith(
+        phase: CaptureLabPhase.running,
+        locked: true,
+        lockResult: result,
+      );
     } on Object catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(

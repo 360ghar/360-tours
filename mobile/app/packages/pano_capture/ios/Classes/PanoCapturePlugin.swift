@@ -4,11 +4,18 @@ import CoreMotion
 import Flutter
 import UIKit
 
-/// Flutter entry point: registers the Pigeon host API and the pose event
-/// channel, and owns at most one running `CaptureSource`. All replies to Dart
-/// happen on the main thread.
+/// Flutter entry point: registers the Pigeon host API, the pose event
+/// channel and the preview platform view, and owns at most one running
+/// `CaptureSource`. All replies to Dart, and all preview calls, happen on
+/// the main thread.
 public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   private var source: CaptureSource?
+  /// True after `source` started successfully; only then can it attach a
+  /// preview.
+  private var sourceStarted = false
+  /// The last preview host view created (lifetime rule in
+  /// `PreviewViewFactory.swift`).
+  private weak var previewHost: PreviewHostView?
   private let poseHandler = PoseStreamHandler()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -16,12 +23,37 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
     PanoCaptureHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
     PoseUpdatesStreamHandler.register(
       with: registrar.messenger(), streamHandler: instance.poseHandler)
+    registrar.register(
+      PreviewViewFactory(plugin: instance), withId: PreviewViewFactory.viewType)
     registrar.publish(instance)
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
-    source?.stop()
+    endSource()
+  }
+
+  // MARK: Preview host (main thread)
+
+  func previewHostCreated(_ host: PreviewHostView) {
+    previewHost = host
+    if sourceStarted, let source { source.attachPreview(to: host) }
+  }
+
+  func previewHostDisposed(_ host: PreviewHostView) {
+    // A newer host may exist already (Flutter can create view B before it
+    // disposes view A); then keep the preview on the newer host.
+    guard previewHost === host else { return }
+    source?.detachPreview()
+    previewHost = nil
+  }
+
+  /// Detaches the preview, then stops and drops the current source.
+  private func endSource() {
+    guard let current = source else { return }
+    current.detachPreview()
+    current.stop()
     source = nil
+    sourceStarted = false
   }
 
   // MARK: PanoCaptureHostApi
@@ -50,8 +82,7 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   func startSession(
     config: SessionConfigMsg, completion: @escaping (Result<IntrinsicsMsg, Error>) -> Void
   ) {
-    source?.stop()
-    source = nil
+    endSource()
     Self.requestCameraAccess { [weak self] granted in
       guard let self else { return }
       guard granted else {
@@ -72,11 +103,17 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
         DispatchQueue.main.async { self?.poseHandler.fail(code: code, message: message) }
       }
       self.source = created
+      self.sourceStarted = false
       created.start { result in
         DispatchQueue.main.async {
-          if case .failure = result, self.source === created {
-            created.stop()
-            self.source = nil
+          if self.source === created {
+            switch result {
+            case .success:
+              self.sourceStarted = true
+              if let host = self.previewHost { created.attachPreview(to: host) }
+            case .failure:
+              self.endSource()
+            }
           }
           completion(result)
         }
@@ -84,25 +121,33 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
     }
   }
 
-  func lockExposureAndWhiteBalance(completion: @escaping (Result<Void, Error>) -> Void) {
+  func lockExposureAndWhiteBalance(
+    config: LockConfigMsg, completion: @escaping (Result<LockResultMsg, Error>) -> Void
+  ) {
     guard let source else {
       completion(.failure(CaptureErrors.notRunning()))
       return
     }
-    source.lock { result in DispatchQueue.main.async { completion(result) } }
+    source.lock(antibanding50Hz: config.antibanding50Hz) { result in
+      DispatchQueue.main.async { completion(result) }
+    }
   }
 
-  func captureFrame(index: Int64, completion: @escaping (Result<FrameMsg, Error>) -> Void) {
+  func captureFrame(
+    index: Int64, previewLongSide: Int64,
+    completion: @escaping (Result<FrameMsg, Error>) -> Void
+  ) {
     guard let source else {
       completion(.failure(CaptureErrors.notRunning()))
       return
     }
-    source.capture(index: Int(index)) { result in DispatchQueue.main.async { completion(result) } }
+    source.capture(index: Int(index), previewLongSide: Int(max(0, previewLongSide))) { result in
+      DispatchQueue.main.async { completion(result) }
+    }
   }
 
   func stopSession(completion: @escaping (Result<Void, Error>) -> Void) {
-    source?.stop()
-    source = nil
+    endSource()
     completion(.success(()))
   }
 

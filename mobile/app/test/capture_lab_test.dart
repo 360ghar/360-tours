@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -8,103 +7,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pano_capture/pano_capture.dart';
+import 'package:tours360/features/capture/data/pano_capture_provider.dart';
 import 'package:tours360/features/capture/presentation/capture_lab_controller.dart';
 import 'package:tours360/features/capture/presentation/capture_lab_screen.dart';
 
+import 'support/fake_pano_capture.dart';
+
 /// Capture lab with a fake plugin: no camera, no ARKit (WS1 M1.0, M3).
 
-IntrinsicsMsg _k() => IntrinsicsMsg(
-  fx: 2843.5,
-  fy: 2843.5,
-  cx: 2016.25,
-  cy: 1511.75,
-  width: 4032,
-  height: 3024,
-);
-
-PoseMsg _pose(double t, {double qw = 1, double qx = 0, double qy = 0}) =>
-    PoseMsg(
-      qw: qw,
-      qx: qx,
-      qy: qy,
-      qz: 0,
-      px: 0,
-      py: 0,
-      pz: 0,
-      frame: PoseFrameMsg.arkitCamera,
-      trackingQuality: 'good',
-      timestampS: t,
-    );
-
-class _FakeApi extends PanoCaptureHostApi {
-  _FakeApi({this.arkit = true});
-
-  final bool arkit;
-  SessionConfigMsg? config;
-  bool stopped = false;
-  PlatformException? nextCaptureError;
-  double clock = 100;
-
-  @override
-  Future<CapabilityMsg> checkCapability() async => CapabilityMsg(
-    arkitHighRes: arkit,
-    ultraWideAvailable: true,
-    motionAvailable: true,
-    reason: arkit ? null : 'ARKit high-resolution capture needs iOS 16',
-    device: DeviceMsg(
-      platform: 'ios',
-      model: 'iPhone16,1',
-      osVersion: '26.5',
-      appVersion: '1.0.0+1',
-    ),
-  );
-
-  @override
-  Future<IntrinsicsMsg> startSession(SessionConfigMsg config) async {
-    this.config = config;
-    return _k();
-  }
-
-  @override
-  Future<void> lockExposureAndWhiteBalance() async {}
-
-  @override
-  Future<FrameMsg> captureFrame(int index) async {
-    final error = nextCaptureError;
-    if (error != null) {
-      nextCaptureError = null;
-      throw error;
-    }
-    final name = index.toString().padLeft(4, '0');
-    final file = File('${config!.outputDir}/frames/$name.jpg')
-      ..createSync(recursive: true)
-      ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xD9]);
-    clock += 2;
-    return FrameMsg(
-      index: index,
-      filePath: file.path,
-      intrinsics: _k(),
-      pose: _pose(clock),
-      exposureDurationS: 0.01,
-      iso: 250,
-      exposureLocked: false,
-      wbGainsRgb: const [1.8, 1.0, 1.6],
-      wbLocked: false,
-    );
-  }
-
-  @override
-  Future<void> stopSession() async => stopped = true;
-}
-
+/// The lab's frames: the clock starts at 100 and moves 2 s per shot.
 class _Harness {
-  _Harness({bool arkit = true}) : api = _FakeApi(arkit: arkit) {
+  _Harness({bool arkit = true})
+    : api = FakePanoHostApi(
+        capability: fakeCapability(
+          arkitHighRes: arkit,
+          reason: arkit ? null : 'ARKit high-resolution capture needs iOS 16',
+        ),
+      ) {
+    api.framePose = (_) => fakeArkitPose(clock += 2);
     root = Directory.systemTemp.createTempSync('capture_lab');
     container = ProviderContainer(
       overrides: [
-        panoCaptureProvider.overrideWithValue(
-          PanoCapture(hostApi: api, poseStream: poses.stream),
-        ),
+        panoCaptureProvider.overrideWithValue(fakePanoCapture(api, feed)),
         captureLabRootProvider.overrideWithValue(() async => root),
         captureLabShareProvider.overrideWithValue((p) async => shared.add(p)),
       ],
@@ -112,9 +36,10 @@ class _Harness {
     container.listen(captureLabControllerProvider, (_, _) {});
   }
 
-  final _FakeApi api;
-  final poses = StreamController<PoseMsg>.broadcast();
+  final FakePanoHostApi api;
+  final feed = FakePoseFeed();
   final shared = <String>[];
+  double clock = 100;
   late final Directory root;
   late final ProviderContainer container;
 
@@ -124,10 +49,13 @@ class _Harness {
 
   void dispose() {
     container.dispose();
-    poses.close();
+    feed.close();
     root.deleteSync(recursive: true);
   }
 }
+
+PoseMsg _pose(double t, {double qw = 1, double qx = 0, double qy = 0}) =>
+    fakeArkitPose(t, qw: qw, qx: qx, qy: qy);
 
 void main() {
   test('start, capture 3, finish: session.json and zip are shared', () async {
@@ -140,21 +68,24 @@ void main() {
     expect(h.api.config!.poseSource, PoseSourceMsg.arkit);
     expect(h.s.targets.last.pitch, -90, reason: 'nadir shot is last');
 
-    h.poses.add(_pose(100));
+    h.feed.add(_pose(100));
     await pumpEventQueue();
     expect(h.s.yawDeg, closeTo(0, 1e-9));
     expect(h.s.trackingQuality, 'good');
 
     await h.c.lock();
+    expect(h.api.lockCalls.single.antibanding50Hz, isTrue);
+    expect(h.s.lockSummary, '50 Hz snap: 20.0 ms, ISO 200');
     for (var i = 0; i < 3; i++) {
       await h.c.capture();
     }
     expect(h.s.frameCount, 3);
     expect(h.s.targetIndex, 3);
+    expect([for (final c in h.api.captureCalls) c.previewLongSide], [0, 0, 0]);
 
     await h.c.finish();
     expect(h.s.phase, CaptureLabPhase.done);
-    expect(h.api.stopped, isTrue);
+    expect(h.api.stopCalls, 1);
     expect(h.shared, [h.s.zipPath]);
     expect(File(h.s.zipPath!).existsSync(), isTrue);
 
@@ -209,13 +140,13 @@ void main() {
     await h.c.start();
     // Pitched down 80 deg about camera +x: yaw is ill-conditioned here.
     final down = (-80 / 2) * 3.141592653589793 / 180;
-    h.poses.add(_pose(100, qw: _cos(down), qx: _sin(down)));
+    h.feed.add(_pose(100, qw: _cos(down), qx: _sin(down)));
     await pumpEventQueue();
     expect(h.s.yawDeg, isNull);
     expect(h.s.pitchDeg, closeTo(-80, 1e-9));
     // Level, turned right 30 deg (-30 deg about world +y): origin is here.
     final turn = (-30 / 2) * 3.141592653589793 / 180;
-    h.poses.add(_pose(101, qw: _cos(turn), qy: _sin(turn)));
+    h.feed.add(_pose(101, qw: _cos(turn), qy: _sin(turn)));
     await pumpEventQueue();
     expect(h.s.yawDeg, closeTo(0, 1e-9));
   });
@@ -250,9 +181,12 @@ void main() {
     addTearDown(h.dispose);
     await h.c.loadCapability();
     await h.c.start();
-    h.api.nextCaptureError = PlatformException(
-      code: PanoCaptureException.captureFailed,
-      message: 'ARKit returned no frame',
+    h.api.queueError(
+      FakePanoCall.capture,
+      PlatformException(
+        code: PanoCaptureException.captureFailed,
+        message: 'ARKit returned no frame',
+      ),
     );
     await h.c.capture();
     expect(h.s.phase, CaptureLabPhase.running);
@@ -279,12 +213,17 @@ void main() {
   });
 
   testWidgets('screen shows why a mode is unavailable', (tester) async {
-    final api = _FakeApi(arkit: false);
+    final api = FakePanoHostApi(
+      capability: fakeCapability(
+        arkitHighRes: false,
+        reason: 'ARKit high-resolution capture needs iOS 16',
+      ),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           panoCaptureProvider.overrideWithValue(
-            PanoCapture(hostApi: api, poseStream: const Stream.empty()),
+            fakePanoCapture(api, FakePoseFeed()),
           ),
         ],
         child: const MaterialApp(home: CaptureLabScreen()),

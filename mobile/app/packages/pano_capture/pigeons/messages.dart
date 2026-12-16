@@ -55,7 +55,8 @@ class CapabilityMsg {
   bool ultraWideAvailable;
   bool motionAvailable;
 
-  /// Why a mode is unavailable, for the UI.
+  /// Why a mode is unavailable, one joined English string. For logs only:
+  /// the app builds a localized reason per mode from the booleans.
   String? reason;
   DeviceMsg device;
 }
@@ -147,6 +148,55 @@ class FrameMsg {
   bool exposureLocked;
   List<double>? wbGainsRgb;
   bool wbLocked;
+
+  /// `<outputDir>/preview/%04d.jpg`: a downscale of the frame (JPEG 0.85, same
+  /// sensor-native grid, no orientation tag). Null when the call asked for
+  /// no preview (`previewLongSide` 0).
+  String? previewPath;
+
+  /// Pixel size of [previewPath]. Scale [intrinsics] by
+  /// `previewWidth / intrinsics.width` to use K on the preview.
+  int? previewWidth;
+  int? previewHeight;
+}
+
+class LockConfigMsg {
+  LockConfigMsg({required this.antibanding50Hz});
+
+  /// Snap the exposure duration to a whole multiple of 10 ms (the flicker
+  /// period of 50 Hz mains light) before the lock, when the format allows it.
+  bool antibanding50Hz;
+}
+
+/// Result of [PanoCaptureHostApi.lockExposureAndWhiteBalance].
+class LockResultMsg {
+  LockResultMsg({
+    required this.exposureLocked,
+    required this.whiteBalanceLocked,
+    required this.focusLocked,
+    required this.antibanding50Hz,
+    this.exposureDurationS,
+    this.iso,
+    this.note,
+  });
+
+  bool exposureLocked;
+  bool whiteBalanceLocked;
+  bool focusLocked;
+
+  /// True only when the 50 Hz snap was applied.
+  bool antibanding50Hz;
+
+  /// The locked exposure duration (the snapped target when the snap was
+  /// applied).
+  double? exposureDurationS;
+
+  /// The locked ISO (the compensated target when the snap was applied).
+  double? iso;
+
+  /// Why the snap was not applied, and on iOS 27+ whether the device lists
+  /// the `flicker` exposure signal. English, for logs and the Capture lab.
+  String? note;
 }
 
 @HostApi()
@@ -157,12 +207,16 @@ abstract class PanoCaptureHostApi {
   @async
   IntrinsicsMsg startSession(SessionConfigMsg config);
 
+  /// Locks exposure, white balance and focus. With
+  /// [LockConfigMsg.antibanding50Hz] it first tries the 50 Hz snap.
   @async
-  void lockExposureAndWhiteBalance();
+  LockResultMsg lockExposureAndWhiteBalance(LockConfigMsg config);
 
-  /// Writes `<outputDir>/frames/%04d.jpg` for [index].
+  /// Writes `<outputDir>/frames/%04d.jpg` for [index]. When
+  /// [previewLongSide] > 0 it also writes `<outputDir>/preview/%04d.jpg`
+  /// with that long side (never larger than the frame). 0 = no preview.
   @async
-  FrameMsg captureFrame(int index);
+  FrameMsg captureFrame(int index, int previewLongSide);
 
   @async
   void stopSession();

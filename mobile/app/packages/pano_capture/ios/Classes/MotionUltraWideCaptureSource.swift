@@ -1,7 +1,9 @@
 import AVFoundation
+import CoreImage
 import CoreMotion
 import Foundation
 import ImageIO
+import UIKit
 
 /// The app-wide motion manager for this plugin (Apple: one per app).
 enum SharedMotion {
@@ -28,6 +30,7 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
 
   private struct PendingShot {
     let index: Int
+    let previewLongSide: Int
     let completion: (Result<FrameMsg, Error>) -> Void
     let fovDeg: Double
     let exposureLocked: Bool
@@ -63,6 +66,9 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
   private var exposureLocked = false
   private var wbLocked = false
   private var fovDeg = 0.0
+
+  /// Main thread only.
+  private var previewView: UIView?
 
   init(writer: FrameWriter) {
     self.writer = writer
@@ -116,24 +122,28 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
     }
   }
 
-  func lock(completion: @escaping (Result<Void, Error>) -> Void) {
+  func lock(antibanding50Hz: Bool, completion: @escaping (Result<LockResultMsg, Error>) -> Void) {
+    // On `sessionQueue`: a capture queued after the lock waits until the
+    // camera has applied the locked values.
     sessionQueue.async {
       guard self.running, let device = self.device else {
         completion(.failure(CaptureErrors.notRunning()))
         return
       }
       do {
-        let locked = try device.lockCurrentSettings()
-        self.exposureLocked = locked.exposure
-        self.wbLocked = locked.whiteBalance
-        completion(.success(()))
+        let result = try device.lockCurrentSettings(antibanding50Hz: antibanding50Hz)
+        self.exposureLocked = result.exposureLocked
+        self.wbLocked = result.whiteBalanceLocked
+        completion(.success(result))
       } catch {
         completion(.failure(CaptureErrors.captureFailed("cannot lock the camera: \(error)")))
       }
     }
   }
 
-  func capture(index: Int, completion: @escaping (Result<FrameMsg, Error>) -> Void) {
+  func capture(
+    index: Int, previewLongSide: Int, completion: @escaping (Result<FrameMsg, Error>) -> Void
+  ) {
     sessionQueue.async {
       guard self.running else {
         completion(.failure(CaptureErrors.notRunning()))
@@ -158,19 +168,34 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
       } else {
         settings.isHighResolutionPhotoEnabled = true
       }
-      // Balanced: no multi-frame fusion delay; quality is set by the lock.
-      settings.photoQualityPrioritization = .balanced
+      // AVFoundation: only `.speed` keeps the locked (or custom) exposure
+      // for a photo; `.balanced` may override ISO and duration in a dark
+      // scene (multi-image fusion). Before the lock, keep `.balanced`.
+      settings.photoQualityPrioritization = self.exposureLocked ? .speed : .balanced
       if self.output.supportedFlashModes.contains(.off) {
         settings.flashMode = .off
       }
       let shot = PendingShot(
-        index: index, completion: completion, fovDeg: self.fovDeg,
+        index: index, previewLongSide: previewLongSide, completion: completion,
+        fovDeg: self.fovDeg,
         exposureLocked: self.exposureLocked, wbLocked: self.wbLocked, device: self.device)
       self.stateLock.lock()
       self.pending[settings.uniqueID] = shot
       self.stateLock.unlock()
       self.output.capturePhoto(with: settings, delegate: self)
     }
+  }
+
+  func attachPreview(to host: UIView) {
+    detachPreview()
+    let view = CaptureVideoPreviewView(session: session, frame: host.bounds)
+    host.addSubview(view)
+    previewView = view
+  }
+
+  func detachPreview() {
+    previewView?.removeFromSuperview()
+    previewView = nil
   }
 
   func stop() {
@@ -220,13 +245,17 @@ final class MotionUltraWideCaptureSource: NSObject, CaptureSource, AVCapturePhot
       (exif?[kCGImagePropertyExifISOSpeedRatings as String] as? [NSNumber])?.first?.doubleValue
       ?? shot.device.map { Double($0.iso) }
     do {
-      let url = try writer.write(image, index: shot.index)
+      let written = try writer.write(
+        CIImage(cgImage: image), index: shot.index, previewLongSide: shot.previewLongSide)
       let frame = FrameMsg(
-        index: Int64(shot.index), filePath: url.path,
+        index: Int64(shot.index), filePath: written.url.path,
         intrinsics: Self.intrinsics(fovDeg: shot.fovDeg, width: image.width, height: image.height),
         pose: Self.pose(match.sample.q, timestamp: match.sample.t, quality: match.quality),
         exposureDurationS: exposureS, iso: iso, exposureLocked: shot.exposureLocked,
-        wbGainsRgb: shot.device?.currentGainsRgb, wbLocked: shot.wbLocked)
+        wbGainsRgb: shot.device?.currentGainsRgb, wbLocked: shot.wbLocked,
+        previewPath: written.preview?.url.path,
+        previewWidth: written.preview.map { Int64($0.width) },
+        previewHeight: written.preview.map { Int64($0.height) })
       shot.completion(.success(frame))
     } catch {
       shot.completion(

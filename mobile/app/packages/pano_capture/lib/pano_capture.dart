@@ -1,4 +1,5 @@
-/// Pose-tagged still capture for the 360 Tours Capture lab (WS1 M1.0).
+/// Pose-tagged still capture for 360 Tours (WS1 M1.0 Capture lab, M1.1
+/// guided capture).
 ///
 /// Two iOS modes, picked by [SessionConfigMsg]:
 /// - A: ARKit world tracking + main lens + `captureHighResolutionFrame`
@@ -6,14 +7,18 @@
 /// - B: ultra-wide lens (AVFoundation) + CoreMotion `.xArbitraryZVertical`.
 ///   Poses are raw device attitudes; convert them in Dart.
 ///
-/// Native code writes JPEG frames to `<outputDir>/frames/%04d.jpg` and
-/// returns metadata; Dart builds `session.json`. ARKit does not run in the
-/// simulator: inject a fake [PanoCaptureHostApi] and pose stream in tests.
+/// Native code writes JPEG frames to `<outputDir>/frames/%04d.jpg` (and,
+/// on request, previews to `<outputDir>/preview/%04d.jpg`) and returns
+/// metadata; Dart builds `session.json`. [PanoCapturePreview] shows the live
+/// camera of the running session. ARKit does not run in the simulator:
+/// inject a fake [PanoCaptureHostApi] and pose stream in tests.
 library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'src/messages.g.dart';
 
@@ -24,6 +29,8 @@ export 'src/messages.g.dart'
         FrameMsg,
         IntrinsicsMsg,
         LensMsg,
+        LockConfigMsg,
+        LockResultMsg,
         PanoCaptureHostApi,
         PoseFrameMsg,
         PoseMsg,
@@ -79,11 +86,21 @@ class PanoCapture {
   Future<IntrinsicsMsg> start(SessionConfigMsg config) =>
       _guard(() => _api.startSession(config));
 
-  /// Locks exposure and white balance at their current values.
-  Future<void> lock() => _guard(_api.lockExposureAndWhiteBalance);
+  /// Locks exposure, white balance and focus at their current values. With
+  /// [antibanding50Hz] the plugin first snaps the exposure duration to a
+  /// whole multiple of 10 ms when the camera format allows it;
+  /// [LockResultMsg.antibanding50Hz] tells whether it did.
+  Future<LockResultMsg> lock({bool antibanding50Hz = true}) => _guard(
+    () => _api.lockExposureAndWhiteBalance(
+      LockConfigMsg(antibanding50Hz: antibanding50Hz),
+    ),
+  );
 
-  /// Takes one still and writes `frames/%04d.jpg` for [index].
-  Future<FrameMsg> capture(int index) => _guard(() => _api.captureFrame(index));
+  /// Takes one still and writes `frames/%04d.jpg` for [index]. When
+  /// [previewLongSide] > 0 it also writes `preview/%04d.jpg` with that long
+  /// side ([FrameMsg.previewPath]).
+  Future<FrameMsg> capture(int index, {int previewLongSide = 0}) =>
+      _guard(() => _api.captureFrame(index, previewLongSide));
 
   Future<void> stop() => _guard(_api.stopSession);
 
@@ -98,4 +115,22 @@ class PanoCapture {
   static Object _translate(Object error) => error is PlatformException
       ? PanoCaptureException(error.code, error.message)
       : error;
+}
+
+/// Platform view type of the live camera preview (`PreviewViewFactory.swift`).
+const String kPanoCapturePreviewViewType = 'pano_capture/preview';
+
+/// Live camera preview of the running session: an `ARSCNView` in mode A, an
+/// `AVCaptureVideoPreviewLayer` in mode B, both aspect fill. It shows black
+/// until a session starts and after it stops. Off iOS it is a black box.
+class PanoCapturePreview extends StatelessWidget {
+  const PanoCapturePreview({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return const UiKitView(viewType: kPanoCapturePreviewViewType);
+    }
+    return const ColoredBox(color: Color(0xFF000000));
+  }
 }

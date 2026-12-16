@@ -190,7 +190,8 @@ class CapabilityMsg {
 
   bool motionAvailable;
 
-  /// Why a mode is unavailable, for the UI.
+  /// Why a mode is unavailable, one joined English string. For logs only:
+  /// the app builds a localized reason per mode from the booleans.
   String? reason;
 
   DeviceMsg device;
@@ -452,6 +453,9 @@ class FrameMsg {
     required this.exposureLocked,
     this.wbGainsRgb,
     required this.wbLocked,
+    this.previewPath,
+    this.previewWidth,
+    this.previewHeight,
   });
 
   int index;
@@ -472,6 +476,17 @@ class FrameMsg {
 
   bool wbLocked;
 
+  /// `<outputDir>/preview/%04d.jpg`: a downscale of the frame (JPEG 0.85, same
+  /// sensor-native grid, no orientation tag). Null when the call asked for
+  /// no preview (`previewLongSide` 0).
+  String? previewPath;
+
+  /// Pixel size of [previewPath]. Scale [intrinsics] by
+  /// `previewWidth / intrinsics.width` to use K on the preview.
+  int? previewWidth;
+
+  int? previewHeight;
+
   List<Object?> _toList() {
     return <Object?>[
       index,
@@ -483,6 +498,9 @@ class FrameMsg {
       exposureLocked,
       wbGainsRgb,
       wbLocked,
+      previewPath,
+      previewWidth,
+      previewHeight,
     ];
   }
 
@@ -501,6 +519,9 @@ class FrameMsg {
       exposureLocked: result[6]! as bool,
       wbGainsRgb: (result[7] as List<Object?>?)?.cast<double>(),
       wbLocked: result[8]! as bool,
+      previewPath: result[9] as String?,
+      previewWidth: result[10] as int?,
+      previewHeight: result[11] as int?,
     );
   }
 
@@ -513,7 +534,126 @@ class FrameMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(index, other.index) && _deepEquals(filePath, other.filePath) && _deepEquals(intrinsics, other.intrinsics) && _deepEquals(pose, other.pose) && _deepEquals(exposureDurationS, other.exposureDurationS) && _deepEquals(iso, other.iso) && _deepEquals(exposureLocked, other.exposureLocked) && _deepEquals(wbGainsRgb, other.wbGainsRgb) && _deepEquals(wbLocked, other.wbLocked);
+    return _deepEquals(index, other.index) && _deepEquals(filePath, other.filePath) && _deepEquals(intrinsics, other.intrinsics) && _deepEquals(pose, other.pose) && _deepEquals(exposureDurationS, other.exposureDurationS) && _deepEquals(iso, other.iso) && _deepEquals(exposureLocked, other.exposureLocked) && _deepEquals(wbGainsRgb, other.wbGainsRgb) && _deepEquals(wbLocked, other.wbLocked) && _deepEquals(previewPath, other.previewPath) && _deepEquals(previewWidth, other.previewWidth) && _deepEquals(previewHeight, other.previewHeight);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+}
+
+class LockConfigMsg {
+  LockConfigMsg({
+    required this.antibanding50Hz,
+  });
+
+  /// Snap the exposure duration to a whole multiple of 10 ms (the flicker
+  /// period of 50 Hz mains light) before the lock, when the format allows it.
+  bool antibanding50Hz;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      antibanding50Hz,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LockConfigMsg decode(Object result) {
+    result as List<Object?>;
+    return LockConfigMsg(
+      antibanding50Hz: result[0]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LockConfigMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(antibanding50Hz, other.antibanding50Hz);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+}
+
+/// Result of [PanoCaptureHostApi.lockExposureAndWhiteBalance].
+class LockResultMsg {
+  LockResultMsg({
+    required this.exposureLocked,
+    required this.whiteBalanceLocked,
+    required this.focusLocked,
+    required this.antibanding50Hz,
+    this.exposureDurationS,
+    this.iso,
+    this.note,
+  });
+
+  bool exposureLocked;
+
+  bool whiteBalanceLocked;
+
+  bool focusLocked;
+
+  /// True only when the 50 Hz snap was applied.
+  bool antibanding50Hz;
+
+  /// The locked exposure duration (the snapped target when the snap was
+  /// applied).
+  double? exposureDurationS;
+
+  /// The locked ISO (the compensated target when the snap was applied).
+  double? iso;
+
+  /// Why the snap was not applied, and on iOS 27+ whether the device lists
+  /// the `flicker` exposure signal. English, for logs and the Capture lab.
+  String? note;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      exposureLocked,
+      whiteBalanceLocked,
+      focusLocked,
+      antibanding50Hz,
+      exposureDurationS,
+      iso,
+      note,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static LockResultMsg decode(Object result) {
+    result as List<Object?>;
+    return LockResultMsg(
+      exposureLocked: result[0]! as bool,
+      whiteBalanceLocked: result[1]! as bool,
+      focusLocked: result[2]! as bool,
+      antibanding50Hz: result[3]! as bool,
+      exposureDurationS: result[4] as double?,
+      iso: result[5] as double?,
+      note: result[6] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! LockResultMsg || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(exposureLocked, other.exposureLocked) && _deepEquals(whiteBalanceLocked, other.whiteBalanceLocked) && _deepEquals(focusLocked, other.focusLocked) && _deepEquals(antibanding50Hz, other.antibanding50Hz) && _deepEquals(exposureDurationS, other.exposureDurationS) && _deepEquals(iso, other.iso) && _deepEquals(note, other.note);
   }
 
   @override
@@ -556,6 +696,12 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is FrameMsg) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
+    }    else if (value is LockConfigMsg) {
+      buffer.putUint8(138);
+      writeValue(buffer, value.encode());
+    }    else if (value is LockResultMsg) {
+      buffer.putUint8(139);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -585,6 +731,10 @@ class _PigeonCodec extends StandardMessageCodec {
         return PoseMsg.decode(readValue(buffer)!);
       case 137:
         return FrameMsg.decode(readValue(buffer)!);
+      case 138:
+        return LockConfigMsg.decode(readValue(buffer)!);
+      case 139:
+        return LockResultMsg.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -645,33 +795,38 @@ class PanoCaptureHostApi {
     return pigeonVar_replyValue! as IntrinsicsMsg;
   }
 
-  Future<void> lockExposureAndWhiteBalance() async {
+  /// Locks exposure, white balance and focus. With
+  /// [LockConfigMsg.antibanding50Hz] it first tries the 50 Hz snap.
+  Future<LockResultMsg> lockExposureAndWhiteBalance(LockConfigMsg config) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.lockExposureAndWhiteBalance$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[config]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
-    _extractReplyValueOrThrow(
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
         pigeonVar_replyList,
         pigeonVar_channelName,
-        isNullValid: true,
+        isNullValid: false,
     )
     ;
+    return pigeonVar_replyValue! as LockResultMsg;
   }
 
-  /// Writes `<outputDir>/frames/%04d.jpg` for [index].
-  Future<FrameMsg> captureFrame(int index) async {
+  /// Writes `<outputDir>/frames/%04d.jpg` for [index]. When
+  /// [previewLongSide] > 0 it also writes `<outputDir>/preview/%04d.jpg`
+  /// with that long side (never larger than the frame). 0 = no preview.
+  Future<FrameMsg> captureFrame(int index, int previewLongSide) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.captureFrame$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[index]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[index, previewLongSide]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(

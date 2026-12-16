@@ -145,6 +145,8 @@ class _RunningPanel extends StatelessWidget {
           '${s.locked ? '  ·  locked' : ''}',
           style: const TextStyle(color: AppColors.inkDim),
         ),
+        if (s.lockSummary != null)
+          Text(s.lockSummary!, style: const TextStyle(color: AppColors.inkDim)),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

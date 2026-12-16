@@ -1,13 +1,15 @@
 import ARKit
 import AVFoundation
+import CoreImage
 import Foundation
+import UIKit
 
 /// Mode A: ARKit world tracking + main lens + `captureHighResolutionFrame`.
 ///
 /// Poses are `ARCamera.transform` (camera-to-world, ARKit camera axes in the
 /// sensor-native grid, world y up), which is already the capture log
 /// convention. All state lives on `queue`, which is also the ARSession
-/// delegate queue.
+/// delegate queue, except `previewView` (main thread only).
 @available(iOS 16, *)
 final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
   var onPose: ((PoseMsg) -> Void)?
@@ -17,12 +19,17 @@ final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
   private let session = ARSession()
   private let queue = DispatchQueue(label: "pano_capture.arkit")
   private let writeQueue = DispatchQueue(label: "pano_capture.arkit.write", qos: .userInitiated)
+  /// The lock waits up to 0.5 s for the camera; it must not block `queue`.
+  private let configQueue = DispatchQueue(label: "pano_capture.arkit.config")
   private var throttle = PoseThrottle()
   private var pendingStart: ((Result<IntrinsicsMsg, Error>) -> Void)?
   private var running = false
   private var capturing = false
   private var exposureLocked = false
   private var wbLocked = false
+
+  /// Main thread only.
+  private var previewView: UIView?
 
   init(writer: FrameWriter) {
     self.writer = writer
@@ -54,7 +61,7 @@ final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
     }
   }
 
-  func lock(completion: @escaping (Result<Void, Error>) -> Void) {
+  func lock(antibanding50Hz: Bool, completion: @escaping (Result<LockResultMsg, Error>) -> Void) {
     queue.async {
       guard self.running else {
         completion(.failure(CaptureErrors.notRunning()))
@@ -65,18 +72,26 @@ final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
         completion(.failure(CaptureErrors.unsupported("ARKit gives no configurable camera")))
         return
       }
-      do {
-        let locked = try device.lockCurrentSettings()
-        self.exposureLocked = locked.exposure
-        self.wbLocked = locked.whiteBalance
-        completion(.success(()))
-      } catch {
-        completion(.failure(CaptureErrors.captureFailed("cannot lock the camera: \(error)")))
+      self.configQueue.async {
+        let result: LockResultMsg
+        do {
+          result = try device.lockCurrentSettings(antibanding50Hz: antibanding50Hz)
+        } catch {
+          completion(.failure(CaptureErrors.captureFailed("cannot lock the camera: \(error)")))
+          return
+        }
+        self.queue.async {
+          self.exposureLocked = result.exposureLocked
+          self.wbLocked = result.whiteBalanceLocked
+          completion(.success(result))
+        }
       }
     }
   }
 
-  func capture(index: Int, completion: @escaping (Result<FrameMsg, Error>) -> Void) {
+  func capture(
+    index: Int, previewLongSide: Int, completion: @escaping (Result<FrameMsg, Error>) -> Void
+  ) {
     queue.async {
       guard self.running else {
         completion(.failure(CaptureErrors.notRunning()))
@@ -110,19 +125,35 @@ final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
         self.writeQueue.async {
           defer { self.queue.async { self.capturing = false } }
           do {
-            let url = try self.writer.write(buffer, index: index)
+            let written = try self.writer.write(
+              CIImage(cvPixelBuffer: buffer), index: index, previewLongSide: previewLongSide)
             completion(
               .success(
                 FrameMsg(
-                  index: Int64(index), filePath: url.path, intrinsics: intrinsics, pose: pose,
-                  exposureDurationS: exposureS, iso: iso, exposureLocked: exposureLocked,
-                  wbGainsRgb: gains, wbLocked: wbLocked)))
+                  index: Int64(index), filePath: written.url.path, intrinsics: intrinsics,
+                  pose: pose, exposureDurationS: exposureS, iso: iso,
+                  exposureLocked: exposureLocked, wbGainsRgb: gains, wbLocked: wbLocked,
+                  previewPath: written.preview?.url.path,
+                  previewWidth: written.preview.map { Int64($0.width) },
+                  previewHeight: written.preview.map { Int64($0.height) })))
           } catch {
             completion(.failure(CaptureErrors.captureFailed("cannot write frame \(index): \(error)")))
           }
         }
       }
     }
+  }
+
+  func attachPreview(to host: UIView) {
+    detachPreview()
+    let view = makeArkitPreview(session: session, frame: host.bounds)
+    host.addSubview(view)
+    previewView = view
+  }
+
+  func detachPreview() {
+    previewView?.removeFromSuperview()
+    previewView = nil
   }
 
   func stop() {

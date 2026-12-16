@@ -249,7 +249,8 @@ struct CapabilityMsg: Hashable {
   var arkitHighRes: Bool
   var ultraWideAvailable: Bool
   var motionAvailable: Bool
-  /// Why a mode is unavailable, for the UI.
+  /// Why a mode is unavailable, one joined English string. For logs only:
+  /// the app builds a localized reason per mode from the booleans.
   var reason: String? = nil
   var device: DeviceMsg
 
@@ -486,6 +487,14 @@ struct FrameMsg: Hashable {
   var exposureLocked: Bool
   var wbGainsRgb: [Double]? = nil
   var wbLocked: Bool
+  /// `<outputDir>/preview/%04d.jpg`: a downscale of the frame (JPEG 0.85, same
+  /// sensor-native grid, no orientation tag). Null when the call asked for
+  /// no preview (`previewLongSide` 0).
+  var previewPath: String? = nil
+  /// Pixel size of [previewPath]. Scale [intrinsics] by
+  /// `previewWidth / intrinsics.width` to use K on the preview.
+  var previewWidth: Int64? = nil
+  var previewHeight: Int64? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -499,6 +508,9 @@ struct FrameMsg: Hashable {
     let exposureLocked = pigeonVar_list[6] as! Bool
     let wbGainsRgb: [Double]? = nilOrValue(pigeonVar_list[7])
     let wbLocked = pigeonVar_list[8] as! Bool
+    let previewPath: String? = nilOrValue(pigeonVar_list[9])
+    let previewWidth: Int64? = nilOrValue(pigeonVar_list[10])
+    let previewHeight: Int64? = nilOrValue(pigeonVar_list[11])
 
     return FrameMsg(
       index: index,
@@ -509,7 +521,10 @@ struct FrameMsg: Hashable {
       iso: iso,
       exposureLocked: exposureLocked,
       wbGainsRgb: wbGainsRgb,
-      wbLocked: wbLocked
+      wbLocked: wbLocked,
+      previewPath: previewPath,
+      previewWidth: previewWidth,
+      previewHeight: previewHeight
     )
   }
   func toList() -> [Any?] {
@@ -523,13 +538,16 @@ struct FrameMsg: Hashable {
       exposureLocked,
       wbGainsRgb,
       wbLocked,
+      previewPath,
+      previewWidth,
+      previewHeight,
     ]
   }
   static func == (lhs: FrameMsg, rhs: FrameMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.index, rhs.index) && deepEqualsMessages(lhs.filePath, rhs.filePath) && deepEqualsMessages(lhs.intrinsics, rhs.intrinsics) && deepEqualsMessages(lhs.pose, rhs.pose) && deepEqualsMessages(lhs.exposureDurationS, rhs.exposureDurationS) && deepEqualsMessages(lhs.iso, rhs.iso) && deepEqualsMessages(lhs.exposureLocked, rhs.exposureLocked) && deepEqualsMessages(lhs.wbGainsRgb, rhs.wbGainsRgb) && deepEqualsMessages(lhs.wbLocked, rhs.wbLocked)
+    return deepEqualsMessages(lhs.index, rhs.index) && deepEqualsMessages(lhs.filePath, rhs.filePath) && deepEqualsMessages(lhs.intrinsics, rhs.intrinsics) && deepEqualsMessages(lhs.pose, rhs.pose) && deepEqualsMessages(lhs.exposureDurationS, rhs.exposureDurationS) && deepEqualsMessages(lhs.iso, rhs.iso) && deepEqualsMessages(lhs.exposureLocked, rhs.exposureLocked) && deepEqualsMessages(lhs.wbGainsRgb, rhs.wbGainsRgb) && deepEqualsMessages(lhs.wbLocked, rhs.wbLocked) && deepEqualsMessages(lhs.previewPath, rhs.previewPath) && deepEqualsMessages(lhs.previewWidth, rhs.previewWidth) && deepEqualsMessages(lhs.previewHeight, rhs.previewHeight)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -543,6 +561,111 @@ struct FrameMsg: Hashable {
     deepHashMessages(value: exposureLocked, hasher: &hasher)
     deepHashMessages(value: wbGainsRgb, hasher: &hasher)
     deepHashMessages(value: wbLocked, hasher: &hasher)
+    deepHashMessages(value: previewPath, hasher: &hasher)
+    deepHashMessages(value: previewWidth, hasher: &hasher)
+    deepHashMessages(value: previewHeight, hasher: &hasher)
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct LockConfigMsg: Hashable {
+  /// Snap the exposure duration to a whole multiple of 10 ms (the flicker
+  /// period of 50 Hz mains light) before the lock, when the format allows it.
+  var antibanding50Hz: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LockConfigMsg? {
+    let antibanding50Hz = pigeonVar_list[0] as! Bool
+
+    return LockConfigMsg(
+      antibanding50Hz: antibanding50Hz
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      antibanding50Hz
+    ]
+  }
+  static func == (lhs: LockConfigMsg, rhs: LockConfigMsg) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsMessages(lhs.antibanding50Hz, rhs.antibanding50Hz)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LockConfigMsg")
+    deepHashMessages(value: antibanding50Hz, hasher: &hasher)
+  }
+}
+
+/// Result of [PanoCaptureHostApi.lockExposureAndWhiteBalance].
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct LockResultMsg: Hashable {
+  var exposureLocked: Bool
+  var whiteBalanceLocked: Bool
+  var focusLocked: Bool
+  /// True only when the 50 Hz snap was applied.
+  var antibanding50Hz: Bool
+  /// The locked exposure duration (the snapped target when the snap was
+  /// applied).
+  var exposureDurationS: Double? = nil
+  /// The locked ISO (the compensated target when the snap was applied).
+  var iso: Double? = nil
+  /// Why the snap was not applied, and on iOS 27+ whether the device lists
+  /// the `flicker` exposure signal. English, for logs and the Capture lab.
+  var note: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> LockResultMsg? {
+    let exposureLocked = pigeonVar_list[0] as! Bool
+    let whiteBalanceLocked = pigeonVar_list[1] as! Bool
+    let focusLocked = pigeonVar_list[2] as! Bool
+    let antibanding50Hz = pigeonVar_list[3] as! Bool
+    let exposureDurationS: Double? = nilOrValue(pigeonVar_list[4])
+    let iso: Double? = nilOrValue(pigeonVar_list[5])
+    let note: String? = nilOrValue(pigeonVar_list[6])
+
+    return LockResultMsg(
+      exposureLocked: exposureLocked,
+      whiteBalanceLocked: whiteBalanceLocked,
+      focusLocked: focusLocked,
+      antibanding50Hz: antibanding50Hz,
+      exposureDurationS: exposureDurationS,
+      iso: iso,
+      note: note
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      exposureLocked,
+      whiteBalanceLocked,
+      focusLocked,
+      antibanding50Hz,
+      exposureDurationS,
+      iso,
+      note,
+    ]
+  }
+  static func == (lhs: LockResultMsg, rhs: LockResultMsg) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsMessages(lhs.exposureLocked, rhs.exposureLocked) && deepEqualsMessages(lhs.whiteBalanceLocked, rhs.whiteBalanceLocked) && deepEqualsMessages(lhs.focusLocked, rhs.focusLocked) && deepEqualsMessages(lhs.antibanding50Hz, rhs.antibanding50Hz) && deepEqualsMessages(lhs.exposureDurationS, rhs.exposureDurationS) && deepEqualsMessages(lhs.iso, rhs.iso) && deepEqualsMessages(lhs.note, rhs.note)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("LockResultMsg")
+    deepHashMessages(value: exposureLocked, hasher: &hasher)
+    deepHashMessages(value: whiteBalanceLocked, hasher: &hasher)
+    deepHashMessages(value: focusLocked, hasher: &hasher)
+    deepHashMessages(value: antibanding50Hz, hasher: &hasher)
+    deepHashMessages(value: exposureDurationS, hasher: &hasher)
+    deepHashMessages(value: iso, hasher: &hasher)
+    deepHashMessages(value: note, hasher: &hasher)
   }
 }
 
@@ -579,6 +702,10 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       return PoseMsg.fromList(self.readValue() as! [Any?])
     case 137:
       return FrameMsg.fromList(self.readValue() as! [Any?])
+    case 138:
+      return LockConfigMsg.fromList(self.readValue() as! [Any?])
+    case 139:
+      return LockResultMsg.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -614,6 +741,12 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? FrameMsg {
       super.writeByte(137)
       super.writeValue(value.toList())
+    } else if let value = value as? LockConfigMsg {
+      super.writeByte(138)
+      super.writeValue(value.toList())
+    } else if let value = value as? LockResultMsg {
+      super.writeByte(139)
+      super.writeValue(value.toList())
     } else {
       super.writeValue(value)
     }
@@ -642,9 +775,13 @@ protocol PanoCaptureHostApi {
   func checkCapability() throws -> CapabilityMsg
   /// Returns the intrinsics of the frames [captureFrame] will write.
   func startSession(config: SessionConfigMsg, completion: @escaping (Result<IntrinsicsMsg, Error>) -> Void)
-  func lockExposureAndWhiteBalance(completion: @escaping (Result<Void, Error>) -> Void)
-  /// Writes `<outputDir>/frames/%04d.jpg` for [index].
-  func captureFrame(index: Int64, completion: @escaping (Result<FrameMsg, Error>) -> Void)
+  /// Locks exposure, white balance and focus. With
+  /// [LockConfigMsg.antibanding50Hz] it first tries the 50 Hz snap.
+  func lockExposureAndWhiteBalance(config: LockConfigMsg, completion: @escaping (Result<LockResultMsg, Error>) -> Void)
+  /// Writes `<outputDir>/frames/%04d.jpg` for [index]. When
+  /// [previewLongSide] > 0 it also writes `<outputDir>/preview/%04d.jpg`
+  /// with that long side (never larger than the frame). 0 = no preview.
+  func captureFrame(index: Int64, previewLongSide: Int64, completion: @escaping (Result<FrameMsg, Error>) -> Void)
   func stopSession(completion: @escaping (Result<Void, Error>) -> Void)
 }
 
@@ -685,13 +822,17 @@ class PanoCaptureHostApiSetup {
     } else {
       startSessionChannel.setMessageHandler(nil)
     }
+    /// Locks exposure, white balance and focus. With
+    /// [LockConfigMsg.antibanding50Hz] it first tries the 50 Hz snap.
     let lockExposureAndWhiteBalanceChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.lockExposureAndWhiteBalance\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      lockExposureAndWhiteBalanceChannel.setMessageHandler { _, reply in
-        api.lockExposureAndWhiteBalance { result in
+      lockExposureAndWhiteBalanceChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let configArg = args[0] as! LockConfigMsg
+        api.lockExposureAndWhiteBalance(config: configArg) { result in
           switch result {
-          case .success:
-            reply(wrapResult(nil))
+          case .success(let res):
+            reply(wrapResult(res))
           case .failure(let error):
             reply(wrapError(error))
           }
@@ -700,13 +841,16 @@ class PanoCaptureHostApiSetup {
     } else {
       lockExposureAndWhiteBalanceChannel.setMessageHandler(nil)
     }
-    /// Writes `<outputDir>/frames/%04d.jpg` for [index].
+    /// Writes `<outputDir>/frames/%04d.jpg` for [index]. When
+    /// [previewLongSide] > 0 it also writes `<outputDir>/preview/%04d.jpg`
+    /// with that long side (never larger than the frame). 0 = no preview.
     let captureFrameChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.captureFrame\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       captureFrameChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let indexArg = args[0] as! Int64
-        api.captureFrame(index: indexArg) { result in
+        let previewLongSideArg = args[1] as! Int64
+        api.captureFrame(index: indexArg, previewLongSide: previewLongSideArg) { result in
           switch result {
           case .success(let res):
             reply(wrapResult(res))

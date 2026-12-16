@@ -31,7 +31,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | analytics | presentation | Uses `assetProvider` |
 | assets | data, presentation | `asset_providers.dart` shared; local repository |
 | auth | data, presentation | Supabase |
-| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool) |
+| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool); plugin providers (`data/pano_capture_provider.dart`: `panoCaptureProvider`, `captureCapabilityProvider`) |
 | lidar | presentation | RoomPlan UI |
 | settings | domain, presentation | Processing preference, app language (`locale_preference.dart`, `AppLanguage`) |
 | share | data, domain, presentation | Embed + API share |
@@ -58,7 +58,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 |---------|------|
 | lidar_scanner | `app/packages/lidar_scanner/` |
 | insta360_capture | `app/packages/insta360_capture/` |
-| pano_capture | `app/packages/pano_capture/` (Pigeon; ARKit / ultra-wide + CoreMotion stills) |
+| pano_capture | `app/packages/pano_capture/` (Pigeon; ARKit / ultra-wide + CoreMotion stills, preview JPEGs, lock with 50 Hz snap, live preview view `pano_capture/preview`) |
 
 ## tests (`app/test/`)
 
@@ -71,6 +71,8 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `pano_frame_mapping_test.dart` | Plugin messages to capture log frames |
 | `capture_log_writer_test.dart` | `session.json` and session zip layout |
 | `capture_lab_test.dart` | Capture lab with a fake plugin: start, capture, finish, share |
+| `capture_capability_provider_test.dart` | Plugin capability: null off iOS or on error |
+| `fake_pano_capture_test.dart`, `support/fake_pano_capture.dart` | Shared plugin fake (previews, lock state, queued errors) |
 | `embed_code_test.dart` | Embed snippet compatibility |
 | `local_store_test.dart` | Persistence |
 | `local_store_schema_test.dart` | Schema header, quarantine and its recovery, owner filter, strict models |
