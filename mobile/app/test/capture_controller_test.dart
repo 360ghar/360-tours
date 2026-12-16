@@ -108,6 +108,39 @@ void main() {
     expect(state.needMoreShots, isFalse);
   });
 
+  group('resume failure flag (no user text in the controller)', () {
+    test('blocks skipTarget until dismissed, then aiming resumes', () {
+      controller.setStateForTest(
+        const CaptureState(
+          phase: CapturePhase.aiming,
+          targetIndex: 2,
+          resumeFailed: true,
+        ),
+      );
+      controller.skipTarget();
+      expect(container.read(captureControllerProvider).targetIndex, 2);
+
+      controller.dismissResumeError();
+      final state = container.read(captureControllerProvider);
+      expect(state.resumeFailed, isFalse);
+      expect(state.phase, CapturePhase.aiming);
+
+      controller.skipTarget();
+      expect(container.read(captureControllerProvider).targetIndex, 3);
+    });
+
+    test('dismissResumeError does nothing without a failure', () {
+      controller.setStateForTest(
+        const CaptureState(phase: CapturePhase.initializing),
+      );
+      controller.dismissResumeError();
+      expect(
+        container.read(captureControllerProvider).phase,
+        CapturePhase.initializing,
+      );
+    });
+  });
+
   group('retryStitch', () {
     late Directory dir;
     late LocalStore store;

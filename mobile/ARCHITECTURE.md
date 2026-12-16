@@ -13,6 +13,7 @@ Top-level map of domains and dependency rules for the 360 Tours Flutter app. Age
     ├── lib/
     │   ├── main.dart           # composition root: DI wiring
     │   ├── core/               # shared infrastructure
+    │   ├── l10n/               # ARB files (en, hi) + generated AppLocalizations
     │   └── features/<domain>/  # feature slices
     ├── packages/
     │   ├── lidar_scanner/
@@ -33,7 +34,7 @@ Top-level map of domains and dependency rules for the 360 Tours Flutter app. Age
 | viewer | `app/lib/features/viewer/` | WebView host for the web viewer (`../web` in this monorepo; deployed separately, loaded by URL at runtime) |
 | share | `app/lib/features/share/` | Short links, embed code, system share sheet |
 | analytics | `app/lib/features/analytics/` | Tour view analytics |
-| settings | `app/lib/features/settings/` | Processing preference (device vs cloud stitch) |
+| settings | `app/lib/features/settings/` | Processing preference (device vs cloud stitch), app language (system, English, Hindi) |
 
 ## Layers inside a feature
 
@@ -53,7 +54,7 @@ presentation → domain → data → core
 1. **No cross-feature `*_screen.dart` imports** (relative or `package:` URIs under `features/`). Shared UI state belongs in `*_providers.dart` or `core/`.
 2. **`domain/` must not import `presentation/`.**
 3. **`domain/` must not import `package:dio` or `package:supabase_flutter`.**
-4. **File length hard fail** above 600 lines per Dart file under `app/lib/` (soft warn above 400).
+4. **File length hard fail** above 600 lines per Dart file under `app/lib/` (soft warn above 400). The generated `app/lib/l10n/app_localizations*.dart` files skip this rule only.
 
 ### Conventions (documented; not all machine-checked yet)
 

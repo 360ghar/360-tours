@@ -1,0 +1,171 @@
+{
+  "@@locale": "en",
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Title of the settings screen."
+  },
+  "settingsLanguageSection": "Language",
+  "@settingsLanguageSection": {
+    "description": "Settings section that selects the app language."
+  },
+  "settingsLanguageSystem": "System default",
+  "@settingsLanguageSystem": {
+    "description": "Language option: follow the phone language."
+  },
+  "settingsLanguageSaveFailed": "Could not save the language. Try again.",
+  "settingsProcessingSection": "Processing",
+  "@settingsProcessingSection": {
+    "description": "Settings section for where stitching runs."
+  },
+  "settingsProcessingSaveFailed": "Could not save the preference. Try again.",
+  "settingsProcessingDeviceFirst": "On-device first",
+  "settingsProcessingDeviceFirstHint": "Stitch on the phone; the cloud only steps in when that fails.",
+  "settingsProcessingCloudFirst": "Cloud first",
+  "settingsProcessingCloudFirstHint": "Ship raw frames to the backend stitcher. Better on older phones; needs a connection.",
+  "settingsCaptureHardwareSection": "Capture hardware",
+  "settingsLidarTitle": "LiDAR room scan",
+  "settingsLidarSubtitle": "iPhone Pro models",
+  "settingsInsta360Title": "Insta360 camera",
+  "settingsInsta360Searching": "Looking for a camera on this network…",
+  "settingsInsta360NoneFound": "None found. Join the camera's WiFi and reopen.",
+  "settingsInsta360Detected": "{name} detected. SDK linkage pending (see plugin README).",
+  "@settingsInsta360Detected": {
+    "description": "An Insta360 camera was found on the network.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsCaptureLabTitle": "Capture lab",
+  "settingsCaptureLabSubtitle": "Record a capture log for stitch tests",
+  "captureCancel": "Cancel",
+  "captureBack": "Back",
+  "captureRetry": "Retry",
+  "captureSkip": "Skip",
+  "@captureSkip": {
+    "description": "Skip the current capture target."
+  },
+  "capturePreparing": "Preparing camera and sensors…",
+  "captureCameraPermissionRequired": "Camera access is required to scan a room.",
+  "captureOpenSettings": "Open Settings",
+  "@captureOpenSettings": {
+    "description": "Opens the phone settings of this app."
+  },
+  "captureErrorCameraUnavailable": "The camera is not available. Close other apps that use the camera, then try again.",
+  "@captureErrorCameraUnavailable": {
+    "description": "CaptureErrorKind.cameraUnavailable."
+  },
+  "captureErrorUnexpected": "The camera stopped with an error. Try again.",
+  "@captureErrorUnexpected": {
+    "description": "CaptureErrorKind.unexpected."
+  },
+  "captureResumeTitle": "Resume capture",
+  "captureResumeFailed": "Unable to resume capture.\nStart a new capture.",
+  "@captureResumeFailed": {
+    "description": "A stored capture session cannot be resumed."
+  },
+  "captureResumeStartNew": "Start a new capture",
+  "captureResumeOfferTitle": "Resume previous capture?",
+  "captureResumeOfferBody": "You captured {frameCount} of {total} shots. Continue where you left off?",
+  "@captureResumeOfferBody": {
+    "placeholders": {
+      "frameCount": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "captureResumeDiscard": "Discard",
+  "captureResumeContinue": "Resume",
+  "captureStayInPlace": "Stay in the same spot. Rotate only",
+  "captureRetakeMissingAngles": "Retake missing angles",
+  "captureUntitledRoom": "Untitled room",
+  "@captureUntitledRoom": {
+    "description": "Room or tour name when the user enters no name."
+  },
+  "captureInstructionIncomplete": "{count, plural, =1{Capture incomplete. 1 angle needs to be retaken.} other{Capture incomplete. {count} angles need to be retaken.}}",
+  "@captureInstructionIncomplete": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureInstructionMoreAngles": "A few more angles are needed",
+  "captureInstructionMoreAnglesRotate": "A few more angles are needed — keep rotating",
+  "captureInstructionHoldStill": "Hold still…",
+  "captureInstructionKeepSpot": "Keep the phone in the same spot",
+  "captureInstructionHold": "Hold…",
+  "captureInstructionUpright": "Hold the phone upright",
+  "captureInstructionTurnRight": "Turn right",
+  "captureInstructionTurnLeft": "Turn left",
+  "captureInstructionTiltUp": "Tilt up",
+  "captureInstructionTiltDown": "Tilt down",
+  "captureRejectTooBlurry": "Image unclear — hold the phone still and try again",
+  "captureRejectTooDark": "Too dark — turn on a light, then try again",
+  "captureRejectTooBright": "Too bright — point away from the window or light, then try again",
+  "captureRejectUnstable": "Hold steady and try again",
+  "captureRejectWrongOrientation": "Follow the guide and try again",
+  "captureRejectDuplicate": "That angle is already captured — follow the guide",
+  "capturePropertyLabel": "Linked property",
+  "capturePropertyLoading": "Loading properties…",
+  "capturePropertyUnlinked": "Unlinked",
+  "@capturePropertyUnlinked": {
+    "description": "Property option: the tour links to no property."
+  },
+  "capturePropertyLoadFailed": "Could not load your properties. The tour stays unlinked.",
+  "captureReviewShotsCaptured": "{count, plural, =1{1 shot captured} other{{count} shots captured}}",
+  "@captureReviewShotsCaptured": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureReviewIntro": "Name this room. Stitching starts right away and the share link is ready as soon as the upload finishes.",
+  "captureReviewSkipped": "{count, plural, =1{1 angle was skipped — the tour may have gaps.} other{{count} angles were skipped — the tour may have gaps.}}",
+  "@captureReviewSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureReviewLowQuality": "{count, plural, =1{1 shot was low quality.} other{{count} shots were low quality.}}",
+  "@captureReviewLowQuality": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureReviewAllGood": "All {count} angles captured — looks good to stitch.",
+  "@captureReviewAllGood": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureReviewRetakeMissing": "{count, plural, =1{Retake missing angle} other{Retake missing angles}}",
+  "@captureReviewRetakeMissing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureReviewNameHint": "Living room",
+  "@captureReviewNameHint": {
+    "description": "Example room name in the name field."
+  },
+  "captureReviewSave": "Save scan",
+  "captureReviewSaving": "Saving…",
+  "captureReviewPropertyNotInList": "This property is not in your list. The tour stays unlinked.",
+  "@captureReviewPropertyNotInList": {
+    "description": "A deep link named a property that the user does not own."
+  }
+}

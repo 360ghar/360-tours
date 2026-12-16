@@ -23,7 +23,9 @@ import 'features/assets/data/local_asset_repository.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/capture/presentation/capture_controller.dart'
     show sweepOrphanedCaptures;
+import 'features/settings/domain/locale_preference.dart';
 import 'features/share/data/api_share_repository.dart';
+import 'l10n/app_localizations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -218,6 +220,10 @@ class _ToursAppState extends ConsumerState<ToursApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
       routerConfig: router,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      // Null (system, or while the setting loads) follows the phone.
+      locale: ref.watch(localePreferenceProvider).value?.locale,
     );
   }
 }

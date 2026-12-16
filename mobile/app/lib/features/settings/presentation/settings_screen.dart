@@ -6,31 +6,34 @@ import 'package:insta360_capture/insta360_capture.dart';
 
 import '../../../core/env.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
+import '../domain/locale_preference.dart';
 import '../domain/processing_preference.dart';
+
+/// Language names in their own script, so a user can find their language
+/// whatever the current UI language is. Not in the ARB files on purpose.
+const _languageEndonyms = {
+  AppLanguage.english: 'English',
+  AppLanguage.hindi: 'हिन्दी',
+};
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
     final pref = ref.watch(processingPreferenceProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l.settingsTitle)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         children: [
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8, left: 4),
-            child: Text(
-              'Processing',
-              style: TextStyle(color: AppColors.inkDim, fontSize: 13),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
-            ),
+          _SectionTitle(l.settingsLanguageSection),
+          const _LanguageCard(),
+          const SizedBox(height: 24),
+          _SectionTitle(l.settingsProcessingSection),
+          _Card(
             child: RadioGroup<ProcessingPreference>(
               groupValue: pref.value,
               onChanged: (v) async {
@@ -40,34 +43,28 @@ class SettingsScreen extends ConsumerWidget {
                 } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Could not save the preference. Try again.',
-                        ),
-                      ),
+                      SnackBar(content: Text(l.settingsProcessingSaveFailed)),
                     );
                   }
                 }
               },
-              child: const Column(
+              child: Column(
                 children: [
                   RadioListTile<ProcessingPreference>(
                     value: ProcessingPreference.deviceFirst,
-                    title: Text('On-device first'),
+                    title: Text(l.settingsProcessingDeviceFirst),
                     subtitle: Text(
-                      'Stitch on the phone; the cloud only steps in when '
-                      'that fails.',
-                      style: TextStyle(color: AppColors.inkDim),
+                      l.settingsProcessingDeviceFirstHint,
+                      style: const TextStyle(color: AppColors.inkDim),
                     ),
                   ),
-                  Divider(indent: 16, endIndent: 16),
+                  const Divider(indent: 16, endIndent: 16),
                   RadioListTile<ProcessingPreference>(
                     value: ProcessingPreference.cloudFirst,
-                    title: Text('Cloud first'),
+                    title: Text(l.settingsProcessingCloudFirst),
                     subtitle: Text(
-                      'Ship raw frames to the backend stitcher. Better on '
-                      'older phones; needs a connection.',
-                      style: TextStyle(color: AppColors.inkDim),
+                      l.settingsProcessingCloudFirstHint,
+                      style: const TextStyle(color: AppColors.inkDim),
                     ),
                   ),
                 ],
@@ -75,23 +72,17 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 24),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8, left: 4),
-            child: Text(
-              'Capture hardware',
-              style: TextStyle(color: AppColors.inkDim, fontSize: 13),
-            ),
-          ),
+          _SectionTitle(l.settingsCaptureHardwareSection),
           ListTile(
             tileColor: AppColors.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
             leading: const Icon(Icons.sensors, color: AppColors.ink),
-            title: const Text('LiDAR room scan'),
-            subtitle: const Text(
-              'iPhone Pro models',
-              style: TextStyle(color: AppColors.inkDim),
+            title: Text(l.settingsLidarTitle),
+            subtitle: Text(
+              l.settingsLidarSubtitle,
+              style: const TextStyle(color: AppColors.inkDim),
             ),
             trailing: const Icon(Icons.chevron_right, color: AppColors.inkDim),
             onTap: () => context.push('/lidar'),
@@ -106,10 +97,10 @@ class SettingsScreen extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               leading: const Icon(Icons.science_outlined, color: AppColors.ink),
-              title: const Text('Capture lab'),
-              subtitle: const Text(
-                'Record a capture log for stitch tests',
-                style: TextStyle(color: AppColors.inkDim),
+              title: Text(l.settingsCaptureLabTitle),
+              subtitle: Text(
+                l.settingsCaptureLabSubtitle,
+                style: const TextStyle(color: AppColors.inkDim),
               ),
               trailing: const Icon(
                 Icons.chevron_right,
@@ -119,6 +110,85 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(
+        text,
+        style: const TextStyle(color: AppColors.inkDim, fontSize: 13),
+      ),
+    );
+  }
+}
+
+/// Rounded surface for a group of list tiles. A [Material], not a decorated
+/// box, so the tiles' ink splashes and selection colours stay visible.
+class _Card extends StatelessWidget {
+  const _Card({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
+/// System default, English or Hindi. The choice persists before the UI
+/// changes (`LocalePreferenceNotifier.set`); `ToursApp` watches it.
+class _LanguageCard extends ConsumerWidget {
+  const _LanguageCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final language = ref.watch(localePreferenceProvider);
+    return _Card(
+      child: RadioGroup<AppLanguage>(
+        groupValue: language.value,
+        onChanged: (v) async {
+          if (v == null) return;
+          try {
+            await ref.read(localePreferenceProvider.notifier).set(v);
+          } catch (_) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(l.settingsLanguageSaveFailed)),
+              );
+            }
+          }
+        },
+        child: Column(
+          children: [
+            for (final option in AppLanguage.values) ...[
+              if (option != AppLanguage.values.first)
+                const Divider(indent: 16, endIndent: 16),
+              RadioListTile<AppLanguage>(
+                key: Key('language-${option.wire}'),
+                value: option,
+                title: Text(
+                  _languageEndonyms[option] ?? l.settingsLanguageSystem,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -134,6 +204,7 @@ class _Insta360Tile extends StatelessWidget {
       // Insta360 hotspot; empty otherwise.
       future: _discover(),
       builder: (context, snap) {
+        final l = AppLocalizations.of(context);
         final found = snap.data ?? const [];
         return ListTile(
           tileColor: AppColors.surface,
@@ -141,14 +212,13 @@ class _Insta360Tile extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           leading: const Icon(Icons.camera_outdoor, color: AppColors.ink),
-          title: const Text('Insta360 camera'),
+          title: Text(l.settingsInsta360Title),
           subtitle: Text(
             snap.connectionState != ConnectionState.done
-                ? 'Looking for a camera on this network…'
+                ? l.settingsInsta360Searching
                 : found.isEmpty
-                ? 'None found. Join the camera\'s WiFi and reopen.'
-                : '${found.first.name} detected. SDK linkage pending '
-                      '(see plugin README).',
+                ? l.settingsInsta360NoneFound
+                : l.settingsInsta360Detected(found.first.name),
             style: const TextStyle(color: AppColors.inkDim),
           ),
         );

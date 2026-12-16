@@ -4,6 +4,10 @@ import '../domain/frame_quality.dart';
 
 enum CapturePhase { initializing, aiming, shooting, review, error }
 
+/// Why the camera phase failed. The screen maps each value to localized
+/// text (`captureErrorText`); the controller holds no user text.
+enum CaptureErrorKind { cameraUnavailable, unexpected }
+
 /// Sentinel so [CaptureState.copyWith] can reset nullable fields to null.
 const _sentinel = Object();
 
@@ -36,7 +40,12 @@ class CaptureState {
   /// Plan target index each frame was captured for, parallel to [framePaths].
   /// A retake REPLACES the entry for its target, so this is never a set.
   final List<int> capturedTargets;
-  final String? errorMessage;
+
+  /// Set with [CapturePhase.error]; null otherwise.
+  final CaptureErrorKind? errorKind;
+
+  /// Platform error text for logs (`debugPrint`) only, never shown.
+  final String? errorDetail;
 
   /// 0..1 progress of the alignment dwell (drives the reticle fill ring).
   final double dwellProgress;
@@ -68,10 +77,10 @@ class CaptureState {
 
   final ResumeOffer? resumeOffer;
 
-  /// Set once when a session record exists but cannot be resumed (frames
+  /// True once when a session record exists but cannot be resumed (frames
   /// deleted, zero progress, corrupt payload). Shown as an informational
   /// dialog, then cleared by the controller.
-  final String? resumeError;
+  final bool resumeFailed;
 
   const CaptureState({
     this.phase = CapturePhase.initializing,
@@ -80,7 +89,8 @@ class CaptureState {
     this.framePaths = const [],
     this.frameOrientations = const [],
     this.capturedTargets = const [],
-    this.errorMessage,
+    this.errorKind,
+    this.errorDetail,
     this.dwellProgress = 0,
     this.needMoreShots = false,
     this.plan,
@@ -90,7 +100,7 @@ class CaptureState {
     this.lowQualityTargets = const {},
     this.skippedTargets = const {},
     this.resumeOffer,
-    this.resumeError,
+    this.resumeFailed = false,
   });
 
   CapturePlan get effectivePlan => plan ?? kFallbackCapturePlan;
@@ -105,7 +115,8 @@ class CaptureState {
     List<String>? framePaths,
     List<FrameOrientation>? frameOrientations,
     List<int>? capturedTargets,
-    Object? errorMessage = _sentinel,
+    Object? errorKind = _sentinel,
+    Object? errorDetail = _sentinel,
     double? dwellProgress,
     bool? needMoreShots,
     CapturePlan? plan,
@@ -115,7 +126,7 @@ class CaptureState {
     Set<int>? lowQualityTargets,
     Set<int>? skippedTargets,
     Object? resumeOffer = _sentinel,
-    Object? resumeError = _sentinel,
+    bool? resumeFailed,
   }) => CaptureState(
     phase: phase ?? this.phase,
     targetIndex: targetIndex ?? this.targetIndex,
@@ -123,9 +134,12 @@ class CaptureState {
     framePaths: framePaths ?? this.framePaths,
     frameOrientations: frameOrientations ?? this.frameOrientations,
     capturedTargets: capturedTargets ?? this.capturedTargets,
-    errorMessage: identical(errorMessage, _sentinel)
-        ? this.errorMessage
-        : errorMessage as String?,
+    errorKind: identical(errorKind, _sentinel)
+        ? this.errorKind
+        : errorKind as CaptureErrorKind?,
+    errorDetail: identical(errorDetail, _sentinel)
+        ? this.errorDetail
+        : errorDetail as String?,
     dwellProgress: dwellProgress ?? this.dwellProgress,
     needMoreShots: needMoreShots ?? this.needMoreShots,
     plan: plan ?? this.plan,
@@ -139,9 +153,7 @@ class CaptureState {
     resumeOffer: identical(resumeOffer, _sentinel)
         ? this.resumeOffer
         : resumeOffer as ResumeOffer?,
-    resumeError: identical(resumeError, _sentinel)
-        ? this.resumeError
-        : resumeError as String?,
+    resumeFailed: resumeFailed ?? this.resumeFailed,
   );
 }
 

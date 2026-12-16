@@ -86,7 +86,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/capture',
         pageBuilder: (_, state) => MaterialPage(
           fullscreenDialog: true,
-          child: CaptureScreen(assetId: state.uri.queryParameters['assetId']),
+          child: CaptureScreen(
+            assetId: state.uri.queryParameters['assetId'],
+            // A non-integer id (or none) preselects no property.
+            propertyId: int.tryParse(
+              state.uri.queryParameters['propertyId'] ?? '',
+            ),
+          ),
         ),
       ),
       GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),

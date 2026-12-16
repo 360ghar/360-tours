@@ -49,6 +49,15 @@ Providers in `core/providers.dart` throw `UnimplementedError` unless overridden 
 - Keep screen files focused; extract widgets into `presentation/widgets/` when a screen grows.
 - Theme colors: `AppColors` / `AppTheme` in `core/theme/app_theme.dart`. The app ships one theme — `AppTheme.light()` — with a light warm palette; the capture camera preview is the only dark surface by design.
 
+## Localization (l10n)
+
+- gen-l10n with `app/l10n.yaml`: ARB files in `app/lib/l10n/` (`app_en.arb` is the template, `app_hi.arb` is Hindi), generated `AppLocalizations` in the same folder. Run `flutter gen-l10n` (or `flutter pub get`) after an ARB change and commit the generated files unformatted.
+- Every new user-facing string goes into both ARB files. Key names start with the feature (`capture…`, `settings…`, …). `test/l10n_test.dart` checks keys, placeholders and Devanagari text.
+- Controllers and domain code hold no user text: they expose enums or codes, and the widget maps them to ARB keys (for example `captureErrorText`). Platform error text goes to `debugPrint` only.
+- Language names in the language setting stay in their own script ("English", "हिन्दी") and are code constants, not ARB keys.
+- `MaterialApp.router` takes `locale` from `localePreferenceProvider` (`features/settings/domain/locale_preference.dart`, SharedPreferences key `app_language`); null follows the phone.
+- Widget tests wrap a localized widget with `localizedApp` (`test/support/l10n_app.dart`); `AppLocalizations.of` throws without the delegates.
+
 ## Testing UI-adjacent logic
 
 Prefer unit tests for pure domain (orientation, stitch, embed, queue, store). Widget tests are sparse; expand when fixing UI regressions with a minimal harness.

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,20 +5,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../../core/models/api_dtos.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import 'capture_controller.dart';
-import 'widgets/property_picker.dart';
+import 'widgets/capture_error_text.dart';
+import 'widgets/capture_review_sheet.dart';
 import 'widgets/target_overlay.dart';
 
 /// Guided 360° capture: full-bleed camera, projected target dots, auto
 /// capture on dwell. An agent should get a full room in under 60 seconds.
 class CaptureScreen extends ConsumerStatefulWidget {
-  const CaptureScreen({super.key, this.assetId});
+  const CaptureScreen({super.key, this.assetId, this.propertyId});
 
   /// When set, the capture becomes a new ROOM inside this existing asset.
   final String? assetId;
+
+  /// Property to preselect for a new tour (`/capture?propertyId=`, the
+  /// "Create 360 tour" deep link). Ignored for a room.
+  final int? propertyId;
 
   @override
   ConsumerState<CaptureScreen> createState() => _CaptureScreenState();
@@ -77,21 +80,21 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   /// skip it because the offer/error are cleared after presentation.
   Future<void> _presentResumeFlow() async {
     final controller = ref.read(captureControllerProvider.notifier);
+    final l = AppLocalizations.of(context);
     var offer = ref.read(captureControllerProvider).resumeOffer;
     if (offer == null) {
-      final error = ref.read(captureControllerProvider).resumeError;
-      if (error != null) {
+      if (ref.read(captureControllerProvider).resumeFailed) {
         controller.dismissResumeError();
         if (!mounted) return;
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Resume capture'),
-            content: Text(error),
+            title: Text(l.captureResumeTitle),
+            content: Text(l.captureResumeFailed),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Start a new capture'),
+                child: Text(l.captureResumeStartNew),
               ),
             ],
           ),
@@ -109,19 +112,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
       builder: (ctx) => PopScope(
         canPop: false,
         child: AlertDialog(
-          title: const Text('Resume previous capture?'),
-          content: Text(
-            'You captured ${offer.frameCount} of ${offer.total} shots. '
-            'Continue where you left off?',
-          ),
+          title: Text(l.captureResumeOfferTitle),
+          content: Text(l.captureResumeOfferBody(offer.frameCount, offer.total)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Discard'),
+              child: Text(l.captureResumeDiscard),
             ),
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Resume'),
+              child: Text(l.captureResumeContinue),
             ),
           ],
         ),
@@ -135,8 +135,26 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     }
   }
 
+  /// Saves through the controller with the localized default name, then
+  /// leaves the capture flow.
+  Future<void> _save(String name, int? propertyId) async {
+    final user = ref.read(authRepositoryProvider).currentUser;
+    if (user == null) return;
+    final intoAssetId = widget.assetId;
+    await ref.read(captureControllerProvider.notifier).saveScan(
+          name,
+          user.id,
+          defaultName: AppLocalizations.of(context).captureUntitledRoom,
+          intoAssetId: intoAssetId,
+          propertyId: propertyId,
+        );
+    if (!mounted) return;
+    context.go(intoAssetId != null ? '/asset/$intoAssetId/rooms' : '/');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final state = ref.watch(captureControllerProvider);
     final controller = ref.read(captureControllerProvider.notifier);
 
@@ -151,8 +169,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
 
     if (_permissionDenied) {
       return _MessageScaffold(
-        message: 'Camera access is required to scan a room.',
-        actionLabel: 'Open Settings',
+        message: l.captureCameraPermissionRequired,
+        actionLabel: l.captureOpenSettings,
         onAction: openAppSettings,
       );
     }
@@ -160,27 +178,38 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     return Scaffold(
       backgroundColor: Colors.black,
       body: switch (state.phase) {
-        CapturePhase.initializing => const Center(
+        CapturePhase.initializing => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
               Text(
-                'Preparing camera and sensors…',
-                style: TextStyle(color: Colors.white70, fontSize: 15),
+                l.capturePreparing,
+                style: const TextStyle(color: Colors.white70, fontSize: 15),
               ),
             ],
           ),
         ),
         CapturePhase.error => _MessageScaffold(
-          message: state.errorMessage ?? 'Camera error',
-          actionLabel: 'Retry',
+          message: captureErrorText(
+            l,
+            state.errorKind ?? CaptureErrorKind.unexpected,
+          ),
+          actionLabel: l.captureRetry,
           onAction: () => controller.initialize(),
         ),
-        CapturePhase.review => _ReviewSheet(
-          state: state,
+        CapturePhase.review => CaptureReviewSheet(
+          framePaths: state.framePaths,
+          missingCount: state.effectivePlan
+              .missingTargets(state.capturedTargets.toSet())
+              .length,
+          lowQualityCount: state.lowQualityTargets.length,
           intoAssetId: widget.assetId,
+          // A room joins an existing tour: the property load never gates it.
+          initialPropertyId: widget.assetId == null ? widget.propertyId : null,
+          onSave: _save,
+          onRetakeMissing: controller.retakeMissingAngles,
         ),
         _ => _CaptureBody(state: state, controller: controller),
       },
@@ -196,6 +225,7 @@ class _CaptureBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final camera = controller.camera;
     return Stack(
       fit: StackFit.expand,
@@ -215,11 +245,11 @@ class _CaptureBody extends StatelessWidget {
                     IconButton(
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(Icons.close, color: Colors.white),
-                      tooltip: 'Cancel',
+                      tooltip: l.captureCancel,
                     ),
                     Expanded(
                       child: Text(
-                        instructionFor(state),
+                        instructionFor(l, state),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -258,9 +288,9 @@ class _CaptureBody extends StatelessWidget {
                     color: Colors.black.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Text(
-                    'Stay in the same spot. Rotate only',
-                    style: TextStyle(color: Colors.white, fontSize: 14),
+                  child: Text(
+                    l.captureStayInPlace,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
                   ),
                 ),
               // Capture finished but angles were skipped: the instruction
@@ -271,7 +301,7 @@ class _CaptureBody extends StatelessWidget {
                   child: FilledButton.tonalIcon(
                     onPressed: controller.retakeMissingAngles,
                     icon: const Icon(Icons.replay, size: 18),
-                    label: const Text('Retake missing angles'),
+                    label: Text(l.captureRetakeMissingAngles),
                   ),
                 ),
               Padding(
@@ -306,9 +336,9 @@ class _CaptureBody extends StatelessWidget {
                       width: 72,
                       child: TextButton(
                         onPressed: controller.skipTarget,
-                        child: const Text(
-                          'Skip',
-                          style: TextStyle(color: Colors.white70),
+                        child: Text(
+                          l.captureSkip,
+                          style: const TextStyle(color: Colors.white70),
                         ),
                       ),
                     ),
@@ -319,221 +349,6 @@ class _CaptureBody extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Post-capture: name the scan and hand it to stitching + upload.
-class _ReviewSheet extends ConsumerStatefulWidget {
-  const _ReviewSheet({required this.state, this.intoAssetId});
-
-  final CaptureState state;
-  final String? intoAssetId;
-
-  @override
-  ConsumerState<_ReviewSheet> createState() => _ReviewSheetState();
-}
-
-class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
-  final _name = TextEditingController();
-  bool _saving = false;
-  int? _propertyId;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final user = ref.read(authRepositoryProvider).currentUser;
-    if (user == null) return;
-    setState(() => _saving = true);
-    final controller = ref.read(captureControllerProvider.notifier);
-    final intoAssetId = widget.intoAssetId;
-    await controller.saveScan(_name.text, user.id,
-        intoAssetId: intoAssetId, propertyId: _propertyId);
-    if (!mounted) return;
-    if (intoAssetId != null) {
-      context.go('/asset/$intoAssetId/rooms');
-    } else {
-      context.go('/');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final frames = widget.state.framePaths;
-    final state = widget.state;
-    final missing = state.effectivePlan.missingTargets(
-      state.capturedTargets.toSet(),
-    );
-    final lowQuality = state.lowQualityTargets;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 12),
-            Text(
-              '${frames.length} shots captured',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Name this room. Stitching starts right away and the '
-              'share link is ready as soon as the upload finishes.',
-              style: TextStyle(color: AppColors.inkDim),
-            ),
-            if (missing.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _WarningChip(
-                icon: Icons.error_outline,
-                text:
-                    '${missing.length} angle${missing.length == 1 ? '' : 's'} '
-                    'were skipped — the tour may have gaps.',
-              ),
-            ],
-            if (lowQuality.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _WarningChip(
-                icon: Icons.warning_amber_rounded,
-                text:
-                    '${lowQuality.length} shot${lowQuality.length == 1 ? '' : 's'} '
-                    'were low quality.',
-              ),
-            ],
-            if (missing.isEmpty && lowQuality.isEmpty) ...[
-              const SizedBox(height: 12),
-              _WarningChip(
-                icon: Icons.check_circle_outline,
-                iconColor: AppColors.success,
-                positive: true,
-                text:
-                    'All ${frames.length} angles captured — '
-                    'looks good to stitch.',
-              ),
-            ],
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 84,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: frames.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.file(
-                    File(frames[i]),
-                    width: 84,
-                    height: 84,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-            ),
-            if (missing.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              TextButton.icon(
-                onPressed: () {
-                  ref
-                      .read(captureControllerProvider.notifier)
-                      .retakeMissingAngles();
-                },
-                icon: const Icon(Icons.replay),
-                label: Text(
-                  'Retake ${missing.length == 1 ? 'missing angle' : 'missing angles'}',
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _name,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              // The backend rejects a name over 255 code points, and `clampName`
-              // counts the same way. `maxLength` counts grapheme clusters, so an
-              // emoji-heavy name would pass it and be cut silently on save.
-              inputFormatters: [
-                TextInputFormatter.withFunction(
-                  (oldValue, newValue) =>
-                      newValue.text.runes.length <= kMaxNameLength
-                          ? newValue
-                          : oldValue,
-                ),
-              ],
-              decoration: const InputDecoration(
-                hintText: 'Living room',
-                counterText: '',
-              ),
-              onSubmitted: (_) => _save(),
-            ),
-            // A room joins a tour that already exists: only a new tour links.
-            if (widget.intoAssetId == null)
-              PropertyPicker(
-                value: _propertyId,
-                onChanged: (id) => setState(() => _propertyId = id),
-              ),
-            const Spacer(),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving…' : 'Save scan'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WarningChip extends StatelessWidget {
-  const _WarningChip({
-    required this.icon,
-    required this.text,
-    this.iconColor,
-    this.positive = false,
-  });
-
-  final IconData icon;
-  final String text;
-  final Color? iconColor;
-
-  /// Positive (informational) chips use a neutral container instead of the
-  /// error container.
-  final bool positive;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: positive
-            ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6)
-            : theme.colorScheme.errorContainer.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: iconColor ?? theme.colorScheme.error),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.inkDim,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -568,7 +383,7 @@ class _MessageScaffold extends StatelessWidget {
                 FilledButton(onPressed: onAction, child: Text(actionLabel)),
                 TextButton(
                   onPressed: () => Navigator.of(context).maybePop(),
-                  child: const Text('Back'),
+                  child: Text(AppLocalizations.of(context).captureBack),
                 ),
               ],
             ),
