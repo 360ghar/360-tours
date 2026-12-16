@@ -31,7 +31,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | analytics | presentation | Uses `assetProvider` |
 | assets | data, presentation | `asset_providers.dart` shared; local repository |
 | auth | data, presentation | Supabase |
-| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool); plugin providers (`data/pano_capture_provider.dart`: `panoCaptureProvider`, `captureCapabilityProvider`) |
+| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool); plugin providers (`data/pano_capture_provider.dart`: `panoCaptureProvider`, `captureCapabilityProvider`); guided capture domain (K and profile from K, guided plan with the nadir last, pose maths, preview projector, aim tracker, pivot monitor, auto-shutter, coverage grid, capture modes and block reasons, guided session record, capture log decode) and the mode store (`data/capture_mode_store.dart`, no default mode) |
 | lidar | presentation | RoomPlan UI |
 | settings | domain, presentation | Processing preference, app language (`locale_preference.dart`, `AppLanguage`) |
 | share | data, domain, presentation | Embed + API share |
@@ -66,7 +66,11 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 |------|--------|
 | `capture_controller_test.dart` | Capture controller |
 | `capture_targets_test.dart` | Target geometry |
-| `capture_log_test.dart` | Capture log v1 encoder equals the contract golden byte for byte |
+| `capture_log_test.dart` | Capture log v1 encoder equals the contract golden byte for byte; decode (golden round trip, synthetic captures, unknown values throw) |
+| `camera_intrinsics_test.dart`, `guided_plan_test.dart`, `pose_math_test.dart`, `screen_projection_test.dart`, `coverage_grid_test.dart` | Guided capture geometry: profile from K, preview size, plan with the nadir last, yaw maths, dots on the portrait preview, sphere coverage |
+| `aim_tracker_test.dart`, `pivot_monitor_test.dart`, `auto_shutter_test.dart` | Aim error, angular rate, pivot states and auto-shutter rules, with pose replay |
+| `capture_mode_test.dart`, `capture_mode_store_test.dart`, `guided_session_test.dart` | Capture modes and block reasons, stored mode (null on first run), guided session record (null, never a default mode) |
+| `pose_replay_test.dart`, `support/pose_replay.dart`, `fixtures/capture_replay/` | Pose replay generator and reader; the committed Precise fixture equals the generator output |
 | `pose_conversion_test.dart` | ARKit / CoreMotion pose to log convention, yaw and pitch |
 | `pano_frame_mapping_test.dart` | Plugin messages to capture log frames |
 | `capture_log_writer_test.dart` | `session.json` and session zip layout |
