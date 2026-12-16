@@ -66,6 +66,13 @@ class _CaptureReviewSheetState extends ConsumerState<CaptureReviewSheet> {
 
   bool get _picksProperty => widget.intoAssetId == null;
 
+  /// True only before the first result of the property list. Riverpod
+  /// retries a failed load (an `Exception`) with back-off; during a retry
+  /// the value is loading again but [AsyncValue.hasError] stays true, so a
+  /// retry counts as failed here, not as pending.
+  static bool _firstLoadPending(AsyncValue<List<PropertySummaryDto>> list) =>
+      !list.hasValue && !list.hasError;
+
   /// The property id that a save links, from the current list state. An id
   /// that is not in the loaded list, or any id after a load error, links
   /// nothing. Derived on each build and save, so a list that was already
@@ -73,11 +80,10 @@ class _CaptureReviewSheetState extends ConsumerState<CaptureReviewSheet> {
   int? _effectivePropertyId(AsyncValue<List<PropertySummaryDto>> list) {
     final id = _propertyId;
     if (!_picksProperty || id == null) return null;
-    return switch (list) {
-      AsyncData(:final value) => value.any((p) => p.id == id) ? id : null,
-      AsyncError() => null,
-      _ => id,
-    };
+    if (list.hasValue) {
+      return list.requireValue.any((p) => p.id == id) ? id : null;
+    }
+    return list.hasError ? null : id;
   }
 
   /// True while the preselected id is still the choice but is not usable:
@@ -87,11 +93,10 @@ class _CaptureReviewSheetState extends ConsumerState<CaptureReviewSheet> {
     if (!_picksProperty || initial == null || _propertyId != initial) {
       return false;
     }
-    return switch (list) {
-      AsyncData(:final value) => !value.any((p) => p.id == initial),
-      AsyncError() => true,
-      _ => false,
-    };
+    if (list.hasValue) {
+      return !list.requireValue.any((p) => p.id == initial);
+    }
+    return list.hasError;
   }
 
   Future<void> _save() async {
@@ -116,7 +121,9 @@ class _CaptureReviewSheetState extends ConsumerState<CaptureReviewSheet> {
         ? ref.watch(myPropertiesProvider)
         : const AsyncData(<PropertySummaryDto>[]);
     final waitForList =
-        _picksProperty && widget.initialPropertyId != null && list.isLoading;
+        _picksProperty &&
+        widget.initialPropertyId != null &&
+        _firstLoadPending(list);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(24),

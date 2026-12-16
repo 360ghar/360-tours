@@ -279,6 +279,54 @@ void main() {
       expect(saved, [(name: '', propertyId: null)]);
     });
 
+    testWidgets(
+      'a network-style load error (retried by Riverpod) does not hold Save',
+      (tester) async {
+        // getMyProperties fails with an Exception (Dio, ApiException).
+        // Riverpod retries an Exception with back-off, and the provider is
+        // "loading" again during each retry. Save must not wait for that.
+        await pumpSheet(
+          tester,
+          initialPropertyId: 42,
+          properties: () => Future.error(Exception('offline')),
+        );
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(saveEnabled(tester), isTrue, reason: 'after ${i + 1} ticks');
+          expect(
+            find.text(
+              'This property is not in your list. The tour stays unlinked.',
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(propertyLoads, greaterThan(1), reason: 'Riverpod retried');
+        await tapSave(tester);
+        expect(saved, [(name: '', propertyId: null)]);
+      },
+    );
+
+    testWidgets('a retry that loads the id selects it again', (tester) async {
+      var calls = 0;
+      await pumpSheet(
+        tester,
+        initialPropertyId: 42,
+        properties: () =>
+            calls++ == 0 ? Future.error(Exception('offline')) : _owned,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('Flat 42'), findsOneWidget);
+      expect(
+        find.text(
+          'This property is not in your list. The tour stays unlinked.',
+        ),
+        findsNothing,
+      );
+      await tapSave(tester);
+      expect(saved, [(name: '', propertyId: 42)]);
+    });
+
     testWidgets('picking another property hides the note', (tester) async {
       await pumpSheet(tester, initialPropertyId: 99, properties: () => _owned);
       await tester.pump();
