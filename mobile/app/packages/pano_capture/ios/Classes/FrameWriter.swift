@@ -27,7 +27,6 @@ final class FrameWriter {
     framesDir = root.appendingPathComponent("frames", isDirectory: true)
     previewDir = root.appendingPathComponent("preview", isDirectory: true)
     try FileManager.default.createDirectory(at: framesDir, withIntermediateDirectories: true)
-    try FileManager.default.createDirectory(at: previewDir, withIntermediateDirectories: true)
   }
 
   func url(for index: Int) -> URL {
@@ -84,6 +83,9 @@ final class FrameWriter {
       output = scaled
     }
     output = output.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+    // Created on the first preview only, so a session without previews (the
+    // Capture lab) has no empty folder.
+    try FileManager.default.createDirectory(at: previewDir, withIntermediateDirectories: true)
     let target = previewURL(for: index)
     try writeJPEG(output, to: target, quality: FrameWriter.previewQuality)
     return (target, width, height)
