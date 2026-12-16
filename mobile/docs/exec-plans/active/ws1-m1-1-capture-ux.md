@@ -30,7 +30,7 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 
 - [x] (2026-12-16) Plan written: this file and `ws7-store-readiness.md`.
 - [x] (2026-12-16) Plan revised after a second critic review (19 findings; Decision Log entries dated 2026-12-16 "revision").
-- [ ] E4 Remove the '3d' viewer mode and the "Generate 3D world" action; move the phase-5 plan; fix mobile docs.
+- [x] (2026-12-16) E4 Remove the '3d' viewer mode and the "Generate 3D world" action; move the phase-5 plan (`docs/exec-plans/active/phase-5-ai-spatial-navigation.md` → `docs/exec-plans/completed/phase-5-ai-spatial-navigation.md`); fix mobile docs.
 - [ ] L0 l10n base: `flutter_localizations` + gen-l10n (ARB en, hi), language setting, existing capture screen strings (also the controller's error texts), `CaptureReviewSheet` extracted.
 - [ ] P1 `pano_capture` M1.1 native: Pigeon delta, preview platform view, lock result with 50 Hz antibanding, preview JPEGs, facade, shared test fake.
 - [ ] D1 Capture domain (pure Dart): intrinsics, profile from K, guided plan, pose maths, projector, aim tracker, pivot monitor, auto-shutter, coverage grid, mode store, mode block reasons, capture-log decode, pose replay fixtures.
@@ -59,6 +59,10 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 - Observation (revision): `FrameRejectionReason` exists in `domain/frame_quality.dart`; `capture_state.dart` and `target_overlay.dart` use it.
 - Observation (revision): `capture_controller.dart` sets English user text: `resumeError` (line 135), `errorMessage` (lines 191, 195), and the default room name 'Untitled room' (line 487). `capture_screen.dart:82` and `:177` show them.
 - Observation (revision): seed panoramas exist on this machine: 655 `.webp` files under `360ghar-backend/seed_data/hardcoded/properties/*/equirectangular_images/` (git-ignored). `scripts/make_synthetic_capture.py` renders 480×640 frames with fx 470 for `--camera main` (640×480 with `--landscape`), writes `session.json` with `mode: synthetic`, `tracking_backend: synthetic`, seed poses with noise (`--jitter-deg`, `--drift-deg`, `--outliers`, outlier error 5°), and `truth.json`. Dart `CaptureLogMode` and `TrackingBackend` have no `synthetic` value, although `capture-log-v1.md` lists it.
+
+- Observation (T1, E4): the root `360-tours/README.md` has no Splat Lab line any more (commit `f20f756` removed it), so E4 returns no docs note for it. The web app redirects `/view3d/:id` to `/view/:id` (`web/src/lib/router.tsx`), and the viewer host is a Cloudflare Worker with `not_found_handling: single-page-application` (`web/wrangler.jsonc`); `web/public/_redirects` does not exist. `share-and-viewer.md` now says so.
+- Observation (T1): several files that E4 and L0 change were not `dart format` clean before the change (`viewer_screen.dart`, `viewer_screen_test.dart`, `asset_detail_screen.dart`, `asset_detail_screen_test.dart`, `capture_screen.dart`, `widget_test.dart`). T1 edits them by hand and does not format them, so the diff stays small and the line limits are not moved by unrelated reflow.
+- Observation (T1): the task note said that an interrupted revision left uncommitted edits in this plan and in `ws7-store-readiness.md`. `git status` showed both files clean at the start of T1; commit `f8febfa` already holds those edits. T1 committed nothing for them.
 
 ## Decision Log
 

@@ -108,6 +108,7 @@ void main() {
     bool cloudStitchPending = false,
     String? tourId = 'tour-1',
     String? panoPath,
+    String? model3dUrl,
   }) => ScanAsset(
     id: 'a1',
     ownerId: 'u1',
@@ -120,6 +121,7 @@ void main() {
     cloudStitchPending: cloudStitchPending,
     panoramaPath: panoPath,
     panoramaUrl: panoPath == null ? 'https://res.cloudinary.example/p.jpg' : null,
+    model3dUrl: model3dUrl,
   );
 
   Future<void> pump(WidgetTester tester, ScanAsset a) async {
@@ -202,6 +204,22 @@ void main() {
       );
       expect(await viewEnabled(tester), isFalse);
       expect(find.text('Retry upload'), findsOneWidget);
+    });
+  });
+
+  group('dead 3D paths (E4)', () {
+    testWidgets('no "3D world" action, also for a stored model3dUrl',
+        (tester) async {
+      await pump(tester, asset(model3dUrl: 'https://cdn.example/w.glb'));
+      // The action list is lazy: scroll to its last item so every action
+      // is built before the check.
+      await tester.scrollUntilVisible(
+        find.text('Delete scan'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('3D world'), findsNothing);
+      expect(find.text('Floor plan'), findsOneWidget);
     });
   });
 

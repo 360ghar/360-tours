@@ -36,7 +36,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | settings | domain, presentation | Processing preference |
 | share | data, domain, presentation | Embed + API share |
 | tours | presentation | rooms, hotspots, floor plan |
-| viewer | presentation | WebView |
+| viewer | presentation | WebView of the web app's `/embed/{tourId}` page (one mode; legacy `view3d` deep links open it too) |
 
 ## tool (`app/tool/`)
 
