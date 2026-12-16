@@ -237,11 +237,11 @@ overlay is the check for a draft:
    npm run dev
    ```
 
-   Then open `http://localhost:3000/local/<id>`. Git ignores `seed_properties`
+   Do not put a trailing slash on the source folder: `cp -R <id>/` copies the contents, not
+   the folder. Then open `http://localhost:3000/local/<id>`. Git ignores `seed_properties`
    (`web/.gitignore`). Use a copy, never a symlink to the backend folder. Through a
-   symlink, a tool that writes to `seed_properties/<id>/` (for example the older copy of
-   this skill in `.agents/skills/spatial-360-tour/`) changes the seed data, and git cannot
-   restore it. If `seed_properties` is a symlink from an earlier setup
+   symlink, a tool that writes to `seed_properties/<id>/` changes the seed data, and git
+   cannot restore it. If `seed_properties` is a symlink from an earlier setup
    (`test -L seed_properties` exits 0), remove only the link with `rm seed_properties`
    (no trailing slash), then copy.
 
