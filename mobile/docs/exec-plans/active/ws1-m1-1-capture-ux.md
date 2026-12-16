@@ -34,7 +34,7 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 - [x] (2026-12-16) L0 l10n base: `flutter_localizations` + gen-l10n (ARB en, hi), language setting, existing capture screen strings (also the controller's error texts), `CaptureReviewSheet` extracted. `capture_screen.dart` 395 lines, `capture_controller.dart` 577 lines.
 - [x] (2026-12-17) P1 `pano_capture` M1.1 native: Pigeon delta, preview platform view, lock result with 50 Hz antibanding, preview JPEGs, facade, shared test fake. Also `captureCapabilityProvider`, the Capture lab on the new API (it shows the lock result), `fake_pano_capture_test`. Both iOS builds pass; device behaviour NOT-RUN.
 - [x] (2026-12-17) D1 Capture domain (pure Dart): intrinsics, profile from K, guided plan, pose maths, projector, aim tracker, pivot monitor, auto-shutter, coverage grid, mode store, mode block reasons, capture-log decode, pose replay fixtures. Also `capture_log_enums.dart` (split for the 400-line soft limit), `portraitHoldQuat`, `test/pose_replay_test.dart`. The Precise replay fixture is 48 242 bytes.
-- [ ] S1 M1.2 preview stitch: per-frame K + quaternion blend at 4096×2048 in an isolate, overlap residual check, weak targets, timing and seed evaluation recorded.
+- [x] (2026-12-17) S1 M1.2 preview stitch: per-frame K + quaternion blend at 4096×2048 in an isolate, overlap residual check, weak targets, timing and seed evaluation recorded. `kResidualThreshold` = 18 by the fallback rule (the 1–2° jitter case and a 4° frame do not separate; TD-024). Test VM total: Precise 1.8 s, Quick 2.6 s, so no Metal.
 - [ ] C1 Guided capture controller: session, auto-shutter loop, lock, quality gate, `session.json` per frame, preview stitch and re-shoot, save to asset or room, upload.
 - [ ] C2 Guided session recovery: resume with re-anchor, phase-aware app lifecycle, kill-window guard, cloud-stitch exclusion, delete and sweep of session folders.
 - [ ] U1 Guided capture UI: `/capture` entry, mode choice, preview + dots + sphere + pivot ring, prompts, results and re-shoot, review sheet; en + hi.
@@ -72,6 +72,11 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 - Observation (T3, D1): the planner's pole rings already reach the poles. `CaptureTargetPlanner` puts the pole ring at `±(90 − vFov/2)`, so the frame edge touches the pole, and `CoverageGrid` gives 100 % for both profiles without the nadir shot (`coverage_grid_test`). The nadir shot adds the floor under the phone at a straight-down view; the coverage map and the S1 `coverage` reason do not flag a missing nadir.
 - Observation (T3, D1): with 7 decimals for `q` and 5 for `p` the Precise replay fixture had 50 598 bytes, near the 50 KB cap. 6 and 4 decimals give 48 242 bytes; the yaw of a decoded pose is then off by up to about 3e-5°.
 - Observation (T1): the task note said that an interrupted revision left uncommitted edits in this plan and in `ws7-store-readiness.md`. `git status` showed both files clean at the start of T1; commit `f8febfa` already holds those edits. T1 committed nothing for them.
+- Observation (T4, S1): the per-frame residual (the overlap-weighted mean of the pair residuals) does not separate a 4° frame from a 1–2° error on every frame. With true neighbours a 4° horizon frame gives 10.9–16.1; every frame off 1–2° gives up to 17.93 (seeds 1–8, Precise seed 6), because two jittered neighbours have a relative error of up to 4°. `residualWidth` 1024 gives the same values within 0.1, because each frame is box-filtered to the grid density first. A probe (not committed) tried two relative statistics: the frame residual minus the residual of its neighbours' other pairs, and the ratio to 1 + that baseline. Both separate one 4° frame among true frames (ratio 8.1 against a jitter maximum of 2.05), but not a 4° frame among jittered frames (seeds 1–8, both modes). A per-frame residual cannot find one 4° error inside normal handheld error; that needs a pose solve (M1.3 bundle adjustment).
+- Observation (T4, S1): the residual scale depends on the scene contrast. On the seed room the horizon frames reach 16.84 with at most 1° jitter and 2° drift (`noise`), and the 5° outlier gives 22.53. On the synthetic room a 5° horizon frame gives 12.6–18.3. Ceiling and floor frames have low residuals in both.
+- Observation (T4, S1): in the Quick plan a missing horizon frame leaves no hole (the ultra-wide frames overlap it), so the `coverage` reason does not report it. The controller must track skipped targets itself, as for the nadir (T3 note).
+- Observation (T4, S1): `img.decodeJpg` throws `ImageException` for bytes that are not a JPEG; it does not return null. `runPreviewStitch` turns it into `StateError`.
+- Observation (T4, S1): the stitched `true` seed variant has the same layout as the source equirect (no mirror, no turn). So `basisFromLogQuat` agrees with the backend renderer (CV axes, `rays_to_lonlat`), not only with the Dart test renderer that shares its rule.
 
 ## Decision Log
 
@@ -165,6 +170,14 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
   Rationale: no guess from a bad version text; a planner change must not move the targets of a saved session. Date/Author: 2026-12-17 / Claude
 - Decision (T3, D1): the pose replay format gets an optional top-level `segments` list (`name` ∈ `settle | hold | turn | move | drift`, `t0`, `t1`, `target` for a hold, `offsetM` for a drift plateau). `test/support/pose_replay.dart` generates the fixture deterministically (`generatePan`, seed 7, 30 Hz, raw yaw = app yaw + 17°, ±0.02° and ±5 mm noise in holds and drifts, 1.8 s drift plateaus so that the 1.5 s window can sit on one plateau); `pose_replay_test` checks that the committed file equals the generator output (`--dart-define=UPDATE_FIXTURES=true` rewrites it). `generatePan(mode: quick)` writes CoreMotion device attitudes (`deviceAttitudeForLogPose`, the inverse of `logPoseFromCoreMotion`) for C1. `portraitHoldQuat(yaw, pitch, {rollDeg})` in `pose_math.dart` is the log pose of a portrait hold (a −90° roll about the optical axis); `pose_math_test` checks it against `logPoseFromCoreMotion` of an upright phone.
   Rationale: tests need the hold and drift times; a generated fixture can be checked and rebuilt. Date/Author: 2026-12-17 / Claude
+- Decision (T4, S1): the fallback of the threshold decision applies. `kResidualThreshold` = 18, just above the jitter maximum 17.93 (seeds 1–8, Precise and Quick, 320×240 test frames; 17.64 and 16.93 at the real preview sizes). `residualWidth` stays 512 (1024 gives the same values). The flagged test case is Precise frame 3 at 5° (18.32), the smallest flagged offset of that frame. Precise frame 0 is not flagged even at 6° (13.94); Quick frames 0 and 3 are flagged from 6° (18.9, 19.0); a pole-ring frame at 4° is flagged (23.9). TD-024 records that a 4° frame is not always caught. The metric stays the mean |Δ| of S1 (Surprises: relative statistics do not help under jitter).
+  Rationale: the threshold decision (never flag normal handheld error); a real pose solve is M1.3. Date/Author: 2026-12-17 / Claude
+- Decision (T4, S1): additive changes to the stitching Interfaces. `checkOverlaps({required List<ResidualFrame> frames, required List<GuidedTarget> targets, int residualWidth = 512, double threshold = kResidualThreshold, int minOverlapPx = 150})`, with `ResidualFrame {int targetIndex; BlendFrameK frame}`. `ResidualReport.weakReasons` (`Map<int, WeakReason>`): a target with no frame can be weak for `coverage`; when two reasons apply, `residual` wins over `isolated`, and `isolated` over `coverage`. `FrameResidual.weak` is the frame's own reason, else its target's `coverage`. `PreviewStitchResult.timings` (`PreviewStitchTimings`: decode, blend, encode, residual ms) and `.decodedPixels`. `runPreviewStitch(frames, targets, outDir, [options])` still matches `PreviewStitchRunner`. `PreviewFrameInput.k` can be the full-frame K: the stitch scales it to the decoded size. It throws `StateError` (no frames, a preview that does not decode) or `FileSystemException` (a missing preview). The thumbnail is `min(640, width)` pixels wide. Helpers in `panorama_blending_k.dart`: `equirectTrigTables`, `frameRowRange`, `frameColumnRuns`, `finalizeBlendRgb`.
+  Rationale: C1 must show the reason of a target without a frame; the perf test prints the stage times. Date/Author: 2026-12-17 / Claude
+- Decision (T4, S1): residual and culling details. Before sampling, each frame's luma is box-filtered by `floor(f / (2 · residualWidth / 2π))` (about 2 source pixels per grid pixel; K moves to the box centres), so fine texture does not alias and the value does not depend on the preview size. A grid pixel is valid where `frameWeight` > 0.05 and covered where it is > 0.001 (the pixels the blend paints). Hole solid angle uses the cos-latitude of the row centre. Column culling: all columns when the latitude band reaches a pole; else the longitude window of 16 samples per border edge, plus 1° and 2 columns; all columns when the border comes within 10° of ±180° from the frame centre. `panorama_blending_k_test` compares the culled blend with a brute-force blend (seam, pole ring, nadir, roll, landscape, off-centre K, ultra-wide).
+  Rationale: the residual must not change with the preview size; culling must never drop a painted pixel. Date/Author: 2026-12-17 / Claude
+- Decision (T4, S1): the Metal rule does not trip. The slower mode is Quick (19 previews of 1669×1252, 39.7 MP decoded): 2.6 s in the test VM. Precise (25 previews of 960×720, 17.3 MP): 1.8 s. No Metal work and no tech-debt row for it. Memory estimate in the isolate: 134 MB of accumulator at 4096×2048 (four Float32 planes), about 119 MB of decoded Quick previews and 25 MB of panorama bytes, about 280 MB at the peak. On-device time and memory stay NOT-RUN.
+  Rationale: Decision Log "the Metal rule". Date/Author: 2026-12-17 / Claude
 - Decision (E4): keep `AssetType.model3d`, `AssetStatus.processing3d` and `model3dUrl` in the model. Remove only the UI paths: `ViewerScreen.mode` and the "Generate 3D world" action. `parseDeepLink` keeps `view3d → pano viewer`.
   Rationale: stored records use these values (Surprises). Date/Author: 2026-12-16 / Claude
 
@@ -338,7 +351,40 @@ Pigeon and gen-l10n are re-runnable; regenerate after any change to `pigeons/mes
 
 Docs note for the lead: `Env.guidedCapture` defaults to `true`, but no device has run the guided flow (NOT-RUN). Set `--dart-define=GUIDED_CAPTURE=false` for a release until the device checks pass, or flip the default.
 
-(S1 fills: calibration residuals for the true-pose case (max), the 1–2° jitter case (max), the 4° frame, and the missing-frame case; the `residualWidth` used; the chosen `kResidualThreshold`; VM timings for Precise and Quick (frame count, decoded pixels, decode, blend, residual, total ms) and which mode is slower; one 12 MP decode time; the seed evaluation (seed path, the three variants: coverage, per-frame residual max and mean, weak targets with reasons, time).)
+S1 results (T4, 2026-12-17; Flutter test VM (JIT) on the development Mac; `residualWidth` 512; residuals are mean |Δ luma|, 0…255).
+
+Calibration. Synthetic room `SyntheticScene.procedural` (seed 7). The test frames are 320×240 (`test/overlap_residual_test.dart`, scene 1024 wide). The preview-size frames come from the PERF test (scene 2048 wide). The 1–2° case turns every frame about a seeded random axis; the offset cases turn one frame about an axis at a right angle to its optical axis (an aim error).
+
+| Case | Precise 320×240 | Precise 960×720 | Quick 320×240 | Quick 1669×1252 |
+|------|-----------------|-----------------|---------------|-----------------|
+| True poses, max | 0.53 | 0.43 | 0.71 | 0.39 |
+| Every frame 1–2°, max over seeds 1–8 | 17.93 (seed 6) | 17.64 (seed 6) | 16.85 (seed 4) | 16.93 (seed 4) |
+| Frame 0 off 4° / 5° / 6° | 11.08 / 12.65 / 13.94 | 10.92 / 12.58 / 13.87 | 15.09 / 17.24 / 18.86 | 15.20 / 17.34 / 18.94 |
+| Frame 3 off 4° / 5° / 6° | 16.05 / 18.32 / 20.56 | 15.98 / 18.21 / 20.48 | 14.92 / 17.23 / 18.97 | 14.97 / 17.28 / 19.03 |
+| Pole-ring frame off 4° | flagged (test) | 23.93 (frame 16) | – | 19.10 (frame 11) |
+| Nadir off 4° | – | 16.78 | – | 16.48 |
+| Horizon frame 2 missing | coverage 98.51 %, target 2 `coverage`, residual max 0.53 | – | coverage 100 %, nothing flagged | – |
+
+`residualWidth` 1024 gives the same values within 0.1. Chosen `kResidualThreshold` = 18 (fallback rule; TD-024). The test flags Precise frame 3 at 5°.
+
+Timing (`flutter test --dart-define=PERF=true test/preview_stitch_perf_test.dart`, 4096×2048, previews as JPEG quality 85, K of the full frame):
+
+| Mode | Frames | Preview | Decoded pixels | Decode | Blend | Encode | Residual | Total |
+|------|--------|---------|----------------|--------|-------|--------|----------|-------|
+| Precise (4032×3024, fx 2843.5) | 25 | 960×720 | 17 280 000 | 316 ms | 1170 ms | 220 ms | 95 ms | 1803 ms |
+| Quick (4032×3024, f 1575) | 19 | 1669×1252 | 39 702 172 | 659 ms | 1561 ms | 201 ms | 143 ms | 2566 ms |
+
+The slower mode is Quick (2.6 s, below 30 s): the Metal rule does not trip. An earlier run gave 2161 ms and 2486 ms. One 4032×3024 JPEG decode in Dart (5.4 MB, noisy content): 547 ms. The decoded frame is 36 MB of RGB, so 25 full frames would need about 900 MB; the previews need 52 MB (Precise) or 119 MB (Quick).
+
+Seed evaluation. Seed `360ghar-backend/seed_data/hardcoded/properties/00126-sushant-lok-phase-1-sector-43-3bhk-builder-floor-for-rent/equirectangular_images/living_room_panorama.webp`, variants made by the Concrete Steps commands into the lane scratch folder `…/tours-v2/lanes/tours-mobile/seed_eval/{true,noise,outlier}/`: 25 frames each, 640×480, fx 470. `git -C 360ghar-backend status --short` printed nothing before and after. Stitch at 4096×2048 with `test/preview_stitch_seed_eval_test.dart`:
+
+| Variant | Coverage | Residual max / mean | Weak targets | Time |
+|---------|----------|---------------------|--------------|------|
+| `true` (jitter 0, drift 0) | 100 % | 0.87 / 0.43 | none | 1462 ms |
+| `noise` (jitter 1°, drift 2°) | 100 % | 16.84 / 5.49 | none (frames 0, 1, 2, 9: 16.84, 14.09, 13.92, 12.65) | 1363 ms |
+| `outlier` (frame 5 off 5°) | 100 % | 22.53 / 1.93 | 5 `residual` (neighbours 4 and 6: 7.74, 7.24) | 1261 ms |
+
+The stitched `true` panorama has the same layout as the seed. `true` flags no `residual` target, so the threshold did not move.
 
 ## Interfaces and Dependencies
 
