@@ -32,7 +32,7 @@ Backend is the shared 360Ghar FastAPI monolith (`../../360ghar-backend`, i.e. a 
 npm ci                        # install from package-lock.json
 cp .env.example .env          # only VITE_* vars reach the client
 npm run dev                   # Vite dev server on http://localhost:3000
-npm run build                 # tsc -b && vite build → dist/ (sourcemaps on, manual chunking)
+npm run build                 # tsc -b && vite build → dist/ (no sourcemaps, manual chunking), then prerenders the SEO pages
 npm run preview               # serve the production bundle
 npm run type-check            # tsc --noEmit
 npm run lint                  # eslint .
@@ -58,8 +58,10 @@ Only `VITE_*` vars are exposed to the client. Parsed in `src/constants/config.ts
 | `VITE_ALLOWED_IMAGE_TYPES` | `image/jpeg,image/png,image/webp` | Accept list |
 | `VITE_AUTH_REDIRECT_URL` | `window.location.origin/auth/callback` | Google OAuth redirect override |
 | `VITE_APP_NAME` / `VITE_APP_VERSION` | `360 Viewer` / `1.0.0` | Display metadata |
+| `VITE_TOURS_APP_STORE_URL` / `VITE_TOURS_PLAY_STORE_URL` | _(empty)_ | Store buttons on `/tours/capture`. `https:` only; an empty or non-https value hides the button (`utils/appLinks.ts`) |
+| `VITE_VR_BASE_URL` | _(empty)_ | Base of the `360-vr` app for the "Enter VR" link (`<base>/t/<tourId>`). `http(s)`, trimmed, trailing slashes cut; empty or a value with `?` or `#` hides the link (`utils/webxr.ts`) |
 
-Production build values (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_APP_URL`) are Workers Builds build variables on the `360-tours-web` Worker. A local production deploy reads your gitignored `web/.env`.
+Production build values (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_APP_URL`) are Workers Builds build variables on the `360-tours-web` Worker. Set `VITE_TOURS_APP_STORE_URL`, `VITE_TOURS_PLAY_STORE_URL` and `VITE_VR_BASE_URL` there when they are known; until then the store buttons and the "Enter VR" link do not show. A local production deploy reads your gitignored `web/.env`.
 
 ## Deploy
 
@@ -74,7 +76,7 @@ src/
 ├── main.tsx              # createRoot + <StrictMode>; imports index.css then App
 ├── App.tsx               # provider stack (see below) + <RouterProvider>
 ├── index.css             # Tailwind v4 + design tokens (:root / .dark CSS custom props)
-├── api/                  # Axios clients (client, auth, tours, ai, upload, users, capture, customDomains) + errors, pagination, aiResults
+├── api/                  # Axios clients (client, auth, tours, ai, upload, users, customDomains) + errors, pagination, aiResults
 ├── lib/api/              # schema.gen.ts + limits.gen.ts (generated from openapi/openapi.json, do not edit)
 ├── components/
 │   ├── ui/               # shadcn/Radix primitives (Button, Dialog, Select, Sheet, …)
@@ -92,7 +94,7 @@ src/
 ├── utils/                # cn(), coordinates (yaw/pitch ↔ degrees), helpers
 ├── assets/  test/  …
 e2e/                      # playwright specs + fixtures + page-objects (+ .auth/ storage state, gitignored)
-docs/                     # indexed by docs/README.md (features/, ai-features/, technical/, roadmap/, ux/)
+docs/                     # indexed by docs/README.md (features/, ai-features/, technical/, roadmap/, ux/, plans/)
 public/  DESIGN.md  PRODUCT.md  AGENTS.md
 ```
 
@@ -115,6 +117,10 @@ Router is `createBrowserRouter` (`src/lib/router.tsx`). Entry pages (`HomePage`,
 | `/embed/:id` | `EmbedTourPage` | public, chromeless (iframe) |
 | `/local/:propertyId` | `LocalTourPage` | **DEV only** — renders `seed_properties/<id>/tour.json` |
 | `/dashboard`, `/tours`, `/tours/create`, `/tours/:id/edit`, `/tours/:id`, `/tours/:id/analytics` | dashboard/tour pages | protected |
+| `/tours/create?property_id=<id>` | `TourCreatePage`; the "Capture with the app" card forwards a valid id to `/tours/capture?property_id=<id>` (the backend fallback page links here) | protected |
+| `/tours/capture` (`?property_id=<id>`) | `GuidedCapturePage`: "Capture with the app" (QR code + app link, no web capture) | protected |
+| `/tours/capture/:sessionId` | legacy link of the removed web capture; redirects to `/tours/capture` (drops the id and the query) | redirect |
+| `/view3d/:id` | legacy link of the removed 3D viewer; redirects to `/view/:id` | redirect |
 | `/media`, `/analytics`, `/profile`, `/settings` | app pages | protected |
 | `*` | `NotFoundPage` | public |
 
@@ -136,7 +142,7 @@ Router is `createBrowserRouter` (`src/lib/router.tsx`). Entry pages (`HomePage`,
 
 `client.ts` — Axios instance (`baseURL: API_BASE_URL`, `timeout: API_TIMEOUT`). Request interceptor attaches `Authorization: Bearer <token>` from `supabaseAuth.getAccessToken()`, and **clears the default JSON `Content-Type` for `FormData` bodies** so uploads go out as real multipart (axios serializes FormData to JSON when a JSON content type is set — never set `multipart/form-data` by hand either, that omits the boundary). Response interceptor: **401** → one refresh retry then sign-out + `notifyAuthExpired()`; **429** → honor `Retry-After` / backoff (max 3); **5xx/network** → retry up to 3 with exponential backoff (disabled under `import.meta.env.TEST`). Both retry branches replay **idempotent methods only** and keep **separate counters**. `onAuthExpired(listener)` pub/sub.
 
-Clients: `authApi` (`/auth/identifier-status`, `/auth/last-method`, `/users/me`), `toursApi` (tours, scenes, hotspots, floor-plans, publish/unpublish/duplicate/analytics/heatmap, `/public/tours/:id/*`, dashboard stats/realtime), `aiApi` (`/ai/tours/generate`, analyze, scene hotspots, descriptions, job get and cancel), `captureApi` (capture sessions), `uploadApi` (`/upload`, `/upload/media`, batch delete), `usersApi`, `customDomainsApi`. There is no collaboration, reel or public floor-plan client: the backend has no such routes.
+Clients: `authApi` (`/auth/identifier-status`, `/auth/last-method`, `/users/me`), `toursApi` (tours, scenes, hotspots, floor-plans, publish/unpublish/duplicate/analytics/heatmap, `/public/tours/:id/*`, dashboard stats/realtime), `aiApi` (`/ai/tours/generate`, analyze, scene hotspots, descriptions, job get and cancel), `uploadApi` (`/upload`, `/upload/media`, batch delete), `usersApi`, `customDomainsApi`. There is no collaboration, reel or public floor-plan client: the backend has no such routes.
 
 ### Contract rules (backend OpenAPI)
 
@@ -146,7 +152,7 @@ Clients: `authApi` (`/auth/identifier-status`, `/auth/last-method`, `/users/me`)
 - **Strict keys.** Send only declared query and body keys (an unknown key is a 422). PATCH bodies carry only the changed keys; an explicit `null` clears a nullable field (`title`, `description`, `target_scene_id`, `content` of a hotspot). Deletes answer 204 with no body. There is no `success` flag.
 - **Tours.** A new tour is a draft; publish and unpublish change `status` (no `status` in POST or PATCH). Scenes have no `order_index` on create (the server appends; order with `POST /tours/{id}/scenes/reorder`) and use `scene_metadata`. Floor plans live in the `floor_plans` table only: write through the floor-plan routes (`lib/floorPlanSync.ts`), read `tour.floor_plans`. Hotspot `content` holds exactly the keys of its type (no `kind`); link URLs may use http, https, mailto or tel.
 - **Uploads.** Send `folder_type` (`StorageFolderType`) and `tour_id`. A scene panorama is `tour_original` + `tour_id`; other web uploads are `generic`. `property_*` and `scene` folders are rejected by `/upload`.
-- **Capture.** `draft -> capturing -> review -> uploading -> processing -> ready`; `ready`, `failed` and `cancelled` are final. `GuidedCapturePage` sends `device_info.platform` `web`, follows the order above, and calls `captureApi.failSession` on an error.
+- **Capture handoff.** The web app does not capture photos and has no capture-session client; the mobile app owns capture sessions. `/tours/capture` (`GuidedCapturePage`) shows a QR code and the universal link `https://api.360ghar.com/tours/create/{propertyId|new}` (`TOURS_APP_CREATE_LINK_BASE` in `utils/appLinks.ts`, not `API_BASE_URL`; no `tours360://` link on the web). `?property_id=` must be a positive integer (`parsePropertyId`), else the link uses `new`. `/tours/create?property_id=<id>` forwards the id from the "Capture with the app" card (the backend fallback page links there); the upload and AI paths ignore it. See `docs/features/guided-capture.md`.
 - **Viewer events.** `POST /public/tours/:id/events` takes a JSON body with one of ten `ViewerEventType` values. A page view is counted by the GET; a `scene_view` needs numeric `event_data.yaw` and `pitch`.
 - **Dates and ids.** Datetimes are UTC ISO strings ending in `Z`; convert to local time only to display them. Date-only fields (`daily_views[].date`, `start_date`, `end_date`) are `YYYY-MM-DD`: show them with `formatDateOnly` (never `new Date(value)`, which is UTC midnight and shows the previous day west of UTC) and send them with `format(date, 'yyyy-MM-dd')`. `User.id` and `Tour.user_id` are numbers.
 - **Caches.** TanStack Query holds data in memory only. Browser storage for account data goes through `lib/accountStorage` (key = store name + schema version + account id). Sign-out and an account switch call `purgeAccountCaches()`. Persisted zustand stores carry a `version`. The service worker (`public/sw.js`, cache `360-tours-v2`) never caches `/api/` or `/ws/` paths, a request with an `Authorization` header, or a response marked `no-store` or `private` (the backend marks every account response `private, no-store`); `src/test/lib/serviceWorker.test.ts` pins this.
@@ -154,6 +160,8 @@ Clients: `authApi` (`/auth/identifier-status`, `/auth/last-method`, `/users/me`)
 ## 360° Viewer — Photo-Sphere-Viewer (`src/components/features/PanoramaViewer.tsx`)
 
 Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, markers added after `isViewerReady` — PSV drops pre-ready markers), `GyroscopePlugin` + `StereoPlugin` (conditional on `tourSettings.enable_vr`). **No VirtualTourPlugin** — scene-to-scene navigation is parent-driven via `onHotspotClick`/`onSceneChange`; `setPanorama` transitions run through a serialized queue to avoid in-flight aborts.
+
+**Enter VR (headset).** Only `PublicTourPage` shows the link "Enter VR". It opens the `360-vr` app at `${VITE_VR_BASE_URL}/t/{tour.id}` in a new tab. It shows when `useImmersiveVrSupport()` is true (`utils/webxr.ts`, `navigator.xr.isSessionSupported('immersive-vr')`), `readVrBaseUrl()` is set, and `enable_vr` is not `false`. A click tracks `vr_enter` with `{mode: 'headset'}` (no `vr_exit`). The web app starts no WebXR session; `PanoramaViewer` has no WebXR check. The stereo toggle is named "Enter VR mode"; query both by exact name.
 
 `Hotspot.position` is in **degrees**, converted via `utils/coordinates.ts` (`viewerPositionToDegrees`/`degreesToViewerPosition`). Types: `navigation | info | audio | video | link | custom`. Hardening: `escapeHtml` for interpolated titles, `safeColor` (hex/rgb regex) and `safeSize` (8–256) before injecting into styles. Auto-rotate is hand-rolled via `requestAnimationFrame` (not a plugin) and respects `prefers-reduced-motion`. VR prefs persist under `360g:vr:{gyroscope,stereo}`.
 
@@ -175,7 +183,7 @@ Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, marke
 ## Testing
 
 - **Vitest** (`vitest.config.ts`): `jsdom`, `globals`, setup `src/test/setup.ts`, includes `src/**/*.{test,spec}.{ts,tsx}`. Coverage via v8 (thresholds are a deliberate low baseline — statements/lines 24%, functions 39%, branches 60% — raise as pages gain tests). `@` alias mirrored into the test config.
-- **Playwright** (`playwright.config.ts`): `testDir ./e2e`, `baseURL http://localhost:3000`, projects `chromium`/`firefox`/`webkit`/`Mobile Chrome`/`Mobile Safari`/`chromium-authenticated` (uses `e2e/.auth/user.json`), all depending on a `setup` project. `webServer` runs `npm run dev` (or `npm run preview` in CI) on :3000. Specs cover ai-features, auth, dashboard, landing, performance, public-viewer, tour-create/edit, tours.
+- **Playwright** (`playwright.config.ts`): `testDir ./e2e`, `baseURL http://localhost:3000`, projects `chromium`/`firefox`/`webkit`/`Mobile Chrome`/`Mobile Safari`/`chromium-authenticated` (uses `e2e/.auth/user.json`), all depending on a `setup` project. `webServer` runs `npm run dev` (or `npm run preview` in CI) on :3000 (override with `E2E_PORT`). Specs cover ai-features, auth, capture-handoff, dashboard, landing, performance, public-viewer, tour-create/edit, tours. Locally only Chromium is installed, and the local `.env` points `VITE_API_BASE_URL` at the hosted API, so run one project on a free port with local-only hosts: `E2E_PORT=3197 VITE_API_BASE_URL=http://127.0.0.1:3600/api/v1 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=e2e-placeholder npx playwright test e2e/<spec>.ts --project=chromium` (check the port first with `lsof -iTCP:3197 -sTCP:LISTEN`).
 
 ## Conventions
 
@@ -188,7 +196,7 @@ Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, marke
 ## Gotchas
 
 - The `/api` Vite proxy has **no rewrite rule** — it forwards `/api/*` verbatim to `http://localhost:3600`. Dev server runs on **:3000**.
-- `seed_properties/` is gitignored; the dev-only `servePropertiesDevDir` Vite plugin serves it over `/seed_properties/*` to feed the `/local/:propertyId` route (spatial-tour harness) without uploading to Cloudinary. Not in the production build.
+- `seed_properties` is a local, gitignored symlink (never in git): from `web/`, `ln -s ../../360ghar-backend/seed_data/hardcoded/properties seed_properties`. The seed data is local-only (ignored by the backend git). The dev-only `servePropertiesDevDir` Vite plugin serves it over `/seed_properties/*` to feed the `/local/:propertyId` route (spatial-tour harness) without uploading to Cloudinary. Not in the production build.
 - Don't enable React Query `retry` — the Axios interceptor already retries; both on = 9× attempts.
 - Don't sign users out on 5xx/network — only on 401/403/SESSION_EXPIRED (see `authStore.isAuthError`).
 - Tour editor scene/hotspot edits persist via `toursApi`, not the deprecated `tourEditorStore` mutators or a single Save.
@@ -202,3 +210,4 @@ Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, marke
 - `PRODUCT.md` — product scope, users, principles, anti-references, a11y targets (WCAG 2.1 AA)
 - `docs/README.md` — indexes `features/`, `ai-features/`, `technical/{api-specification,database-schema}`, `roadmap/`, `ux/`. "Read this first": `roadmap/mvp.md`, `features/tour-creation.md`, `features/player-embed.md`, `ai-features/automatic-tour-creation.md`.
 - `AGENTS.md` — agent workflow notes (commits, PRs, env hygiene).
+- `docs/plans/` — ExecPlans of this app (for example `2026-12-16-tours-v2-p0-web.md`, tours v2 P0).
