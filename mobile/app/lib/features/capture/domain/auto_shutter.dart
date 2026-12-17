@@ -52,6 +52,10 @@ class ShutterInputs {
   final bool stepBackPending;
 }
 
+/// The default aim limit of [AutoShutter], degrees. The UI shows the hold
+/// ring within it.
+const double kMaxAimErrorDeg = 3;
+
 /// Auto-shutter (ExecPlan `ws1-m1-1-capture-ux.md`, Decision Log "aim
 /// error"): fires when aim ≤ [maxAimErrorDeg], rate < [maxRateRadS], pivot
 /// not `block`, tracking not `unavailable`, no shot in flight and no
@@ -59,7 +63,7 @@ class ShutterInputs {
 /// once, then stays quiet until [rearm] (the next target).
 class AutoShutter {
   AutoShutter({
-    this.maxAimErrorDeg = 3,
+    this.maxAimErrorDeg = kMaxAimErrorDeg,
     this.maxRateRadS = 0.1,
     this.holdSamples = 2,
   });

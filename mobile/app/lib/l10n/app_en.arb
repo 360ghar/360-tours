@@ -167,5 +167,171 @@
   "captureReviewPropertyNotInList": "This property is not in your list. The tour stays unlinked.",
   "@captureReviewPropertyNotInList": {
     "description": "A deep link named a property that the user does not own."
+  },
+  "modePickerTitle": "Choose a capture mode",
+  "@modePickerTitle": {
+    "description": "Title of the capture mode picker. No option is preselected."
+  },
+  "modePickerBody": "The app remembers your choice for the next capture.",
+  "modePrecise": "Precise",
+  "@modePrecise": {
+    "description": "Capture mode A: ARKit and the main lens."
+  },
+  "modePreciseExplanation": "Main lens with ARKit tracking. More photos, and a check that the phone stays in one spot.",
+  "@modePreciseExplanation": {
+    "description": "One-line explanation of the Precise mode."
+  },
+  "modeQuick": "Quick",
+  "@modeQuick": {
+    "description": "Capture mode B: ultra-wide lens and the motion sensors."
+  },
+  "modeQuickExplanation": "Ultra-wide lens with the motion sensors. Fewer photos, so it is faster.",
+  "@modeQuickExplanation": {
+    "description": "One-line explanation of the Quick mode."
+  },
+  "modeBlockNeedsIos16": "Needs iOS 16 or later.",
+  "@modeBlockNeedsIos16": {
+    "description": "ModeBlockReason.needsIos16."
+  },
+  "modeBlockArkitUnavailable": "This iPhone cannot take high-resolution ARKit photos.",
+  "@modeBlockArkitUnavailable": {
+    "description": "ModeBlockReason.arkitUnavailable."
+  },
+  "modeBlockNoUltraWideCamera": "This iPhone has no ultra-wide camera.",
+  "@modeBlockNoUltraWideCamera": {
+    "description": "ModeBlockReason.noUltraWideCamera."
+  },
+  "modeBlockNoMotionSensors": "The motion sensors are not available.",
+  "@modeBlockNoMotionSensors": {
+    "description": "ModeBlockReason.noMotionSensors."
+  },
+  "modeChipChange": "Change",
+  "@modeChipChange": {
+    "description": "Opens the mode picker again before the first photo."
+  },
+  "guidedStarting": "Starting the camera…",
+  "guidedFindTarget": "Turn to the dot",
+  "@guidedFindTarget": {
+    "description": "GuidedPrompt.findTarget."
+  },
+  "guidedHoldStill": "Hold still…",
+  "@guidedHoldStill": {
+    "description": "GuidedPrompt.holdStill."
+  },
+  "guidedMoveBack": "Move the phone back to the capture point",
+  "@guidedMoveBack": {
+    "description": "GuidedPrompt.moveBack: more than 4 cm from the capture point; photos stop."
+  },
+  "guidedPivotDrift": "Keep the phone in the same spot",
+  "@guidedPivotDrift": {
+    "description": "GuidedPrompt.pivotDrift: 2 to 4 cm from the capture point."
+  },
+  "guidedTrackingLost": "Tracking is lost. Point at a part of the room with detail",
+  "@guidedTrackingLost": {
+    "description": "GuidedPrompt.trackingLost."
+  },
+  "guidedTrackingLimited": "Tracking is limited. Turn slowly",
+  "@guidedTrackingLimited": {
+    "description": "GuidedPrompt.trackingLimited."
+  },
+  "guidedStepBack": "Step back for the floor photo",
+  "@guidedStepBack": {
+    "description": "GuidedPrompt.stepBack."
+  },
+  "guidedCaptureFailed": "The photo failed. Hold still to try again",
+  "@guidedCaptureFailed": {
+    "description": "GuidedPrompt.captureFailed."
+  },
+  "guidedNeedMoreShots": "More photos are needed. Shoot the skipped dots",
+  "@guidedNeedMoreShots": {
+    "description": "GuidedPrompt.needMoreShots."
+  },
+  "guidedLockFailed": "Exposure is not locked",
+  "@guidedLockFailed": {
+    "description": "The exposure lock before the first photo failed."
+  },
+  "guidedExposureLocked": "Exposure locked",
+  "guidedAntibandingNotApplied": "Exposure locked. The 50 Hz flicker guard is not applied",
+  "@guidedAntibandingNotApplied": {
+    "description": "The exposure is locked, but the 50 Hz antibanding snap was not applied."
+  },
+  "guidedShutter": "Take photo",
+  "@guidedShutter": {
+    "description": "Tooltip of the manual shutter."
+  },
+  "guidedFinish": "Finish",
+  "@guidedFinish": {
+    "description": "Ends the capture early (at least 4 photos)."
+  },
+  "guidedStepBackTitle": "Floor photo",
+  "guidedStepBackBody": "Take one step back. Hold the phone over the spot where you stood and point it at the floor.",
+  "guidedStepBackReady": "Ready",
+  "guidedReanchorTitle": "Line up again",
+  "guidedReanchorBody": "Stand where you stood before. Point the phone at the spot in this photo, hold still, then tap Continue.",
+  "guidedReanchorContinue": "Continue",
+  "guidedPaused": "Capture paused",
+  "@guidedPaused": {
+    "description": "The app went to the background during a capture."
+  },
+  "guidedChecking": "Checking your photos…",
+  "guidedResultsTitle": "Check the result",
+  "guidedResultsCoverage": "{percent}% of the room is covered",
+  "@guidedResultsCoverage": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "guidedResultsWeak": "{count, plural, =0{No weak photos} =1{1 weak photo} other{{count} weak photos}}",
+  "@guidedResultsWeak": {
+    "description": "Photos that the overlap check flags.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "guidedResultsSkipped": "{count, plural, =1{1 photo was skipped} other{{count} photos were skipped}}",
+  "@guidedResultsSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "guidedResultsHint": "Weak photos do not line up well with the photos next to them. Re-shoot them while you are still in the room.",
+  "guidedResultsReshoot": "{count, plural, =1{Re-shoot 1 photo} other{Re-shoot {count} photos}}",
+  "@guidedResultsReshoot": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "guidedResultsUseAnyway": "Use anyway",
+  "guidedResultsContinue": "Continue",
+  "@guidedResultsContinue": {
+    "description": "Results with nothing to re-shoot: go to the name step."
+  },
+  "guidedErrorModeUnavailable": "This capture mode cannot run on this phone.",
+  "@guidedErrorModeUnavailable": {
+    "description": "GuidedError.modeUnavailable."
+  },
+  "guidedErrorPermissionDenied": "Camera and motion access are needed. Allow them in Settings.",
+  "@guidedErrorPermissionDenied": {
+    "description": "GuidedError.permissionDenied."
+  },
+  "guidedErrorCameraFailed": "The camera could not start. Try again.",
+  "@guidedErrorCameraFailed": {
+    "description": "GuidedError.cameraFailed."
+  },
+  "guidedErrorStitchFailed": "The photos could not be checked. Try again.",
+  "@guidedErrorStitchFailed": {
+    "description": "GuidedError.stitchFailed. The photos stay on the phone."
+  },
+  "guidedErrorSaveFailed": "The capture could not be saved. Try again.",
+  "@guidedErrorSaveFailed": {
+    "description": "GuidedError.saveFailed."
   }
 }

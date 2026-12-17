@@ -279,4 +279,189 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureReviewPropertyNotInList =>
       'This property is not in your list. The tour stays unlinked.';
+
+  @override
+  String get modePickerTitle => 'Choose a capture mode';
+
+  @override
+  String get modePickerBody =>
+      'The app remembers your choice for the next capture.';
+
+  @override
+  String get modePrecise => 'Precise';
+
+  @override
+  String get modePreciseExplanation =>
+      'Main lens with ARKit tracking. More photos, and a check that the phone stays in one spot.';
+
+  @override
+  String get modeQuick => 'Quick';
+
+  @override
+  String get modeQuickExplanation =>
+      'Ultra-wide lens with the motion sensors. Fewer photos, so it is faster.';
+
+  @override
+  String get modeBlockNeedsIos16 => 'Needs iOS 16 or later.';
+
+  @override
+  String get modeBlockArkitUnavailable =>
+      'This iPhone cannot take high-resolution ARKit photos.';
+
+  @override
+  String get modeBlockNoUltraWideCamera =>
+      'This iPhone has no ultra-wide camera.';
+
+  @override
+  String get modeBlockNoMotionSensors =>
+      'The motion sensors are not available.';
+
+  @override
+  String get modeChipChange => 'Change';
+
+  @override
+  String get guidedStarting => 'Starting the camera…';
+
+  @override
+  String get guidedFindTarget => 'Turn to the dot';
+
+  @override
+  String get guidedHoldStill => 'Hold still…';
+
+  @override
+  String get guidedMoveBack => 'Move the phone back to the capture point';
+
+  @override
+  String get guidedPivotDrift => 'Keep the phone in the same spot';
+
+  @override
+  String get guidedTrackingLost =>
+      'Tracking is lost. Point at a part of the room with detail';
+
+  @override
+  String get guidedTrackingLimited => 'Tracking is limited. Turn slowly';
+
+  @override
+  String get guidedStepBack => 'Step back for the floor photo';
+
+  @override
+  String get guidedCaptureFailed => 'The photo failed. Hold still to try again';
+
+  @override
+  String get guidedNeedMoreShots =>
+      'More photos are needed. Shoot the skipped dots';
+
+  @override
+  String get guidedLockFailed => 'Exposure is not locked';
+
+  @override
+  String get guidedExposureLocked => 'Exposure locked';
+
+  @override
+  String get guidedAntibandingNotApplied =>
+      'Exposure locked. The 50 Hz flicker guard is not applied';
+
+  @override
+  String get guidedShutter => 'Take photo';
+
+  @override
+  String get guidedFinish => 'Finish';
+
+  @override
+  String get guidedStepBackTitle => 'Floor photo';
+
+  @override
+  String get guidedStepBackBody =>
+      'Take one step back. Hold the phone over the spot where you stood and point it at the floor.';
+
+  @override
+  String get guidedStepBackReady => 'Ready';
+
+  @override
+  String get guidedReanchorTitle => 'Line up again';
+
+  @override
+  String get guidedReanchorBody =>
+      'Stand where you stood before. Point the phone at the spot in this photo, hold still, then tap Continue.';
+
+  @override
+  String get guidedReanchorContinue => 'Continue';
+
+  @override
+  String get guidedPaused => 'Capture paused';
+
+  @override
+  String get guidedChecking => 'Checking your photos…';
+
+  @override
+  String get guidedResultsTitle => 'Check the result';
+
+  @override
+  String guidedResultsCoverage(int percent) {
+    return '$percent% of the room is covered';
+  }
+
+  @override
+  String guidedResultsWeak(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count weak photos',
+      one: '1 weak photo',
+      zero: 'No weak photos',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String guidedResultsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos were skipped',
+      one: '1 photo was skipped',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get guidedResultsHint =>
+      'Weak photos do not line up well with the photos next to them. Re-shoot them while you are still in the room.';
+
+  @override
+  String guidedResultsReshoot(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Re-shoot $count photos',
+      one: 'Re-shoot 1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get guidedResultsUseAnyway => 'Use anyway';
+
+  @override
+  String get guidedResultsContinue => 'Continue';
+
+  @override
+  String get guidedErrorModeUnavailable =>
+      'This capture mode cannot run on this phone.';
+
+  @override
+  String get guidedErrorPermissionDenied =>
+      'Camera and motion access are needed. Allow them in Settings.';
+
+  @override
+  String get guidedErrorCameraFailed =>
+      'The camera could not start. Try again.';
+
+  @override
+  String get guidedErrorStitchFailed =>
+      'The photos could not be checked. Try again.';
+
+  @override
+  String get guidedErrorSaveFailed =>
+      'The capture could not be saved. Try again.';
 }

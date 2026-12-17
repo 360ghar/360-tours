@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/capture_targets.dart';
-import '../../domain/frame_quality.dart';
 import '../../domain/orientation_engine.dart';
 import '../capture_controller.dart';
+import 'capture_error_text.dart';
 
 /// Camera overlay: the active target dot, dwell ring, center reticle,
 /// off-screen edge arrow and ghost dots for upcoming targets. Roll is not
@@ -137,16 +137,7 @@ String instructionFor(AppLocalizations l, CaptureState state) {
     return l.captureInstructionHoldStill;
   }
   final reason = state.rejectionReason;
-  if (reason != null) {
-    return switch (reason) {
-      FrameRejectionReason.tooBlurry => l.captureRejectTooBlurry,
-      FrameRejectionReason.tooDark => l.captureRejectTooDark,
-      FrameRejectionReason.tooBright => l.captureRejectTooBright,
-      FrameRejectionReason.unstable => l.captureRejectUnstable,
-      FrameRejectionReason.wrongOrientation => l.captureRejectWrongOrientation,
-      FrameRejectionReason.duplicate => l.captureRejectDuplicate,
-    };
-  }
+  if (reason != null) return frameRejectionText(l, reason);
   if (state.movementWarning) return l.captureInstructionKeepSpot;
   final d = projectionDelta(state);
   final dYaw = d.$1, dPitch = d.$2;

@@ -279,4 +279,188 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get captureReviewPropertyNotInList =>
       'यह प्रॉपर्टी आपकी सूची में नहीं है। टूर किसी प्रॉपर्टी से नहीं जुड़ेगा।';
+
+  @override
+  String get modePickerTitle => 'कैप्चर मोड चुनें';
+
+  @override
+  String get modePickerBody => 'ऐप अगले कैप्चर के लिए आपकी पसंद याद रखता है।';
+
+  @override
+  String get modePrecise => 'सटीक';
+
+  @override
+  String get modePreciseExplanation =>
+      'ARKit ट्रैकिंग के साथ मुख्य लेंस। ज़्यादा फ़ोटो, और जाँच कि फ़ोन एक ही जगह पर रहे।';
+
+  @override
+  String get modeQuick => 'तेज़';
+
+  @override
+  String get modeQuickExplanation =>
+      'मोशन सेंसर के साथ अल्ट्रा-वाइड लेंस। कम फ़ोटो, इसलिए ज़्यादा तेज़।';
+
+  @override
+  String get modeBlockNeedsIos16 => 'iOS 16 या उसके बाद का वर्शन चाहिए।';
+
+  @override
+  String get modeBlockArkitUnavailable =>
+      'यह iPhone हाई-रिज़ॉल्यूशन ARKit फ़ोटो नहीं ले सकता।';
+
+  @override
+  String get modeBlockNoUltraWideCamera =>
+      'इस iPhone में अल्ट्रा-वाइड कैमरा नहीं है।';
+
+  @override
+  String get modeBlockNoMotionSensors => 'मोशन सेंसर उपलब्ध नहीं हैं।';
+
+  @override
+  String get modeChipChange => 'बदलें';
+
+  @override
+  String get guidedStarting => 'कैमरा शुरू हो रहा है…';
+
+  @override
+  String get guidedFindTarget => 'बिंदु की ओर घूमें';
+
+  @override
+  String get guidedHoldStill => 'स्थिर रखें…';
+
+  @override
+  String get guidedMoveBack => 'फ़ोन को वापस कैप्चर पॉइंट पर लाएँ';
+
+  @override
+  String get guidedPivotDrift => 'फ़ोन को एक ही जगह पर रखें';
+
+  @override
+  String get guidedTrackingLost =>
+      'ट्रैकिंग नहीं हो रही। कमरे के किसी ऐसे हिस्से की ओर करें जिसमें डिटेल हो';
+
+  @override
+  String get guidedTrackingLimited => 'ट्रैकिंग सीमित है। धीरे घूमें';
+
+  @override
+  String get guidedStepBack => 'फ़र्श की फ़ोटो के लिए एक कदम पीछे हटें';
+
+  @override
+  String get guidedCaptureFailed =>
+      'फ़ोटो नहीं ली जा सकी। फिर से कोशिश के लिए स्थिर रखें';
+
+  @override
+  String get guidedNeedMoreShots =>
+      'और फ़ोटो चाहिए। छोड़े गए बिंदुओं की फ़ोटो लें';
+
+  @override
+  String get guidedLockFailed => 'एक्सपोज़र लॉक नहीं हुआ';
+
+  @override
+  String get guidedExposureLocked => 'एक्सपोज़र लॉक हो गया';
+
+  @override
+  String get guidedAntibandingNotApplied =>
+      'एक्सपोज़र लॉक हो गया। 50 Hz फ़्लिकर सुरक्षा लागू नहीं हुई';
+
+  @override
+  String get guidedShutter => 'फ़ोटो लें';
+
+  @override
+  String get guidedFinish => 'पूरा करें';
+
+  @override
+  String get guidedStepBackTitle => 'फ़र्श की फ़ोटो';
+
+  @override
+  String get guidedStepBackBody =>
+      'एक कदम पीछे हटें। फ़ोन को उस जगह के ऊपर रखें जहाँ आप खड़े थे, और उसे फ़र्श की ओर करें।';
+
+  @override
+  String get guidedStepBackReady => 'तैयार';
+
+  @override
+  String get guidedReanchorTitle => 'फिर से मिलाएँ';
+
+  @override
+  String get guidedReanchorBody =>
+      'जहाँ पहले खड़े थे, वहीं खड़े हों। फ़ोन को इस फ़ोटो वाली जगह की ओर करें, स्थिर रखें, फिर जारी रखें पर टैप करें।';
+
+  @override
+  String get guidedReanchorContinue => 'जारी रखें';
+
+  @override
+  String get guidedPaused => 'कैप्चर रुका हुआ है';
+
+  @override
+  String get guidedChecking => 'आपकी फ़ोटो जाँची जा रही हैं…';
+
+  @override
+  String get guidedResultsTitle => 'नतीजा देखें';
+
+  @override
+  String guidedResultsCoverage(int percent) {
+    return 'कमरे का $percent% हिस्सा कवर हुआ';
+  }
+
+  @override
+  String guidedResultsWeak(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count कमज़ोर फ़ोटो',
+      one: '1 कमज़ोर फ़ोटो',
+      zero: 'कोई कमज़ोर फ़ोटो नहीं',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String guidedResultsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count फ़ोटो छोड़ी गईं',
+      one: '1 फ़ोटो छोड़ी गई',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get guidedResultsHint =>
+      'कमज़ोर फ़ोटो अपने पास की फ़ोटो से ठीक से नहीं मिलतीं। कमरे में रहते हुए ही इन्हें फिर से लें।';
+
+  @override
+  String guidedResultsReshoot(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count फ़ोटो फिर से लें',
+      one: '1 फ़ोटो फिर से लें',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get guidedResultsUseAnyway => 'फिर भी इस्तेमाल करें';
+
+  @override
+  String get guidedResultsContinue => 'जारी रखें';
+
+  @override
+  String get guidedErrorModeUnavailable =>
+      'यह कैप्चर मोड इस फ़ोन पर नहीं चल सकता।';
+
+  @override
+  String get guidedErrorPermissionDenied =>
+      'कैमरा और मोशन की अनुमति चाहिए। इन्हें सेटिंग्स में चालू करें।';
+
+  @override
+  String get guidedErrorCameraFailed =>
+      'कैमरा शुरू नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get guidedErrorStitchFailed =>
+      'फ़ोटो जाँची नहीं जा सकीं। फिर से कोशिश करें।';
+
+  @override
+  String get guidedErrorSaveFailed =>
+      'कैप्चर सेव नहीं हो सका। फिर से कोशिश करें।';
 }

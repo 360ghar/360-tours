@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pano_capture/pano_capture.dart';
 
+import '../domain/capture_mode.dart';
+
 /// Plugin facade; tests override it with `fakePanoCapture` (a fake host API
 /// and pose stream).
 final panoCaptureProvider = Provider<PanoCapture>((ref) => PanoCapture());
@@ -26,3 +28,17 @@ final captureCapabilityProvider = FutureProvider<CapabilityMsg?>((ref) async {
     return null;
   }
 });
+
+/// Why each mode cannot run with [cap] ([modeBlockReasons]); an empty list
+/// means the mode can run. The keys are in [CaptureMode.values] order,
+/// which is a display order only, never a preference.
+Map<CaptureMode, List<ModeBlockReason>> modeBlocksOf(CapabilityMsg cap) => {
+  for (final mode in CaptureMode.values)
+    mode: modeBlockReasons(
+      mode,
+      arkitHighRes: cap.arkitHighRes,
+      ultraWideAvailable: cap.ultraWideAvailable,
+      motionAvailable: cap.motionAvailable,
+      osVersion: cap.device.osVersion,
+    ),
+};

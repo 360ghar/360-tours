@@ -511,6 +511,288 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This property is not in your list. The tour stays unlinked.'**
   String get captureReviewPropertyNotInList;
+
+  /// Title of the capture mode picker. No option is preselected.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a capture mode'**
+  String get modePickerTitle;
+
+  /// No description provided for @modePickerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The app remembers your choice for the next capture.'**
+  String get modePickerBody;
+
+  /// Capture mode A: ARKit and the main lens.
+  ///
+  /// In en, this message translates to:
+  /// **'Precise'**
+  String get modePrecise;
+
+  /// One-line explanation of the Precise mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Main lens with ARKit tracking. More photos, and a check that the phone stays in one spot.'**
+  String get modePreciseExplanation;
+
+  /// Capture mode B: ultra-wide lens and the motion sensors.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick'**
+  String get modeQuick;
+
+  /// One-line explanation of the Quick mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Ultra-wide lens with the motion sensors. Fewer photos, so it is faster.'**
+  String get modeQuickExplanation;
+
+  /// ModeBlockReason.needsIos16.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs iOS 16 or later.'**
+  String get modeBlockNeedsIos16;
+
+  /// ModeBlockReason.arkitUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This iPhone cannot take high-resolution ARKit photos.'**
+  String get modeBlockArkitUnavailable;
+
+  /// ModeBlockReason.noUltraWideCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'This iPhone has no ultra-wide camera.'**
+  String get modeBlockNoUltraWideCamera;
+
+  /// ModeBlockReason.noMotionSensors.
+  ///
+  /// In en, this message translates to:
+  /// **'The motion sensors are not available.'**
+  String get modeBlockNoMotionSensors;
+
+  /// Opens the mode picker again before the first photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get modeChipChange;
+
+  /// No description provided for @guidedStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the camera…'**
+  String get guidedStarting;
+
+  /// GuidedPrompt.findTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn to the dot'**
+  String get guidedFindTarget;
+
+  /// GuidedPrompt.holdStill.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold still…'**
+  String get guidedHoldStill;
+
+  /// GuidedPrompt.moveBack: more than 4 cm from the capture point; photos stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Move the phone back to the capture point'**
+  String get guidedMoveBack;
+
+  /// GuidedPrompt.pivotDrift: 2 to 4 cm from the capture point.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the phone in the same spot'**
+  String get guidedPivotDrift;
+
+  /// GuidedPrompt.trackingLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracking is lost. Point at a part of the room with detail'**
+  String get guidedTrackingLost;
+
+  /// GuidedPrompt.trackingLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracking is limited. Turn slowly'**
+  String get guidedTrackingLimited;
+
+  /// GuidedPrompt.stepBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Step back for the floor photo'**
+  String get guidedStepBack;
+
+  /// GuidedPrompt.captureFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo failed. Hold still to try again'**
+  String get guidedCaptureFailed;
+
+  /// GuidedPrompt.needMoreShots.
+  ///
+  /// In en, this message translates to:
+  /// **'More photos are needed. Shoot the skipped dots'**
+  String get guidedNeedMoreShots;
+
+  /// The exposure lock before the first photo failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Exposure is not locked'**
+  String get guidedLockFailed;
+
+  /// No description provided for @guidedExposureLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Exposure locked'**
+  String get guidedExposureLocked;
+
+  /// The exposure is locked, but the 50 Hz antibanding snap was not applied.
+  ///
+  /// In en, this message translates to:
+  /// **'Exposure locked. The 50 Hz flicker guard is not applied'**
+  String get guidedAntibandingNotApplied;
+
+  /// Tooltip of the manual shutter.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photo'**
+  String get guidedShutter;
+
+  /// Ends the capture early (at least 4 photos).
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get guidedFinish;
+
+  /// No description provided for @guidedStepBackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Floor photo'**
+  String get guidedStepBackTitle;
+
+  /// No description provided for @guidedStepBackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Take one step back. Hold the phone over the spot where you stood and point it at the floor.'**
+  String get guidedStepBackBody;
+
+  /// No description provided for @guidedStepBackReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get guidedStepBackReady;
+
+  /// No description provided for @guidedReanchorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Line up again'**
+  String get guidedReanchorTitle;
+
+  /// No description provided for @guidedReanchorBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand where you stood before. Point the phone at the spot in this photo, hold still, then tap Continue.'**
+  String get guidedReanchorBody;
+
+  /// No description provided for @guidedReanchorContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get guidedReanchorContinue;
+
+  /// The app went to the background during a capture.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture paused'**
+  String get guidedPaused;
+
+  /// No description provided for @guidedChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your photos…'**
+  String get guidedChecking;
+
+  /// No description provided for @guidedResultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the result'**
+  String get guidedResultsTitle;
+
+  /// No description provided for @guidedResultsCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% of the room is covered'**
+  String guidedResultsCoverage(int percent);
+
+  /// Photos that the overlap check flags.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No weak photos} =1{1 weak photo} other{{count} weak photos}}'**
+  String guidedResultsWeak(int count);
+
+  /// No description provided for @guidedResultsSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo was skipped} other{{count} photos were skipped}}'**
+  String guidedResultsSkipped(int count);
+
+  /// No description provided for @guidedResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Weak photos do not line up well with the photos next to them. Re-shoot them while you are still in the room.'**
+  String get guidedResultsHint;
+
+  /// No description provided for @guidedResultsReshoot.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Re-shoot 1 photo} other{Re-shoot {count} photos}}'**
+  String guidedResultsReshoot(int count);
+
+  /// No description provided for @guidedResultsUseAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Use anyway'**
+  String get guidedResultsUseAnyway;
+
+  /// Results with nothing to re-shoot: go to the name step.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get guidedResultsContinue;
+
+  /// GuidedError.modeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This capture mode cannot run on this phone.'**
+  String get guidedErrorModeUnavailable;
+
+  /// GuidedError.permissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera and motion access are needed. Allow them in Settings.'**
+  String get guidedErrorPermissionDenied;
+
+  /// GuidedError.cameraFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera could not start. Try again.'**
+  String get guidedErrorCameraFailed;
+
+  /// GuidedError.stitchFailed. The photos stay on the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'The photos could not be checked. Try again.'**
+  String get guidedErrorStitchFailed;
+
+  /// GuidedError.saveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The capture could not be saved. Try again.'**
+  String get guidedErrorSaveFailed;
 }
 
 class _AppLocalizationsDelegate

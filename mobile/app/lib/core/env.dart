@@ -14,6 +14,7 @@ class Env {
     'SPATIAL_AI_ENABLED',
   );
   static const _captureLabDefine = String.fromEnvironment('CAPTURE_LAB');
+  static const _guidedCaptureDefine = String.fromEnvironment('GUIDED_CAPTURE');
 
   static Map<String, String>? _fileValues;
 
@@ -73,6 +74,13 @@ class Env {
   /// Debug builds always show it.
   static bool get captureLab =>
       _resolve(_captureLabDefine, 'CAPTURE_LAB', 'false') == 'true';
+
+  /// Kill switch of the guided capture (tours v2 WS1 M1.1). `/capture`
+  /// opens the legacy capture screen when this is false. Only the value
+  /// `false` turns it off; the default is on. Read it only through
+  /// `guidedCaptureEnabledProvider`, so tests can override it.
+  static bool get guidedCapture =>
+      _resolve(_guidedCaptureDefine, 'GUIDED_CAPTURE', 'true') != 'false';
 
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;

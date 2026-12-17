@@ -350,6 +350,36 @@ void main() {
       expect(left, isEmpty);
     });
 
+    test('the first auto-shot waits for the settle time; later shots do '
+        'not', () async {
+      h = GuidedHarness(firstShotSettleS: kFirstShotSettleS);
+      await h.start();
+      final first = h.s.currentTarget!;
+      // 30 Hz poses on target: none fires before 1.5 s after the first pose.
+      final settlePoses = (kFirstShotSettleS * 30).floor();
+      await h.dwell(first.yawDeg, first.pitchDeg, count: settlePoses);
+      expect(h.api.captureCalls, isEmpty);
+      expect(h.api.lockCalls, isEmpty, reason: 'no lock before the settle');
+      await h.holdOn(first);
+      expect(h.s.frames.single.targetIndex, first.index);
+
+      // The next target fires on its hold (the 0.2 s rate window after the
+      // turn), with no new settle wait.
+      final second = h.s.currentTarget!;
+      expect(await h.holdOn(second), lessThan(settlePoses ~/ 3));
+      expect(h.s.frames, hasLength(2));
+
+      // The manual shutter does not wait.
+      final h2 = GuidedHarness(firstShotSettleS: kFirstShotSettleS);
+      addTearDown(h2.dispose);
+      await h2.start();
+      final t0 = h2.s.currentTarget!;
+      await h2.dwell(t0.yawDeg, t0.pitchDeg, count: 2);
+      h2.c.takePhotoNow();
+      await h2.settle();
+      expect(h2.s.frames.single.targetIndex, t0.index);
+    });
+
     test('a failed capture keeps the target and shows a notice', () async {
       h = GuidedHarness();
       await h.start();

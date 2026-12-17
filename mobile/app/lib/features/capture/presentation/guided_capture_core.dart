@@ -34,8 +34,12 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
   bool _busy = false;
   bool _finishAfterShot = false;
 
+  /// [guidedFirstShotSettleProvider], read once.
+  double _settleS = kFirstShotSettleS;
+
   @override
   GuidedCaptureState build() {
+    _settleS = ref.read(guidedFirstShotSettleProvider);
     ref.onDispose(() => run?.dispose());
     return const GuidedCaptureState();
   }
@@ -211,12 +215,16 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
     if (run == null || !ref.mounted) return;
     if (phase != GuidedPhase.aiming && phase != GuidedPhase.shooting) return;
     final target = state.currentTarget;
+    // A session with no frame waits [_settleS] after its first pose.
+    final origin = run.aim.clockOriginS ?? pose.timestampS;
+    final settled =
+        run.frames.frames.isNotEmpty || pose.timestampS - origin >= _settleS;
     final r = run.aim.update(
       pose,
       target: target,
       busy: _busy,
       stepBackPending: state.stepBackPending,
-      armed: phase == GuidedPhase.aiming && !_busy,
+      armed: phase == GuidedPhase.aiming && !_busy && settled,
     );
     state = state.copyWith(
       cameraPose: r.appPose,

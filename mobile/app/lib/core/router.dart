@@ -9,8 +9,8 @@ import '../features/analytics/presentation/analytics_screen.dart';
 import '../features/assets/presentation/asset_detail_screen.dart';
 import '../features/assets/presentation/asset_list_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
+import '../features/capture/presentation/capture_entry_screen.dart';
 import '../features/capture/presentation/capture_lab_screen.dart';
-import '../features/capture/presentation/capture_screen.dart';
 import '../features/lidar/presentation/lidar_scan_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/share/presentation/share_screen.dart';
@@ -86,7 +86,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/capture',
         pageBuilder: (_, state) => MaterialPage(
           fullscreenDialog: true,
-          child: CaptureScreen(
+          // Guided capture, or the legacy screen (kill switch, Android,
+          // no runnable mode): CaptureEntryScreen decides.
+          child: CaptureEntryScreen(
             assetId: state.uri.queryParameters['assetId'],
             // A non-integer id (or none) preselects no property.
             propertyId: int.tryParse(

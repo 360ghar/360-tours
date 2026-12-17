@@ -20,6 +20,7 @@ import 'package:tours360/features/capture/domain/pose_math.dart';
 import 'package:tours360/features/capture/domain/stitching/overlap_residual.dart';
 import 'package:tours360/features/capture/domain/stitching/preview_stitcher.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
+import 'package:tours360/features/capture/presentation/widgets/property_picker.dart';
 
 import '../fakes.dart';
 import 'fake_pano_capture.dart';
@@ -151,6 +152,7 @@ class GuidedHarness {
     CapabilityMsg? capability,
     this.evaluate,
     this.realEvaluator = false,
+    this.firstShotSettleS = 0,
   }) : _capability = capability,
        api = FakePanoHostApi(
          capability: capability,
@@ -180,6 +182,9 @@ class GuidedHarness {
   /// Use the default evaluator (off the UI isolate).
   final bool realEvaluator;
 
+  /// The first-shot settle time; 0 lets the first hold fire at once.
+  final double firstShotSettleS;
+
   /// A provider container over the shared fakes, store and captures root,
   /// with a live guided controller (its launch check starts at once).
   ProviderContainer _newContainer() {
@@ -199,8 +204,14 @@ class GuidedHarness {
                     qualities.isEmpty ? goodQuality : qualities.removeAt(0),
           ),
         previewStitchRunnerProvider.overrideWithValue(stitch.call),
+        guidedFirstShotSettleProvider.overrideWithValue(firstShotSettleS),
         assetRepositoryProvider.overrideWithValue(assets),
         uploadQueueProvider.overrideWithValue(queue),
+        // For the screen tests: a signed-in owner and no property list.
+        authRepositoryProvider.overrideWithValue(
+          FakeAuthRepository(user: harnessUser),
+        ),
+        myPropertiesProvider.overrideWith((ref) async => const []),
       ],
     );
     container.listen(guidedCaptureControllerProvider, (_, _) {});
@@ -365,6 +376,9 @@ class GuidedHarness {
     if (root.existsSync()) root.deleteSync(recursive: true);
   }
 }
+
+/// The signed-in user of the harness (the screen's save reads it).
+const harnessUser = AppUser(id: 'owner-1', email: 'owner@example.com');
 
 /// App yaw and pitch of a log pose.
 ({double yawDeg, double pitchDeg}) yawPitchOf(Quat q) => yawPitchFromLogPose(q);
