@@ -10,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'core/api/api_client.dart';
 import 'core/api/backend_api.dart';
-import 'core/deep_links.dart';
+import 'core/app_deep_links.dart';
 import 'core/env.dart';
 import 'core/models/models.dart';
 import 'core/providers.dart';
@@ -129,90 +129,54 @@ class ToursApp extends ConsumerStatefulWidget {
 
 class _ToursAppState extends ConsumerState<ToursApp> {
   StreamSubscription<Uri>? _links;
-  StreamSubscription<AppUser?>? _authSub;
 
-  /// Cold-start / signed-out deep link waiting for a session.
-  Uri? _pendingDeepLink;
+  /// Turns incoming links into navigation; keeps a link pending until the
+  /// router's auth state has a user.
+  late final AppDeepLinks _deepLinks;
 
   @override
   void initState() {
     super.initState();
-    // Deep links: share links (/v/{code}) and viewer links (/view/{id})
-    // open the matching local asset when this device owns it. Legacy
-    // /view3d/{id} links fall back to the same panorama viewer.
+    // Build the router before the deep links: they must listen to the
+    // router's auth state after the router does (AppDeepLinks).
+    final router = ref.read(routerProvider);
+    _deepLinks = AppDeepLinks(
+      router: router,
+      auth: ref.read(authNotifierProvider),
+      assetsOf: (ownerId) =>
+          ref.read(assetRepositoryProvider).watchAssets(ownerId).first,
+      openBrowser: _openInBrowser,
+      isActive: () => mounted,
+    );
+    // Deep links (share, viewer, create): app_links is their only owner
+    // (FlutterDeepLinkingEnabled / flutter_deeplinking_enabled are false).
     final appLinks = AppLinks();
-    _links = appLinks.uriLinkStream.listen(_onLink);
+    _links = appLinks.uriLinkStream.listen(_deepLinks.handle);
     // Cold start: the URI that launched the app only arrives via
     // getInitialLink, never through the stream — without this the link that
     // opened the app is silently dropped.
     appLinks
         .getInitialLink()
         .then((uri) {
-          if (uri != null) _onLink(uri);
+          if (uri != null) _deepLinks.handle(uri);
         })
         .catchError((Object _) {
           // No initial URI (normal cold start) — nothing to do.
         });
-    // A deep link that arrives while signed out is stashed and re-runs once
-    // a session exists (the router parks on /splash until then).
-    _authSub = ref.read(authRepositoryProvider).authStateChanges().listen((
-      user,
-    ) {
-      final pending = _pendingDeepLink;
-      if (user != null && pending != null) {
-        _pendingDeepLink = null;
-        _onLink(pending);
-      }
-    });
   }
 
-  Future<void> _onLink(Uri uri) async {
-    final intent = parseDeepLink(uri);
-    if (intent == null) return;
-    final auth = ref.read(authRepositoryProvider);
-    final user = auth.currentUser;
-    if (user == null) {
-      // Signed out: keep the link and navigate after sign-in.
-      _pendingDeepLink = uri;
-      return;
-    }
-    final all = await ref
-        .read(assetRepositoryProvider)
-        .watchAssets(user.id)
-        .first;
-    if (!mounted) return;
-
-    ScanAsset? match;
-    if (intent.toViewer) {
-      match = all.where((a) => a.remoteTourId == intent.ref).firstOrNull;
-    } else {
-      match = all.where((a) => a.shareCode == intent.ref).firstOrNull;
-    }
-    if (match == null) {
-      // Not owned by this device: open the web viewer in the system browser
-      // instead of silently ignoring the link.
-      try {
-        await launchUrl(
-          deepLinkBrowserUrl(uri),
-          mode: LaunchMode.externalApplication,
-        );
-      } catch (e) {
-        debugPrint('Could not open deep link in browser: $e');
-      }
-      return;
-    }
-    final router = ref.read(routerProvider);
-    if (intent.toViewer) {
-      router.go('/asset/${match.id}/view');
-    } else {
-      router.go('/asset/${match.id}');
+  Future<void> _openInBrowser(Uri url) async {
+    try {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('Could not open deep link in browser: $e');
     }
   }
 
   @override
   void dispose() {
     _links?.cancel();
-    _authSub?.cancel();
+    _deepLinks.dispose();
     super.dispose();
   }
 

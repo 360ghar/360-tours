@@ -80,18 +80,21 @@ class FakeAssetRepository extends LocalAssetRepository {
   FakeAssetRepository() : super(InMemoryStore());
 }
 
-/// Minimal auth repository: no session, no events. Screens under test only
-/// read `currentUser` (assetProvider skips the tick stream when null).
+/// Minimal auth repository. Screens under test only read `currentUser`
+/// (assetProvider skips the tick stream when null). [events] feeds
+/// `authStateChanges()` (no events when null); the router stays on
+/// `/splash` until the first event, so a router test passes one.
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({this.user});
+  FakeAuthRepository({this.user, this._events});
 
   AppUser? user;
+  final Stream<AppUser?>? _events;
 
   @override
   AppUser? get currentUser => user;
 
   @override
-  Stream<AppUser?> authStateChanges() => const Stream.empty();
+  Stream<AppUser?> authStateChanges() => _events ?? const Stream.empty();
 
   @override
   Future<AppUser> signInWithEmail(String email, String password) =>

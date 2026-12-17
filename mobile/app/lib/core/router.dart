@@ -44,6 +44,9 @@ class AuthNotifier extends ChangeNotifier {
 
   AppUser? currentUser;
 
+  /// The user the redirect acts on: null while the session restores.
+  AppUser? get settledUser => restoring ? null : currentUser;
+
   /// True until the first auth stream event settles. While restoring we must
   /// not redirect: a background token refresh can momentarily emit null and
   /// bounce a signed-in user to /signin.
@@ -58,10 +61,17 @@ class AuthNotifier extends ChangeNotifier {
   }
 }
 
-final routerProvider = Provider<GoRouter>((ref) {
+/// The router's auth state. The deep links read the same object
+/// (`app_deep_links.dart`), so a link runs only when the redirect lets it.
+final authNotifierProvider = Provider<AuthNotifier>((ref) {
   final auth = ref.watch(authRepositoryProvider);
   final notifier = AuthNotifier(auth.authStateChanges(), auth.currentUser);
   ref.onDispose(notifier.dispose);
+  return notifier;
+});
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final notifier = ref.watch(authNotifierProvider);
 
   return GoRouter(
     refreshListenable: notifier,

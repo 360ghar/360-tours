@@ -1,0 +1,203 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:tours360/core/app_deep_links.dart';
+import 'package:tours360/core/env.dart';
+import 'package:tours360/core/models/models.dart';
+import 'package:tours360/core/providers.dart';
+import 'package:tours360/core/router.dart';
+import 'package:tours360/features/assets/presentation/asset_list_screen.dart';
+import 'package:tours360/features/auth/presentation/sign_in_screen.dart';
+import 'package:tours360/features/capture/presentation/capture_entry_screen.dart';
+import 'package:tours360/features/capture/presentation/widgets/mode_picker_sheet.dart';
+import 'package:tours360/l10n/app_localizations.dart';
+
+import 'fakes.dart';
+import 'support/capture_entry_overrides.dart';
+
+/// `/capture` through the app's real `routerProvider` (ExecPlan
+/// `ws7-store-readiness.md`, Validation W1). The entry overrides of
+/// `capture_entry_overrides.dart` make both modes runnable with no stored
+/// mode, so only the mode picker builds: no camera or permission channel
+/// runs.
+void main() {
+  const user = AppUser(id: 'u1', email: 'a@example.com');
+
+  late CaptureEntryFakes f;
+  late StreamController<AppUser?> authEvents;
+  late FakeAuthRepository auth;
+  late ProviderContainer container;
+
+  setUp(() {
+    f = CaptureEntryFakes();
+    authEvents = StreamController<AppUser?>.broadcast();
+    auth = FakeAuthRepository(events: authEvents.stream);
+    container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(auth),
+        assetRepositoryProvider.overrideWithValue(FakeAssetRepository()),
+        backendApiProvider.overrideWithValue(FakeBackendApi()),
+        ...f.overrides,
+      ],
+    );
+  });
+
+  tearDown(() async {
+    container.dispose();
+    await authEvents.close();
+    f.dispose();
+  });
+
+  GoRouter router() => container.read(routerProvider);
+
+  Future<void> pumpApp(WidgetTester tester) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router(),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  Future<void> signIn(WidgetTester tester) async {
+    auth.user = user;
+    authEvents.add(user);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  /// The entry screen of the route, after its picker shows (the entry's
+  /// async work has settled).
+  Future<CaptureEntryScreen> entry(WidgetTester tester) async {
+    await pumpUntil(
+      tester,
+      () => find.byType(ModePickerSheet).evaluate().isNotEmpty,
+    );
+    return tester.widget<CaptureEntryScreen>(find.byType(CaptureEntryScreen));
+  }
+
+  group('/capture query parameters', () {
+    testWidgets('propertyId=42 reaches the entry as 42', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+      expect(find.byType(AssetListScreen), findsOneWidget);
+
+      router().go('/capture?propertyId=42');
+      await tester.pump();
+      final screen = await entry(tester);
+      expect(screen.propertyId, 42);
+      expect(screen.assetId, isNull);
+    });
+
+    testWidgets('propertyId=abc reaches the entry as null', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+
+      router().go('/capture?propertyId=abc');
+      await tester.pump();
+      final screen = await entry(tester);
+      expect(screen.propertyId, isNull);
+    });
+
+    testWidgets('assetId=a1 reaches the entry as a1', (tester) async {
+      await pumpApp(tester);
+      await signIn(tester);
+
+      router().go('/capture?assetId=a1');
+      await tester.pump();
+      final screen = await entry(tester);
+      expect(screen.assetId, 'a1');
+      expect(screen.propertyId, isNull);
+    });
+  });
+
+  group('a create link through the coordinator and the real router', () {
+    final opened = <Uri>[];
+    late AppDeepLinks links;
+
+    /// The wiring of `main.dart`: the router first, then the deep links on
+    /// the router's auth state.
+    void wire() {
+      opened.clear();
+      links = AppDeepLinks(
+        router: router(),
+        auth: container.read(authNotifierProvider),
+        assetsOf: (ownerId) =>
+            container.read(assetRepositoryProvider).watchAssets(ownerId).first,
+        openBrowser: (url) async => opened.add(url),
+      );
+      addTearDown(links.dispose);
+    }
+
+    testWidgets('a link that arrives signed out opens /capture with the '
+        'property after sign-in; closing capture lands on the home list', (
+      tester,
+    ) async {
+      wire();
+      await pumpApp(tester);
+      authEvents.add(null);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SignInScreen), findsOneWidget);
+
+      links.handle(Uri.parse('https://api.360ghar.com/tours/create/42'));
+      await tester.pump();
+      expect(links.coordinator.pending, isNotNull);
+      await tester.pump();
+      expect(find.byType(CaptureEntryScreen), findsNothing);
+
+      await signIn(tester);
+      expect(links.coordinator.pending, isNull);
+      final screen = await entry(tester);
+      expect(screen.propertyId, 42);
+
+      router().pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(CaptureEntryScreen), findsNothing);
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(find.byType(AssetListScreen), findsOneWidget);
+      expect(opened, isEmpty);
+    });
+
+    testWidgets('a link that arrives while the session restores (a user, no '
+        'auth event yet) opens /capture once auth settles', (tester) async {
+      // A restored session: the repository has the user before the router
+      // exists, and the router waits for the first auth event.
+      auth.user = user;
+      wire();
+      await pumpApp(tester);
+
+      links.handle(Uri.parse('tours360://create/new'));
+      await tester.pump();
+      expect(links.coordinator.pending, isNotNull);
+      expect(find.byType(CaptureEntryScreen), findsNothing);
+
+      await signIn(tester);
+      final screen = await entry(tester);
+      expect(screen.propertyId, isNull);
+      expect(opened, isEmpty);
+    });
+
+    testWidgets('a viewer link of a tour this device does not own opens the '
+        'rebuilt web URL, not the app link', (tester) async {
+      wire();
+      await pumpApp(tester);
+      await signIn(tester);
+
+      links.handle(Uri.parse('https://api.360ghar.com/tours/view/tour-9'));
+      await pumpUntil(tester, () => opened.isNotEmpty);
+      expect(opened, [Uri.parse('${Env.viewerBase}/view/tour-9')]);
+      expect(find.byType(AssetListScreen), findsOneWidget);
+    });
+  });
+}
