@@ -4,10 +4,34 @@ import 'package:archive/archive_io.dart';
 
 import '../domain/capture_log.dart';
 
+/// Makes each temporary file name of [writeSessionJson] unique in this
+/// process, so two writes never share one temporary file.
+var _tmpSeq = 0;
+
 /// Writes `<sessionDir>/session.json` (capture log v1) and returns the file.
+///
+/// The write is atomic: the bytes go to a temporary file
+/// (`session.json.<n>.tmp`) that is flushed to disk, and a rename then
+/// replaces `session.json`. A kill during the write leaves the last good
+/// `session.json` (guided resume decodes it) and, at most, a stale
+/// temporary file. [zipSession] skips temporary files, and the folder
+/// delete removes them.
 Future<File> writeSessionJson(CaptureLog log, Directory sessionDir) async {
-  final file = File('${sessionDir.path}/session.json');
-  return file.writeAsString(encodeCaptureLog(log), flush: true);
+  final path = '${sessionDir.path}/session.json';
+  final tmp = File('$path.${_tmpSeq++}.tmp');
+  try {
+    await tmp.writeAsString(encodeCaptureLog(log), flush: true);
+    return await tmp.rename(path);
+  } on Object {
+    if (tmp.existsSync()) {
+      try {
+        tmp.deleteSync();
+      } on FileSystemException {
+        // Best effort: the stale file does not change session.json.
+      }
+    }
+    rethrow;
+  }
 }
 
 /// Zips `session.json` and `frames/*.jpg` of [sessionDir] into

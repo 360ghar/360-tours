@@ -86,7 +86,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `preview_stitch_perf_test.dart`, `preview_stitch_seed_eval_test.dart` | PERF only: stitch time of both modes, calibration at preview sizes, backend seed evaluation |
 | `pose_conversion_test.dart` | ARKit / CoreMotion pose to log convention, yaw and pitch |
 | `pano_frame_mapping_test.dart` | Plugin messages to capture log frames |
-| `capture_log_writer_test.dart` | `session.json` and session zip layout |
+| `capture_log_writer_test.dart` | `session.json` (atomic write) and session zip layout |
 | `capture_lab_test.dart` | Capture lab with a fake plugin: start, capture, finish, share |
 | `capture_capability_provider_test.dart` | Plugin capability: null off iOS or on error |
 | `fake_pano_capture_test.dart`, `support/fake_pano_capture.dart` | Shared plugin fake (previews, lock state, queued errors) |

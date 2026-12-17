@@ -77,7 +77,7 @@ The ladder serves the legacy capture flow only. A guided capture (iOS) has its o
 
 ## Guided capture recovery
 
-Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) keeps each session in its own folder `<docs>/captures/<epochMs>/` (`session.json` (capture log v1), `frames/`, `preview/`, `stitch/`) and a progress record `GuidedSessionRecord` in `CaptureSessionStore` under id `active_guided`. The legacy record (id `active`) is separate. `session.json` and the record are written after each accepted photo.
+Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) keeps each session in its own folder `<docs>/captures/<epochMs>/` (`session.json` (capture log v1), `frames/`, `preview/`, `stitch/`) and a progress record `GuidedSessionRecord` in `CaptureSessionStore` under id `active_guided`. The legacy record (id `active`) is separate. `session.json` and the record are written after each accepted photo. `writeSessionJson` writes `session.json` atomically (a flushed temporary file, then a rename), so a kill during the write keeps the last good log.
 
 **Launch check.** When the guided controller builds, it checks the record in this order:
 

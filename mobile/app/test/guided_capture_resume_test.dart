@@ -115,6 +115,22 @@ void main() {
       expect(h.s.resumeOffer, isNotNull);
     });
 
+    test('a kill during a session.json write keeps the session '
+        'resumable', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 3);
+      final dir = h.s.sessionDir!;
+      // The write of a fourth frame stopped half way: the temporary file is
+      // cut short, and the rename that replaces session.json never ran.
+      File('$dir/session.json.9.tmp').writeAsStringSync('{"version": 1, "fr');
+      await h.relaunch();
+
+      final offer = h.s.resumeOffer!;
+      expect(offer.frameCount, 3);
+      expect(h.s.error, isNull);
+      expect(readLog(dir).frames, hasLength(3));
+    });
+
     test('an unreadable record is cleared and the user is told', () async {
       h = GuidedHarness();
       await h.c.resumeCheck;
