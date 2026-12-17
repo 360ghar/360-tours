@@ -333,5 +333,84 @@
   "guidedErrorSaveFailed": "The capture could not be saved. Try again.",
   "@guidedErrorSaveFailed": {
     "description": "GuidedError.saveFailed."
-  }
+  },
+  "settingsAccountSection": "Account",
+  "@settingsAccountSection": {
+    "description": "Settings section for the signed-in account."
+  },
+  "accountDeleteTitle": "Delete account",
+  "@accountDeleteTitle": {
+    "description": "Settings tile and title of the account deletion screen."
+  },
+  "accountDeleteSubtitle": "Delete your 360ghar account and the captures on this phone",
+  "@accountDeleteSubtitle": {
+    "description": "Subtitle of the Delete account tile in Settings."
+  },
+  "accountDeleteIntro": "When you delete your account:",
+  "@accountDeleteIntro": {
+    "description": "Heading of the list of what account deletion does."
+  },
+  "accountDeleteAllApps": "Your 360ghar account is deleted. All 360ghar apps use this account.",
+  "@accountDeleteAllApps": {
+    "description": "The backend deletes the shared 360ghar account. Do not promise anything about published tours."
+  },
+  "accountDeleteSignIn": "You cannot sign in with this account again.",
+  "accountDeletePersonalDetails": "Your personal details are removed.",
+  "accountDeleteLocalCaptures": "The captures stored on this phone are deleted, also the ones that are not uploaded.",
+  "accountDeleteCannotUndo": "You cannot undo this.",
+  "accountDeleteButton": "Delete my account",
+  "@accountDeleteButton": {
+    "description": "Destructive button. It opens the confirm dialog."
+  },
+  "accountDeleteConfirmTitle": "Delete your account?",
+  "accountDeleteConfirmBody": "Your 360ghar account and the captures on this phone are deleted. You cannot undo this.",
+  "accountDeleteCancel": "Cancel",
+  "accountDeleteConfirmAction": "Delete",
+  "@accountDeleteConfirmAction": {
+    "description": "Confirms the account deletion."
+  },
+  "accountDeleteProgress": "Deleting your account…",
+  "accountDeleteErrorUnavailable": "Account deletion is not available now. Try again in a moment.",
+  "@accountDeleteErrorUnavailable": {
+    "description": "The server answered 503."
+  },
+  "accountDeleteErrorOffline": "Could not reach the server. Check your connection and try again.",
+  "@accountDeleteErrorOffline": {
+    "description": "No response arrived."
+  },
+  "accountDeleteErrorFailed": "Could not delete your account. Try again.",
+  "@accountDeleteErrorFailed": {
+    "description": "Any other error."
+  },
+  "accountDeleteErrorKept": "Your account and the data on this phone did not change.",
+  "@accountDeleteErrorKept": {
+    "description": "Shown with each deletion error."
+  },
+  "accountDeleteRetry": "Try again",
+  "accountDeleteDone": "Your account is deleted.",
+  "accountDeleteSignOut": "Sign out",
+  "@accountDeleteSignOut": {
+    "description": "Shown after the deletion if the app did not sign out."
+  },
+  "permissionRationaleTitle": "Camera access",
+  "@permissionRationaleTitle": {
+    "description": "Title of the dialog before the Android camera permission prompt."
+  },
+  "permissionCameraRationale": "360 Tours uses the camera to take 360° photos of rooms for virtual tours.",
+  "@permissionCameraRationale": {
+    "description": "Equal to permission_camera_rationale in android/app/src/main/res/values*/strings.xml (permission_strings_test)."
+  },
+  "permissionPhotosRationale": "360 Tours uses your photo library to add your 360° photos to a tour and to save panoramas.",
+  "@permissionPhotosRationale": {
+    "description": "Equal to permission_photos_rationale in strings.xml."
+  },
+  "permissionLocationRationale": "360 Tours uses your location at the start of a capture to place the tour on the property map.",
+  "@permissionLocationRationale": {
+    "description": "Equal to permission_location_rationale in strings.xml."
+  },
+  "permissionRationaleContinue": "Continue",
+  "@permissionRationaleContinue": {
+    "description": "Closes the rationale and opens the system permission prompt."
+  },
+  "permissionRationaleNotNow": "Not now"
 }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tours360/core/providers.dart';
 import 'package:tours360/features/settings/domain/locale_preference.dart';
 import 'package:tours360/features/settings/presentation/settings_screen.dart';
 
+import 'fakes.dart';
 import 'support/l10n_app.dart';
 
 AppLanguage? _selected(WidgetTester tester) => tester
@@ -12,7 +14,15 @@ AppLanguage? _selected(WidgetTester tester) => tester
 
 void main() {
   Future<void> pumpSettings(WidgetTester tester) async {
-    await tester.pumpWidget(localizedApp(home: const SettingsScreen()));
+    // Signed out: the Account section is not part of these cases.
+    await tester.pumpWidget(
+      localizedApp(
+        home: const SettingsScreen(),
+        overrides: [
+          authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        ],
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

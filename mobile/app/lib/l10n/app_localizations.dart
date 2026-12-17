@@ -793,6 +793,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The capture could not be saved. Try again.'**
   String get guidedErrorSaveFailed;
+
+  /// Settings section for the signed-in account.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get settingsAccountSection;
+
+  /// Settings tile and title of the account deletion screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get accountDeleteTitle;
+
+  /// Subtitle of the Delete account tile in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your 360ghar account and the captures on this phone'**
+  String get accountDeleteSubtitle;
+
+  /// Heading of the list of what account deletion does.
+  ///
+  /// In en, this message translates to:
+  /// **'When you delete your account:'**
+  String get accountDeleteIntro;
+
+  /// The backend deletes the shared 360ghar account. Do not promise anything about published tours.
+  ///
+  /// In en, this message translates to:
+  /// **'Your 360ghar account is deleted. All 360ghar apps use this account.'**
+  String get accountDeleteAllApps;
+
+  /// No description provided for @accountDeleteSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot sign in with this account again.'**
+  String get accountDeleteSignIn;
+
+  /// No description provided for @accountDeletePersonalDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Your personal details are removed.'**
+  String get accountDeletePersonalDetails;
+
+  /// No description provided for @accountDeleteLocalCaptures.
+  ///
+  /// In en, this message translates to:
+  /// **'The captures stored on this phone are deleted, also the ones that are not uploaded.'**
+  String get accountDeleteLocalCaptures;
+
+  /// No description provided for @accountDeleteCannotUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot undo this.'**
+  String get accountDeleteCannotUndo;
+
+  /// Destructive button. It opens the confirm dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get accountDeleteButton;
+
+  /// No description provided for @accountDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get accountDeleteConfirmTitle;
+
+  /// No description provided for @accountDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your 360ghar account and the captures on this phone are deleted. You cannot undo this.'**
+  String get accountDeleteConfirmBody;
+
+  /// No description provided for @accountDeleteCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get accountDeleteCancel;
+
+  /// Confirms the account deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get accountDeleteConfirmAction;
+
+  /// No description provided for @accountDeleteProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account…'**
+  String get accountDeleteProgress;
+
+  /// The server answered 503.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deletion is not available now. Try again in a moment.'**
+  String get accountDeleteErrorUnavailable;
+
+  /// No response arrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Check your connection and try again.'**
+  String get accountDeleteErrorOffline;
+
+  /// Any other error.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete your account. Try again.'**
+  String get accountDeleteErrorFailed;
+
+  /// Shown with each deletion error.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account and the data on this phone did not change.'**
+  String get accountDeleteErrorKept;
+
+  /// No description provided for @accountDeleteRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get accountDeleteRetry;
+
+  /// No description provided for @accountDeleteDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is deleted.'**
+  String get accountDeleteDone;
+
+  /// Shown after the deletion if the app did not sign out.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get accountDeleteSignOut;
+
+  /// Title of the dialog before the Android camera permission prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera access'**
+  String get permissionRationaleTitle;
+
+  /// Equal to permission_camera_rationale in android/app/src/main/res/values*/strings.xml (permission_strings_test).
+  ///
+  /// In en, this message translates to:
+  /// **'360 Tours uses the camera to take 360° photos of rooms for virtual tours.'**
+  String get permissionCameraRationale;
+
+  /// Equal to permission_photos_rationale in strings.xml.
+  ///
+  /// In en, this message translates to:
+  /// **'360 Tours uses your photo library to add your 360° photos to a tour and to save panoramas.'**
+  String get permissionPhotosRationale;
+
+  /// Equal to permission_location_rationale in strings.xml.
+  ///
+  /// In en, this message translates to:
+  /// **'360 Tours uses your location at the start of a capture to place the tour on the property map.'**
+  String get permissionLocationRationale;
+
+  /// Closes the rationale and opens the system permission prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get permissionRationaleContinue;
+
+  /// No description provided for @permissionRationaleNotNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get permissionRationaleNotNow;
 }
 
 class _AppLocalizationsDelegate

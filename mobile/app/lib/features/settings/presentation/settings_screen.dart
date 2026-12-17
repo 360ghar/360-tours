@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:insta360_capture/insta360_capture.dart';
 
 import '../../../core/env.dart';
+import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/locale_preference.dart';
@@ -107,6 +108,36 @@ class SettingsScreen extends ConsumerWidget {
                 color: AppColors.inkDim,
               ),
               onTap: () => context.push('/capture-lab'),
+            ),
+          ],
+          // The router shows Settings only to a signed-in user; the check
+          // keeps the entry away from any other path.
+          if (ref.watch(authRepositoryProvider).currentUser != null) ...[
+            const SizedBox(height: 24),
+            _SectionTitle(l.settingsAccountSection),
+            ListTile(
+              key: const Key('settings-delete-account'),
+              tileColor: AppColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              leading: const Icon(
+                Icons.person_remove_outlined,
+                color: AppColors.danger,
+              ),
+              title: Text(
+                l.accountDeleteTitle,
+                style: const TextStyle(color: AppColors.danger),
+              ),
+              subtitle: Text(
+                l.accountDeleteSubtitle,
+                style: const TextStyle(color: AppColors.inkDim),
+              ),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: AppColors.inkDim,
+              ),
+              onTap: () => context.push('/settings/delete-account'),
             ),
           ],
         ],

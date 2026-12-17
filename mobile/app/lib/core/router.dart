@@ -12,6 +12,7 @@ import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/capture/presentation/capture_entry_screen.dart';
 import '../features/capture/presentation/capture_lab_screen.dart';
 import '../features/lidar/presentation/lidar_scan_screen.dart';
+import '../features/settings/presentation/account_deletion_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/share/presentation/share_screen.dart';
 import '../features/tours/presentation/floor_plan_screen.dart';
@@ -108,7 +109,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),
-      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+      GoRoute(
+        path: '/settings',
+        builder: (_, _) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'delete-account',
+            builder: (_, _) => const AccountDeletionScreen(),
+          ),
+        ],
+      ),
       if (kDebugMode || Env.captureLab)
         GoRoute(
           path: '/capture-lab',

@@ -464,4 +464,101 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get guidedErrorSaveFailed =>
       'The capture could not be saved. Try again.';
+
+  @override
+  String get settingsAccountSection => 'Account';
+
+  @override
+  String get accountDeleteTitle => 'Delete account';
+
+  @override
+  String get accountDeleteSubtitle =>
+      'Delete your 360ghar account and the captures on this phone';
+
+  @override
+  String get accountDeleteIntro => 'When you delete your account:';
+
+  @override
+  String get accountDeleteAllApps =>
+      'Your 360ghar account is deleted. All 360ghar apps use this account.';
+
+  @override
+  String get accountDeleteSignIn =>
+      'You cannot sign in with this account again.';
+
+  @override
+  String get accountDeletePersonalDetails =>
+      'Your personal details are removed.';
+
+  @override
+  String get accountDeleteLocalCaptures =>
+      'The captures stored on this phone are deleted, also the ones that are not uploaded.';
+
+  @override
+  String get accountDeleteCannotUndo => 'You cannot undo this.';
+
+  @override
+  String get accountDeleteButton => 'Delete my account';
+
+  @override
+  String get accountDeleteConfirmTitle => 'Delete your account?';
+
+  @override
+  String get accountDeleteConfirmBody =>
+      'Your 360ghar account and the captures on this phone are deleted. You cannot undo this.';
+
+  @override
+  String get accountDeleteCancel => 'Cancel';
+
+  @override
+  String get accountDeleteConfirmAction => 'Delete';
+
+  @override
+  String get accountDeleteProgress => 'Deleting your account…';
+
+  @override
+  String get accountDeleteErrorUnavailable =>
+      'Account deletion is not available now. Try again in a moment.';
+
+  @override
+  String get accountDeleteErrorOffline =>
+      'Could not reach the server. Check your connection and try again.';
+
+  @override
+  String get accountDeleteErrorFailed =>
+      'Could not delete your account. Try again.';
+
+  @override
+  String get accountDeleteErrorKept =>
+      'Your account and the data on this phone did not change.';
+
+  @override
+  String get accountDeleteRetry => 'Try again';
+
+  @override
+  String get accountDeleteDone => 'Your account is deleted.';
+
+  @override
+  String get accountDeleteSignOut => 'Sign out';
+
+  @override
+  String get permissionRationaleTitle => 'Camera access';
+
+  @override
+  String get permissionCameraRationale =>
+      '360 Tours uses the camera to take 360° photos of rooms for virtual tours.';
+
+  @override
+  String get permissionPhotosRationale =>
+      '360 Tours uses your photo library to add your 360° photos to a tour and to save panoramas.';
+
+  @override
+  String get permissionLocationRationale =>
+      '360 Tours uses your location at the start of a capture to place the tour on the property map.';
+
+  @override
+  String get permissionRationaleContinue => 'Continue';
+
+  @override
+  String get permissionRationaleNotNow => 'Not now';
 }

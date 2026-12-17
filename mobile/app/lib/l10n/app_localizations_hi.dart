@@ -463,4 +463,101 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get guidedErrorSaveFailed =>
       'कैप्चर सेव नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get settingsAccountSection => 'खाता';
+
+  @override
+  String get accountDeleteTitle => 'खाता हटाएँ';
+
+  @override
+  String get accountDeleteSubtitle =>
+      'अपना 360ghar खाता और इस फ़ोन के कैप्चर हटाएँ';
+
+  @override
+  String get accountDeleteIntro => 'खाता हटाने पर:';
+
+  @override
+  String get accountDeleteAllApps =>
+      'आपका 360ghar खाता हट जाता है। सभी 360ghar ऐप यही खाता इस्तेमाल करते हैं।';
+
+  @override
+  String get accountDeleteSignIn =>
+      'आप इस खाते से फिर से साइन इन नहीं कर सकते।';
+
+  @override
+  String get accountDeletePersonalDetails =>
+      'आपकी निजी जानकारी हटा दी जाती है।';
+
+  @override
+  String get accountDeleteLocalCaptures =>
+      'इस फ़ोन में सेव कैप्चर हट जाते हैं, वे भी जो अपलोड नहीं हुए हैं।';
+
+  @override
+  String get accountDeleteCannotUndo => 'इसे वापस नहीं किया जा सकता।';
+
+  @override
+  String get accountDeleteButton => 'मेरा खाता हटाएँ';
+
+  @override
+  String get accountDeleteConfirmTitle => 'अपना खाता हटाएँ?';
+
+  @override
+  String get accountDeleteConfirmBody =>
+      'आपका 360ghar खाता और इस फ़ोन के कैप्चर हट जाएँगे। इसे वापस नहीं किया जा सकता।';
+
+  @override
+  String get accountDeleteCancel => 'रद्द करें';
+
+  @override
+  String get accountDeleteConfirmAction => 'हटाएँ';
+
+  @override
+  String get accountDeleteProgress => 'आपका खाता हटाया जा रहा है…';
+
+  @override
+  String get accountDeleteErrorUnavailable =>
+      'खाता हटाना अभी उपलब्ध नहीं है। थोड़ी देर में फिर से कोशिश करें।';
+
+  @override
+  String get accountDeleteErrorOffline =>
+      'सर्वर से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें और फिर से कोशिश करें।';
+
+  @override
+  String get accountDeleteErrorFailed =>
+      'आपका खाता नहीं हटाया जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get accountDeleteErrorKept =>
+      'आपके खाते और इस फ़ोन के डेटा में कोई बदलाव नहीं हुआ।';
+
+  @override
+  String get accountDeleteRetry => 'फिर से कोशिश करें';
+
+  @override
+  String get accountDeleteDone => 'आपका खाता हटा दिया गया है।';
+
+  @override
+  String get accountDeleteSignOut => 'साइन आउट करें';
+
+  @override
+  String get permissionRationaleTitle => 'कैमरा की अनुमति';
+
+  @override
+  String get permissionCameraRationale =>
+      '360 Tours वर्चुअल टूर के लिए कमरों की 360° फ़ोटो लेने के लिए कैमरे का इस्तेमाल करता है।';
+
+  @override
+  String get permissionPhotosRationale =>
+      '360 Tours आपकी 360° फ़ोटो को टूर में जोड़ने और पैनोरमा सेव करने के लिए आपकी फ़ोटो लाइब्रेरी का इस्तेमाल करता है।';
+
+  @override
+  String get permissionLocationRationale =>
+      '360 Tours कैप्चर की शुरुआत में आपकी लोकेशन का इस्तेमाल करता है, ताकि टूर को प्रॉपर्टी के नक्शे पर दिखाया जा सके।';
+
+  @override
+  String get permissionRationaleContinue => 'जारी रखें';
+
+  @override
+  String get permissionRationaleNotNow => 'अभी नहीं';
 }
