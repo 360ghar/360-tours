@@ -5,6 +5,7 @@ import '../domain/aim_tracker.dart';
 import '../domain/auto_shutter.dart';
 import '../domain/guided_plan.dart';
 import '../domain/pivot_monitor.dart';
+import '../domain/pose_alignment.dart';
 import '../domain/pose_conversion.dart';
 import '../domain/pose_math.dart';
 import 'guided_capture_state.dart';
@@ -46,6 +47,11 @@ class AimReading {
 /// yaw. Targets, the aim error, the coverage grid and the asset's frame
 /// orientations use the app yaw: raw yaw − [yawOriginRawDeg]. Only
 /// [appPoseOf] converts.
+///
+/// After a resume (C2) the plugin runs a new session with its own world.
+/// [alignment] then maps each new pose into the first session's world
+/// ([aligned]) before anything else reads it, so [yawOriginRawDeg], the
+/// pivot anchor and `session.json` stay in that one world.
 class GuidedAim {
   GuidedAim({required this.hasPosition});
 
@@ -63,7 +69,32 @@ class GuidedAim {
   /// Platform time of the first pose (or frame): frame times count from it.
   double? clockOriginS;
 
+  /// Maps the poses of a resumed plugin session into the first world; null
+  /// in the first session.
+  PoseAlignment? alignment;
+
   ShutterInputs? _last;
+
+  /// A raw log orientation of the plugin session in the first world.
+  Quat aligned(Quat raw) => alignment?.orientation(raw) ?? raw;
+
+  /// A new plugin session of the same run: the tracker, the pivot window
+  /// and the shutter start again. With [alignment] the yaw origin and the
+  /// pivot anchor stay and [clockOriginS] makes frame times continue.
+  /// Without it (no frame yet) the next level pose sets a new yaw origin.
+  void newSession({PoseAlignment? alignment, double? clockOriginS}) {
+    this.alignment = alignment;
+    this.clockOriginS = clockOriginS;
+    if (alignment == null) {
+      // No frame yet: nothing ties the new session to the first world.
+      yawOriginRawDeg = null;
+      pivot.anchor = null;
+    }
+    tracker.reset();
+    pivot.clearWindow();
+    shutter.rearm();
+    _last = null;
+  }
 
   /// [raw] (log convention, raw yaw) turned to app yaw; null before the
   /// yaw origin.
@@ -83,7 +114,7 @@ class GuidedAim {
   }) {
     final t = pose.timestampS;
     clockOriginS ??= t;
-    final raw = logQuatOf(pose);
+    final raw = aligned(logQuatOf(pose));
     if (yawOriginRawDeg == null) {
       final yp = yawPitchFromLogPose(raw);
       if (yp.pitchDeg.abs() < kYawOriginMaxPitchDeg) {
@@ -94,7 +125,12 @@ class GuidedAim {
     if (app != null) tracker.add(t, app);
     final px = pose.px, py = pose.py, pz = pose.pz;
     if (hasPosition && px != null && py != null && pz != null) {
-      pivot.add(t, [px, py, pz], trackingGood: pose.trackingQuality == 'good');
+      final p = [px, py, pz];
+      pivot.add(
+        t,
+        alignment?.position(p) ?? p,
+        trackingGood: pose.trackingQuality == 'good',
+      );
     }
     final horizontal = target?.isNadir ?? false;
     final pivotState = hasPosition

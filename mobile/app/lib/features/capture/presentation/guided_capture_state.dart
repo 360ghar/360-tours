@@ -11,6 +11,7 @@ import '../domain/pose_conversion.dart';
 import '../domain/stitching/overlap_residual.dart';
 import '../domain/stitching/preview_stitcher.dart';
 import 'guided_frames.dart';
+import 'guided_resume.dart';
 
 /// State of the guided capture (ExecPlan `ws1-m1-1-capture-ux.md`, C1).
 ///
@@ -45,10 +46,13 @@ enum GuidedPhase {
   /// The asset (or room) is saved and the upload is queued.
   saving,
 
-  /// Resume: point at a captured spot to align the new session (C2).
+  /// Resume: point at the spot of the stored frame of
+  /// [GuidedCaptureState.reanchorTarget], then `confirmReanchor` aligns the
+  /// new plugin session (C2).
   reanchor,
 
-  /// The app went to the background during capture (C2).
+  /// The app went to the background in a camera phase: the plugin is
+  /// stopped, the record stays (C2).
   suspended,
 
   /// See [GuidedCaptureState.error].
@@ -150,6 +154,9 @@ class GuidedCaptureState {
     this.stitch,
     this.reshootTargets = const [],
     this.savedAssetId,
+    this.resumeChecked = false,
+    this.resumeOffer,
+    this.reanchorTarget,
   });
 
   final GuidedPhase phase;
@@ -218,6 +225,18 @@ class GuidedCaptureState {
   /// The id of the asset the save wrote to (new tour or room parent).
   final String? savedAssetId;
 
+  /// The launch check of the stored guided record is done (C2): show
+  /// [resumeOffer] or [GuidedError.resumeUnavailable] first.
+  final bool resumeChecked;
+
+  /// A stored session that can resume (`resume`) or go (`discard`). While
+  /// it is set, `start` does nothing.
+  final GuidedResumeOffer? resumeOffer;
+
+  /// In [GuidedPhase.reanchor]: the target whose stored frame (preview in
+  /// [frames]) the user points at again.
+  final int? reanchorTarget;
+
   int get total => plan?.length ?? 0;
   int get frameCount => frames.length;
   Set<int> get capturedTargets => {for (final f in frames) f.targetIndex};
@@ -264,6 +283,9 @@ class GuidedCaptureState {
     Object? stitch = _unset,
     List<int>? reshootTargets,
     Object? savedAssetId = _unset,
+    bool? resumeChecked,
+    Object? resumeOffer = _unset,
+    Object? reanchorTarget = _unset,
   }) {
     T? pick<T>(Object? value, T? current) =>
         identical(value, _unset) ? current : value as T?;
@@ -295,6 +317,9 @@ class GuidedCaptureState {
       stitch: pick(stitch, this.stitch),
       reshootTargets: reshootTargets ?? this.reshootTargets,
       savedAssetId: pick(savedAssetId, this.savedAssetId),
+      resumeChecked: resumeChecked ?? this.resumeChecked,
+      resumeOffer: pick(resumeOffer, this.resumeOffer),
+      reanchorTarget: pick(reanchorTarget, this.reanchorTarget),
     );
   }
 }

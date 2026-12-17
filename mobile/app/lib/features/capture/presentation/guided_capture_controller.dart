@@ -1,184 +1,85 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pano_capture/pano_capture.dart';
 
 import '../../../core/providers.dart';
 import '../data/capture_providers.dart';
 import '../data/pano_capture_provider.dart';
-import '../domain/auto_shutter.dart';
-import '../domain/capture_mode.dart';
+import 'guided_capture_core.dart';
 import 'guided_capture_state.dart';
+import 'guided_resume.dart';
 import 'guided_run.dart';
 import 'guided_save.dart';
 
 export 'guided_capture_state.dart';
+export 'guided_resume.dart' show GuidedResumeOffer;
 
 /// Guided capture on the `pano_capture` plugin (ExecPlan
-/// `ws1-m1-1-capture-ux.md`, C1): session, auto-shutter, exposure lock,
-/// quality gate on the preview, `session.json` after each frame, preview
-/// stitch with re-shoot in the same plugin session, save and upload. The
-/// session work is in [GuidedRun]; this class maps it to state.
+/// `ws1-m1-1-capture-ux.md`, C1 and C2). [GuidedCaptureCore] shoots and
+/// checks; this class adds the save, the recovery of a stored session
+/// (resume offer, re-anchor, discard) and the phase-aware app lifecycle.
 final guidedCaptureControllerProvider =
     NotifierProvider.autoDispose<GuidedCaptureController, GuidedCaptureState>(
       GuidedCaptureController.new,
     );
 
-class GuidedCaptureController extends Notifier<GuidedCaptureState> {
-  /// The running session. A field, because `onDispose` may not read `ref`.
-  GuidedRun? _run;
-  bool _busy = false;
-  bool _finishAfterShot = false;
+/// Phases that need the camera: a pause suspends them.
+const _cameraPhases = {
+  GuidedPhase.starting,
+  GuidedPhase.aiming,
+  GuidedPhase.shooting,
+  GuidedPhase.reanchor,
+};
+
+class GuidedCaptureController extends GuidedCaptureCore {
+  Future<void> _resumeCheck = Future.value();
+  Future<void> _lifecycle = Future.value();
 
   @override
   GuidedCaptureState build() {
-    ref.onDispose(() => _run?.dispose());
-    return const GuidedCaptureState();
+    final initial = super.build();
+    _resumeCheck = Future.microtask(_checkResume);
+    return initial;
   }
 
-  /// Starts a session in [mode] in a new `<captures>/<epochMs>/` folder.
-  /// [intoAssetId] makes the capture a new room of that asset. A mode the
-  /// phone cannot run gives [GuidedError.modeUnavailable]; no other mode
-  /// is tried.
-  Future<void> start(
-    CaptureMode mode, {
-    String? intoAssetId,
-    int? propertyId,
-  }) async {
-    final phase = state.phase;
-    final restart = phase == GuidedPhase.error && _run == null;
-    if (phase != GuidedPhase.idle && !restart) return;
-    state = GuidedCaptureState(phase: GuidedPhase.starting, mode: mode);
-    final capture = ref.read(panoCaptureProvider);
-    final root = ref.read(capturesRootProvider);
-    final store = ref.read(captureSessionStoreProvider);
-    final cap = await ref.read(captureCapabilityProvider.future);
+  /// Completes when the launch check of the stored guided record is done
+  /// ([GuidedCaptureState.resumeChecked]). It never throws.
+  Future<void> get resumeCheck => _resumeCheck;
+
+  /// Completes when the lifecycle steps queued so far are done.
+  @visibleForTesting
+  Future<void> get lifecycleDone => _lifecycle;
+
+  @override
+  Future<bool> mayStart() async {
+    await _resumeCheck;
+    return ref.mounted && state.resumeOffer == null;
+  }
+
+  /// The launch check ([checkGuidedResume]): an offer, a cleared record
+  /// with [GuidedError.resumeUnavailable], or nothing.
+  Future<void> _checkResume() async {
+    var check = GuidedResumeCheck.none;
+    try {
+      check = await checkGuidedResume(
+        sessions: ref.read(captureSessionStoreProvider),
+        store: ref.read(localStoreProvider),
+        capturesRoot: ref.read(capturesRootProvider),
+      );
+    } on Object catch (e) {
+      debugPrint('guided capture: resume check failed: $e');
+    }
     if (!ref.mounted) return;
-    if (cap == null ||
-        modeBlockReasons(
-          mode,
-          arkitHighRes: cap.arkitHighRes,
-          ultraWideAvailable: cap.ultraWideAvailable,
-          motionAvailable: cap.motionAvailable,
-          osVersion: cap.device.osVersion,
-        ).isNotEmpty) {
+    state = state.copyWith(resumeChecked: true, resumeOffer: check.offer);
+    if (check.unavailable && state.phase == GuidedPhase.idle) {
       state = state.copyWith(
         phase: GuidedPhase.error,
-        error: GuidedError.modeUnavailable,
+        error: GuidedError.resumeUnavailable,
       );
-      return;
     }
-    try {
-      final run = await GuidedRun.open(
-        capture: capture,
-        store: store,
-        root: root,
-        mode: mode,
-        capability: cap,
-        onPose: _onPose,
-        intoAssetId: intoAssetId,
-        propertyId: propertyId,
-      );
-      if (!ref.mounted) {
-        run.dispose();
-        return;
-      }
-      _run = run;
-      state = state.copyWith(
-        phase: GuidedPhase.aiming,
-        sessionDir: run.sessionDir,
-        plan: run.plan,
-        intrinsics: run.k,
-        coverage: run.coverage,
-      );
-      _onTargetChanged();
-    } on Object catch (e) {
-      debugPrint('guided capture: start failed: $e');
-      if (!ref.mounted) return;
-      state = state.copyWith(phase: GuidedPhase.error, error: _errorOf(e));
-    }
-  }
-
-  /// Skips the current target (for example, furniture in the way).
-  void skipTarget() {
-    final run = _run;
-    if (state.phase != GuidedPhase.aiming || _busy || run == null) return;
-    if (run.queue.isEmpty) return;
-    unawaited(run.skipCurrent());
-    state = state.copyWith(skippedTargets: {...run.skipped}, notice: null);
-    _onTargetChanged();
-  }
-
-  /// Manual shutter. Busy, the step-back prompt, lost tracking and a pivot
-  /// `block` stop it; aim error and motion do not.
-  void takePhotoNow() {
-    final run = _run;
-    final target = state.targetIndex;
-    if (state.phase != GuidedPhase.aiming || run == null || target == null) {
-      return;
-    }
-    final block = run.aim.manualBlock(
-      busy: _busy,
-      stepBack: state.stepBackPending,
-    );
-    if (block != ShutterBlock.none) {
-      state = state.copyWith(shutterBlock: block);
-      return;
-    }
-    unawaited(_shoot(target));
-  }
-
-  /// Closes the step-back prompt before the floor shot.
-  void confirmStepBack() {
-    if (!state.stepBackPending) return;
-    _run?.aim.rearm();
-    state = state.copyWith(stepBackPending: false, prompt: null);
-  }
-
-  /// Ends shooting (all targets done, or at least [kMinGuidedFrames]
-  /// frames) and runs the preview stitch. The plugin keeps running. Open
-  /// targets with no frame count as skipped (the report cannot see a
-  /// missing nadir or Quick horizon frame), so the results offer them.
-  Future<void> finish() async {
-    final run = _run;
-    if (state.phase != GuidedPhase.aiming || _busy || run == null) return;
-    if (state.frames.length < kMinGuidedFrames) return;
-    final skipping = run.skipOpen();
-    final checking = _check();
-    await skipping;
-    await checking;
-  }
-
-  /// Runs the preview stitch again after [GuidedError.stitchFailed].
-  Future<void> retryCheck() async {
-    if (state.phase != GuidedPhase.error) return;
-    if (state.error != GuidedError.stitchFailed) return;
-    await _check();
-  }
-
-  /// Shoots the [GuidedCaptureState.reshootTargets] again in the same
-  /// plugin session (same world frame, no new lock). Each new frame
-  /// replaces the old one; the stitch runs again at the end.
-  void reshootWeak() {
-    final run = _run;
-    if (state.phase != GuidedPhase.results || run == null || !run.live) {
-      return;
-    }
-    if (state.reshootTargets.isEmpty) return;
-    run.queue
-      ..clear()
-      ..addAll(state.reshootTargets);
-    state = state.copyWith(phase: GuidedPhase.aiming, reshooting: true);
-    _onTargetChanged();
-  }
-
-  /// Keeps the result: stops the plugin and asks for a name.
-  Future<void> acceptResults() async {
-    if (state.phase != GuidedPhase.results) return;
-    await _run?.stop();
-    if (!ref.mounted) return;
-    state = state.copyWith(phase: GuidedPhase.naming, prompt: null);
   }
 
   /// Saves the capture as a new tour (or a room) and queues the upload;
@@ -190,7 +91,7 @@ class GuidedCaptureController extends Notifier<GuidedCaptureState> {
     required String defaultName,
     int? propertyId,
   }) async {
-    final run = _run, stitch = state.stitch;
+    final run = this.run, stitch = state.stitch;
     final retry =
         state.phase == GuidedPhase.error &&
         state.error == GuidedError.saveFailed;
@@ -213,7 +114,7 @@ class GuidedCaptureController extends Notifier<GuidedCaptureState> {
         ownerId: ownerId,
         propertyId: propertyId,
       );
-      _run = null;
+      this.run = null;
       if (ref.mounted) {
         state = state.copyWith(phase: GuidedPhase.idle, savedAssetId: id);
       }
@@ -230,162 +131,226 @@ class GuidedCaptureController extends Notifier<GuidedCaptureState> {
     }
   }
 
-  void _onPose(PoseMsg pose) {
-    final run = _run;
+  /// Resumes a session: after a suspend, starts the plugin again (with a
+  /// re-anchor when frames exist); with a [GuidedCaptureState.resumeOffer],
+  /// opens the stored session in its stored mode and goes to
+  /// [GuidedPhase.reanchor]. A mode that cannot run now gives
+  /// [GuidedError.modeUnavailable] and keeps the offer, so the user can
+  /// only discard it; the mode never changes.
+  Future<void> resume() async {
+    if (state.phase == GuidedPhase.suspended) {
+      return _serial(_restartIfSuspended);
+    }
+    await _resumeCheck;
+    final offer = state.resumeOffer;
     final phase = state.phase;
-    if (run == null || !ref.mounted) return;
-    if (phase != GuidedPhase.aiming && phase != GuidedPhase.shooting) return;
-    final target = state.currentTarget;
-    final r = run.aim.update(
-      pose,
-      target: target,
-      busy: _busy,
-      stepBackPending: state.stepBackPending,
-      armed: phase == GuidedPhase.aiming && !_busy,
-    );
+    if (!ref.mounted || offer == null || run != null) return;
+    if (phase != GuidedPhase.idle && phase != GuidedPhase.error) return;
+    final capture = ref.read(panoCaptureProvider);
+    final store = ref.read(captureSessionStoreProvider);
     state = state.copyWith(
-      cameraPose: r.appPose,
-      trackingQuality: r.tracking,
-      aimErrorDeg: r.aimErrorDeg,
-      shutterBlock: r.block,
-      pivotState: r.pivot,
-      pivotBackDirection: r.pivotBack,
-      prompt: r.prompt,
-    );
-    if (r.fire && target != null) unawaited(_shoot(target.index));
-  }
-
-  Future<void> _shoot(int target) async {
-    final run = _run;
-    if (_busy || run == null) return;
-    _busy = true;
-    final evaluate = ref.read(frameQualityEvaluatorProvider);
-    state = state.copyWith(phase: GuidedPhase.shooting, notice: null);
-    try {
-      if (!run.lockTried) {
-        final lock = await run.lockOnce();
-        if (!ref.mounted) return;
-        state = state.copyWith(lockResult: lock, lockFailed: lock == null);
-      }
-      final out = await run.shoot(target, evaluate);
-      if (!ref.mounted) return;
-      if (!out.accepted) {
-        run.aim.rearm();
-        state = state.copyWith(
-          phase: GuidedPhase.aiming,
-          notice: GuidedPrompt.frameRejected,
-          lastRejection: out.rejection,
-        );
-        return;
-      }
-      state = state.copyWith(
-        phase: GuidedPhase.aiming,
-        frames: run.frames.frames,
-        skippedTargets: {...run.skipped},
-        coverageVersion: run.coverage.version,
-        lastRejection: null,
-      );
-      _onTargetChanged();
-    } on Object catch (e) {
-      debugPrint('guided capture: shot of target $target failed: $e');
-      if (!ref.mounted) return;
-      if (e is PanoCaptureException &&
-          e.code == PanoCaptureException.permissionDenied) {
-        await run.stop();
-        if (!ref.mounted) return;
-        state = state.copyWith(
-          phase: GuidedPhase.error,
-          error: GuidedError.permissionDenied,
-        );
-        return;
-      }
-      run.aim.rearm();
-      state = state.copyWith(
-        phase: GuidedPhase.aiming,
-        frames: run.frames.frames,
-        skippedTargets: {...run.skipped},
-        coverageVersion: run.coverage.version,
-        notice: GuidedPrompt.captureFailed,
-      );
-      // The frame was kept, but `session.json` or the record failed.
-      if (!run.queue.contains(target)) _onTargetChanged();
-    } finally {
-      _busy = false;
-      if (_finishAfterShot) {
-        _finishAfterShot = false;
-        unawaited(finish());
-      }
-    }
-  }
-
-  /// After a shot or a skip: re-arm, and move to the next open target. An
-  /// empty queue finishes (enough frames) or opens the skipped targets
-  /// again.
-  void _onTargetChanged() {
-    final run = _run!;
-    run.aim.rearm();
-    run.resetRejects();
-    if (run.queue.isEmpty) {
-      if (state.frames.length >= kMinGuidedFrames) {
-        state = state.copyWith(targetIndex: null, stepBackPending: false);
-        if (_busy) {
-          _finishAfterShot = true;
-        } else {
-          unawaited(finish());
-        }
-        return;
-      }
-      run.queue.addAll(run.skipped.toList()..sort());
-      state = state.copyWith(notice: GuidedPrompt.needMoreShots);
-    }
-    final next = run.plan.targets[run.queue.first];
-    state = state.copyWith(
-      targetIndex: next.index,
-      stepBackPending: next.isNadir,
-    );
-  }
-
-  /// Preview stitch → results, or [GuidedError.stitchFailed] (files and
-  /// record stay).
-  Future<void> _check() async {
-    final run = _run;
-    if (run == null) return;
-    final runner = ref.read(previewStitchRunnerProvider);
-    state = state.copyWith(
-      phase: GuidedPhase.checking,
+      phase: GuidedPhase.starting,
+      mode: offer.mode,
       error: null,
-      targetIndex: null,
-      skippedTargets: {...run.skipped},
-      stepBackPending: false,
-      prompt: null,
-      notice: null,
     );
-    try {
-      final result = await run.stitch(runner);
-      if (!ref.mounted) return;
-      final reshoot = {...result.report.weakTargets, ...run.skipped}.toList()
-        ..sort();
+    final cap = await ref.read(captureCapabilityProvider.future);
+    if (!ref.mounted) return;
+    if (!canRun(offer.mode, cap)) {
       state = state.copyWith(
-        phase: GuidedPhase.results,
-        stitch: result,
-        reshootTargets: reshoot,
-        reshooting: false,
+        phase: GuidedPhase.error,
+        error: GuidedError.modeUnavailable,
+      );
+      return;
+    }
+    try {
+      final opened = await reopenGuidedRun(
+        capture: capture,
+        store: store,
+        offer: offer,
+        onPose: onPose,
+      );
+      if (!ref.mounted) {
+        opened.dispose();
+        return;
+      }
+      run = opened;
+      final away = appInBackground;
+      state = state.copyWith(
+        phase: away ? GuidedPhase.suspended : GuidedPhase.reanchor,
+        resumeOffer: null,
+        sessionDir: opened.sessionDir,
+        plan: opened.plan,
+        intrinsics: opened.k,
+        coverage: opened.coverage,
+        coverageVersion: opened.coverage.version,
+        frames: opened.frames.frames,
+        skippedTargets: {...opened.skipped},
+        reanchorTarget: opened.reanchorTarget,
+      );
+      if (away) await opened.stop();
+    } on Object catch (e) {
+      debugPrint('guided capture: resume failed: $e');
+      if (!ref.mounted) return;
+      state = state.copyWith(phase: GuidedPhase.error, error: guidedErrorOf(e));
+    }
+  }
+
+  /// "Continue" in [GuidedPhase.reanchor]: aligns the new plugin session to
+  /// the stored frame (rate below 0.1 rad/s), then shoots the open (or
+  /// queued re-shoot) targets; the next shot locks exposure again. Returns
+  /// false and sets the notice [GuidedPrompt.holdStill] while the phone
+  /// moves or before enough poses.
+  bool confirmReanchor() {
+    final run = this.run;
+    if (state.phase != GuidedPhase.reanchor || run == null) return false;
+    if (!run.confirmReanchor()) {
+      state = state.copyWith(notice: GuidedPrompt.holdStill);
+      return false;
+    }
+    state = state.copyWith(
+      phase: GuidedPhase.aiming,
+      reanchorTarget: null,
+      notice: null,
+      prompt: null,
+    );
+    onTargetChanged();
+    return true;
+  }
+
+  /// Ends the stored or running session: stops the plugin, deletes the
+  /// folder only when it is an unowned direct child of the captures root
+  /// (ownership read again now), then clears the record.
+  Future<void> discard() async {
+    await _resumeCheck;
+    final current = run;
+    final record = state.resumeOffer?.record ?? current?.record;
+    if (!ref.mounted || record == null) return;
+    if (state.phase == GuidedPhase.saving) return;
+    final sessions = ref.read(captureSessionStoreProvider);
+    final store = ref.read(localStoreProvider);
+    final root = ref.read(capturesRootProvider);
+    run = null;
+    await current?.stop();
+    try {
+      await discardGuidedSession(
+        record,
+        sessions: sessions,
+        store: store,
+        capturesRoot: root,
       );
     } on Object catch (e) {
-      debugPrint('guided capture: preview stitch failed: $e');
+      debugPrint('guided capture: discard failed: $e');
+    }
+    if (ref.mounted) state = const GuidedCaptureState(resumeChecked: true);
+  }
+
+  /// A camera phase stops the plugin and waits in [GuidedPhase.suspended];
+  /// the record stays. Other phases do nothing.
+  Future<void> suspend() async {
+    if (!_cameraPhases.contains(state.phase)) return;
+    state = state.copyWith(phase: GuidedPhase.suspended, prompt: null);
+    await run?.stop();
+  }
+
+  /// The app lifecycle, by phase (Decision Log "the app lifecycle is
+  /// phase-aware"). `paused`: a camera phase suspends; `checking` and
+  /// `results` only stop the plugin (a later [reshootWeak] re-anchors).
+  /// `resumed`: a suspended session starts again. `inactive`, `hidden` and
+  /// `detached` do nothing. The work runs in order, one step at a time.
+  void handleLifecycle(AppLifecycleState s) {
+    switch (s) {
+      case AppLifecycleState.paused:
+        appInBackground = true;
+        unawaited(_serial(_pause));
+      case AppLifecycleState.resumed:
+        appInBackground = false;
+        unawaited(_serial(_restartIfSuspended));
+      case AppLifecycleState.inactive ||
+          AppLifecycleState.hidden ||
+          AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  /// Re-shoots in the same plugin session; after a pause in `results` the
+  /// plugin starts again and the re-shoot goes through the re-anchor.
+  @override
+  void reshootWeak() {
+    final run = this.run;
+    if (state.phase != GuidedPhase.results || run == null || run.live) {
+      return super.reshootWeak();
+    }
+    if (state.reshootTargets.isEmpty) return;
+    run.queue
+      ..clear()
+      ..addAll(state.reshootTargets);
+    state = state.copyWith(reshooting: true);
+    unawaited(_serial(_restart));
+  }
+
+  @override
+  void onPose(PoseMsg pose) {
+    if (state.phase != GuidedPhase.reanchor) return super.onPose(pose);
+    final run = this.run;
+    if (run == null || !ref.mounted) return;
+    run.addReanchorPose(pose);
+    state = state.copyWith(
+      trackingQuality: pose.trackingQuality,
+      prompt: run.reanchorStill ? null : GuidedPrompt.holdStill,
+    );
+  }
+
+  Future<void> _serial(Future<void> Function() step) =>
+      _lifecycle = _lifecycle.then((_) => step()).catchError((Object e) {
+        debugPrint('guided capture: lifecycle step failed: $e');
+      });
+
+  Future<void> _pause() async {
+    if (!ref.mounted) return;
+    final phase = state.phase;
+    if (_cameraPhases.contains(phase)) return suspend();
+    if (phase == GuidedPhase.checking || phase == GuidedPhase.results) {
+      await run?.stop();
+    }
+  }
+
+  Future<void> _restartIfSuspended() async {
+    if (ref.mounted && state.phase == GuidedPhase.suspended && run != null) {
+      await _restart();
+    }
+  }
+
+  /// Starts the plugin again on [run]: [GuidedPhase.reanchor] when frames
+  /// exist, else [GuidedPhase.aiming] with a new yaw origin. A failed start
+  /// keeps the files and offers the session again (resume or discard).
+  Future<void> _restart() async {
+    final run = this.run;
+    if (run == null || !ref.mounted) return;
+    state = state.copyWith(phase: GuidedPhase.starting, prompt: null);
+    try {
+      await run.restart(onPose);
+    } on Object catch (e) {
+      debugPrint('guided capture: restart failed: $e');
+      this.run = null;
       if (!ref.mounted) return;
       state = state.copyWith(
         phase: GuidedPhase.error,
-        error: GuidedError.stitchFailed,
+        error: guidedErrorOf(e),
+        resumeOffer: run.frames.frames.isEmpty ? null : run.offer(),
       );
+      return;
     }
+    if (!ref.mounted) return;
+    if (appInBackground) {
+      state = state.copyWith(phase: GuidedPhase.suspended);
+      await run.stop();
+      return;
+    }
+    final target = run.reanchorTarget;
+    state = state.copyWith(
+      phase: target == null ? GuidedPhase.aiming : GuidedPhase.reanchor,
+      reanchorTarget: target,
+    );
+    if (target == null) onTargetChanged();
   }
-
-  static GuidedError _errorOf(Object e) => switch (e) {
-    PanoCaptureException(code: PanoCaptureException.permissionDenied) =>
-      GuidedError.permissionDenied,
-    PanoCaptureException(code: PanoCaptureException.unsupported) =>
-      GuidedError.modeUnavailable,
-    _ => GuidedError.cameraFailed,
-  };
 }

@@ -149,9 +149,10 @@ class GuidedHarness {
     this.mode = CaptureMode.precise,
     IntrinsicsMsg? intrinsics,
     CapabilityMsg? capability,
-    FrameQualityEvaluator? evaluate,
-    bool realEvaluator = false,
-  }) : api = FakePanoHostApi(
+    this.evaluate,
+    this.realEvaluator = false,
+  }) : _capability = capability,
+       api = FakePanoHostApi(
          capability: capability,
          intrinsics:
              intrinsics ??
@@ -168,14 +169,29 @@ class GuidedHarness {
         enqueued.add(a);
       },
     );
-    container = ProviderContainer(
+    container = _newContainer();
+  }
+
+  final CapabilityMsg? _capability;
+
+  /// The quality evaluator; null: [qualities], then [goodQuality].
+  final FrameQualityEvaluator? evaluate;
+
+  /// Use the default evaluator (off the UI isolate).
+  final bool realEvaluator;
+
+  /// A provider container over the shared fakes, store and captures root,
+  /// with a live guided controller (its launch check starts at once).
+  ProviderContainer _newContainer() {
+    final container = ProviderContainer(
       overrides: [
         panoCaptureProvider.overrideWithValue(fakePanoCapture(api, feed)),
         captureCapabilityProvider.overrideWith(
-          (ref) async => capability ?? api.capability,
+          (ref) async => _capability ?? api.capability,
         ),
         capturesRootProvider.overrideWithValue(captures),
         captureSessionStoreProvider.overrideWithValue(sessions),
+        localStoreProvider.overrideWithValue(store),
         if (!realEvaluator)
           frameQualityEvaluatorProvider.overrideWithValue(
             evaluate ??
@@ -188,6 +204,17 @@ class GuidedHarness {
       ],
     );
     container.listen(guidedCaptureControllerProvider, (_, _) {});
+    return container;
+  }
+
+  /// A process kill and a new launch: the controller goes, the store, the
+  /// captures root and the fake plugin stay, and a new controller runs its
+  /// launch check. The old controller stops the plugin as it goes.
+  Future<void> relaunch() async {
+    container.dispose();
+    await Future<void>.delayed(Duration.zero);
+    container = _newContainer();
+    await c.resumeCheck;
   }
 
   final CaptureMode mode;
@@ -207,7 +234,7 @@ class GuidedHarness {
   late final CaptureSessionStore sessions;
   late final RecordingUploadQueue queue;
   late final LocalAssetRepository assets;
-  late final ProviderContainer container;
+  late ProviderContainer container;
 
   /// Platform time of the next pose (30 Hz).
   double clock = 100;

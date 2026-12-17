@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:pano_capture/pano_capture.dart';
@@ -19,6 +20,9 @@ import '../domain/guided_session.dart';
 import '../domain/stitching/preview_stitcher.dart';
 import 'guided_aim.dart';
 import 'guided_frames.dart';
+import 'guided_resume.dart';
+
+part 'guided_run_resume.dart';
 
 /// The result of one shot.
 class ShotOutcome {
@@ -39,7 +43,9 @@ class ShotOutcome {
 /// One running guided session: the plugin session, the pose pipeline, the
 /// accepted frames, the coverage grid and the progress record (ExecPlan
 /// `ws1-m1-1-capture-ux.md`, C1). The controller maps its results to
-/// state.
+/// state. [reopen] rebuilds a run from disk after a kill and [restart]
+/// starts the plugin again on a run (C2); neither deletes a file when it
+/// fails.
 class GuidedRun {
   GuidedRun._({
     required this.capture,
@@ -71,6 +77,9 @@ class GuidedRun {
   bool _lockTried = false;
   int _rejects = 0;
 
+  /// Set while a new plugin session waits for "Continue" (C2).
+  GuidedReanchor? _reanchor;
+
   GuidedSessionRecord get record => _record;
   GuidedPlan get plan => _record.plan;
   String get sessionDir => _record.sessionDir;
@@ -78,7 +87,8 @@ class GuidedRun {
   /// The plugin session runs (started, not stopped).
   bool get live => _live;
 
-  /// The lock before the first shot was tried (it runs once per session).
+  /// The lock before the first shot was tried (it runs once per plugin
+  /// session).
   bool get lockTried => _lockTried;
 
   /// Creates `<root>/<epochMs>/`, listens to poses, starts the plugin in
@@ -104,17 +114,8 @@ class GuidedRun {
         onPose,
         onError: (Object e) => debugPrint('guided capture: pose error $e'),
       );
-      final precise = mode == CaptureMode.precise;
       final k = intrinsicsFromMsg(
-        await capture.start(
-          SessionConfigMsg(
-            poseSource: precise
-                ? PoseSourceMsg.arkit
-                : PoseSourceMsg.coremotion,
-            lens: precise ? LensMsg.wide : LensMsg.ultraWide,
-            outputDir: dir.path,
-          ),
-        ),
+        await capture.start(_configFor(mode, dir.path)),
       );
       final record = GuidedSessionRecord(
         sessionId: const Uuid().v4(),
@@ -156,8 +157,17 @@ class GuidedRun {
     }
   }
 
+  static SessionConfigMsg _configFor(CaptureMode mode, String dir) {
+    final precise = mode == CaptureMode.precise;
+    return SessionConfigMsg(
+      poseSource: precise ? PoseSourceMsg.arkit : PoseSourceMsg.coremotion,
+      lens: precise ? LensMsg.wide : LensMsg.ultraWide,
+      outputDir: dir,
+    );
+  }
+
   /// Locks exposure, white balance and focus with 50 Hz antibanding, once
-  /// per session. Returns the result, or null when the lock failed (the
+  /// per plugin session. Returns the result, or null when the lock failed (the
   /// capture goes on; frames then carry `locked: false`). A refused
   /// permission rethrows.
   Future<LockResultMsg?> lockOnce() async {
@@ -213,7 +223,17 @@ class GuidedRun {
   GuidedFrame _frameOf(FrameMsg msg, int seq, int target, bool lowQuality) {
     final t = plan.targets[target];
     aim.clockOriginS ??= msg.pose.timestampS;
-    final raw = logQuatOf(msg.pose);
+    final raw = aim.aligned(logQuatOf(msg.pose));
+    final log = frameFromMsg(
+      msg,
+      index: seq,
+      target: CaptureLogTarget(
+        index: target,
+        yawDeg: t.yawDeg,
+        pitchDeg: t.pitchDeg,
+      ),
+      clockOriginS: aim.clockOriginS!,
+    );
     return GuidedFrame(
       targetIndex: target,
       framePath: msg.filePath,
@@ -221,16 +241,8 @@ class GuidedRun {
       k: intrinsicsFromMsg(msg.intrinsics),
       appPose: aim.appPoseOf(raw) ?? raw,
       lowQuality: lowQuality,
-      log: frameFromMsg(
-        msg,
-        index: seq,
-        target: CaptureLogTarget(
-          index: target,
-          yawDeg: t.yawDeg,
-          pitchDeg: t.pitchDeg,
-        ),
-        clockOriginS: aim.clockOriginS!,
-      ),
+      // The log keeps one world: a resumed session's pose is aligned.
+      log: aim.alignment?.frame(log) ?? log,
     );
   }
 
