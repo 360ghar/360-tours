@@ -140,7 +140,7 @@ class UploadQueue {
       // failed). The tour and its main scene exist: reuse them. Never rewind
       // to presign, which uploaded the panorama and created a second scene.
       existing['sceneId'] = sceneId;
-      existing['step'] = _stepAfterDone(existing);
+      existing['step'] = _stepAfterDone(existing, asset);
       if (existing['step'] == 'uploadFrames') {
         existing['frameIndex'] = 0;
         existing['frameUrls'] = <String>[];
@@ -172,9 +172,7 @@ class UploadQueue {
       'sceneId': sceneId,
       // Remembered on the job: a retry flips the asset status, which used to
       // make the queue skip the cloud stitch.
-      'cloudStitch':
-          asset.status == AssetStatus.pendingCloudStitch &&
-          asset.framePaths.isNotEmpty,
+      'cloudStitch': _legacyCloudStitch(asset),
       'attempts': 0,
     });
     pump();
@@ -182,13 +180,24 @@ class UploadQueue {
 
   /// Where a finished job resumes on a retry. A job that needed the cloud
   /// stitch goes back to it: to `requestStitch` when every frame is already
-  /// uploaded, else to `uploadFrames`. Anything else only re-publishes.
-  String _stepAfterDone(Map<String, dynamic> done) {
+  /// uploaded, else to `uploadFrames`. Anything else only re-publishes. A
+  /// guided asset ([ScanAsset.captureLogDir]) always re-publishes, and its
+  /// job forgets the cloud stitch.
+  String _stepAfterDone(Map<String, dynamic> done, ScanAsset asset) {
+    if (asset.captureLogDir != null) done['cloudStitch'] = false;
     if (done['cloudStitch'] != true) return 'publish';
     final uploaded = (done['frameUrls'] as List?)?.length ?? 0;
     final missing = done['missingFrames'] as int? ?? 0;
     return uploaded >= 2 && missing == 0 ? 'requestStitch' : 'uploadFrames';
   }
+
+  /// The legacy cloud stitch (raw frames, no poses) runs for a naive device
+  /// stitch with frames. Never for a guided asset: its frames are
+  /// sensor-native and need their poses (`ws1-m1-1-capture-ux.md`).
+  static bool _legacyCloudStitch(ScanAsset asset) =>
+      asset.captureLogDir == null &&
+      asset.status == AssetStatus.pendingCloudStitch &&
+      asset.framePaths.isNotEmpty;
 
   /// Queue an additional room (scene) for an asset that already has a tour.
   /// Idempotent, like [enqueue]: a room whose scene already exists, or whose

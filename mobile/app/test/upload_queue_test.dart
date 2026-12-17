@@ -650,6 +650,74 @@ void main() {
     });
   });
 
+  // A guided asset (captureLogDir set) never gets the legacy cloud stitch,
+  // which has no pose input (ws1-m1-1-capture-ux.md, Decision Log).
+  group('guided capture', () {
+    test('a finished cloud-stitch job of a guided asset resumes at publish',
+        () async {
+      final pano = await writePano();
+      assets['a1'] = ScanAsset(
+        id: 'a1',
+        ownerId: 'u1',
+        name: 'Room a1',
+        status: AssetStatus.pendingCloudStitch,
+        createdAt: DateTime(2026, 7, 23),
+        panoramaPath: pano,
+        framePaths: await writeFrames(2),
+        remoteTourId: 'tour-1',
+        captureLogDir: '${dir.path}/captures/1',
+      );
+      await store.upsert(
+        'upload_queue',
+        doneJob(
+          sceneId: 'scene-9',
+          cloudStitch: true,
+          frameUrls: ['https://res.cloudinary.com/a', 'https://res.cloudinary.com/b'],
+        ),
+      );
+      await queue.enqueue(assets['a1']!);
+      await queue.pump();
+
+      expect(api.calls, ['publish:tour-1']);
+      expect(api.calls.where((c) => c.startsWith('requestStitch')), isEmpty);
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'done');
+      expect(job['cloudStitch'], isFalse);
+      expect(assets['a1']!.status, AssetStatus.ready);
+    });
+
+    test('a new guided job never asks for the cloud stitch', () async {
+      final pano = await writePano();
+      assets['a1'] = ScanAsset(
+        id: 'a1',
+        ownerId: 'u1',
+        name: 'Room a1',
+        status: AssetStatus.pendingCloudStitch,
+        createdAt: DateTime(2026, 7, 23),
+        panoramaPath: pano,
+        framePaths: await writeFrames(2),
+        captureLogDir: '${dir.path}/captures/1',
+      );
+      await queue.enqueue(assets['a1']!);
+      expect((await store.readAll('upload_queue')).single['cloudStitch'],
+          isFalse);
+      await queue.pump();
+
+      expect(api.calls, [
+        'createTour',
+        'presign',
+        'putCloudinary',
+        'confirm:up-1',
+        'createScene:tour-1',
+        'publish:tour-1',
+      ]);
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'done');
+      expect(job['cloudStitch'], isFalse);
+      expect(assets['a1']!.status, AssetStatus.ready);
+    });
+  });
+
   group('failures', () {
     const nameTooLong = ApiException(
       statusCode: 422,

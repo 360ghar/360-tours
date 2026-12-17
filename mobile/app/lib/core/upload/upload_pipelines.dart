@@ -103,10 +103,12 @@ extension _Pipelines on UploadQueue {
           job['step'] = 'publish';
         case 'publish':
           final tour = await _api.publishTour(job['tourId'] as String);
+          // A guided asset never gets the cloud stitch, even when an older
+          // job says so.
           final needsCloudStitch =
-              job['cloudStitch'] == true ||
-              (asset.status == AssetStatus.pendingCloudStitch &&
-                  asset.framePaths.isNotEmpty);
+              asset.captureLogDir == null &&
+              (job['cloudStitch'] == true ||
+                  UploadQueue._legacyCloudStitch(asset));
           job['cloudStitch'] = needsCloudStitch;
           final panoramaUrl = job['panoramaUrl'] as String?;
           final shareCode = tour.shortCode;
