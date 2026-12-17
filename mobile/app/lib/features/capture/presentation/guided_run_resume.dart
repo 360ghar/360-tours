@@ -107,8 +107,8 @@ extension GuidedRunResume on GuidedRun {
   void addReanchorPose(PoseMsg pose) => _reanchor?.add(pose);
 
   /// "Continue": aligns the new plugin session to the stored frame of
-  /// [reanchorTarget] (Decision Log "resume"). `a1` is the stored pivot
-  /// anchor, else the stored position of that frame. Frame times go on
+  /// [reanchorTarget] (Decision Log "resume"). `a1` is the pivot anchor
+  /// (first world), else the stored position of that frame. Frame times go on
   /// after the last stored one. Returns false, and changes nothing, while
   /// the phone moves or before enough poses.
   bool confirmReanchor() {
@@ -120,7 +120,7 @@ extension GuidedRunResume on GuidedRun {
     final alignment = re.solve(
       stored: stored.orientation,
       hasPosition: aim.hasPosition,
-      anchorStored: _record.pivotAnchor ?? (p == null ? null : [p.x, p.y, p.z]),
+      anchorStored: aim.pivot.anchor ?? (p == null ? null : [p.x, p.y, p.z]),
     );
     if (alignment == null) return false;
     final lastT = frames.frames

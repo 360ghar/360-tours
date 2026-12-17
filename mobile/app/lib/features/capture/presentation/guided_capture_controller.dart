@@ -49,7 +49,8 @@ class GuidedCaptureController extends GuidedCaptureCore {
   /// ([GuidedCaptureState.resumeChecked]). It never throws.
   Future<void> get resumeCheck => _resumeCheck;
 
-  /// Completes when the lifecycle steps queued so far are done.
+  /// Completes when the steps queued so far (lifecycle, resume, discard)
+  /// are done.
   @visibleForTesting
   Future<void> get lifecycleDone => _lifecycle;
 
@@ -138,10 +139,13 @@ class GuidedCaptureController extends GuidedCaptureCore {
   /// [GuidedError.modeUnavailable] and keeps the offer, so the user can
   /// only discard it; the mode never changes.
   Future<void> resume() async {
-    if (state.phase == GuidedPhase.suspended) {
-      return _serial(_restartIfSuspended);
-    }
     await _resumeCheck;
+    return _serial(_resume);
+  }
+
+  Future<void> _resume() async {
+    if (!ref.mounted) return;
+    if (state.phase == GuidedPhase.suspended) return _restartIfSuspended();
     final offer = state.resumeOffer;
     final phase = state.phase;
     if (!ref.mounted || offer == null || run != null) return;
@@ -222,6 +226,11 @@ class GuidedCaptureController extends GuidedCaptureCore {
   /// (ownership read again now), then clears the record.
   Future<void> discard() async {
     await _resumeCheck;
+    return _serial(_discard);
+  }
+
+  Future<void> _discard() async {
+    if (!ref.mounted) return;
     final current = run;
     final record = state.resumeOffer?.record ?? current?.record;
     if (!ref.mounted || record == null) return;
@@ -230,7 +239,7 @@ class GuidedCaptureController extends GuidedCaptureCore {
     final store = ref.read(localStoreProvider);
     final root = ref.read(capturesRootProvider);
     run = null;
-    await current?.stop();
+    await current?.close();
     try {
       await discardGuidedSession(
         record,
@@ -300,9 +309,11 @@ class GuidedCaptureController extends GuidedCaptureCore {
     );
   }
 
+  /// Runs [step] after the steps queued before it: a pause, a restart, a
+  /// resume and a discard never overlap.
   Future<void> _serial(Future<void> Function() step) =>
       _lifecycle = _lifecycle.then((_) => step()).catchError((Object e) {
-        debugPrint('guided capture: lifecycle step failed: $e');
+        debugPrint('guided capture: session step failed: $e');
       });
 
   Future<void> _pause() async {
@@ -331,8 +342,8 @@ class GuidedCaptureController extends GuidedCaptureCore {
       await run.restart(onPose);
     } on Object catch (e) {
       debugPrint('guided capture: restart failed: $e');
+      if (!ref.mounted || !identical(this.run, run)) return;
       this.run = null;
-      if (!ref.mounted) return;
       state = state.copyWith(
         phase: GuidedPhase.error,
         error: guidedErrorOf(e),
@@ -340,7 +351,11 @@ class GuidedCaptureController extends GuidedCaptureCore {
       );
       return;
     }
-    if (!ref.mounted) return;
+    if (!ref.mounted || !identical(this.run, run)) {
+      // Disposed or discarded during the start.
+      await run.stop();
+      return;
+    }
     if (appInBackground) {
       state = state.copyWith(phase: GuidedPhase.suspended);
       await run.stop();

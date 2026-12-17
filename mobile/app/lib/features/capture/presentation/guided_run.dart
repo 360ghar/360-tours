@@ -74,6 +74,7 @@ class GuidedRun {
   GuidedSessionRecord _record;
   StreamSubscription<PoseMsg>? _poses;
   bool _live = true;
+  bool _closed = false;
   bool _lockTried = false;
   int _rejects = 0;
 
@@ -206,7 +207,7 @@ class GuidedRun {
       if (!result.accepted) {
         deleteShotFiles(framePath, previewPath);
         _rejects++;
-        await store.saveGuided(_record);
+        if (!_closed) await store.saveGuided(_record);
         return ShotOutcome.rejected(result.rejectionReason!);
       }
       final frame = _frameOf(msg, seq, target, result.quality.lowQuality);
@@ -257,6 +258,7 @@ class GuidedRun {
     skipped.remove(frame.targetIndex);
     queue.remove(frame.targetIndex);
     aim.anchorIfUnset();
+    if (_closed) return;
     await frames.writeLog();
     await _saveRecord();
   }
@@ -306,7 +308,15 @@ class GuidedRun {
       yawOriginRawDeg: aim.yawOriginRawDeg,
       pivotAnchor: aim.pivot.anchor,
     );
-    return store.saveGuided(_record);
+    return _closed ? Future.value() : store.saveGuided(_record);
+  }
+
+  /// Discard: stops the plugin. From now on the run writes neither
+  /// `session.json` nor the record, so a shot in flight cannot bring a
+  /// cleared record back.
+  Future<void> close() {
+    _closed = true;
+    return stop();
   }
 
   /// Stops the pose stream and the plugin session (errors are logged).

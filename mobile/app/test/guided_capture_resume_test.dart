@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pano_capture/pano_capture.dart';
@@ -11,6 +12,7 @@ import 'package:tours360/features/capture/domain/frame_quality.dart';
 import 'package:tours360/features/capture/domain/guided_session.dart';
 import 'package:tours360/features/capture/domain/pose_math.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
+import 'package:tours360/features/capture/presentation/guided_frames.dart';
 import 'package:tours360/features/capture/presentation/guided_resume.dart';
 
 import 'support/fake_pano_capture.dart';
@@ -227,6 +229,7 @@ void main() {
       await startAndShoot(h, 3);
       final dir = h.s.sessionDir!;
       final before = readLog(dir);
+      final shot = h.s.frames;
       expect(h.api.lockCalls, hasLength(1));
       await h.relaunch();
 
@@ -237,7 +240,7 @@ void main() {
       expect(h.s.phase, GuidedPhase.reanchor);
       expect(h.s.resumeOffer, isNull);
       expect(h.s.reanchorTarget, 0);
-      expect(h.s.frames, hasLength(3));
+      expectSameFrames(h.s.frames, shot);
       expect(h.api.started, hasLength(2));
       expect(h.api.config!.outputDir, dir, reason: 'the stored folder');
       expect(h.api.config!.poseSource, PoseSourceMsg.arkit);
@@ -381,6 +384,31 @@ void main() {
       expect(await h.sessions.loadGuided(), isNull);
     });
 
+    test('keeps a folder outside the captures root', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 2);
+      final record = (await h.sessions.loadGuided())!;
+      await h.c.discard();
+      expect(await h.sessions.loadGuided(), isNull);
+      // A session folder that lives outside the root (moved there).
+      await startAndShoot(h, 2);
+      final moved = (await h.sessions.loadGuided())!;
+      final outside = '${h.root.path}/elsewhere';
+      Directory(moved.sessionDir).renameSync(outside);
+      await h.sessions.saveGuided(
+        GuidedSessionRecord.fromJson({
+          ...moved.toJson(),
+          'sessionDir': outside,
+        })!,
+      );
+      await h.relaunch();
+      expect(h.s.resumeOffer!.record.sessionDir, outside);
+      expect(h.s.resumeOffer!.record.sessionId, isNot(record.sessionId));
+      await h.c.discard();
+      expect(Directory(outside).existsSync(), isTrue);
+      expect(await h.sessions.loadGuided(), isNull);
+    });
+
     test('a running session stops the plugin and goes', () async {
       h = GuidedHarness();
       await startAndShoot(h, 1);
@@ -389,6 +417,23 @@ void main() {
       expect(h.api.running, isFalse);
       expect(Directory(dir).existsSync(), isFalse);
       expect(await h.sessions.loadGuided(), isNull);
+      expect(h.s.phase, GuidedPhase.idle);
+    });
+
+    test('a shot in flight cannot bring the record back', () async {
+      final quality = Completer<FrameQuality>();
+      h = GuidedHarness(evaluate: (path) => quality.future);
+      await h.start();
+      final dir = h.s.sessionDir!;
+      await h.dwell(0, 20, count: 12, position: a1);
+      await shootWithoutSettle(h);
+      expect(h.s.phase, GuidedPhase.shooting);
+      await h.c.discard();
+      // A rejected shot saves the record without a folder write.
+      quality.complete(darkQuality);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await h.sessions.loadGuided(), isNull);
+      expect(File('$dir/session.json').existsSync(), isFalse);
       expect(h.s.phase, GuidedPhase.idle);
     });
 
@@ -431,16 +476,70 @@ void main() {
       expect(h.api.running, isFalse);
       expect(await h.sessions.loadGuided(), isNotNull);
 
+      // The new plugin session has a new world.
+      h.yawOffsetDeg = kReplayYawOffsetDeg + worldTurnDeg;
       await lifecycle(h, AppLifecycleState.resumed);
       expect(h.s.phase, GuidedPhase.reanchor);
       expect(h.api.started, hasLength(2));
       expect(h.api.config!.outputDir, dir);
+      await holdOnStoredFrame(h, position: inNewWorld(a1));
+      expect(h.c.confirmReanchor(), isTrue);
+      final target = h.s.currentTarget!;
+      await h.holdOn(target, maxPoses: 40, position: inNewWorld(a1));
+      expect(h.s.frames, hasLength(3));
+      expect(h.api.lockCalls, hasLength(2));
+      final log = readLog(dir);
+      expect(log.frames.map((f) => f.index), [0, 1, 2]);
+      final f = log.frames.last;
+      expect(
+        yawPitchOf(f.pose.orientation).yawDeg,
+        closeTo(target.yawDeg + kReplayYawOffsetDeg, 1e-6),
+      );
+      final p = f.pose.position!;
+      expect(
+        [p.x, p.y, p.z],
+        [for (final v in a1) closeTo(v, 1e-9)],
+        reason: 'a1 is the pivot anchor of the first world',
+      );
+    });
+
+    test('a pause during the start ends suspended', () async {
+      h = GuidedHarness();
+      final starting = h.c.start(CaptureMode.precise);
+      h.c.handleLifecycle(AppLifecycleState.paused);
+      await starting;
+      await h.c.lifecycleDone;
+      expect(h.s.phase, GuidedPhase.suspended);
+      expect(h.api.running, isFalse);
+      await lifecycle(h, AppLifecycleState.resumed);
+      expect(h.s.phase, GuidedPhase.aiming, reason: 'no frame: no re-anchor');
+      expect(h.api.running, isTrue);
+    });
+
+    test('a failed restart offers the session again', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 2);
+      final dir = h.s.sessionDir!;
+      await lifecycle(h, AppLifecycleState.paused);
+      h.api.queueError(
+        FakePanoCall.start,
+        PlatformException(code: PanoCaptureException.captureFailed),
+      );
+      await lifecycle(h, AppLifecycleState.resumed);
+      expect(h.s.phase, GuidedPhase.error);
+      expect(h.s.error, GuidedError.cameraFailed);
+      expect(h.s.resumeOffer!.frameCount, 2);
+      expect(Directory(dir).existsSync(), isTrue);
+      expect(await h.sessions.loadGuided(), isNotNull);
+
+      await h.c.resume();
+      await h.settle();
+      expect(h.s.phase, GuidedPhase.reanchor);
+      expect(h.s.frames, hasLength(2));
       await holdOnStoredFrame(h);
       expect(h.c.confirmReanchor(), isTrue);
       await h.holdOn(h.s.currentTarget!, maxPoses: 40, position: a1);
       expect(h.s.frames, hasLength(3));
-      expect(h.api.lockCalls, hasLength(2));
-      expect(readLog(dir).frames.map((f) => f.index), [0, 1, 2]);
     });
 
     test('no frame yet: resumed aims again with a new yaw origin', () async {
@@ -504,13 +603,25 @@ void main() {
 
       await startAndShootMore(h, 2);
       await h.c.finish();
+      expect(h.s.phase, GuidedPhase.results);
+      await lifecycle(h, AppLifecycleState.inactive);
+      await lifecycle(h, AppLifecycleState.hidden);
+      expect(h.s.phase, GuidedPhase.results);
+      expect(h.api.running, isTrue);
+      expect(h.api.stopCalls, stops);
+
       await h.c.acceptResults();
       expect(h.s.phase, GuidedPhase.naming);
       final started = h.api.started.length;
-      await lifecycle(h, AppLifecycleState.paused);
-      await lifecycle(h, AppLifecycleState.resumed);
+      final stopped = h.api.stopCalls;
+      final shots = h.api.captureCalls.length;
+      for (final s in AppLifecycleState.values) {
+        await lifecycle(h, s);
+      }
       expect(h.s.phase, GuidedPhase.naming);
       expect(h.api.started, hasLength(started));
+      expect(h.api.stopCalls, stopped);
+      expect(h.api.captureCalls, hasLength(shots));
     });
 
     test('a shot in flight during a pause ends suspended', () async {
@@ -518,11 +629,7 @@ void main() {
       h = GuidedHarness(evaluate: (path) => quality.future);
       await h.start();
       await h.dwell(0, 20, count: 12, position: a1);
-      final target = h.s.currentTarget!;
-      for (var i = 0; i < 40 && h.api.captureCalls.isEmpty; i++) {
-        h.feed.add(h.poseAt(target.yawDeg, target.pitchDeg, position: a1));
-        await Future<void>.delayed(Duration.zero);
-      }
+      await shootWithoutSettle(h);
       expect(h.s.phase, GuidedPhase.shooting);
 
       h.c.handleLifecycle(AppLifecycleState.paused);
@@ -545,5 +652,35 @@ Future<void> startAndShootMore(GuidedHarness h, int n) async {
   for (var i = 0; i < n; i++) {
     await h.holdOn(h.s.currentTarget!, maxPoses: 40, position: a1);
     await wobbleAt(h, a1);
+  }
+}
+
+/// Holds on the current target until the plugin takes a shot; does not
+/// wait for the shot to end (the evaluator may hold it).
+Future<void> shootWithoutSettle(GuidedHarness h) async {
+  final target = h.s.currentTarget!;
+  final shots = h.api.captureCalls.length;
+  for (var i = 0; i < 40 && h.api.captureCalls.length == shots; i++) {
+    h.feed.add(h.poseAt(target.yawDeg, target.pitchDeg, position: a1));
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+/// Restored frames equal the frames the first session shot.
+void expectSameFrames(List<GuidedFrame> restored, List<GuidedFrame> shot) {
+  expect(restored, hasLength(shot.length));
+  for (var i = 0; i < shot.length; i++) {
+    final r = restored[i], o = shot[i];
+    expect(r.targetIndex, o.targetIndex);
+    expect(r.framePath, o.framePath);
+    expect(r.previewPath, o.previewPath);
+    expect(r.lowQuality, o.lowQuality);
+    expect(
+      [r.k.fx, r.k.fy, r.k.cx, r.k.cy, r.k.width, r.k.height],
+      [o.k.fx, o.k.fy, o.k.cx, o.k.cy, o.k.width, o.k.height],
+    );
+    final a = r.appPose, b = o.appPose;
+    final dot = (a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z).abs();
+    expect(dot, closeTo(1, 1e-9), reason: 'frame $i app pose');
   }
 }
