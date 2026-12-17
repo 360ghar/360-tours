@@ -31,6 +31,7 @@ class AppDeepLinks {
     coordinator = DeepLinkCoordinator(
       currentUser: () => auth.settledUser,
       assetsOf: assetsOf,
+      captureOpen: () => captureOnStack(router),
       perform: (action) {
         // The app widget is gone: navigate nowhere.
         if (isActive != null && !isActive()) return;
@@ -54,6 +55,18 @@ class AppDeepLinks {
   /// Stops following the auth state.
   void dispose() => _auth.removeListener(_onAuthChanged);
 }
+
+/// The routes that run the `pano_capture` plugin session. The plugin has
+/// one session and one preview, so only one of these can be open.
+const captureRoutePaths = {'/capture', '/capture-lab'};
+
+/// True when a capture route ([captureRoutePaths]) is on [router]'s page
+/// stack: the base route or a pushed page, at any depth.
+bool captureOnStack(GoRouter router) => router
+    .routerDelegate
+    .currentConfiguration
+    .matches
+    .any((m) => captureRoutePaths.contains(m.matchedLocation));
 
 void _perform(
   GoRouter router,

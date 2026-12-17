@@ -150,19 +150,12 @@ class _ToursAppState extends ConsumerState<ToursApp> {
     );
     // Deep links (share, viewer, create): app_links is their only owner
     // (FlutterDeepLinkingEnabled / flutter_deeplinking_enabled are false).
-    final appLinks = AppLinks();
-    _links = appLinks.uriLinkStream.listen(_deepLinks.handle);
-    // Cold start: the URI that launched the app only arrives via
-    // getInitialLink, never through the stream — without this the link that
-    // opened the app is silently dropped.
-    appLinks
-        .getInitialLink()
-        .then((uri) {
-          if (uri != null) _deepLinks.handle(uri);
-        })
-        .catchError((Object _) {
-          // No initial URI (normal cold start) — nothing to do.
-        });
+    // The stream is the only source. On a cold start app_links 7.x sends
+    // the link that launched the app to the first listener (iOS replays its
+    // launch links, Android flushes the launch intent in onListen). Do not
+    // also call getInitialLink: it returns the same link, and the app would
+    // handle it twice (two /capture pages for one create link).
+    _links = AppLinks().uriLinkStream.listen(_deepLinks.handle);
   }
 
   Future<void> _openInBrowser(Uri url) async {

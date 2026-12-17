@@ -206,6 +206,59 @@ void main() {
       expect(opened, isEmpty);
     });
 
+    /// Pops the top page; the home list must then show (a stacked second
+    /// capture page would still cover it: `find` skips offstage pages).
+    Future<void> popToHome(WidgetTester tester) async {
+      router().pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(CaptureEntryScreen), findsNothing);
+      expect(find.byType(AssetListScreen), findsOneWidget);
+      expect(captureOnStack(router()), isFalse);
+    }
+
+    testWidgets('one tap delivered twice opens one capture page', (
+      tester,
+    ) async {
+      wire();
+      await pumpApp(tester);
+      await signIn(tester);
+
+      final link = Uri.parse('https://api.360ghar.com/tours/create/42');
+      links.handle(link);
+      links.handle(Uri.parse(link.toString()));
+      final screen = await entry(tester);
+      expect(screen.propertyId, 42);
+      expect(captureOnStack(router()), isTrue);
+      await popToHome(tester);
+    });
+
+    testWidgets('a create link while /capture is open keeps the open capture '
+        'and its property', (tester) async {
+      wire();
+      await pumpApp(tester);
+      await signIn(tester);
+
+      links.handle(Uri.parse('https://api.360ghar.com/tours/create/42'));
+      // No pump: the first push must already count as an open capture.
+      links.handle(Uri.parse('tours360://create/7'));
+      await entry(tester);
+      links.handle(Uri.parse('https://api.360ghar.com/tours/create/9'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final screen = tester.widget<CaptureEntryScreen>(
+        find.byType(CaptureEntryScreen),
+      );
+      expect(screen.propertyId, 42);
+      await popToHome(tester);
+
+      // Closed: a new create link opens capture again.
+      links.handle(Uri.parse('tours360://create/7'));
+      final again = await entry(tester);
+      expect(again.propertyId, 7);
+      expect(opened, isEmpty);
+    });
+
     testWidgets('a viewer link of a tour this device does not own opens the '
         'rebuilt web URL, not the app link', (tester) async {
       wire();

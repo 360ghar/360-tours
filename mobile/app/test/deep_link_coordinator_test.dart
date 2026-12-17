@@ -25,6 +25,8 @@ void main() {
   late List<ScanAsset> owned;
   late List<String> assetLoads;
   late List<DeepLinkAction> actions;
+  late bool captureOpen;
+  late DateTime clock;
   late DeepLinkCoordinator c;
 
   setUp(() {
@@ -32,6 +34,8 @@ void main() {
     owned = [];
     assetLoads = [];
     actions = [];
+    captureOpen = false;
+    clock = DateTime.utc(2026, 12, 17, 9);
     c = DeepLinkCoordinator(
       currentUser: () => signedIn,
       assetsOf: (ownerId) async {
@@ -39,8 +43,13 @@ void main() {
         return owned;
       },
       perform: actions.add,
+      captureOpen: () => captureOpen,
+      now: () => clock,
     );
   });
+
+  /// Moves the fake clock on.
+  void wait(Duration d) => clock = clock.add(d);
 
   group('signed out', () {
     test('a create link waits in pending and runs no action', () async {
@@ -107,6 +116,97 @@ void main() {
         const DeepLinkPush('/capture'),
       ]);
     });
+  });
+
+  group('one tap, two deliveries (app_links stream and a second source)', () {
+    setUp(() => signedIn = user);
+
+    test('the same create link twice pushes /capture once', () async {
+      await c.handle(createLink);
+      wait(const Duration(milliseconds: 40));
+      await c.handle(Uri.parse(createLink.toString()));
+      expect(actions, [const DeepLinkPush('/capture?propertyId=42')]);
+    });
+
+    test('the same link after the repeat window runs again', () async {
+      await c.handle(createLink);
+      wait(DeepLinkCoordinator.repeatWindow);
+      await c.handle(createLink);
+      expect(actions, [
+        const DeepLinkPush('/capture?propertyId=42'),
+        const DeepLinkPush('/capture?propertyId=42'),
+      ]);
+    });
+
+    test('the window counts from the first delivery, not the last', () async {
+      await c.handle(createLink);
+      wait(const Duration(milliseconds: 1500));
+      await c.handle(createLink);
+      wait(const Duration(milliseconds: 600));
+      await c.handle(createLink);
+      expect(actions, hasLength(2));
+    });
+
+    test('a second delivery after the pending link ran does nothing', () async {
+      signedIn = null;
+      await c.handle(createLink);
+      expect(c.pending, createLink);
+      signedIn = user;
+      await c.onAuthChanged(user);
+      wait(const Duration(milliseconds: 100));
+      await c.handle(createLink);
+      expect(actions, [const DeepLinkPush('/capture?propertyId=42')]);
+      expect(c.pending, isNull);
+    });
+
+    test('a different link inside the window still runs', () async {
+      owned = [asset('a1', remoteTourId: 'tour-9')];
+      await c.handle(createLink);
+      await c.handle(Uri.parse('https://api.360ghar.com/tours/view/tour-9'));
+      expect(actions, [
+        const DeepLinkPush('/capture?propertyId=42'),
+        const DeepLinkGo('/asset/a1/view'),
+      ]);
+    });
+  });
+
+  group('a capture is open', () {
+    setUp(() {
+      signedIn = user;
+      captureOpen = true;
+    });
+
+    test('a create link does nothing: the running capture stays', () async {
+      await c.handle(createLink);
+      await c.handle(Uri.parse('tours360://create/7'));
+      expect(actions, isEmpty);
+      expect(c.pending, isNull);
+    });
+
+    test('a pending create link that runs at sign-in does nothing', () async {
+      signedIn = null;
+      await c.handle(createLink);
+      await c.onAuthChanged(user);
+      expect(actions, isEmpty);
+      expect(c.pending, isNull);
+    });
+
+    test('a viewer link of an owned tour still navigates', () async {
+      owned = [asset('a1', remoteTourId: 'tour-9')];
+      await c.handle(Uri.parse('https://api.360ghar.com/tours/view/tour-9'));
+      expect(actions, [const DeepLinkGo('/asset/a1/view')]);
+    });
+
+    test('a create link runs again once the capture closes', () async {
+      await c.handle(createLink);
+      captureOpen = false;
+      await c.handle(Uri.parse('tours360://create/7'));
+      expect(actions, [const DeepLinkPush('/capture?propertyId=7')]);
+    });
+  });
+
+  group('signed in, other links', () {
+    setUp(() => signedIn = user);
 
     test('a viewer link of an owned tour goes to its viewer', () async {
       owned = [

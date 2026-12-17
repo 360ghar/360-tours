@@ -66,24 +66,55 @@ class DeepLinkOpenBrowser extends DeepLinkAction {
 ///
 /// A link that arrives with no signed-in user waits in [pending] (the last
 /// link wins) and runs when [onAuthChanged] gets a user.
+///
+/// Two guards keep a create link from stacking capture pages. The guided
+/// capture has one controller and one native preview, so a second capture
+/// page is not independent:
+///
+/// * the same link again within [repeatWindow] of its first delivery is a
+///   second delivery of one tap, and does nothing;
+/// * a create link while [captureOpen] is true does nothing: the running
+///   capture keeps its session and its property.
 class DeepLinkCoordinator {
   DeepLinkCoordinator({
     required this._currentUser,
     required this._assetsOf,
     required this._perform,
-  });
+    bool Function()? captureOpen,
+    DateTime Function()? now,
+  }) : _captureOpen = captureOpen ?? _never,
+       _now = now ?? DateTime.now;
+
+  /// A link equal to the last handled link within this time does nothing.
+  static const repeatWindow = Duration(seconds: 2);
 
   final AppUser? Function() _currentUser;
   final Future<List<ScanAsset>> Function(String ownerId) _assetsOf;
   final void Function(DeepLinkAction action) _perform;
+  final bool Function() _captureOpen;
+  final DateTime Function() _now;
 
   Uri? _pending;
+  Uri? _lastUri;
+  DateTime? _lastAt;
 
   /// The link that waits for a signed-in user, or null.
   Uri? get pending => _pending;
 
-  /// Handles [uri]. A link the app does not handle does nothing.
-  Future<void> handle(Uri uri) => _run(uri, _currentUser());
+  /// Handles [uri]. A link the app does not handle does nothing; nor does a
+  /// repeat of the last link within [repeatWindow].
+  Future<void> handle(Uri uri) {
+    final at = _now();
+    final lastAt = _lastAt;
+    if (uri == _lastUri &&
+        lastAt != null &&
+        at.difference(lastAt) < repeatWindow) {
+      return Future.value();
+    }
+    _lastUri = uri;
+    _lastAt = at;
+    return _run(uri, _currentUser());
+  }
 
   /// Runs the pending link when [user] is signed in. A null [user] keeps it.
   Future<void> onAuthChanged(AppUser? user) async {
@@ -103,6 +134,9 @@ class DeepLinkCoordinator {
     }
     switch (intent) {
       case CreateTourIntent():
+        // A capture is open: keep it. A second page would share its
+        // controller and its preview, and would not change its property.
+        if (_captureOpen()) return;
         // The capture flow checks the property against the user's list.
         _perform(DeepLinkPush(deepLinkLocation(intent)));
       case OpenAssetIntent(:final ref, :final toViewer):
@@ -122,3 +156,5 @@ class DeepLinkCoordinator {
     }
   }
 }
+
+bool _never() => false;
