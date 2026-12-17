@@ -72,6 +72,20 @@ class CaptureSessionStore {
   /// Removes the guided record (the session files stay).
   Future<void> clearGuided() => _store.delete(_collection, activeGuidedId);
 
+  /// The `sessionDir` of the guided record, read raw: an unreadable record
+  /// still keeps its folder from the orphan sweep. Null when there is no
+  /// record or it names no folder.
+  Future<String?> guidedSessionDir() async {
+    final all = await _store.readAll(_collection);
+    for (final e in all) {
+      final dir = e['sessionDir'];
+      if (e['id'] == activeGuidedId && dir is String && dir.isNotEmpty) {
+        return dir;
+      }
+    }
+    return null;
+  }
+
   /// True when every persisted frame file still exists (a wiped app-data
   /// directory makes a session unrecoverable even though the JSON survives).
   static bool framesIntact(CaptureSession session) =>

@@ -297,6 +297,50 @@ void main() {
     });
   });
 
+  group('sweepOrphanedCaptures and guided sessions', () {
+    test(
+      'keeps a folder named by captureLogDir and the active_guided folder',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('sweep_g');
+        addTearDown(() => dir.delete(recursive: true));
+        Directory session(String name) {
+          final d = Directory('${dir.path}/captures/$name')
+            ..createSync(recursive: true);
+          File('${d.path}/frames/0000.jpg')
+            ..createSync(recursive: true)
+            ..writeAsBytesSync([1]);
+          return d;
+        }
+
+        final saved = session('7777');
+        final active = session('8888');
+        final orphan = session('9999');
+        final store = LocalStore(dir);
+        await store.upsert('assets', {
+          'id': 'a1',
+          'ownerId': 'u1',
+          'name': 'n',
+          'type': 'pano360',
+          'status': 'ready',
+          'createdAt': DateTime(2026, 7, 23).toIso8601String(),
+          'captureLogDir': saved.path,
+        });
+        // The guided record is read raw: an unreadable record (no mode)
+        // still keeps its folder.
+        await store.upsert('capture_sessions', {
+          'id': 'active_guided',
+          'sessionDir': active.path,
+        });
+
+        await sweepOrphanedCaptures(store: store, docsDir: dir);
+
+        expect(saved.existsSync(), isTrue);
+        expect(active.existsSync(), isTrue);
+        expect(orphan.existsSync(), isFalse);
+      },
+    );
+  });
+
   group('sweepOrphanedCaptures and set-aside data', () {
     test('keeps frames that a quarantined record owns', () async {
       final dir = await Directory.systemTemp.createTemp('sweep_q');

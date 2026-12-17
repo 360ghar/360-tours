@@ -7,6 +7,8 @@ import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
 import '../../../core/storage/local_store.dart';
 import '../../../core/upload/upload_queue.dart';
+import '../data/capture_references.dart';
+import '../data/capture_session_store.dart';
 import '../domain/stitching/stitcher_service.dart';
 
 /// Retry only when the original frames still exist and no panorama was saved.
@@ -61,7 +63,11 @@ Future<String?> retryStitch({
   }
 }
 
-/// Cloud re-stitching needs saved frames. Recent folders may still be in use.
+/// Deletes capture session folders that no saved record owns, older than
+/// [maxAge] (recent folders may still be in use). A folder is owned when a
+/// record names it or a file under it ([referencedCapturePaths]: frames for
+/// the cloud re-stitch, panoramas, a guided asset's `captureLogDir`), or when
+/// it is the folder of the guided session record (`active_guided`).
 Future<void> sweepOrphanedCaptures({
   required LocalStore store,
   Directory? docsDir,
@@ -73,42 +79,10 @@ Future<void> sweepOrphanedCaptures({
   // A collection file set aside as corrupt may still hold records that name
   // these folders, and nothing can read it yet: delete nothing until it is
   // restored or removed.
-  await for (final e in root.list()) {
-    final name = e.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? '';
-    if (e is File &&
-        (name.startsWith('assets.json.corrupt-') ||
-            name.startsWith('rooms.json.corrupt-'))) {
-      return;
-    }
-  }
-  // Records the app set aside (unreadable now, restorable later) still own
-  // their files, like live ones.
-  Iterable<Map<String, dynamic>> held(List<Map<String, dynamic>> entries) => [
-    for (final entry in entries)
-      if (entry['record'] is Map)
-        Map<String, dynamic>.from(entry['record'] as Map),
-  ];
-  final assetRecords = [
-    ...await store.readAll('assets'),
-    ...held(await store.readAll('assets_quarantine')),
-  ];
-  final roomRecords = [
-    ...await store.readAll('rooms'),
-    ...held(await store.readAll('rooms_quarantine')),
-  ];
-  final referenced = <String>{
-    for (final a in assetRecords) ...[
-      if (a['panoramaPath'] is String) a['panoramaPath'] as String,
-      if (a['thumbnailPath'] is String) a['thumbnailPath'] as String,
-      // Read defensively: a quarantined record may hold anything, and one bad
-      // record must not stop the cleanup.
-      if (a['framePaths'] case final List frames)
-        for (final f in frames)
-          if (f is String) f,
-    ],
-    for (final r in roomRecords)
-      if (r['panoramaPath'] is String) r['panoramaPath'] as String,
-  };
+  if (hasSetAsideCollections(root)) return;
+  final referenced = await referencedCapturePaths(store);
+  final guided = await CaptureSessionStore(store).guidedSessionDir();
+  if (guided != null) referenced.add(guided);
   final now = DateTime.now();
   await for (final entry in captures.list()) {
     if (entry is! Directory) continue;
@@ -122,10 +96,9 @@ Future<void> sweepOrphanedCaptures({
           ? DateTime.fromMillisecondsSinceEpoch(nameTs)
           : entry.statSync().modified;
       if (now.difference(created) < maxAge) continue;
-      final dirPath = '${entry.path}/';
-      if (referenced.any((p) => p.startsWith(dirPath))) continue;
+      if (isFolderOwned(entry.path, referenced)) continue;
       await entry.delete(recursive: true);
-      debugPrint('sweepOrphanedCaptures: deleted $dirPath');
+      debugPrint('sweepOrphanedCaptures: deleted ${entry.path}/');
     } catch (e) {
       debugPrint('sweepOrphanedCaptures: skipped ${entry.path}: $e');
     }
