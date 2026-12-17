@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import 'package:tours360/core/router.dart';
 import 'package:tours360/features/assets/presentation/asset_list_screen.dart';
 import 'package:tours360/features/auth/presentation/sign_in_screen.dart';
 import 'package:tours360/features/capture/presentation/capture_entry_screen.dart';
+import 'package:tours360/features/capture/presentation/capture_screen.dart';
 import 'package:tours360/features/capture/presentation/widgets/mode_picker_sheet.dart';
 import 'package:tours360/l10n/app_localizations.dart';
 
@@ -30,8 +32,18 @@ void main() {
   late StreamController<AppUser?> authEvents;
   late FakeAuthRepository auth;
   late ProviderContainer container;
+  late List<String> permissionCalls;
+  const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
 
   setUp(() {
+    // Records any permission request (the legacy screen asks for the camera).
+    permissionCalls = [];
+    TestWidgetsFlutterBinding.ensureInitialized();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(permissions, (call) async {
+          permissionCalls.add(call.method);
+          return call.method == 'requestPermissions' ? <int, int>{} : 0;
+        });
     f = CaptureEntryFakes();
     authEvents = StreamController<AppUser?>.broadcast();
     auth = FakeAuthRepository(events: authEvents.stream);
@@ -46,6 +58,8 @@ void main() {
   });
 
   tearDown(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(permissions, null);
     container.dispose();
     await authEvents.close();
     f.dispose();
@@ -76,12 +90,16 @@ void main() {
   }
 
   /// The entry screen of the route, after its picker shows (the entry's
-  /// async work has settled).
+  /// async work has settled). Nothing starts: no plugin session, no legacy
+  /// screen, no permission request.
   Future<CaptureEntryScreen> entry(WidgetTester tester) async {
     await pumpUntil(
       tester,
       () => find.byType(ModePickerSheet).evaluate().isNotEmpty,
     );
+    expect(f.api.started, isEmpty);
+    expect(find.byType(CaptureScreen), findsNothing);
+    expect(permissionCalls, isEmpty);
     return tester.widget<CaptureEntryScreen>(find.byType(CaptureEntryScreen));
   }
 
