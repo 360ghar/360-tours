@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +69,7 @@ Future<void> main() async {
     enqueueRoom: queue.enqueueRoom,
     remoteDelete: (a) => api.deleteTour(a.remoteTourId!),
     remoteDeleteScene: api.deleteScene,
+    capturesRoot: Directory('${docs.path}/captures'),
   );
   auth = SupabaseAuthRepository(Supabase.instance.client, api);
   final share = ApiShareRepository(api, saveAsset: assets.saveAsset);
