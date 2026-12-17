@@ -475,6 +475,8 @@ Z gate results (T10, 2026-12-17, at commit `88fd7ee` plus the Z docs; Flutter 3.
 | `app/`: `flutter build ios --simulator --debug` | pass; `Runner.app/hi.lproj/InfoPlist.strings` exists |
 | `app/`: `flutter build ios --debug --no-codesign` | pass |
 | `app/`: `flutter build apk --debug` | FAIL at `:app:checkDebugAarMetadata`: "Dependency ':permission_handler_android' requires libraries and applications that depend on it to compile against version 37 or later of the Android APIs. :app is currently compiled against android-36." Same as T8 and T9; TD-026 |
+
+Review-fix gate results (2026-12-17, at commit `308f668`, after the fixes F2 `dd3f4ef`, F1 and F3 `28afe59`, F4 `308f668`; logs `fix_*.log` in the lane scratch folder): `app/` `flutter analyze` pass ("No issues found!"); `app/` `flutter test` pass, 798 passed, 3 skipped (the same three PERF tests); `app/packages/pano_capture` `flutter analyze` pass and `flutter test` pass, 8 passed; `mobile/` `./scripts/check_docs_harness.sh` pass; `dart run scripts/check_architecture.dart` pass (114 files, the same 8 soft-limit warnings); `flutter build ios --simulator --debug` pass; `flutter build ios --debug --no-codesign` pass. The APK build is not a lane gate and did not run (TD-026).
 | `git diff 2bab39d -- mobile/AGENTS.md` | empty (`AGENTS.md` did not grow) |
 
 NOT-RUN at the end of the lane, with the reason: every item of "NOT-RUN checks" above (no device is attached; ARKit and the camera do not run in the simulator; no Hindi reviewer; the M5 gate is not this lane's), plus the `ws7-store-readiness.md` NOT-RUN checks. The PERF timing and the seed evaluation ran in S1 and were not run again in Z (local measurements, not gates).
