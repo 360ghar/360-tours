@@ -110,6 +110,8 @@ Future<void> main() async {
         shareRepositoryProvider.overrideWithValue(share),
         backendApiProvider.overrideWithValue(api),
         uploadQueueProvider.overrideWithValue(queue),
+        documentsDirProvider.overrideWithValue(docs),
+        localStoreProvider.overrideWithValue(store),
       ],
       child: const ToursApp(),
     ),

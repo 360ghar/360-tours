@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../../../core/storage/local_store.dart';
 import '../domain/capture_session.dart';
+import '../domain/guided_session.dart';
 
 /// Persists the single active [CaptureSession] as lightweight JSON metadata
 /// in the shared [LocalStore] (image bytes never touch the store — frames
@@ -11,6 +12,10 @@ class CaptureSessionStore {
 
   static const _collection = 'capture_sessions';
   static const _activeId = 'active';
+
+  /// Id of the guided capture record ([GuidedSessionRecord]). It is separate
+  /// from the legacy [_activeId] record.
+  static const activeGuidedId = 'active_guided';
 
   final LocalStore _store;
 
@@ -37,6 +42,35 @@ class CaptureSessionStore {
 
   /// Removes the active session record.
   Future<void> clear() => _store.delete(_collection, _activeId);
+
+  /// The guided capture record, or null when none exists. Throws
+  /// [FormatException] when a record exists but cannot be read
+  /// ([GuidedSessionRecord.fromJson] returns null or throws); the caller
+  /// clears it and tells the user.
+  Future<GuidedSessionRecord?> loadGuided() async {
+    final all = await _store.readAll(_collection);
+    final match = all
+        .where((e) => e['id'] == activeGuidedId)
+        .map(Map<String, dynamic>.from)
+        .firstOrNull;
+    if (match == null) return null;
+    GuidedSessionRecord? record;
+    try {
+      record = GuidedSessionRecord.fromJson(match);
+    } on Object catch (e) {
+      throw FormatException('guided session record is unreadable: $e');
+    }
+    if (record == null) {
+      throw const FormatException('guided session record is unreadable');
+    }
+    return record;
+  }
+
+  Future<void> saveGuided(GuidedSessionRecord record) =>
+      _store.upsert(_collection, {...record.toJson(), 'id': activeGuidedId});
+
+  /// Removes the guided record (the session files stay).
+  Future<void> clearGuided() => _store.delete(_collection, activeGuidedId);
 
   /// True when every persisted frame file still exists (a wiped app-data
   /// directory makes a session unrecoverable even though the JSON survives).
