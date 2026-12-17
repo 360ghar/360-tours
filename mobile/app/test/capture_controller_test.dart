@@ -20,6 +20,9 @@ class _FakeStitcher extends StitcherService {
   final String outDir;
   final bool fail;
 
+  /// Number of [stitch] calls.
+  int calls = 0;
+
   @override
   Future<StitchResult> stitch({
     required List<String> framePaths,
@@ -31,6 +34,7 @@ class _FakeStitcher extends StitcherService {
     int? blendWidth,
     int? blendHeight,
   }) async {
+    calls++;
     if (fail) throw StateError('stitch boom');
     final pano = '$outDir/panorama.jpg';
     await File(pano).writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
@@ -206,6 +210,25 @@ void main() {
       expect(error, contains('Stitching failed'));
       expect(error, contains('stitch boom'));
       expect((await repo.getAsset('a1'))!.status, AssetStatus.failed);
+    });
+
+    test('refuses a guided asset: no stitch, no save, no upload', () async {
+      final guided = failedAsset().copyWith(
+        captureLogDir: '${dir.path}/captures/1',
+      );
+      await repo.saveAsset(guided);
+      final stitcher = _FakeStitcher(outDir: '${dir.path}/out');
+      final error = await retryStitch(
+        asset: guided,
+        assets: repo,
+        queue: queue,
+        outDir: '${dir.path}/out',
+        stitcher: stitcher,
+      );
+      expect(error, isNotNull);
+      expect(stitcher.calls, 0);
+      expect(await store.readAll('assets'), [guided.toJson()]);
+      expect(await store.readAll('upload_queue'), isEmpty);
     });
 
     test('refuses an asset without captured frames', () async {

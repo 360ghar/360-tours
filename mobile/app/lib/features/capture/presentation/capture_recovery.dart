@@ -11,6 +11,13 @@ import '../domain/stitching/stitcher_service.dart';
 
 /// Retry only when the original frames still exist and no panorama was saved.
 /// Returns a displayable error, or null on success.
+///
+/// A guided asset ([ScanAsset.captureLogDir] set) is refused at once and
+/// nothing changes: the legacy ladder would stitch its sensor-native frames
+/// with informational orientations. It is saved only after its preview
+/// stitch passed, so it always has a panorama (`ws1-m1-1-capture-ux.md`,
+/// Decision Log "no stitch retry for guided assets"). No screen calls this
+/// function yet (`tech-debt-tracker.md` TD-025).
 Future<String?> retryStitch({
   required ScanAsset asset,
   required AssetRepository assets,
@@ -19,6 +26,10 @@ Future<String?> retryStitch({
   bool preferDevice = true,
   StitcherService stitcher = const StitcherService(),
 }) async {
+  if (asset.captureLogDir != null) {
+    return 'A guided capture cannot be stitched again — delete this scan '
+        'and re-capture';
+  }
   if (asset.framePaths.isEmpty) {
     return 'No captured frames to stitch — delete this scan and re-capture';
   }
