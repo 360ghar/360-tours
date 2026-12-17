@@ -13,7 +13,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `models/api_dtos.dart` | Typed response DTOs (`CursorPage`, `TourDto`, `HotspotDto`, `PresignedUploadDto`, `AiJobSnapshotDto`, ...) |
 | `models/models.dart` | Shared domain models |
 | `models/wire_enums.dart` | Generated wire enums (`tool/gen_enums.py`); an unknown value reads as null |
-| `providers.dart` | DI seams |
+| `providers.dart` | DI seams (also `documentsDirProvider`, `localStoreProvider`, overridden in `main.dart`) |
 | `repositories/repositories.dart` | Auth/Asset/Share contracts |
 | `router.dart` | go_router |
 | `storage/local_store.dart` | JSON collections on disk, quarantine and restore |
@@ -31,7 +31,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | analytics | presentation | Uses `assetProvider` |
 | assets | data, presentation | `asset_providers.dart` shared; local repository |
 | auth | data, presentation | Supabase |
-| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool); plugin providers (`data/pano_capture_provider.dart`: `panoCaptureProvider`, `captureCapabilityProvider`); guided capture domain (K and profile from K, guided plan with the nadir last, pose maths, preview projector, aim tracker, pivot monitor, auto-shutter, coverage grid, capture modes and block reasons, guided session record, capture log decode) and the mode store (`data/capture_mode_store.dart`, no default mode); M1.2 preview stitch (`domain/stitching/`: `basisFromLogQuat`, per-frame-K blend `panorama_blending_k.dart`, `preview_stitcher.dart` `runPreviewStitch` at 4096×2048 in an isolate, `overlap_residual.dart` `checkOverlaps` with weak targets) |
+| capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool); plugin providers (`data/pano_capture_provider.dart`: `panoCaptureProvider`, `captureCapabilityProvider`); guided capture domain (K and profile from K, guided plan with the nadir last, pose maths, preview projector, aim tracker, pivot monitor, auto-shutter, coverage grid, capture modes and block reasons, guided session record, capture log decode) and the mode store (`data/capture_mode_store.dart`, no default mode); M1.2 preview stitch (`domain/stitching/`: `basisFromLogQuat`, per-frame-K blend `panorama_blending_k.dart`, `preview_stitcher.dart` `runPreviewStitch` at 4096×2048 in an isolate, `overlap_residual.dart` `checkOverlaps` with weak targets); guided capture controller (`presentation/guided_capture_controller.dart` with `guided_capture_state.dart`, `guided_run.dart`, `guided_aim.dart`, `guided_frames.dart`, `guided_save.dart`: plugin session, auto-shutter, lock, quality gate on the preview, `session.json` per frame, preview stitch and re-shoot in the same session, save to a tour or room and upload) and its providers (`data/capture_providers.dart`: captures root, session store, quality evaluator, stitch runner) |
 | lidar | presentation | RoomPlan UI |
 | settings | domain, presentation | Processing preference, app language (`locale_preference.dart`, `AppLanguage`) |
 | share | data, domain, presentation | Embed + API share |
@@ -73,6 +73,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `pose_replay_test.dart`, `support/pose_replay.dart`, `fixtures/capture_replay/` | Pose replay generator and reader; the committed Precise fixture equals the generator output |
 | `log_basis_test.dart`, `panorama_blending_k_test.dart` | Log pose to stitcher basis (hand-checked anchors, no renderer); per-frame-K blend: culling equals a brute-force blend, parity with the legacy blend |
 | `overlap_residual_test.dart`, `preview_stitch_test.dart`, `support/synthetic_capture.dart` | Residual threshold calibration (true poses, 1–2° error, offset frame, missing frame); preview stitch end to end on a small canvas |
+| `guided_capture_controller_test.dart`, `guided_capture_save_test.dart`, `support/guided_capture_harness.dart` | Guided capture controller with the fake plugin and pose replay: one frame per target, lock first, `session.json` per frame, pivot block, step-back, reject and hysteresis, Quick, stitch failure and retry; re-shoot in the same session, tour and room save, save retry |
 | `preview_stitch_perf_test.dart`, `preview_stitch_seed_eval_test.dart` | PERF only: stitch time of both modes, calibration at preview sizes, backend seed evaluation |
 | `pose_conversion_test.dart` | ARKit / CoreMotion pose to log convention, yaw and pitch |
 | `pano_frame_mapping_test.dart` | Plugin messages to capture log frames |
