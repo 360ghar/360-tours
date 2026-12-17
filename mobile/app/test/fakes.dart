@@ -110,8 +110,18 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<AppUser> signInWithGoogle() => throw UnimplementedError();
 
+  /// Number of [signOut] calls.
+  int signOutCalls = 0;
+
+  /// Thrown by [signOut] when set (after the call is counted).
+  Object? signOutError;
+
   @override
-  Future<void> signOut() async {}
+  Future<void> signOut() async {
+    signOutCalls++;
+    final error = signOutError;
+    if (error != null) throw error;
+  }
 }
 
 /// Scriptable [BackendApi]: records every call and answers with typed DTOs.
@@ -166,6 +176,26 @@ class FakeBackendApi extends BackendApi {
   Object? tourError;
   Object? sceneError;
   Object? uploadError;
+
+  /// Thrown by `deleteMyAccount` when set (after the call is recorded).
+  Object? deleteAccountError;
+
+  /// Completes `deleteMyAccount` when set; the call waits for it.
+  Completer<void>? deleteAccountGate;
+
+  @override
+  Future<void> deleteMyAccount() async {
+    calls.add('deleteMyAccount');
+    final gate = deleteAccountGate;
+    if (gate != null) await gate.future;
+    final error = deleteAccountError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> deleteTour(String tourId) async {
+    calls.add('deleteTour:$tourId');
+  }
 
   @override
   Future<TourDto> createTour({
