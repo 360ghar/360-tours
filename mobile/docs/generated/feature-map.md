@@ -21,6 +21,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `app_deep_links.dart` | Wires the coordinator to the router and its auth state (used by `main.dart` and the router test) |
 | `storage/local_store.dart` | JSON collections on disk, quarantine and restore |
 | `storage/account_caches.dart` | Empties the image caches on sign-out |
+| `permissions/permission_rationale.dart` | `PermissionGate` over `permission_handler`; `requestCameraWithRationale` (Android: rationale dialog before the system prompt) |
 | `theme/app_theme.dart` | Theme + colors |
 | `upload/upload_queue.dart` | Resumable publish pipeline (queue, enqueue, failure handling) |
 | `upload/upload_pipelines.dart` | Asset and room job steps (part of `upload_queue.dart`) |
@@ -36,7 +37,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | auth | data, presentation | Supabase |
 | capture | data, domain, presentation | Orientation, targets, stitch, controller, overlay, review sheet (`widgets/capture_review_sheet.dart`, property preselect), error text (`widgets/capture_error_text.dart`); capture log v1 model, pose conversion, Capture lab (`/capture-lab`, dev tool); plugin providers (`data/pano_capture_provider.dart`: `panoCaptureProvider`, `captureCapabilityProvider`); guided capture domain (K and profile from K, guided plan with the nadir last, pose maths, preview projector, aim tracker, pivot monitor, auto-shutter, coverage grid, capture modes and block reasons, guided session record, capture log decode) and the mode store (`data/capture_mode_store.dart`, no default mode); M1.2 preview stitch (`domain/stitching/`: `basisFromLogQuat`, per-frame-K blend `panorama_blending_k.dart`, `preview_stitcher.dart` `runPreviewStitch` at 4096×2048 in an isolate, `overlap_residual.dart` `checkOverlaps` with weak targets); guided capture controller (`presentation/guided_capture_controller.dart` with `guided_capture_state.dart`, `guided_run.dart`, `guided_aim.dart`, `guided_frames.dart`, `guided_save.dart`: plugin session, auto-shutter, lock, quality gate on the preview, `session.json` per frame, preview stitch and re-shoot in the same session, save to a tour or room and upload) and its providers (`data/capture_providers.dart`: captures root, session store, quality evaluator, stitch runner, guided kill switch `guidedCaptureEnabledProvider`, first-shot settle time); `/capture` entry (`presentation/capture_entry_screen.dart`: legacy screen when the kill switch is off, the capability is unknown or no mode runs; else the resume offer, then the stored mode with a "Change" chip or the mode picker `widgets/mode_picker_sheet.dart`, no default mode); guided capture screen (`presentation/guided_capture_screen.dart`: preview `widgets/guided_preview.dart`, world-fixed dots `widgets/world_target_overlay.dart`, `widgets/coverage_sphere.dart`, `widgets/pivot_ring.dart` (Precise), status and lock lines `widgets/guided_text.dart`, controls, step-back and re-anchor cards, results and re-shoot `widgets/guided_results_sheet.dart`, then the review sheet) |
 | lidar | presentation | RoomPlan UI |
-| settings | domain, presentation | Processing preference, app language (`locale_preference.dart`, `AppLanguage`) |
+| settings | data, domain, presentation | Processing preference, app language (`locale_preference.dart`, `AppLanguage`), account deletion (`/settings/delete-account`: `DELETE /users/me`, then `LocalAccountPurge` and sign-out) |
 | share | data, domain, presentation | Embed + API share |
 | tours | presentation | rooms, hotspots, floor plan |
 | viewer | presentation | WebView of the web app's `/embed/{tourId}` page (one mode; legacy `view3d` deep links open it too) |
@@ -107,6 +108,10 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `l10n_test.dart` | ARB keys, placeholders, Devanagari, generated class in sync |
 | `locale_preference_test.dart` | `AppLanguage` wire values, stored choice |
 | `settings_language_test.dart` | Language setting switches the UI to Hindi and back |
+| `account_deletion_test.dart` | Local purge with real files (the owner's records and files go; another account, folders outside the captures root and owned folders stay); controller order: DELETE, purge, done, sign-out; 503 keeps all; a closed screen still purges |
+| `account_deletion_screen_test.dart` | Deletion text (no promise on published tours), confirm and cancel, progress, 503 and retry, Hindi; Settings entry when signed in; the route in the app router |
+| `permission_strings_test.dart` | Six iOS usage keys in English and Hindi, `CFBundleLocalizations`, the `hi` variant group; Android rationale strings equal the ARB texts; no manifest permission |
+| `permission_rationale_test.dart` | Camera rationale on Android (Continue, Not now, granted, restricted), none on iOS, Hindi, the legacy capture screen |
 | `capture_review_sheet_test.dart` | Review sheet text (en, hi), save, property preselect |
 | `capture_error_text_test.dart` | Capture error kinds and resume failure to en and hi text |
 | `support/l10n_app.dart` | `localizedApp` test wrapper (delegates, locale) |

@@ -59,6 +59,7 @@ Source of truth for the wire contract: the backend's `docs/openapi.json` and `co
 | Method | HTTP |
 |--------|------|
 | `getAuthConfig` | `GET /auth/config` (public) |
+| `deleteMyAccount` | `DELETE /users/me`: 204, or 503 with `Retry-After` (the account is then unchanged). Deletes the shared 360ghar account; tours stay on the server. After a 204 the app makes no backend call. |
 
 ## Not used by this client
 
