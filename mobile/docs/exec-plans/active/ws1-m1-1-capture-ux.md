@@ -460,7 +460,7 @@ Z gate results (T10, 2026-12-17, at commit `88fd7ee` plus the Z docs; Flutter 3.
 |------|--------|
 | `app/`: `flutter pub get` | pass (no change to `pubspec.lock`) |
 | `app/`: `flutter analyze` | pass, "No issues found!" |
-| `app/`: `flutter test` | pass, 773 passed, 3 skipped (the two PERF tests and the seed evaluation) |
+| `app/`: `flutter test` | pass, 773 passed, 3 skipped (`preview_stitch_perf_test`, `preview_stitch_seed_eval_test` and the legacy `stitcher_perf_test`; each runs only with `--dart-define=PERF=true`) |
 | `app/packages/pano_capture`: `flutter analyze` | pass, "No issues found!" |
 | `app/packages/pano_capture`: `flutter test` | pass, 8 passed |
 | `app/`: `flutter gen-l10n` | pass; `git status --porcelain lib/l10n` prints nothing |

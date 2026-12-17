@@ -100,7 +100,11 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 
 **Upload.** One rule at all three decision points of the queue: `asset.captureLogDir != null` → no cloud stitch. `enqueue` writes `cloudStitch: false` for a new job; an existing done job resumes at `publish` (never at `uploadFrames` or `requestStitch`); `publish` ignores `job['cloudStitch']` for such an asset. The legacy cloud stitch sends frame URLs without poses and could replace a good scene with a wrong one. `retryStitch` refuses a guided asset (TD-025).
 
-**Folder deletes.** A session folder is deleted only when, after normalisation, it is a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`), no record owns it, and no set-aside collection file (`assets.json.corrupt-*`, `rooms.json.corrupt-*`) exists. `LocalAssetRepository(capturesRoot:)` (`main.dart` passes `<docs>/captures`) deletes, for an asset: its files, each room panorama, the session folder of a guided room panorama, and `captureLogDir`. Without `capturesRoot` it deletes no folder. `discard()` never deletes an owned folder; it only clears the record.
+**Folder deletes.** Every recursive delete of a session folder needs, after normalisation, a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`). The other guards depend on the path:
+
+- Asset delete: `LocalAssetRepository(capturesRoot:)` (`main.dart` passes `<docs>/captures`) first removes the asset, its rooms and its upload jobs, then deletes the asset files, each room panorama, the session folder of a guided room panorama, and `captureLogDir`. It has no ownership check: the deleted records were the owners. Without `capturesRoot` it deletes no folder (the orphan sweep removes it later).
+- Launch check (step 4) and `discard()`: the folder must also have no owner (`isFolderOwned`), and no set-aside collection file (`assets.json.corrupt-*`, `rooms.json.corrupt-*`) may exist. Else only the record is cleared.
+- Account purge (guided folder): the same guards as `discard()`, checked after the owner's assets are deleted.
 
 **Orphan sweep.** `sweepOrphanedCaptures` (`capture_recovery.dart`) runs at app start. It deletes capture folders older than 24 h that no record names, and deletes nothing while a set-aside collection file exists. It keeps a folder named by `captureLogDir` and the folder of the `active_guided` record.
 
