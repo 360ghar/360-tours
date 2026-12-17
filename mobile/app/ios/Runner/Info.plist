@@ -14,6 +14,11 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>hi</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>360 Tours</string>
 	<key>CFBundlePackageType</key>
@@ -32,8 +37,12 @@
 	<string>360 Tours uses the camera to scan rooms with LiDAR and capture 360° photos for virtual tours.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>360 Tours uses motion data to track your device while scanning rooms.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>360 Tours opens your photo library so you can add 360° photos to a tour.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>360 Tours saves captured panoramas and room scans to your photo library.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>360 Tours uses your location at the start of a capture to place the tour on the property map.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>360 Tours connects to your Insta360 camera over its local WiFi hotspot.</string>
 	<key>UIApplicationSceneManifest</key>

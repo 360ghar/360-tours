@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/permissions/permission_rationale.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
@@ -64,9 +65,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
   }
 
   Future<void> _start() async {
-    final status = await Permission.camera.request();
+    final granted = await requestCameraWithRationale(
+        context, ref.read(permissionGateProvider));
     if (!mounted) return;
-    if (!status.isGranted) {
+    if (!granted) {
       setState(() => _permissionDenied = true);
       return;
     }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Permission rationale texts (ExecPlan ws7-store-readiness.md, W2). Each
+     text equals its ARB key in lib/l10n/app_en.arb (permissionCameraRationale,
+     permissionPhotosRationale, permissionLocationRationale);
+     test/permission_strings_test.dart checks it. The app shows the ARB text
+     in its rationale dialog. -->
+<resources>
+    <string name="permission_camera_rationale">360 Tours uses the camera to take 360° photos of rooms for virtual tours.</string>
+    <string name="permission_photos_rationale">360 Tours uses your photo library to add your 360° photos to a tour and to save panoramas.</string>
+    <string name="permission_location_rationale">360 Tours uses your location at the start of a capture to place the tour on the property map.</string>
+</resources>
