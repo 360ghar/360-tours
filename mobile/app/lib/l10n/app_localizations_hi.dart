@@ -425,7 +425,20 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get guidedResultsHint =>
-      'कमज़ोर फ़ोटो अपने पास की फ़ोटो से ठीक से नहीं मिलतीं। कमरे में रहते हुए ही इन्हें फिर से लें।';
+      'कमज़ोर फ़ोटो से कमरे में खाली जगह रह जाती है, या वे पास की फ़ोटो से नहीं जुड़तीं। कमरे में रहते हुए ही इन्हें फिर से लें।';
+
+  @override
+  String guidedResultsAdvice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count फ़ोटो शायद पास की फ़ोटो से ठीक से न मिलें। कमरे में रहते हुए इन्हें फिर से ले सकते हैं, या जारी रखें।',
+      one:
+          '1 फ़ोटो शायद पास की फ़ोटो से ठीक से न मिले। कमरे में रहते हुए इसे फिर से ले सकते हैं, या जारी रखें।',
+    );
+    return '$_temp0';
+  }
 
   @override
   String guidedResultsReshoot(int count) {

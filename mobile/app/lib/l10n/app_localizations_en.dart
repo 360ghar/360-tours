@@ -426,7 +426,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guidedResultsHint =>
-      'Weak photos do not line up well with the photos next to them. Re-shoot them while you are still in the room.';
+      'Weak photos leave a gap or do not overlap the photos next to them. Re-shoot them while you are still in the room.';
+
+  @override
+  String guidedResultsAdvice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count photos may not line up exactly with the photos next to them. You can re-shoot them while you are still in the room, or continue.',
+      one:
+          '1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String guidedResultsReshoot(int count) {

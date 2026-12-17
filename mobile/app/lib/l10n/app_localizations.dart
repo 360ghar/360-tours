@@ -728,7 +728,7 @@ abstract class AppLocalizations {
   /// **'{percent}% of the room is covered'**
   String guidedResultsCoverage(int percent);
 
-  /// Photos that the overlap check flags.
+  /// Photos that leave a gap or overlap no other photo (WeakReason coverage or isolated). The residual reason is advice: guidedResultsAdvice.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =0{No weak photos} =1{1 weak photo} other{{count} weak photos}}'**
@@ -743,8 +743,14 @@ abstract class AppLocalizations {
   /// No description provided for @guidedResultsHint.
   ///
   /// In en, this message translates to:
-  /// **'Weak photos do not line up well with the photos next to them. Re-shoot them while you are still in the room.'**
+  /// **'Weak photos leave a gap or do not overlap the photos next to them. Re-shoot them while you are still in the room.'**
   String get guidedResultsHint;
+
+  /// Photos that only the overlap residual flags (WeakReason residual). The check can be wrong, so this is advice, not a weak photo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.} other{{count} photos may not line up exactly with the photos next to them. You can re-shoot them while you are still in the room, or continue.}}'**
+  String guidedResultsAdvice(int count);
 
   /// No description provided for @guidedResultsReshoot.
   ///

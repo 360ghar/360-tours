@@ -285,7 +285,7 @@
   },
   "guidedResultsWeak": "{count, plural, =0{No weak photos} =1{1 weak photo} other{{count} weak photos}}",
   "@guidedResultsWeak": {
-    "description": "Photos that the overlap check flags.",
+    "description": "Photos that leave a gap or overlap no other photo (WeakReason coverage or isolated). The residual reason is advice: guidedResultsAdvice.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -300,7 +300,16 @@
       }
     }
   },
-  "guidedResultsHint": "Weak photos do not line up well with the photos next to them. Re-shoot them while you are still in the room.",
+  "guidedResultsHint": "Weak photos leave a gap or do not overlap the photos next to them. Re-shoot them while you are still in the room.",
+  "guidedResultsAdvice": "{count, plural, =1{1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.} other{{count} photos may not line up exactly with the photos next to them. You can re-shoot them while you are still in the room, or continue.}}",
+  "@guidedResultsAdvice": {
+    "description": "Photos that only the overlap residual flags (WeakReason residual). The check can be wrong, so this is advice, not a weak photo.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "guidedResultsReshoot": "{count, plural, =1{Re-shoot 1 photo} other{Re-shoot {count} photos}}",
   "@guidedResultsReshoot": {
     "placeholders": {

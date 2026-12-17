@@ -208,18 +208,21 @@ void main() {
     expect(find.text('Floor photo'), findsNothing);
   });
 
-  testWidgets('results: re-shoot the weak photo, then continue to the '
-      'review sheet and save', (tester) async {
+  testWidgets('results: re-shoot the photo the residual flags (advice), '
+      'then continue to the review sheet and save', (tester) async {
     await startHarness(tester);
+    // The fake flags target 1 for the residual only: advice, not weak.
     h.stitch.weakTargets = [1];
     await pumpScreen(tester, router: true);
     await act(tester, h.shootAll);
     expect(h.s.phase, GuidedPhase.results);
     expect(find.byType(GuidedResultsSheet), findsOneWidget);
     expect(find.text('97% of the room is covered'), findsOneWidget);
-    expect(find.text('1 weak photo'), findsOneWidget);
+    expect(find.textContaining('weak photo'), findsNothing);
+    expect(find.byKey(const Key('guided-results-advice')), findsOneWidget);
     expect(find.text('Re-shoot 1 photo'), findsOneWidget);
-    expect(find.text('Use anyway'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Use anyway'), findsNothing);
 
     await tester.tap(find.byKey(const Key('guided-results-reshoot')));
     await tester.pump();
