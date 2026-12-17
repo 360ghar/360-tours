@@ -27,8 +27,9 @@
 
 ## Deep links
 
-- `applinks:api.360ghar.com` requires AASA on the backend listing this app's team + bundle id.
-- Validate that deep-link handlers do not open privileged actions without a session.
+- `applinks:api.360ghar.com` requires AASA on the backend listing this app's team + bundle id. The Android verified app link for `https://api.360ghar.com/tours/` requires `assetlinks.json` with the release SHA-256 fingerprint (TD-004).
+- Validate that deep-link handlers do not open privileged actions without a session. `DeepLinkCoordinator` keeps a link pending until a user is signed in and the session has restored; a create link only opens the capture flow, and the property is linked only when it is in the user's own list.
+- `app_links` is the only owner of incoming links (`FlutterDeepLinkingEnabled` and `flutter_deeplinking_enabled` are false), so no route opens from a link without the coordinator's checks.
 
 ## Native / local network
 

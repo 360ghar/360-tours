@@ -15,7 +15,10 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `models/wire_enums.dart` | Generated wire enums (`tool/gen_enums.py`); an unknown value reads as null |
 | `providers.dart` | DI seams (also `documentsDirProvider`, `localStoreProvider`, overridden in `main.dart`) |
 | `repositories/repositories.dart` | Auth/Asset/Share contracts |
-| `router.dart` | go_router |
+| `router.dart` | go_router; the router's auth state (`authNotifierProvider`, `AuthNotifier.settledUser`) |
+| `deep_links.dart` | Deep-link parser (`DeepLinkIntent`: `OpenAssetIntent`, `CreateTourIntent`), `deepLinkLocation`, browser URL (a `tours/…` link is rebuilt, never returned) |
+| `deep_link_coordinator.dart` | Link rules: pending link while signed out (last wins), create → push `/capture`, owned tour → go, else browser |
+| `app_deep_links.dart` | Wires the coordinator to the router and its auth state (used by `main.dart` and the router test) |
 | `storage/local_store.dart` | JSON collections on disk, quarantine and restore |
 | `storage/account_caches.dart` | Empties the image caches on sign-out |
 | `theme/app_theme.dart` | Theme + colors |
@@ -83,6 +86,9 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `capture_capability_provider_test.dart` | Plugin capability: null off iOS or on error |
 | `fake_pano_capture_test.dart`, `support/fake_pano_capture.dart` | Shared plugin fake (previews, lock state, queued errors) |
 | `embed_code_test.dart` | Embed snippet compatibility |
+| `deep_links_test.dart`, `deep_link_coordinator_test.dart` | Link parsing (`tours` prefix, create ids, value equality), `deepLinkLocation`, browser URLs (no URL under `https://api.360ghar.com/tours/`); coordinator rules with fake callbacks |
+| `capture_route_test.dart` | Real `routerProvider`: `/capture` query parameters reach the entry; a create link that waits for sign-in or for the session restore opens `/capture`; an unowned viewer link opens the browser |
+| `platform_config_test.dart` | Android link filters and flag, iOS `FlutterDeepLinkingEnabled`, URL schemes, applinks host; bundle ids, team, deployment target, `applicationId` stay unchanged |
 | `local_store_test.dart` | Persistence |
 | `local_store_schema_test.dart` | Schema header, quarantine and its recovery, owner filter, strict models |
 | `account_caches_test.dart` | Sign-out cache purge |
