@@ -54,6 +54,8 @@ Out of scope (WS7 step 1 and other lanes): new bundle IDs, the Android `applicat
 - Observation (W2): the legacy capture screen shows a spinner behind the rationale dialog, so `pumpAndSettle` never settles in a test that opens it; `permission_rationale_test` pumps a fixed number of frames there.
 - Observation (W2): `flutter build apk --debug` still fails at `:app:checkDebugAarMetadata` (TD-026). `./gradlew :app:mergeDebugResources` passes and merges `values/` and `values-hi/` with the three rationale strings.
   Evidence: lane scratch `t9_build_apk.log`, `t9_merge_resources.log`.
+- Observation (W2): an upload job that runs while the purge runs can write its record back (`_failWithBackoff`, `_retryLater` upsert the job, and a backoff `Timer` pumps again). The next pump drops a job whose asset is gone (`UploadQueue._advance` sets it `done`), and after the sign-out the queue runs no job. Its API call after the 204 gets a 401, and the session can end before the controller's sign-out; the controller still purges and signs out.
+- Observation (W2): a process kill between the 204 and the end of the purge leaves the owner's records and files on the phone, and the orphan sweep keeps them (records own them). The account is gone on the server, so nobody can sign in to see them (TD-027).
 - Observation (W2): the purge reads only the live collections. A record of the owner that the store set aside (quarantine collections, `*.json.corrupt-*` files) keeps its files (TD-027).
 
 ## Decision Log
@@ -187,8 +189,9 @@ Docs notes for the end-of-phase step (root docs are not written by this lane): `
     Future<void> AccountDeletionController.deleteAccount();
 
     // lib/features/settings/data/local_account_purge.dart
-    class LocalAccountPurge { LocalAccountPurge(LocalStore store, {required Directory capturesRoot});
-      Future<void> purge(String ownerId); }
+    class LocalAccountPurge { LocalAccountPurge(LocalStore store, {required Directory capturesRoot,
+        Future<void> Function()? purgeCaches});       // default purgeAccountCaches
+      Future<void> purge(String ownerId); }         // never throws
     final localAccountPurgeProvider;                    // Provider<LocalAccountPurge> (localStoreProvider, capturesRootProvider)
 
     // lib/core/router.dart
@@ -215,8 +218,14 @@ Docs notes for the end-of-phase step (root docs are not written by this lane): `
 
     // lib/core/permissions/permission_rationale.dart
     abstract class PermissionGate { Future<PermissionStatus> status(Permission p);
-      Future<bool> shouldShowRationale(Permission p); Future<PermissionStatus> request(Permission p); }
+      Future<PermissionStatus> request(Permission p); }   // no shouldShowRationale (Decision Log W2)
+    class PluginPermissionGate implements PermissionGate;   // over permission_handler
     final permissionGateProvider;                       // Provider<PermissionGate>
     Future<bool> requestCameraWithRationale(BuildContext context, PermissionGate gate);
+    class PermissionRationaleDialog { PermissionRationaleDialog({required String title, required String message}); }  // pops true / false
+
+    // lib/features/settings/presentation/account_deletion_screen.dart
+    class AccountDeletionScreen;                        // route /settings/delete-account
+    String accountDeletionErrorText(AppLocalizations l, ApiException? error);
 
 Route: `/settings/delete-account`. Consumed from `ws1-m1-1-capture-ux.md`: `/capture?propertyId=<int>`, `CaptureSessionStore.clearGuided()`, `localStoreProvider`, ARB files and `localizedApp`. No new pub packages.
