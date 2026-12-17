@@ -25,7 +25,7 @@ Out of scope (WS7 step 1 and other lanes): new bundle IDs, the Android `applicat
 - [x] (2026-12-16) Plan revised after a second critic review (browser-URL loop, test compatibility, deep-link coordinator and router test, purge roots and files, six permission keys).
 - [x] (2026-12-17) W1 Deep link `create` intent, `deepLinkLocation`, browser URL for `tours/…` links, deep-link coordinator, Android app-link and scheme filters, one owner for incoming links. Also `core/app_deep_links.dart` (the wiring that `main.dart` and the router test share), `authNotifierProvider` and `AuthNotifier.settledUser` (the coordinator reads the router's auth state), and two router-level create-link cases in `capture_route_test.dart`. Builds: see Outcomes. Device link checks NOT-RUN.
 - [x] (2026-12-17) W2 Account deletion (`DELETE /users/me`, confirm, root-scoped local purge, sign-out); permission texts (six iOS keys en + hi, Android en + hi, camera rationale dialog in the legacy capture screen). Also `account_deletion_screen_test.dart` (screen, Settings entry, route), a done-state "Sign out" button, TD-027. Builds: see Outcomes. Device checks NOT-RUN.
-- [ ] Z Docs and full lane gates (last task of `ws1-m1-1-capture-ux.md`).
+- [x] (2026-12-17) Z Docs and full lane gates (last task of `ws1-m1-1-capture-ux.md`). Docs for W1 and W2: `docs/RELIABILITY.md` ("Local data on sign-out": account deletion), `docs/SECURITY.md` (account deletion, permission texts), `ARCHITECTURE.md` (`core/permissions`, deep links, `AppDeepLinks`), `docs/FRONTEND.md` (permission texts outside the ARB files), `docs/QUALITY_SCORE.md` (settings and deep-link rows), `docs/generated/feature-map.md`, tech debt TD-023 note. No product code changed. Gates: see Artifacts.
 
 ## Surprises & Discoveries
 
@@ -56,6 +56,7 @@ Out of scope (WS7 step 1 and other lanes): new bundle IDs, the Android `applicat
   Evidence: lane scratch `t9_build_apk.log`, `t9_merge_resources.log`.
 - Observation (W2): an upload job that runs while the purge runs can write its record back (`_failWithBackoff`, `_retryLater` upsert the job, and a backoff `Timer` pumps again). The next pump drops a job whose asset is gone (`UploadQueue._advance` sets it `done`), and after the sign-out the queue runs no job. Its API call after the 204 gets a 401, and the session can end before the controller's sign-out; the controller still purges and signs out.
 - Observation (W2): a process kill between the 204 and the end of the purge leaves the owner's records and files on the phone, and the orphan sweep keeps them (records own them). The account is gone on the server, so nobody can sign in to see them (TD-027).
+- Observation (Z): the `account_caches.dart` comment and `SECURITY.md` said only that sign-out keeps the local store. That is still true; account deletion is a second path that purges it. Z documents both in `RELIABILITY.md` under the heading the comment already cites ("Local data on sign-out").
 - Observation (W2): the purge reads only the live collections. A record of the owner that the store set aside (quarantine collections, `*.json.corrupt-*` files) keeps its files (TD-027).
 
 ## Decision Log
@@ -104,6 +105,12 @@ Out of scope (WS7 step 1 and other lanes): new bundle IDs, the Android `applicat
 W1 (2026-12-17): create links, the `tours` prefix and the browser-URL rebuild are in `core/deep_links.dart`; the link rules are in `DeepLinkCoordinator`; `AppDeepLinks` wires them to the router's auth state; Android has the verified `/tours/` filter and the `tours360` filter; Flutter deep linking is off on both platforms. Tests: `deep_links_test.dart` (old cases keep their inputs and expected values, one added cast each), `deep_link_coordinator_test.dart`, `capture_route_test.dart` (query parameters through the real router, create links that wait for sign-in or for the session restore, an unowned viewer link), `platform_config_test.dart`. The full `flutter test` passed (735, 3 skipped). `plutil -lint Info.plist` OK; `flutter build ios --simulator --debug` passed; `flutter build apk --debug` FAILED for a reason that W1 did not add (Surprises, TD-026), and the Android manifest merge passed. Device checks of verified links and of a link from the main app: NOT-RUN.
 
 W2 (2026-12-17): `BackendApi.deleteMyAccount()`; `settings/data/local_account_purge.dart`; `settings/presentation/account_deletion_controller.dart` and `account_deletion_screen.dart` at `/settings/delete-account`; Settings "Account" → "Delete account"; `core/permissions/permission_rationale.dart` in the legacy `CaptureScreen`; six `Info.plist` usage keys with `hi.lproj/InfoPlist.strings`, `CFBundleLocalizations`, the `hi` variant group; Android `values/` and `values-hi/` `strings.xml`; 28 ARB keys in en and hi. Tests: `account_deletion_test.dart` (real files; mutation runs: without the owner check, the legacy-frame check, the set-aside check, or with a return on `!ref.mounted` after the DELETE, a case fails), `account_deletion_screen_test.dart`, `permission_strings_test.dart`, `permission_rationale_test.dart`, the contract test. The full `flutter test` passed (773, 3 skipped). `plutil -lint` OK for `Info.plist`, `hi.lproj/InfoPlist.strings` and `project.pbxproj`; `flutter build ios --simulator --debug` passed, and `Runner.app/hi.lproj/InfoPlist.strings` has the six keys; the `project.pbxproj` diff adds 13 lines and changes no bundle id, team or deployment target. `flutter build apk --debug` FAILED (TD-026, not caused by W2); `./gradlew :app:mergeDebugResources` passed. NOT-RUN: live `DELETE /users/me`, Hindi prompts on a device, native-speaker review.
+
+Z (2026-12-17): the full lane gates passed except `flutter build apk --debug` (TD-026, the same failure as in W1 and W2); details in `ws1-m1-1-capture-ux.md`, Artifacts "Z gate results". The full `flutter test` passed (773, 3 skipped); both iOS builds passed, and the simulator build has `Runner.app/hi.lproj/InfoPlist.strings`.
+
+Result against the Purpose: account deletion, the permission texts in English and Hindi, the Android app-link and scheme filters, and the create deep link are built and tested without a device or a live backend. Open: every NOT-RUN check below, the backend AASA and `assetlinks.json` entries (TD-004), the red APK build (TD-026), the purge gaps (TD-027), and a native-speaker review of the Hindi text (TD-029). The plan stays in `active/` until the device and backend checks run.
+
+Lessons: a status check on Android cannot tell "never asked" from "denied for good", so the rationale rule had to change (Decision Log W2). Two auth sources (the router and a second listener) lost a create link during the session restore; one source fixed it (Decision Log W1).
 
 ## Context and Orientation
 
@@ -167,7 +174,9 @@ All changes are text edits to source and config files; re-running the tests and 
 
 ## Artifacts and Notes
 
-Docs notes for the end-of-phase step (root docs are not written by this lane): `docs/FEATURES_AND_USER_FLOWS.md` (account deletion flow; create deep link; Android app links), backend lane (AASA and `assetlinks.json` for `path_prefix="tours"`; the fate of published tours on account deletion).
+Docs notes for the end-of-phase step (root docs are not written by this lane): `docs/FEATURES_AND_USER_FLOWS.md` (account deletion flow; create deep link; Android app links), backend lane (AASA and `assetlinks.json` for `path_prefix="tours"`, with `/v/*` kept out of the tours app's paths; the fate of published tours on account deletion).
+
+Z gate results (2026-12-17): `app/` `flutter pub get`, `flutter analyze` (no issues), `flutter test` (773 passed, 3 skipped); `pano_capture` `flutter analyze` and `flutter test` (8 passed); `flutter gen-l10n` leaves `lib/l10n` clean; `./scripts/check_docs_harness.sh` and `dart run scripts/check_architecture.dart` pass; `flutter build ios --simulator --debug` and `flutter build ios --debug --no-codesign` pass; `flutter build apk --debug` FAILS at `:app:checkDebugAarMetadata` (TD-026). Full table: `ws1-m1-1-capture-ux.md`, Artifacts "Z gate results".
 
 ## Interfaces and Dependencies
 

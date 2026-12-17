@@ -40,7 +40,7 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 - [x] (2026-12-17) U1 Guided capture UI: `/capture` entry, mode choice, preview + dots + sphere + pivot ring, prompts, results and re-shoot, review sheet; en + hi. Also a 1.5 s first-shot settle in the controller (`guidedFirstShotSettleProvider`), `modeBlocksOf`, the shared `frameRejectionText`, a Finish control, 47 new ARB keys. `guided_capture_screen.dart` 357 lines, `capture_entry_screen.dart` 262, `guided_capture_core.dart` 385. Device behaviour NOT-RUN.
 - [x] (2026-12-17) T8 = `ws7-store-readiness.md` W1: create deep links to `/capture?propertyId=`, the deep-link coordinator on the router's auth state, Android app-link and `tours360` filters, Flutter deep linking off. Details and the restore-race finding are in that plan.
 - [x] (2026-12-17) T9 = `ws7-store-readiness.md` W2: account deletion at `/settings/delete-account` (`DELETE /users/me`, confirm, root-scoped local purge, sign-out), six iOS usage texts in en and hi, Android rationale strings in en and hi, the camera rationale dialog in the legacy `CaptureScreen` (397 lines). Details, the Android rationale rule and TD-027 are in that plan.
-- [ ] Z Docs and full lane gates (shared with `ws7-store-readiness.md`).
+- [x] (2026-12-17) Z Docs and full lane gates (shared with `ws7-store-readiness.md`). Docs: `docs/generated/feature-map.md`, `docs/product-specs/capture-and-stitch.md`, `docs/references/native-plugins.md`, `docs/RELIABILITY.md`, `docs/QUALITY_SCORE.md`, `docs/exec-plans/tech-debt-tracker.md` (TD-007, TD-023 notes; new TD-028, TD-029, TD-030), `docs/FRONTEND.md`, `docs/SECURITY.md`, `ARCHITECTURE.md`. No product code changed. Gates: see Artifacts "Z gate results". Both plans stay in `active/` (device checks and the M5 gate are open).
 
 ## Surprises & Discoveries
 
@@ -89,6 +89,9 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 - Observation (T7, U1): in `testWidgets` the session start, the fake plugin's frame writes and `session.json` are real file I/O, which does not finish in the fake-async zone. The tests run harness work in `tester.runAsync` and wait with `pumpUntil` (`test/support/capture_entry_overrides.dart`). A future made in the fake zone (for example `lifecycleDone` after `handleAppLifecycleStateChanged`) never completes inside `runAsync`: the first version of the lifecycle test hung until the 600 s timeout.
 - Observation (T7, U1): a widget test draws no frame while the app lifecycle is `paused`, as a phone does. The "Capture paused" status shows only when the app is visible again before the restart moves the phase on.
 - Observation (T7, U1): the C1 harness had no `authRepositoryProvider` and no `myPropertiesProvider` override, so the screen's save could not run in it. The harness now has a signed-in `harnessUser` and an empty property list.
+- Observation (T10, Z): the docs had drifted from the code before this lane. `QUALITY_SCORE.md` known gap 6 said that `main.dart` did not call `sweepOrphanedCaptures`; it has called it at start since commit `a606cd1`. The assets row said that the detail screen offers a re-stitch retry; its only stitch action is "Retry refinement" (the cloud stitch), and `retryStitch` has no caller (TD-025). `ARCHITECTURE.md` did not list the `pano_capture` package and still named the old `360-tours-app/` git root.
+- Observation (T10, Z): the comment in `core/storage/account_caches.dart` points at `docs/RELIABILITY.md`, "Local data on sign-out", a section that did not exist. The comment is still true for `purgeAccountCaches` (sign-out keeps the local store; account deletion purges it through `LocalAccountPurge`, a separate path).
+- Observation (T10, Z): `flutter build apk --debug` fails at `:app:checkDebugAarMetadata` with the same message as in T8 and T9 (`permission_handler_android` needs compileSdk 37; the app compiles against 36 with AGP 9.0.1). TD-026 stays open.
 
 ## Decision Log
 
@@ -220,12 +223,34 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
   Rationale: Decision Log "controllers never hold user text" and "reason". Date/Author: 2026-12-17 / Claude
 - Decision (T7, U1): testable overlays. Dots are `Positioned` widgets with keys (`guided-dot-<index>`, `guided-hold-ring`, `guided-edge-arrow`), so a test reads their centres. The sphere's cells come from the pure `coverageSpherePoints` (inside view: the view direction at the centre, screen right = the view's right), and its painter repaints on `coverageVersion` and the view direction. `PivotRing.arrow` maps the world way back to screen axes (screen right = camera +y, down = camera +x).
   Rationale: a `CustomPainter` cannot be asserted on. Date/Author: 2026-12-17 / Claude
+- Decision (T10, Z): Z changes no product code. Every gate passed except the APK build (TD-026, not caused by this lane). The `account_caches.dart` reference is fixed with a `### Local data on sign-out` heading in `RELIABILITY.md`, not with a code edit. New debt rows only for real deferred work: TD-028 (guided capture is on by default, and no device has run it), TD-029 (only part of the UI is in Hindi, no native-speaker review), TD-030 (guided frames stay on the phone until the asset is deleted); TD-007 now lists the guided screen paths without a widget test (T7). TD-024 and TD-025 were checked against the code and the S1 numbers; they did not change. The feature map lists only this lane's missing files and tests.
+  Rationale: the task allows a product change only when a gate fails; the comment stays true. Date/Author: 2026-12-17 / Claude
 - Decision (E4): keep `AssetType.model3d`, `AssetStatus.processing3d` and `model3dUrl` in the model. Remove only the UI paths: `ViewerScreen.mode` and the "Generate 3D world" action. `parseDeepLink` keeps `view3d → pano viewer`.
   Rationale: stored records use these values (Surprises). Date/Author: 2026-12-16 / Claude
 
 ## Outcomes & Retrospective
 
-(Fill at each milestone and at the end.)
+Milestones (2026-12-16 to 2026-12-17; details in Progress and the Decision Log):
+
+- E4: the '3d' viewer mode and the "Generate 3D world" action are gone; legacy `view3d` links open the panorama viewer; the phase-5 plan is in `completed/`.
+- L0: gen-l10n with English and Hindi ARB files, a language setting, the legacy capture text localized, controllers without user text.
+- P1: Pigeon delta, the `pano_capture/preview` platform view, the lock result with the 50 Hz snap, preview JPEGs, the shared fake. Both iOS builds pass.
+- D1: the pure capture domain (K, profile from K, guided plan with the nadir last, pose maths, projector, aim, pivot, auto-shutter, coverage, modes and block reasons, session record, log decode) and the mode store with no default mode; pose replay fixtures.
+- S1: the per-frame-K preview stitch at 4096×2048 in an isolate and the overlap residual check. Test VM: Precise 1.8 s, Quick 2.6 s, so no Metal work. `kResidualThreshold` = 18 by the fallback rule (TD-024).
+- C1, C2: the guided controller (auto-shutter, lock, quality gate on previews, `session.json` per frame, preview stitch and re-shoot, save and upload) and its recovery (resume with re-anchor, phase-aware lifecycle, kill-window guard, no legacy cloud stitch for guided assets, root-scoped folder deletes).
+- U1: the `/capture` entry, the mode picker with no default, the guided screen (preview, dots, sphere, pivot ring, prompts, cards, results, review), in English and Hindi.
+- W1, W2 (`ws7-store-readiness.md`): create deep links, Android app links, account deletion, permission texts.
+- Z: docs and the full lane gates (Artifacts "Z gate results").
+
+Result against the Purpose: every part of the Purpose is built and is tested with the fake plugin, pose replay fixtures and synthetic captures (773 app tests, 3 skipped). Nothing ran on a device. Open: all device checks (NOT-RUN checks; TD-028: `GUIDED_CAPTURE` is `true` by default), the default capture mode (M5 gate in `ws1-m1-0-capture-spike.md`), a residual check that cannot find one 4° photo inside handheld error (TD-024; needs a pose solve or M1.3), the red APK build (TD-026), Hindi on the other screens and a native-speaker review (TD-029), guided frames that stay on the phone (TD-030), and some guided screen paths without a widget test (TD-007). This plan stays in `active/` until the device checks run.
+
+Lessons:
+
+- The 400-line soft limit shaped the code: the guided controller is split over nine files, and Riverpod 3's protected `state` setter forced a base class (`GuidedCaptureCore`) instead of extensions or `part` files.
+- Mutation runs found real faults that green tests missed: a shot in flight during a discard brought the cleared record back (T6), and a create link that arrived during the session restore was lost (W1).
+- Widget tests with real file I/O need `tester.runAsync` and `pumpUntil`; a future made in the fake-async zone never completes inside `runAsync`.
+- A per-frame residual cannot separate one 4° frame from 1–2° error on every frame; the calibration showed this before the threshold was used in the UI.
+- Docs drift: the end-of-lane docs pass found stale claims that predate the lane (Surprises T10). Update the docs in the task that changes the behaviour.
 
 ## Context and Orientation
 
@@ -233,7 +258,7 @@ All paths are relative to `360-tours/mobile/` unless stated. Commands run from `
 
 - Capture feature `app/lib/features/capture/`:
   - Legacy flow (stays for Android and as fallback): `presentation/capture_screen.dart` (580 lines), `capture_controller.dart` (570), `capture_state.dart`, `capture_camera.dart`, `capture_session_persistence.dart`, `capture_recovery.dart` (`retryStitch`, `sweepOrphanedCaptures`), `widgets/target_overlay.dart`, `widgets/property_picker.dart` (`PropertyPicker`, `myPropertiesProvider`).
-  - Domain: `capture_targets.dart` (`CameraProfile`, `CaptureTargetPlanner.createPlan`, `kHFovDeg = 55`, `kVFovDeg = 69`), `frame_quality.dart` (`FrameQualityGate.evaluate(path)`, `.assess(q, consecutiveRejects:)`, `kMaxAutoRejects = 3`), `capture_session.dart`, `capture_log.dart` (`CaptureLog`, `encodeCaptureLog`; no decoder yet), `pose_conversion.dart` (`Quat`, `logPoseFromArkit`, `logPoseFromCoreMotion`, `yawPitchFromLogPose`), `stitch_pipeline.dart`.
+  - Domain: `capture_targets.dart` (`CameraProfile`, `CaptureTargetPlanner.createPlan`, `kHFovDeg = 55`, `kVFovDeg = 69`), `frame_quality.dart` (`FrameQualityGate.evaluate(path)`, `.assess(q, consecutiveRejects:)`, `kMaxAutoRejects = 3`), `capture_session.dart`, `capture_log.dart` (`CaptureLog`, `encodeCaptureLog`; at plan time there was no decoder, D1 added `decodeCaptureLog`), `pose_conversion.dart` (`Quat`, `logPoseFromArkit`, `logPoseFromCoreMotion`, `yawPitchFromLogPose`), `stitch_pipeline.dart`.
   - Stitching `domain/stitching/`: `panorama_geometry.dart` (`Vec3`, `CameraBasis`, `cameraBasis(yaw,pitch,roll)`, `equirectToWorld`, `worldToEquirect`; world x east, y north, z up), `panorama_blending.dart` (`BlendFrame`, `BlendAccumulator`, `frameWeight`, `computeFrameGains`, `meanLumaOfRgb`, `sampleBilinear`, `frameLatitudeBand(basis, profile)`, `accumulateFrame`, `finalizeBlend`), `panorama_quality.dart` (`exposureScoreFromGains`, `sharpnessScoreOfImage`), `stitcher_service.dart` (legacy ladder, 2048×1024).
   - Data: `capture_session_store.dart` (`CaptureSessionStore`, collection `capture_sessions`, id `active`), `capture_log_writer.dart` (`writeSessionJson`, `zipSession`), `pano_frame_mapping.dart` (`logQuatOf`, `labCameraProfile`, `frameFromMsg`, `deviceFromMsg`).
   - Capture lab (dev tool, keep working): `presentation/capture_lab_controller.dart`, `capture_lab_state.dart`, `capture_lab_screen.dart`, `test/capture_lab_test.dart`. Since T2, `panoCaptureProvider` and `captureCapabilityProvider` live in `data/pano_capture_provider.dart`, and app tests use `test/support/fake_pano_capture.dart`.
@@ -428,6 +453,25 @@ Seed evaluation. Seed `360ghar-backend/seed_data/hardcoded/properties/00126-sush
 | `jitter2` (extra: `--jitter-deg 2 --drift-deg 0`) | 100 % | 20.06 / 6.83 | 1 `residual` (frames 0, 2: 16.44, 17.60) | 1432 ms |
 
 The stitched `true` panorama has the same layout as the seed. `true` flags no `residual` target, so the threshold did not move. `jitter2` is an extra variant (same command with `--jitter-deg 2 --drift-deg 0`; backend status the same before and after): it shows that 1–2° error in this room can be flagged (TD-024); the threshold was not tuned to it.
+
+Z gate results (T10, 2026-12-17, at commit `88fd7ee` plus the Z docs; Flutter 3.47.4; logs in the lane scratch folder `…/tours-v2/lanes/tours-mobile/t10_*.log`):
+
+| Gate | Result |
+|------|--------|
+| `app/`: `flutter pub get` | pass (no change to `pubspec.lock`) |
+| `app/`: `flutter analyze` | pass, "No issues found!" |
+| `app/`: `flutter test` | pass, 773 passed, 3 skipped (the two PERF tests and the seed evaluation) |
+| `app/packages/pano_capture`: `flutter analyze` | pass, "No issues found!" |
+| `app/packages/pano_capture`: `flutter test` | pass, 8 passed |
+| `app/`: `flutter gen-l10n` | pass; `git status --porcelain lib/l10n` prints nothing |
+| `mobile/`: `./scripts/check_docs_harness.sh` | pass ("Docs harness checks passed.") |
+| `mobile/`: `dart run scripts/check_architecture.dart` | pass (114 files, 8 soft-limit warnings; each of the 8 files was above 400 lines at the lane start `2bab39d`, and all stay below 600: `api_dtos.dart` 546, `models.dart` 574 → 586, `upload_pipelines.dart` 498 → 500, `upload_queue.dart` 550 → 559, `stitcher_service.dart` 410, `capture_controller.dart` 570 → 577, `hotspot_editor_screen.dart` 515, `asset_detail_screen.dart` 595 → 586) |
+| `app/`: `flutter build ios --simulator --debug` | pass; `Runner.app/hi.lproj/InfoPlist.strings` exists |
+| `app/`: `flutter build ios --debug --no-codesign` | pass |
+| `app/`: `flutter build apk --debug` | FAIL at `:app:checkDebugAarMetadata`: "Dependency ':permission_handler_android' requires libraries and applications that depend on it to compile against version 37 or later of the Android APIs. :app is currently compiled against android-36." Same as T8 and T9; TD-026 |
+| `git diff 2bab39d -- mobile/AGENTS.md` | empty (`AGENTS.md` did not grow) |
+
+NOT-RUN at the end of the lane, with the reason: every item of "NOT-RUN checks" above (no device is attached; ARKit and the camera do not run in the simulator; no Hindi reviewer; the M5 gate is not this lane's), plus the `ws7-store-readiness.md` NOT-RUN checks. The PERF timing and the seed evaluation ran in S1 and were not run again in Z (local measurements, not gates).
 
 ## Interfaces and Dependencies
 

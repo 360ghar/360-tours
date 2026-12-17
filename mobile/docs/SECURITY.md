@@ -23,6 +23,8 @@
 
 - The local store is scoped by `ownerId`: list and sweep reads filter by owner before they parse, and the upload queue runs only the signed-in account's jobs. A direct lookup by id (`getAsset`) parses first; `assetProvider` then hides an asset that belongs to another account.
 - Sign-out empties the image caches (`purgeAccountCaches`). The local store is kept: it holds the user's unsent captures (TD-023).
+- Account deletion (Settings → "Delete account") calls `DELETE /users/me` after a confirm step. Only after a 204 does `LocalAccountPurge` delete the owner's local records and capture files (no backend call after the DELETE), then the app signs out. Any error keeps the session and the local data. The confirm text does not promise that published tours are removed: the backend keeps them. Gaps: quarantined records and a kill during the purge (TD-027). See RELIABILITY.md "Local data on sign-out".
+- Folder deletes of capture sessions run only inside the captures root (`<docs>/captures`, direct children only), never for a folder that a record owns.
 - The API client keeps no response cache, so `Cache-Control: no-store` bodies are never written to disk.
 
 ## Deep links
@@ -35,6 +37,7 @@
 
 - Insta360 path uses local WiFi / `NEHotspotNetwork` / camera HTTP endpoints — local network usage strings are required in Info.plist.
 - LiDAR / camera permissions: request with system APIs; fail closed with user-visible errors.
+- Each iOS usage key in `Info.plist` (six: camera, motion, photo library read and add, location when in use, local network) has a Hindi text in `hi.lproj/InfoPlist.strings`. Android declares no permission in its own manifest (plugins merge `CAMERA`) and shows a rationale dialog before the camera prompt. Add a permission only with the feature that uses it.
 - **Do not vendor** NDA Insta360 SDK binaries into git.
 
 ## Dependency caution

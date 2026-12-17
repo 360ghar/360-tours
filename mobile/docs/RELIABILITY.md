@@ -73,13 +73,50 @@ as "Paused — sign in to resume", and delete is always available.
 
 Settings domain exposes processing preference (device vs cloud-first).
 
+The ladder serves the legacy capture flow only. A guided capture (iOS) has its own preview stitch (`runPreviewStitch`, 4096×2048, in an isolate) before the save, and never enters the ladder or the cloud stitch (next section).
+
+## Guided capture recovery
+
+Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) keeps each session in its own folder `<docs>/captures/<epochMs>/` (`session.json` (capture log v1), `frames/`, `preview/`, `stitch/`) and a progress record `GuidedSessionRecord` in `CaptureSessionStore` under id `active_guided`. The legacy record (id `active`) is separate. `session.json` and the record are written after each accepted photo.
+
+**Launch check.** When the guided controller builds, it checks the record in this order:
+
+1. The record cannot be read (`loadGuided()` throws `FormatException`, also for a missing or unknown mode; there is no fallback mode) → clear it, show "cannot resume".
+2. No record → nothing.
+3. The record's folder is **owned**: an asset record's `captureLogDir` names it, or an asset path or a room panorama is under it (`referencedCapturePaths`, `isFolderOwned` in `data/capture_references.dart`, also over the quarantine collections). This is the kill window between the save and the record clear → clear the record silently. The saved asset and its files stay.
+4. No accepted photo → delete the folder (guarded, see "Folder deletes") and clear the record silently.
+5. `session.json` decodes with the record's session id and mode, and every frame and preview file exists → offer Resume / Discard.
+6. Else → clear the record, show "cannot resume".
+
+**Resume and re-anchor.** Resume starts the stored mode; it never changes the mode, and a stored mode that cannot run now gives `modeUnavailable` with Discard only. A new ARKit or CoreMotion session has a new yaw origin (and, for ARKit, a new position origin). The user points at the spot of the lowest captured target and taps Continue (at least 3 poses slower than 0.1 rad/s; Precise also needs 10 good positions). The controller then maps every new pose into the first session's world (`PoseAlignment`: yaw turn `o1 − o2`, position shift from the pivot anchor). Exposure is locked again before the next photo. Times and file numbers continue after the stored ones. A residual of a few degrees is expected; the preview residual check and the M1.3 bundle adjustment take it. A failed restart keeps the record and the files and offers Retry or Discard.
+
+**App lifecycle.** The controller decides (`handleLifecycle`); the screen only forwards every `AppLifecycleState`:
+
+- Camera phases (`starting`, `aiming`, `shooting`, `reanchor`): `paused` stops the plugin and keeps the record (phase `suspended`); `resumed` restarts the stored mode with a re-anchor (with no accepted photo: a restart with a new yaw origin).
+- `checking` and `results`: `paused` stops the plugin, and the phase does not change; a later re-shoot starts the stored mode and re-anchors first.
+- `idle`, `naming`, `saving`, `error`, `suspended`: no action. `inactive` and `hidden` never act (system alerts, Control Centre).
+
+**Save.** The order is `saveAsset` (or `saveRoom`) → enqueue the upload → `clearGuided()`. The asset (or room) takes the session id, so a save retry upserts the same record. A kill before the clear is safe because of launch check step 3.
+
+**Upload.** One rule at all three decision points of the queue: `asset.captureLogDir != null` → no cloud stitch. `enqueue` writes `cloudStitch: false` for a new job; an existing done job resumes at `publish` (never at `uploadFrames` or `requestStitch`); `publish` ignores `job['cloudStitch']` for such an asset. The legacy cloud stitch sends frame URLs without poses and could replace a good scene with a wrong one. `retryStitch` refuses a guided asset (TD-025).
+
+**Folder deletes.** A session folder is deleted only when, after normalisation, it is a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`), no record owns it, and no set-aside collection file (`assets.json.corrupt-*`, `rooms.json.corrupt-*`) exists. `LocalAssetRepository(capturesRoot:)` (`main.dart` passes `<docs>/captures`) deletes, for an asset: its files, each room panorama, the session folder of a guided room panorama, and `captureLogDir`. Without `capturesRoot` it deletes no folder. `discard()` never deletes an owned folder; it only clears the record.
+
+**Orphan sweep.** `sweepOrphanedCaptures` (`capture_recovery.dart`) runs at app start. It deletes capture folders older than 24 h that no record names, and deletes nothing while a set-aside collection file exists. It keeps a folder named by `captureLogDir` and the folder of the `active_guided` record.
+
+**Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. M1.4 uploads them for the cloud stitch.
+
 ## Local store
 
 `core/storage/local_store.dart` writes one file per collection as `{"schemaVersion": 1, "items": [...]}`. A plain list from before the header reads as version 0. A file from a newer schema is set aside whole. A corrupt file is renamed `.corrupt-<ts>` (newest 3 kept). One unreadable record moves to the `<collection>_quarantine` collection (newest 50 kept). The asset repository checks `ownerId` on the raw record before it parses, and the models are strict: an unknown status fails closed, a missing `createdAt` is an error.
 
 **Recovery.** Quarantined data has a way back. `recoverQuarantined` (`upload/upload_sweep.dart`) runs at start and after sign-in, ahead of the stuck-upload sweep. A quarantined asset or room that the current parser reads is restored to its collection. A `.corrupt-<ts>` file that this build can now read (for example one a newer app wrote) is merged back by id and deleted. A live record is never overwritten. Data that is still unreadable (a corrupt file, a record with a status this build does not know) stays quarantined. There is no screen that lists it.
 
+### Local data on sign-out
+
 **Sign-out.** `purgeAccountCaches` (`core/storage/account_caches.dart`) runs when the auth stream reports no user. It empties the image disk cache (floor plan images) and the in-memory image cache. It does not touch the local store: that holds the user's own captures and unfinished uploads, not a copy of server data, and the app has no call that lists a user's tours from the server, so deleting it would remove the only way back to them. The store is scoped by `ownerId`, the queue runs only the signed-in account's jobs, and reads filter before they parse. The API client has no response cache, so a `Cache-Control: no-store` response is never stored.
+
+**Account deletion.** Account deletion (Settings → "Delete account", ExecPlan `docs/exec-plans/active/ws7-store-readiness.md` W2) is different: after `DELETE /users/me` returns 204, `LocalAccountPurge` (`features/settings/data/local_account_purge.dart`) deletes the owner's local data with no backend call: every asset record of the owner with its files, rooms, room panoramas, upload jobs and `captureLogDir`; the legacy session record and its frames; the guided session record and its folder (with the folder-delete guards above). Then it empties the image caches and the app signs out. On any error from the DELETE, nothing local changes. The purge does not reach quarantined records, and a kill during the purge leaves the rest on the phone (TD-027).
 
 ## Remote deletes
 
@@ -96,4 +133,10 @@ When changing queue or stitch:
 
 ```sh
 cd app && flutter test test/upload_queue_test.dart test/stitcher_test.dart test/orientation_engine_test.dart
+```
+
+When changing guided capture recovery, deletes or the purge:
+
+```sh
+cd app && flutter test test/guided_capture_resume_test.dart test/local_asset_repository_test.dart test/capture_paths_test.dart test/capture_controller_test.dart test/account_deletion_test.dart
 ```
