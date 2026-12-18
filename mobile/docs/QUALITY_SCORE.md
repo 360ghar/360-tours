@@ -49,7 +49,7 @@ Last reviewed: 2026-07-25 (full codebase audit + fix pass). Updated 2026-08 (W3e
 9. ~~Retry on a published failed asset can duplicate a scene (TD-019).~~ Done 2026-10: a retry reuses the stored scene id, and a lost create response is reconciled by finding the scene by its image URL (`_sceneFor`). The backend still ignores `Idempotency-Key` on tour and scene create (TD-021, open), so a lost `POST /tours` response can still leave a duplicate tour.
 10. ~~`AssetStatus.processing3d` read by UIs but still not written by generate_3d_screen (TD-018).~~ Removed with splat removal.
 11. Guided capture has not run on a device: live preview, dot alignment, pivot thresholds, auto-shutter feel, the lock and 50 Hz result, on-device stitch time and memory, re-anchor accuracy. `GUIDED_CAPTURE` is `true` by default (TD-028). The default capture mode is not decided (M5 gate, `ws1-m1-0-capture-spike.md`).
-12. `flutter build apk --debug` fails at `:app:checkDebugAarMetadata` (compileSdk 37 needed by `permission_handler_android`) (TD-026).
+12. ~~`flutter build apk --debug` fails at `:app:checkDebugAarMetadata` (compileSdk 37 needed by `permission_handler_android`) (TD-026).~~ Fixed 2026-12-18: `app/android/app/build.gradle.kts` sets `compileSdk = maxOf(flutter.compileSdkVersion, 37)`; targetSdk does not change. `flutter build apk --debug` passes.
 13. The Hindi text is agent-drafted, with no native-speaker review, and only part of the UI is localized (TD-029).
 
 Many prior gaps (auth session race, upload backoff bypass, local-store durability, capture orientation timing, missing loading/error/empty states, failed-stitch dead end, room failure invisibility) were resolved in the 2026-07-25 audit pass and the 2026-08 W3e core-reliability pass.

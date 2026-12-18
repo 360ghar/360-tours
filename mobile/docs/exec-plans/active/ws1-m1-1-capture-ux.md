@@ -94,6 +94,7 @@ Out of scope: the default-mode decision (M5 gate), M1.3 cloud stitch v3, M1.4 ca
 - Observation (T10, Z): the docs had drifted from the code before this lane. `QUALITY_SCORE.md` known gap 6 said that `main.dart` did not call `sweepOrphanedCaptures`; it has called it at start since commit `a606cd1`. The assets row said that the detail screen offers a re-stitch retry; its only stitch action is "Retry refinement" (the cloud stitch), and `retryStitch` has no caller (TD-025). `ARCHITECTURE.md` did not list the `pano_capture` package and still named the old `360-tours-app/` git root.
 - Observation (T10, Z): the comment in `core/storage/account_caches.dart` points at `docs/RELIABILITY.md`, "Local data on sign-out", a section that did not exist. The comment is still true for `purgeAccountCaches` (sign-out keeps the local store; account deletion purges it through `LocalAccountPurge`, a separate path).
 - Observation (T10, Z): `flutter build apk --debug` fails at `:app:checkDebugAarMetadata` with the same message as in T8 and T9 (`permission_handler_android` needs compileSdk 37; the app compiles against 36 with AGP 9.0.1). TD-026 stays open.
+- Observation (2026-12-18, after P0): TD-026 is fixed. Fixed 2026-12-18: `app/android/app/build.gradle.kts` sets `compileSdk = maxOf(flutter.compileSdkVersion, 37)`; targetSdk does not change. `flutter build apk --debug` passes.
 
 ## Decision Log
 
