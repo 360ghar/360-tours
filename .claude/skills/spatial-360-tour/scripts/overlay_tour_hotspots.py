@@ -59,19 +59,22 @@ def load_tour(prop_dir, tour_path=None):
 def resolve_image(prop_dir, rel):
     """Return (path, error) for an image_url. The path is always under prop_dir.
 
-    image_url may be "equirectangular_images/x.webp" or just "x.webp".
+    image_url may be "equirectangular_images/x.webp" or just "x.webp". A URL is
+    an error, and only a bare file name falls back to equirectangular_images/,
+    so the check never draws a panorama other than the one the tour names.
     """
     root = os.path.realpath(prop_dir)
 
     def inside(path):
         return os.path.commonpath([path, root]) == root
 
+    if "://" in rel or rel.startswith("//"):
+        return None, f"image_url is a URL, not a file in the property folder ({rel})"
     cand = os.path.realpath(os.path.join(root, rel))
     if not inside(cand):
         return None, f"image_url is outside the property folder ({rel})"
-    if not os.path.isfile(cand):
-        cand = os.path.realpath(
-            os.path.join(root, "equirectangular_images", os.path.basename(rel)))
+    if not os.path.isfile(cand) and os.path.basename(rel) == rel:
+        cand = os.path.realpath(os.path.join(root, "equirectangular_images", rel))
         if not inside(cand):
             return None, f"image_url is outside the property folder ({rel})"
     if not os.path.isfile(cand):
