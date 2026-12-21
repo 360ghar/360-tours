@@ -61,7 +61,10 @@ class GuidedCaptureController extends GuidedCaptureCore {
   }
 
   /// The launch check ([checkGuidedResume]): an offer, a cleared record
-  /// with [GuidedError.resumeUnavailable], or nothing.
+  /// with [GuidedError.resumeUnavailable], or nothing. A check that fails
+  /// (a storage error) also gives [GuidedError.resumeUnavailable], but the
+  /// record stays: the next launch checks it again, and a new capture
+  /// replaces it.
   Future<void> _checkResume() async {
     var check = GuidedResumeCheck.none;
     try {

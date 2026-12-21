@@ -215,6 +215,33 @@ void main() {
       expect(Directory(dir).existsSync(), isFalse);
     });
 
+    test('a kill between the first session.json write and the record save '
+        'keeps the frame and offers it (review N14)', () async {
+      h = GuidedHarness();
+      // The record save after the log write never lands (the kill).
+      h.store.refuseUpsert = (collection, item) =>
+          collection == 'capture_sessions' &&
+          (item['frameByTarget'] as Map).isNotEmpty;
+      await startAndShoot(h, 1);
+      final dir = h.s.sessionDir!;
+      final target = h.s.frames.single.targetIndex;
+      expect(readLog(dir).frames, hasLength(1));
+      expect((await h.sessions.loadGuided())!.frameByTarget, isEmpty);
+      h.store.refuseUpsert = null;
+
+      await h.relaunch();
+      expect(h.s.error, isNull);
+      final offer = h.s.resumeOffer;
+      expect(offer, isNotNull);
+      expect(offer!.frameCount, 1);
+      expect(Directory(dir).existsSync(), isTrue);
+
+      await h.c.resume();
+      await h.settle();
+      expect(h.s.phase, GuidedPhase.reanchor);
+      expect(h.s.frames.single.targetIndex, target);
+    });
+
     test('a record with no frame keeps a folder outside the captures '
         'root', () async {
       h = GuidedHarness();
@@ -404,6 +431,29 @@ void main() {
         expect(h.s.phase, GuidedPhase.idle);
       },
     );
+
+    test('a permission refused during a shot offers the session; Retry '
+        'resumes it (review N5)', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 2);
+      final shot = h.s.frames;
+      h.api.queueError(
+        FakePanoCall.capture,
+        PlatformException(code: PanoCaptureException.permissionDenied),
+      );
+      await h.holdOn(h.s.currentTarget!, maxPoses: 40, position: a1);
+      expect(h.s.phase, GuidedPhase.error);
+      expect(h.s.error, GuidedError.permissionDenied);
+      expect(h.s.resumeOffer?.frameCount, 2);
+
+      // The screen's Retry with an offer.
+      await h.c.resume();
+      await h.settle();
+      expect(h.s.phase, GuidedPhase.reanchor);
+      expect(h.s.error, isNull);
+      expectSameFrames(h.s.frames, shot);
+      expect(h.api.started, hasLength(2));
+    });
   });
 
   group('discard', () {

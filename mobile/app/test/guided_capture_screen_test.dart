@@ -314,6 +314,28 @@ void main() {
     expect(h.api.started, hasLength(2));
   });
 
+  testWidgets('a permission refused at the first shot: Retry starts again '
+      '(review N5)', (tester) async {
+    await startHarness(tester);
+    await pumpScreen(tester);
+    h.api.queueError(
+      FakePanoCall.lock,
+      PlatformException(code: PanoCaptureException.permissionDenied),
+    );
+    await act(tester, () async {
+      await h.holdOn(h.s.currentTarget!);
+    });
+    expect(h.s.phase, GuidedPhase.error);
+    expect(h.s.error, GuidedError.permissionDenied);
+    expect(h.s.frames, isEmpty);
+
+    await tester.tap(find.text('Retry'));
+    await pumpUntil(tester, () => h.s.phase == GuidedPhase.aiming);
+    expect(h.s.phase, GuidedPhase.aiming);
+    expect(h.s.error, isNull);
+    expect(h.api.started, hasLength(2));
+  });
+
   testWidgets('Hindi: the prompts and controls are in Hindi', (tester) async {
     await startHarness(tester);
     await pumpScreen(tester, locale: const Locale('hi'));

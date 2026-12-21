@@ -38,8 +38,15 @@ class InMemoryStore extends LocalStore {
     _controllers[collection]?.add(List.of(items));
   }
 
+  /// Upserts for which this returns true throw, as a failed write (or a
+  /// process kill before the write) would.
+  bool Function(String collection, Map<String, dynamic> item)? refuseUpsert;
+
   @override
   Future<void> upsert(String collection, Map<String, dynamic> item) async {
+    if (refuseUpsert?.call(collection, item) ?? false) {
+      throw const FileSystemException('write refused');
+    }
     final items =
         List<Map<String, dynamic>>.from(_data[collection] ?? const []);
     final i = items.indexWhere((e) => e['id'] == item['id']);

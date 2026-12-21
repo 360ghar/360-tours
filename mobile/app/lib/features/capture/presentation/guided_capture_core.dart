@@ -278,9 +278,12 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
           e.code == PanoCaptureException.permissionDenied) {
         await run.stop();
         if (_gone(run)) return;
+        // As a failed restart: Retry resumes the offer, or starts again.
+        this.run = null;
         state = state.copyWith(
           phase: GuidedPhase.error,
           error: GuidedError.permissionDenied,
+          resumeOffer: run.frames.frames.isEmpty ? null : run.offer(),
         );
         return;
       }

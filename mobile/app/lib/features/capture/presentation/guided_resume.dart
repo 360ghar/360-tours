@@ -52,7 +52,9 @@ class GuidedResumeOffer {
 }
 
 /// What the launch check found. [unavailable]: a record existed but cannot
-/// resume; it is cleared and the user is told.
+/// resume, and the user is told. [checkGuidedResume] clears that record.
+/// When the check itself fails (a storage error), the record stays: the
+/// check runs again at the next launch, and a new capture replaces it.
 @immutable
 class GuidedResumeCheck {
   const GuidedResumeCheck({this.offer, this.unavailable = false});
@@ -70,8 +72,11 @@ class GuidedResumeCheck {
 /// 2. no record → nothing;
 /// 3. a saved asset or room owns the folder (a kill between the save and
 ///    the clear) → clear the record, say nothing;
-/// 4. no accepted frame → delete the folder (an unowned direct child of
-///    [capturesRoot]) and clear the record, say nothing;
+/// 4. no accepted frame in the record and no frame that can resume in
+///    `session.json` → delete the folder (an unowned direct child of
+///    [capturesRoot]) and clear the record, say nothing. A kill between the
+///    first `session.json` write and the record save leaves the frame only
+///    in the log; then the log decides (step 5);
 /// 5. the folder, `session.json` and every frame and preview exist → offer;
 /// 6. else → clear the record (the files stay for the sweep), unavailable.
 Future<GuidedResumeCheck> checkGuidedResume({
@@ -93,12 +98,12 @@ Future<GuidedResumeCheck> checkGuidedResume({
     await sessions.clearGuided();
     return GuidedResumeCheck.none;
   }
-  if (record.frameByTarget.isEmpty) {
+  final log = _resumableLog(record);
+  if (record.frameByTarget.isEmpty && (log == null || log.frames.isEmpty)) {
     deleteUnownedSessionFolder(record.sessionDir, capturesRoot, referenced);
     await sessions.clearGuided();
     return GuidedResumeCheck.none;
   }
-  final log = _resumableLog(record);
   if (log == null) {
     await sessions.clearGuided();
     return const GuidedResumeCheck(unavailable: true);

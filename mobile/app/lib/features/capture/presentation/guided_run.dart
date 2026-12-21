@@ -259,6 +259,20 @@ class GuidedRun {
     skipped.remove(frame.targetIndex);
     queue.remove(frame.targetIndex);
     aim.anchorIfUnset();
+    if (!_closed && _record.frameByTarget.isEmpty) {
+      // Before the log names the first frame, the record gets what a
+      // resume needs (yaw origin, pivot anchor, quality flag), so a kill
+      // between the two writes can still resume (checkGuidedResume).
+      _record = _record.copyWith(
+        yawOriginRawDeg: aim.yawOriginRawDeg,
+        pivotAnchor: aim.pivot.anchor,
+        lowQualityTargets: {
+          ..._record.lowQualityTargets,
+          if (frame.lowQuality) frame.targetIndex,
+        },
+      );
+      await store.saveGuided(_record);
+    }
     if (!_closed) {
       await frames.writeLog();
       await _saveRecord();
