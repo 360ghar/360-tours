@@ -133,6 +133,73 @@ void main() {
     expect(h.shared, [h.s.zipPath, h.s.zipPath]);
   });
 
+  test('a failed export can be tried again (review F15)', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.c.loadCapability();
+    await h.c.start();
+    await h.c.capture();
+    final dir = h.api.config!.outputDir;
+    // A read-only folder: session.json cannot be written.
+    Process.runSync('chmod', ['555', dir]);
+    addTearDown(() => Process.runSync('chmod', ['755', dir]));
+    await h.c.finish();
+    expect(h.s.phase, CaptureLabPhase.done);
+    expect(h.s.zipPath, isNull);
+    expect(h.s.error, isNotNull);
+    expect(h.shared, isEmpty);
+
+    Process.runSync('chmod', ['755', dir]);
+    await h.c.retryExport();
+    expect(h.s.phase, CaptureLabPhase.done);
+    expect(h.s.error, isNull);
+    expect(h.shared, [h.s.zipPath]);
+    expect(File(h.s.zipPath!).existsSync(), isTrue);
+  });
+
+  test('reset discards an unsaved session folder; a saved one stays '
+      '(review F27)', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.c.loadCapability();
+    await h.c.start();
+    await h.c.capture();
+    final discarded = Directory(h.api.config!.outputDir);
+    expect(discarded.existsSync(), isTrue);
+    await h.c.reset();
+    expect(discarded.existsSync(), isFalse);
+
+    await h.c.start();
+    await h.c.capture();
+    await h.c.finish();
+    final saved = Directory(h.api.config!.outputDir);
+    final zip = h.s.zipPath!;
+    await h.c.reset();
+    expect(saved.existsSync(), isTrue);
+    expect(File(zip).existsSync(), isTrue);
+  });
+
+  test('each mode shows only its own reason (review F41)', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.api.capability = fakeCapability(
+      arkitHighRes: false,
+      ultraWideAvailable: false,
+      reason:
+          'ARKit high-resolution capture needs iOS 16; '
+          'no rear ultra-wide camera',
+    );
+    await h.c.loadCapability();
+    expect(
+      h.s.unavailableReason(CaptureLabMode.arkitMain),
+      'ARKit high-resolution capture needs iOS 16',
+    );
+    expect(
+      h.s.unavailableReason(CaptureLabMode.motionUltrawide),
+      'no rear ultra-wide camera',
+    );
+  });
+
   test('a steep first pose does not set the yaw origin', () async {
     final h = _Harness();
     addTearDown(h.dispose);

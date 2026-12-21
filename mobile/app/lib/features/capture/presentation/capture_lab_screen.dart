@@ -83,6 +83,11 @@ class _CaptureLabScreenState extends ConsumerState<CaptureLabScreen> {
               FilledButton.tonal(
                 onPressed: c.shareAgain,
                 child: const Text('Share again'),
+              )
+            else
+              FilledButton.tonal(
+                onPressed: c.retryExport,
+                child: const Text('Save and share again'),
               ),
             const SizedBox(height: 8),
             OutlinedButton(

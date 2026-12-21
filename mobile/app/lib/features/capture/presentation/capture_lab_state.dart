@@ -81,7 +81,15 @@ class CaptureLabState {
       CaptureLabMode.motionUltrawide =>
         cap.ultraWideAvailable && cap.motionAvailable,
     };
-    return ok ? null : (cap.reason ?? 'not available on this device');
+    if (ok) return null;
+    // The native reason joins the reasons of every mode ("; "): keep only
+    // the ones of [m] (the ARKit reasons belong to mode A).
+    final arkit = m == CaptureLabMode.arkitMain;
+    final own = [
+      for (final r in (cap.reason ?? '').split('; '))
+        if (r.isNotEmpty && r.startsWith('ARKit') == arkit) r,
+    ];
+    return own.isEmpty ? 'not available on this device' : own.join('; ');
   }
 
   CaptureLabState copyWith({

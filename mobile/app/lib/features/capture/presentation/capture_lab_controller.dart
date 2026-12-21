@@ -216,6 +216,23 @@ class CaptureLabController extends Notifier<CaptureLabState> {
     if (state.phase != CaptureLabPhase.running || _frames.isEmpty) return;
     state = state.copyWith(phase: CaptureLabPhase.busy, error: null);
     await _stopQuietly();
+    await _export();
+  }
+
+  /// Writes and shares again after a failed [finish] (no zip yet); the
+  /// frames stay in the session folder.
+  Future<void> retryExport() async {
+    if (state.phase != CaptureLabPhase.done ||
+        state.zipPath != null ||
+        _sessionDir == null ||
+        _frames.isEmpty) {
+      return;
+    }
+    state = state.copyWith(phase: CaptureLabPhase.busy, error: null);
+    await _export();
+  }
+
+  Future<void> _export() async {
     try {
       final cap = state.capability!;
       final log = CaptureLog(
@@ -254,8 +271,19 @@ class CaptureLabController extends Notifier<CaptureLabState> {
   }
 
   /// Stops a running session without saving it, or clears a finished one.
+  /// A session with no saved zip is discarded: its folder is deleted.
   Future<void> reset() async {
     await _stopQuietly();
+    final dir = _sessionDir;
+    if (dir != null && state.zipPath == null) {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // already gone
+      }
+    }
+    _sessionDir = null;
+    _frames.clear();
     if (!ref.mounted) return;
     state = CaptureLabState(
       capability: state.capability,
