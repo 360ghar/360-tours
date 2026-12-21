@@ -282,7 +282,8 @@ _Rendered _render(
           lowQuality: false,
         );
         final i = y * gw + x;
-        if (weight > 0.001) covered[i] = 1;
+        // The stitch blends with frameWeight · fd (accumulateFrameK).
+        if (weight * fd > 0.001) covered[i] = 1;
         if (weight <= 0.05) continue;
         final value = _bilinear(
           small,
