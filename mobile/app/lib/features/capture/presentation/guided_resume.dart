@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -76,7 +77,8 @@ class GuidedResumeCheck {
 ///    `session.json` → delete the folder (an unowned direct child of
 ///    [capturesRoot]) and clear the record, say nothing. A kill between the
 ///    first `session.json` write and the record save leaves the frame only
-///    in the log; then the log decides (step 5);
+///    in the log; then the log decides (step 5). A `session.json` that
+///    cannot be read throws, so the record and the folder stay;
 /// 5. the folder, `session.json` and every frame and preview exist → offer;
 /// 6. else → clear the record (the files stay for the sweep), unavailable.
 Future<GuidedResumeCheck> checkGuidedResume({
@@ -116,16 +118,19 @@ Future<GuidedResumeCheck> checkGuidedResume({
 /// `session.json` of [r] when the session can resume: it decodes, belongs
 /// to [r] (id and mode), names each frame by its own index (no repeat, none
 /// negative), every frame answers one plan target, every frame and preview file exists, and every
-/// target the record counts has a frame. Null otherwise.
+/// target the record counts has a frame. Null otherwise. A read error of
+/// `session.json` throws: the launch check then keeps the record
+/// ([GuidedResumeCheck]) and deletes nothing.
 CaptureLog? _resumableLog(GuidedSessionRecord r) {
   if (r.yawOriginRawDeg == null) return null;
   final json = File('${r.sessionDir}/session.json');
+  if (!json.existsSync()) return null;
+  final bytes = json.readAsBytesSync();
   final CaptureLog log;
   try {
-    if (!json.existsSync()) return null;
-    log = decodeCaptureLog(json.readAsStringSync());
+    log = decodeCaptureLog(utf8.decode(bytes));
   } on Object catch (e) {
-    debugPrint('guided resume: session.json is unreadable: $e');
+    debugPrint('guided resume: session.json does not decode: $e');
     return null;
   }
   if (log.sessionId != r.sessionId || log.mode != r.mode.logMode) return null;

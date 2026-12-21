@@ -242,6 +242,33 @@ void main() {
       expect(h.s.frames.single.targetIndex, target);
     });
 
+    test('a session.json that cannot be read keeps the record and the '
+        'folder (review M2)', () async {
+      h = GuidedHarness();
+      // The first frame is only in the log (the kill window of N14).
+      h.store.refuseUpsert = (collection, item) =>
+          collection == 'capture_sessions' &&
+          (item['frameByTarget'] as Map).isNotEmpty;
+      await startAndShoot(h, 1);
+      h.store.refuseUpsert = null;
+      final dir = h.s.sessionDir!;
+      final json = File('$dir/session.json');
+      // A read error, as a storage error would give.
+      Process.runSync('chmod', ['000', json.path]);
+      addTearDown(() => Process.runSync('chmod', ['644', json.path]));
+
+      await h.relaunch();
+      expect(h.s.error, GuidedError.resumeUnavailable);
+      expect(h.s.resumeOffer, isNull);
+      expect(Directory(dir).existsSync(), isTrue);
+      expect(await h.sessions.loadGuided(), isNotNull);
+
+      // Readable again: the next launch offers the frame.
+      Process.runSync('chmod', ['644', json.path]);
+      await h.relaunch();
+      expect(h.s.resumeOffer?.frameCount, 1);
+    });
+
     test('a record with no frame keeps a folder outside the captures '
         'root', () async {
       h = GuidedHarness();
@@ -669,6 +696,55 @@ void main() {
       expect(record.yawOriginRawDeg, closeTo(h.yawOffsetDeg, 1e-6));
     });
 
+    test('a pause while the first shot is checked: the frame keeps its pose '
+        'basis and the resume re-anchors (review M1)', () async {
+      final gate = Completer<FrameQuality>();
+      var checking = false;
+      h = GuidedHarness(
+        evaluate: (path) {
+          if (checking) return Future.value(goodQuality);
+          checking = true;
+          return gate.future;
+        },
+      );
+      await h.start();
+      await h.dwell(0, 20, count: 12, position: a1);
+      final target = h.s.currentTarget!;
+      // Hold on the target until the shot fires; its check then waits.
+      for (var i = 0; i < 40 && !checking; i++) {
+        h.feed.add(h.poseAt(target.yawDeg, target.pitchDeg, position: a1));
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(checking, isTrue);
+      expect(h.s.frames, isEmpty);
+
+      await lifecycle(h, AppLifecycleState.paused);
+      expect(h.s.phase, GuidedPhase.suspended);
+      // The new session has another yaw origin.
+      h.yawOffsetDeg = kReplayYawOffsetDeg + worldTurnDeg;
+      h.c.handleLifecycle(AppLifecycleState.resumed);
+      for (var i = 0; i < 12; i++) {
+        h.feed.add(h.poseAt(0, 20, position: a1));
+        await Future<void>.delayed(Duration.zero);
+      }
+      gate.complete(goodQuality);
+      await h.c.lifecycleDone;
+      await h.settle();
+      // The shot writes its files after the check.
+      for (var i = 0; i < 200 && h.s.frames.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect(h.s.frames, hasLength(1));
+      expect(
+        h.s.frames.single.appYawPitch.yawDeg,
+        closeTo(target.yawDeg, 0.5),
+        reason: 'the frame keeps the first session yaw origin',
+      );
+      expect(h.s.phase, GuidedPhase.reanchor);
+      expect(h.s.reanchorTarget, target.index);
+    });
+
     test('results: paused stops the plugin; a re-shoot re-anchors', () async {
       h = GuidedHarness();
       h.stitch.weakTargets = [3];
@@ -754,8 +830,8 @@ void main() {
       expect(h.s.phase, GuidedPhase.reanchor);
     });
 
-    test('a shot that ends after the restart keeps the re-anchor '
-        '(review F1)', () async {
+    test('a shot in flight at a pause ends before the restart, and the '
+        'restart re-anchors (review F1, M1)', () async {
       final quality = Completer<FrameQuality>();
       var calls = 0;
       // The first shot passes at once; the second waits for [quality].
@@ -770,9 +846,14 @@ void main() {
 
       await lifecycle(h, AppLifecycleState.paused);
       expect(h.s.phase, GuidedPhase.suspended);
-      await lifecycle(h, AppLifecycleState.resumed);
-      expect(h.s.phase, GuidedPhase.reanchor);
+      // The restart waits for the shot in flight.
+      h.c.handleLifecycle(AppLifecycleState.resumed);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.api.started, hasLength(1));
       quality.complete(goodQuality);
+      await h.c.lifecycleDone;
+      await h.settle();
+      expect(h.api.started, hasLength(2));
       for (var i = 0; i < 100 && h.s.frames.length < 2; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }

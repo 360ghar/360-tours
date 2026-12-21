@@ -342,6 +342,10 @@ class GuidedCaptureController extends GuidedCaptureCore {
   Future<void> _restart() async {
     final run = this.run;
     if (run == null || !ref.mounted) return;
+    // A shot in flight ends first, in the old pose basis; a frame it keeps
+    // makes this restart a re-anchor (review PR104-M1).
+    await shotDone;
+    if (!ref.mounted || !identical(this.run, run)) return;
     state = state.copyWith(phase: GuidedPhase.starting, prompt: null);
     try {
       await run.restart(onPose);

@@ -34,6 +34,11 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
 
   bool _busy = false;
   bool _finishAfterShot = false;
+  Completer<void>? _shot;
+
+  /// Completes when the shot in flight is done (at once with none).
+  @protected
+  Future<void> get shotDone => _shot?.future ?? Future.value();
 
   /// [guidedFirstShotSettleProvider], read once.
   double _settleS = kFirstShotSettleS;
@@ -244,6 +249,7 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
     final run = this.run;
     if (_busy || run == null) return;
     _busy = true;
+    final done = _shot = Completer<void>();
     final evaluate = ref.read(frameQualityEvaluatorProvider);
     state = state.copyWith(phase: GuidedPhase.shooting, notice: null);
     try {
@@ -299,6 +305,7 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
       if (!run.queue.contains(target)) onTargetChanged();
     } finally {
       _busy = false;
+      done.complete();
       if (_finishAfterShot) {
         _finishAfterShot = false;
         unawaited(finish());
