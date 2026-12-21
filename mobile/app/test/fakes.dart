@@ -21,9 +21,15 @@ class InMemoryStore extends LocalStore {
   final Map<String, StreamController<List<Map<String, dynamic>>>>
       _controllers = {};
 
+  /// Errors that reads of a collection throw, as a storage error would.
+  final Map<String, Object> readErrors = {};
+
   @override
-  Future<List<Map<String, dynamic>>> readAll(String collection) async =>
-      List.of(_data[collection] ?? const []);
+  Future<List<Map<String, dynamic>>> readAll(String collection) async {
+    final error = readErrors[collection];
+    if (error != null) throw error;
+    return List.of(_data[collection] ?? const []);
+  }
 
   @override
   Future<void> writeAll(

@@ -146,6 +146,19 @@ void main() {
       expect(await h.store.readAll('capture_sessions'), isEmpty);
     });
 
+    test('a failed check tells the user, not "no session" '
+        '(review F11)', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 2);
+      h.store.readErrors['capture_sessions'] = const FileSystemException(
+        'read failed',
+      );
+      await h.relaunch();
+      expect(h.s.phase, GuidedPhase.error);
+      expect(h.s.error, GuidedError.resumeUnavailable);
+      expect(h.s.resumeOffer, isNull);
+    });
+
     test('a missing frame clears the record; the files stay for the '
         'sweep', () async {
       h = GuidedHarness();

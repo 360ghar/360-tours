@@ -71,7 +71,9 @@ class GuidedCaptureController extends GuidedCaptureCore {
         capturesRoot: ref.read(capturesRootProvider),
       );
     } on Object catch (e) {
+      // A storage error must not hide a saved capture as "no session".
       debugPrint('guided capture: resume check failed: $e');
+      check = const GuidedResumeCheck(unavailable: true);
     }
     if (!ref.mounted) return;
     state = state.copyWith(resumeChecked: true, resumeOffer: check.offer);
