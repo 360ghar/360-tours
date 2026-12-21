@@ -83,12 +83,12 @@ void main() {
       'page (review N13)', (tester) async {
     await pumpSheet(tester, pageColor: Colors.black);
     // The nearest surface behind the dark heading and the dark Save button.
-    final surface = tester.widget<Material>(
-      find
-          .ancestor(of: saveButton(), matching: find.byType(Material))
-          .first,
-    );
-    expect(surface.color, AppColors.background);
+    final surface = find
+        .ancestor(of: saveButton(), matching: find.byType(Material))
+        .first;
+    expect(tester.widget<Material>(surface).color, AppColors.background);
+    // It covers the whole page, so no black band shows.
+    expect(tester.getRect(surface), tester.getRect(find.byType(Scaffold)));
   });
 
   group('text', () {
