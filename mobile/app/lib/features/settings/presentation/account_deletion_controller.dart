@@ -70,6 +70,9 @@ class AccountDeletionController extends Notifier<AccountDeletionState> {
     if (ref.mounted) {
       state = const AccountDeletionState(phase: AccountDeletionPhase.done);
     }
+    // The session can expire during the DELETE and another account can
+    // sign in: sign out only the deleted account.
+    if (auth.currentUser?.id != user.id) return;
     try {
       await auth.signOut();
     } on Object catch (e) {

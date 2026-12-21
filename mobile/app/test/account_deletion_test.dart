@@ -536,6 +536,26 @@ void main() {
       },
     );
 
+    test('another account that signs in during the DELETE stays signed in '
+        '(review F24)', () async {
+      await seedTwoAccounts();
+      api.deleteAccountGate = Completer<void>();
+      final sub = container.listen(
+        accountDeletionControllerProvider,
+        (_, _) {},
+      );
+      final run = container
+          .read(accountDeletionControllerProvider.notifier)
+          .deleteAccount();
+      auth.user = const AppUser(id: 'someone-else', email: 'b@example.com');
+      api.deleteAccountGate!.complete();
+      await run;
+
+      await expectOwnerPurged();
+      expect(auth.signOutCalls, 0);
+      sub.close();
+    });
+
     test('no signed-in user: nothing is called', () async {
       auth.user = null;
 
