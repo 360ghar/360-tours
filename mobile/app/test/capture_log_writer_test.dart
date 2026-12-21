@@ -131,7 +131,7 @@ void main() {
     addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
     await writeSessionJson(_emptyLog(), dir);
 
-    await expectLater(zipSession(dir), throwsA(anything));
+    await expectLater(zipSession(dir), throwsA(isA<FileSystemException>()));
     expect(names(root), ['s1']);
   });
 

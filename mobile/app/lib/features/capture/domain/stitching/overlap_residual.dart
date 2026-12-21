@@ -119,10 +119,12 @@ class _Rendered {
 /// Each frame's luma is box-filtered to about twice the grid density, then
 /// sampled onto a [residualWidth] × [residualWidth]/2 equirect. A grid
 /// pixel is valid for a frame where [frameWeight] > 0.05 (the stable part
-/// of the frame), and covered where it is > 0.001 (the pixels the blend
-/// paints). For each pair with at least [minOverlapPx] valid shared pixels,
-/// frame j is scaled so that its overlap mean equals frame i's, and the
-/// pair residual is the mean |Δ| (0…255). A frame's residual is the
+/// of the frame), and covered where [frameWeight] · fd > 0.001 (fd: the
+/// cosine between the pixel ray and the frame axis; the blend weight of
+/// `accumulateFrameK`, so the pixels the blend paints). For each pair
+/// with at least [minOverlapPx] valid shared pixels, frame j is scaled so
+/// that its overlap mean equals frame i's, and the pair residual is the
+/// mean |Δ| (0…255). A frame's residual is the
 /// overlap-weighted mean of its pairs; above [threshold] it is weak
 /// (`residual`). A frame with no such pair is `isolated`. Each hole pixel
 /// adds its solid angle to the nearest target in [targets] (app yaw, the
