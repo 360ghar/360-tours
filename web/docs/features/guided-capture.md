@@ -53,7 +53,8 @@ sign-in (`ProtectedRoute` passes `state.from`; `LoginPage` returns to
   `tours360://create/{id}`. A custom-scheme link gives a browser error when the
   app is not installed.
 - **`property_id`.** Only a positive safe integer (digits only, no leading
-  zero) is a property id. Any other value (missing, `new`, `0`, `-1`, `4.2`,
+  zero, after the parser trims surrounding whitespace, so `%207%20` gives 7) is
+  a property id. Any other value (missing, `new`, `0`, `-1`, `4.2`,
   `abc`, `42abc`) gives `new`. The same rule applies on both routes
   (`parsePropertyId`).
 - **Create page.** On `/tours/create?property_id=<id>`, the "Capture with the
