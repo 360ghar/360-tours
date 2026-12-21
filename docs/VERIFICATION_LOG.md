@@ -1342,7 +1342,7 @@ Per room: mode A handheld, mode B handheld, mode A on a tripod with a nodal slid
 - `flutter build apk --debug` (tours-mobile T8, T9, T10) is FAIL (TD-026: `permission_handler_android` needs compileSdk 37). The later commit `eb2f129` changes the SDK; this log has no check result for it.
 - Paths: `<tours-v2>` is the orchestration folder of this build, `<old-scratchpad>` is an earlier scratch folder, and `<fvm-3.44.6>` is the local Flutter 3.44.6 install.
 
-**What did not run in P0 (all lanes):** no device run (iPhone, Android phone, VR headset), so the M5 device gate above stays unfilled and no default capture mode is chosen. No deploy and no hosted write (Railway worker, Cloudflare R2, Modal GPU, Cloudinary, Supabase migrations, Cloudflare Workers, store consoles). One read-only live call is recorded: the web-ui `pnpm build` prerenders `/faq` and sends `GET /api/v1/faqs/public` to `https://api.360ghar.com` (web-ui T6 row). No push and no CI run.
+**What did not run in P0 (all lanes):** no device run (iPhone, Android phone, VR headset), so the M5 device gate above stays unfilled and no default capture mode is chosen. No deploy and no hosted write (Railway worker, Cloudflare R2, Modal GPU, Cloudinary, Supabase migrations, Cloudflare Workers, store consoles). A read-only live call is recorded in the web-ui T6 row: `pnpm build` prerenders `/faq` and sends `GET /api/v1/faqs/public` to `https://api.360ghar.com`. The web-ui fix-pass `pnpm build` row does not say whether it made the same call. No push and no CI run.
 
 | Lane | Repo | Commit range | Commits | Check rows | PASS | FAIL | NOT-RUN |
 |---|---|---|---|---|---|---|---|
