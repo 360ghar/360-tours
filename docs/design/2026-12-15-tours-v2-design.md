@@ -4,7 +4,7 @@
 
 ## Context
 
-**Request.** Let users make 360 tours themselves and view them on web, mobile and VR headsets. Four creation modes:
+**Request.** Let users make 360 tours themselves and view them on web, mobile and VR headsets. Five creation modes (the fifth came from the GIS answer):
 
 1. iPhone AR-guided capture of normal photos, stitched into a 360 photo.
 2. Upload 360 photos (iPhone or 360 camera); AI analyses them and builds the tour.
@@ -252,6 +252,7 @@ Plus: research of competitors, repos, models, MCP servers, skills, X posts; a fu
 - ARKit pure-rotation tracking quality and no ultra-wide in ARKit (re-check on iOS 26). M1.0 decides.
 - Cost of public R2 delivery and Cloudinary variants as tour count grows (both logged per tour from WS0).
 - DB pooler budget with a second service.
+- Unpublish does not revoke public files (WS0 step 4). The random prefix keeps them unlisted, but it is not access control: a viewer who saw the URLs, or a CDN cache, can still load the VR texture, tiles and worlds after unpublish. Cloudinary scene images behave the same today. Decide before WS3 (Phase 2) serves R2 files to viewers whether unpublish moves or deletes the public keys.
 - Agnes accuracy on plan parsing (WS4 target), under the Agnes-only rule.
 - RERA advertising rules for rendered (not real) flats — legal check of the label wording before launch.
 - Privacy of owner interiors: no third-party provider that trains on our data (Atlas only with paid opt-out). India's DPDP Act 2023: consent text at capture and upload, face/plate blur on by default, and full delete of a tour's files (R2 + Cloudinary) when the owner deletes it.
