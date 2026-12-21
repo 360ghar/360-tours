@@ -43,6 +43,29 @@ void main() {
     });
   });
 
+  group('isUnder', () {
+    final root = Directory('/docs/captures');
+
+    test('a path at any depth under the root is under it', () {
+      expect(isUnder('/docs/captures/1700/frame_0.jpg', root), isTrue);
+      expect(isUnder('/docs/captures/1700', root), isTrue);
+      expect(isUnder('/docs/captures/1700/', root), isTrue);
+    });
+
+    test('the root, a sibling and an outside path are not', () {
+      expect(isUnder('/docs/captures', root), isFalse);
+      expect(isUnder('/docs/captures/', root), isFalse);
+      expect(isUnder('/docs/captures2/1700/frame_0.jpg', root), isFalse);
+      expect(isUnder('/docs/important.txt', root), isFalse);
+    });
+
+    test('a dot segment is never under the root', () {
+      expect(isUnder('/docs/captures/../outside/file', root), isFalse);
+      expect(isUnder('/docs/captures/1700/../../x.jpg', root), isFalse);
+      expect(isUnder('/docs/captures/./1700/frame_0.jpg', root), isFalse);
+    });
+  });
+
   group('isFolderOwned', () {
     test('a path equal to the folder or under it owns it', () {
       expect(isFolderOwned('/c/1', {'/c/1'}), isTrue);

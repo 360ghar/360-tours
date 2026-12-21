@@ -128,6 +128,28 @@ void main() {
     );
   });
 
+  test('discard never follows a `..` segment out of the captures root '
+      '(review F5)', () async {
+    // A prefix check alone accepts `<root>/../outside/file`. The OS
+    // resolves `..` only through a folder that exists.
+    await Directory('${dir.path}/captures').create();
+    final outside = File('${dir.path}/outside/important.txt');
+    await writeFrameFile(outside.path);
+    final evil = CapturedFrameRecord(
+      targetIndex: 0,
+      path: '${dir.path}/captures/../outside/important.txt',
+      orientation: const FrameOrientation(yaw: 0, pitch: 0),
+    );
+    await sessionStore.save(session(targetIndex: 1, frames: [evil]));
+
+    CaptureSessionStore.deleteFrameFiles(
+      (await sessionStore.load())!,
+      capturesRoot: '${dir.path}/captures',
+    );
+
+    expect(outside.existsSync(), isTrue);
+  });
+
   test('zero-progress session is not offered for resume', () async {
     await sessionStore.save(session(targetIndex: 0));
     expect(await sessionStore.load(), isNull);

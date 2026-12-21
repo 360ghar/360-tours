@@ -50,18 +50,31 @@ bool isFolderOwned(String dir, Set<String> referenced) {
   return referenced.any((p) => p == d || p.startsWith('$d/'));
 }
 
-/// True when [docs] holds an assets or rooms collection file that the store
-/// set aside as corrupt (`<name>.json.corrupt-<ts>`). Its records may own
-/// capture folders, and nothing can read them yet: delete no capture folder
-/// while one waits for restore. Synchronous, so widget tests can call it.
+/// The collections whose records can own capture folders: assets and rooms,
+/// their quarantine collections ([referencedCapturePaths]) and the capture
+/// session records (`active`, `active_guided`).
+const _owningCollections = [
+  'assets',
+  'rooms',
+  'assets_quarantine',
+  'rooms_quarantine',
+  'capture_sessions',
+];
+
+/// True when [docs] holds a collection file of [_owningCollections] that the
+/// store set aside as corrupt (`<name>.json.corrupt-<ts>`). Its records may
+/// own capture folders, and nothing can read them yet: delete no capture
+/// folder while one waits for restore. Only `assets` and `rooms` files have
+/// a restore path (`recoverQuarantined`); a set-aside file of the other
+/// collections keeps every folder until it is removed by hand (TD-031).
+/// Synchronous, so widget tests can call it.
 bool hasSetAsideCollections(Directory docs) {
   if (!docs.existsSync()) return false;
   try {
     for (final e in docs.listSync()) {
       if (e is! File) continue;
       final name = e.uri.pathSegments.lastOrNull ?? '';
-      if (name.startsWith('assets.json.corrupt-') ||
-          name.startsWith('rooms.json.corrupt-')) {
+      if (_owningCollections.any((c) => name.startsWith('$c.json.corrupt-'))) {
         return true;
       }
     }

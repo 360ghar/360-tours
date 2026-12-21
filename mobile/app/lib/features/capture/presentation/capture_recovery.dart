@@ -66,8 +66,10 @@ Future<String?> retryStitch({
 /// Deletes capture session folders that no saved record owns, older than
 /// [maxAge] (recent folders may still be in use). A folder is owned when a
 /// record names it or a file under it ([referencedCapturePaths]: frames for
-/// the cloud re-stitch, panoramas, a guided asset's `captureLogDir`), or when
-/// it is the folder of the guided session record (`active_guided`).
+/// the cloud re-stitch, panoramas, a guided asset's `captureLogDir`), when
+/// it is the folder of the guided session record (`active_guided`), or when
+/// it holds a frame of the legacy session record (`active`), which the
+/// capture screen can still offer to resume.
 Future<void> sweepOrphanedCaptures({
   required LocalStore store,
   Directory? docsDir,
@@ -81,8 +83,10 @@ Future<void> sweepOrphanedCaptures({
   // restored or removed.
   if (hasSetAsideCollections(root)) return;
   final referenced = await referencedCapturePaths(store);
-  final guided = await CaptureSessionStore(store).guidedSessionDir();
+  final sessions = CaptureSessionStore(store);
+  final guided = await sessions.guidedSessionDir();
   if (guided != null) referenced.add(guided);
+  referenced.addAll(await sessions.legacyFramePaths());
   final now = DateTime.now();
   await for (final entry in captures.list()) {
     if (entry is! Directory) continue;

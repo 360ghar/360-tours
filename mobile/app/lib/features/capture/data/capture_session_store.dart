@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/local_store.dart';
 import '../domain/capture_session.dart';
 import '../domain/guided_session.dart';
@@ -86,30 +87,50 @@ class CaptureSessionStore {
     return null;
   }
 
+  /// The frame paths of the legacy record, read raw: an unreadable record
+  /// still keeps its frames from the orphan sweep. Empty when there is no
+  /// record or it names no frame.
+  Future<List<String>> legacyFramePaths() async {
+    final all = await _store.readAll(_collection);
+    for (final e in all) {
+      if (e['id'] != _activeId) continue;
+      final frames = e['frames'];
+      if (frames is! List) return const [];
+      return [
+        for (final f in frames)
+          if (f is Map && f['path'] is String) f['path'] as String,
+      ];
+    }
+    return const [];
+  }
+
   /// True when every persisted frame file still exists (a wiped app-data
   /// directory makes a session unrecoverable even though the JSON survives).
   static bool framesIntact(CaptureSession session) =>
       session.frames.every((f) => File(f.path).existsSync());
 
   /// Deletes the session's frame files (used on Discard). Only paths under
-  /// [capturesRoot] (`<docs>/captures`) are ever deleted — corrupted session
-  /// metadata must never be able to remove arbitrary app files; a path
-  /// outside the root (including `..` traversal) is treated as
-  /// unrecoverable and skipped.
+  /// [capturesRoot] (`<docs>/captures`) are ever deleted ([isUnder]) —
+  /// corrupted session metadata must never be able to remove arbitrary app
+  /// files; a path outside the root (including a `.` or `..` segment) is
+  /// treated as unrecoverable and skipped.
   static void deleteFrameFiles(
     CaptureSession session, {
     required String capturesRoot,
   }) {
-    final root = File(capturesRoot).absolute.path.replaceAll('\\', '/');
+    final root = Directory(capturesRoot);
     for (final f in session.frames) {
       try {
+        if (!isUnder(f.path, root)) continue;
         final file = File(f.path).absolute;
-        if (!file.path.replaceAll('\\', '/').startsWith('$root/')) continue;
         if (file.existsSync()) file.deleteSync();
         final dir = file.parent;
-        // Only remove the session directory when it is completely empty —
-        // a stray file or another capture dir must survive cleanup.
-        if (dir.existsSync() && dir.listSync().isEmpty) {
+        // Only remove the session directory (a direct child of the root)
+        // when it is completely empty — a stray file or another capture dir
+        // must survive cleanup.
+        if (isDirectChildOf(dir.path, root) &&
+            dir.existsSync() &&
+            dir.listSync().isEmpty) {
           dir.deleteSync();
         }
       } catch (_) {

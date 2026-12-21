@@ -103,10 +103,12 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 **Folder deletes.** Every recursive delete of a session folder needs, after normalisation, a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`). The other guards depend on the path:
 
 - Asset delete: `LocalAssetRepository(capturesRoot:)` (`main.dart` passes `<docs>/captures`) first removes the asset, its rooms and its upload jobs, then deletes the asset files, each room panorama, the session folder of a guided room panorama, and `captureLogDir`. It has no ownership check: the deleted records were the owners. Without `capturesRoot` it deletes no folder (the orphan sweep removes it later).
-- Launch check (step 4) and `discard()`: the folder must also have no owner (`isFolderOwned`), and no set-aside collection file (`assets.json.corrupt-*`, `rooms.json.corrupt-*`) may exist. Else only the record is cleared.
+- Launch check (step 4) and `discard()`: the folder must also have no owner (`isFolderOwned`), and no set-aside collection file (`<name>.json.corrupt-*` of `assets`, `rooms`, `assets_quarantine`, `rooms_quarantine` or `capture_sessions`) may exist. Else only the record is cleared. Only the `assets` and `rooms` files have a restore path; a set-aside file of the other three keeps every folder until it is removed (TD-031).
 - Account purge (guided folder): the same guards as `discard()`, checked after the owner's assets are deleted.
 
-**Orphan sweep.** `sweepOrphanedCaptures` (`capture_recovery.dart`) runs at app start. It deletes capture folders older than 24 h that no record names, and deletes nothing while a set-aside collection file exists. It keeps a folder named by `captureLogDir` and the folder of the `active_guided` record.
+**Orphan sweep.** `sweepOrphanedCaptures` (`capture_recovery.dart`) runs at app start. It deletes capture folders older than 24 h that no record names, and deletes nothing while a set-aside collection file exists. It keeps a folder named by `captureLogDir`, the folder of the `active_guided` record, and a folder that holds a frame of the legacy `active` record (read raw, so an unreadable record also keeps its frames).
+
+**Frame deletes.** `CaptureSessionStore.deleteFrameFiles` (legacy discard and the account purge) deletes a frame only when its path lies under the captures root (`isUnder`; no `.` or `..` segment), and removes its folder only when that folder is a direct child of the root and empty.
 
 **Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. M1.4 uploads them for the cloud stitch.
 
