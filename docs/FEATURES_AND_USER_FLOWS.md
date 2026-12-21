@@ -797,7 +797,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   - The saved asset uses the session id as its id, status `stitching`, `panoramaPath` = the preview stitch, and `captureLogDir` = the session folder. It uploads through the existing upload queue (`enqueueUpload` for a tour, `enqueueRoom` for a room); the guided session record is cleared last (guided_save.dart:62-120).
   - A guided asset never gets the legacy cloud stitch (`upload_queue.dart:180-200`, `upload_pipelines.dart:106-109`).
   - When the app goes to the background during a camera phase, the capture is suspended ("Capture paused"); on return the user lines up again (guided_capture_core.dart:28-30, 111).
-  - Errors: no camera or motion permission → "Camera and motion access are needed. Allow them in Settings." with Open Settings; a failed check or save → Retry; a camera that cannot start during a resume → Retry or Discard (guided_capture_screen.dart:172-218).
+  - Errors: no camera or motion permission → "Camera and motion access are needed. Allow them in Settings." with Open Settings and Retry (back from Settings, Retry starts again); a failed check or save → Retry; a camera that cannot start during a resume → Retry or Discard (guided_capture_screen.dart:172-218).
   - All texts are in English and Hindi.
 - **Acceptance criteria (unit and widget tests; device NOT-RUN):**
   1. A full capture reaches "Check the result" with the coverage percent.
@@ -1085,7 +1085,7 @@ Removed with splat removal: the generate-3d screen, `POST /tours/:id/generate-3d
   1. Signed-in users see Settings → Account → "Delete account" ("Delete your 360ghar account and the captures on this phone") → `/settings/delete-account`.
   2. The screen says: the 360ghar account is deleted for all 360ghar apps; the user cannot sign in with it again; personal details are removed; the captures on this phone are deleted, also the ones that are not uploaded; this cannot be undone.
   3. "Delete my account" → confirm dialog "Delete your account?" (account_deletion_screen.dart:91-107) → `DELETE /users/me`.
-  4. On 204 the app deletes the local data of this user (assets, rooms, upload jobs, files, the legacy capture session, the guided session folder and the image caches; only direct children of `<docs>/captures`), shows "Your account is deleted." and signs out (account_deletion_controller.dart:32-33, 69-74).
+  4. On 204 the app deletes the local data of this user (assets, rooms, upload jobs, files, the quarantined asset and room records of the user with their files, the legacy capture session and the guided session folder when the session record names the user, and the image caches; only direct children of `<docs>/captures`), shows "Your account is deleted." and signs out. It signs out only when the deleted user is still the signed-in user (account_deletion_controller.dart).
 - **User story:** "As a user, I want to delete my account from the app, so that my data is removed (store rule)."
 - **Expected behavior:** On an error nothing changes: a 503 shows "Account deletion is not available now. Try again in a moment." (account_deletion_screen.dart:119); no network or other errors show their own text, plus "Your account and the data on this phone did not change." The local purge makes no backend call.
 - **Acceptance criteria (unit and widget tests):**
