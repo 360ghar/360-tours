@@ -36,7 +36,7 @@ class LocalAccountPurge {
   ///     panoramas, guided room folders, files and `captureLogDir`; also
   ///     each set-aside (`assets_quarantine`) asset record of [ownerId] and
   ///     the set-aside room records (`rooms_quarantine`) of its assets, with
-  ///     their files under the documents folder;
+  ///     their files (with the guards of [_deleteSetAsideFiles]);
   /// (b) the legacy capture session of [ownerId]: its frames, then its
   ///     record;
   /// (c) the guided capture session of [ownerId]: its folder when no
@@ -52,7 +52,8 @@ class LocalAccountPurge {
   /// Each record is read before it is cleared, so its files can be found.
   /// A failed step is logged and the next step runs. Never throws.
   Future<void> purge(String ownerId) async {
-    await _step('assets', () => _deleteAssets(ownerId));
+    final setAside = (files: <String>[], folders: <String>[]);
+    await _step('assets', () => _deleteAssets(ownerId, setAside));
     final sessions = CaptureSessionStore(_store);
     // Read after (a): the records that remain own their files. Null when
     // the read failed: then no file can be shown to be unowned.
@@ -60,6 +61,10 @@ class LocalAccountPurge {
     await _step('references', () async {
       referenced = await referencedCapturePaths(_store);
     });
+    await _step(
+      'set-aside files',
+      () => _deleteSetAsideFiles(setAside, sessions, referenced),
+    );
     await _step(
       'legacy session',
       () => _deleteLegacy(sessions, ownerId, referenced),
@@ -71,7 +76,7 @@ class LocalAccountPurge {
     await _step('caches', _purgeCaches);
   }
 
-  Future<void> _deleteAssets(String ownerId) async {
+  Future<void> _deleteAssets(String ownerId, _Paths setAside) async {
     // No remote callbacks: deleteAsset then touches only this phone.
     final repo = LocalAssetRepository(_store, capturesRoot: _root);
     // The raw owner field, so a record that does not parse goes too.
@@ -85,25 +90,26 @@ class LocalAccountPurge {
     }
     await _step(
       'set-aside assets',
-      () => _deleteQuarantined(repo, ownerId, ids.toSet()),
+      () => _deleteQuarantined(repo, ownerId, ids.toSet(), setAside),
     );
   }
 
-  /// The set-aside records of [ownerId]: unreadable now, but a later build
-  /// can restore them, and they keep their files from the orphan sweep.
-  /// A path of such a record is not trusted: a file goes only inside the
-  /// documents folder, a folder only as a direct child of the captures root.
+  /// Deletes the set-aside records of [ownerId] (unreadable now, but a
+  /// later build can restore them) and adds their paths to [setAside].
+  /// [_deleteSetAsideFiles] deletes those files later, with guards: the
+  /// paths of an unreadable record are not trusted.
   Future<void> _deleteQuarantined(
     LocalAssetRepository repo,
     String ownerId,
     Set<String> assetIds,
+    _Paths setAside,
   ) async {
     Map<String, dynamic>? recordOf(Map<String, dynamic> entry) =>
         entry['record'] is Map
         ? Map<String, dynamic>.from(entry['record'] as Map)
         : null;
-    final files = <String>[];
-    final folders = <String>[];
+    final files = setAside.files;
+    final folders = setAside.folders;
     final assets = await _store.readAll('assets_quarantine');
     final keepAssets = <Map<String, dynamic>>[];
     for (final entry in assets) {
@@ -149,16 +155,45 @@ class LocalAccountPurge {
     for (final id in assetIds.difference({...await _liveAssetIds()})) {
       await _step('set-aside asset $id', () => repo.deleteAsset(id));
     }
-    for (final path in files) {
-      if (!isUnder(path, _root.parent)) continue;
+  }
+
+  /// Deletes the files of the set-aside records that [_deleteQuarantined]
+  /// removed, with the guards of the session deletes: nothing when the
+  /// owned paths could not be read ([referenced] null) or a set-aside
+  /// collection file exists; a file only under the captures root, a folder
+  /// only as a direct child of it; never a path that a remaining record or
+  /// a capture session record owns (its whole capture folder counts).
+  Future<void> _deleteSetAsideFiles(
+    _Paths setAside,
+    CaptureSessionStore sessions,
+    Set<String>? referenced,
+  ) async {
+    if (setAside.files.isEmpty && setAside.folders.isEmpty) return;
+    if (referenced == null || hasSetAsideCollections(_root.parent)) return;
+    final held = {...referenced, ...await sessions.legacyFramePaths()};
+    final guided = await sessions.guidedSessionDir();
+    if (guided != null) held.add(guided);
+    final root = _root.absolute.path;
+    bool owned(String path) {
+      final p = File(path).absolute.path;
+      // Not provably inside the root: treat it as owned.
+      if (held.contains(p) || !p.startsWith('$root/')) return true;
+      final rest = p.substring(root.length + 1);
+      final slash = rest.indexOf('/');
+      return slash > 0 &&
+          isFolderOwned('$root/${rest.substring(0, slash)}', held);
+    }
+
+    for (final path in setAside.files) {
+      if (!isUnder(path, _root) || owned(path)) continue;
       try {
         await File(path).delete();
       } on FileSystemException {
         // already gone
       }
     }
-    for (final dir in folders) {
-      if (!isDirectChildOf(dir, _root)) continue;
+    for (final dir in setAside.folders) {
+      if (!isDirectChildOf(dir, _root) || isFolderOwned(dir, held)) continue;
       try {
         await Directory(dir).delete(recursive: true);
       } on FileSystemException {
@@ -231,3 +266,7 @@ final localAccountPurgeProvider = Provider<LocalAccountPurge>(
     capturesRoot: ref.watch(capturesRootProvider),
   ),
 );
+
+/// Paths of removed set-aside records, deleted after the owned paths are
+/// read.
+typedef _Paths = ({List<String> files, List<String> folders});

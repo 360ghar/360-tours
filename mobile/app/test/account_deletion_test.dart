@@ -267,6 +267,31 @@ void main() {
       expect(outside.existsSync(), isTrue);
     });
 
+    test('set-aside paths that another record owns, or outside the '
+        'captures root, stay (review F18)', () async {
+      await seedTwoAccounts();
+      final storeFile = file('${docs.path}/rooms.json');
+      await store.writeAll('assets_quarantine', [
+        {
+          'id': 'q-bad',
+          'reason': 'FormatException',
+          'quarantinedAt': 1,
+          'record': {
+            ...guidedAsset('q3', owner, '${root.path}/7000').toJson(),
+            'panoramaPath': storeFile.path,
+            'thumbnailPath': null,
+            'framePaths': ['${root.path}/7000/frames/0000.jpg'],
+          },
+        },
+      ]);
+
+      await purgeOf().purge(owner);
+
+      expect(await store.readAll('assets_quarantine'), isEmpty);
+      expect(storeFile.existsSync(), isTrue);
+      await expectOwnerPurged();
+    });
+
     test('folders outside the captures root stay', () async {
       final log = session('${docs.path}/outside_log');
       await store.upsert('assets', {
