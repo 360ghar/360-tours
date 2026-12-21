@@ -22,6 +22,7 @@ const JOB_TYPE_LABELS: Record<AIJobType, string> = {
   pano_derive: 'Panorama Processing',
   tour_media_purge: 'Media Removal',
   pano_stitch_v3: 'Panorama Stitching',
+  pano_preprocess: 'Panorama Preparation',
   floorplan_build: 'Floor Plan Tour Build',
   floorplan_render: 'Floor Plan Rendering',
   video_to_tour: 'Video to Tour',
