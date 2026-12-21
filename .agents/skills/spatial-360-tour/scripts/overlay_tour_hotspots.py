@@ -16,7 +16,9 @@ hotspot is drawn at its angle->pixel position so
 you can confirm pucks land on real doorways. It also prints a graph report: dangling targets,
 missing reciprocal (one-way) links, unreachable scenes, out-of-range angles, and duplicate
 hotspots. Exit code is non-zero if any hard error (dangling target / unreachable scene /
-out-of-range angle / duplicate) is found, so it doubles as a CI/grader check.
+out-of-range angle / duplicate / image_url outside the property folder or not found) is
+found, so it doubles as a CI/grader check. An image_url that leaves the property folder
+(an absolute path, "..", or a link out) is never opened.
 
 Only dependency: Pillow (`pip install Pillow`).
 
@@ -54,23 +56,42 @@ def load_tour(prop_dir, tour_path=None):
         return json.load(f)
 
 
+def resolve_image(prop_dir, rel):
+    """Return (path, error) for an image_url. The path is always under prop_dir.
+
+    image_url may be "equirectangular_images/x.webp" or just "x.webp".
+    """
+    root = os.path.realpath(prop_dir)
+
+    def inside(path):
+        return os.path.commonpath([path, root]) == root
+
+    cand = os.path.realpath(os.path.join(root, rel))
+    if not inside(cand):
+        return None, f"image_url is outside the property folder ({rel})"
+    if not os.path.isfile(cand):
+        cand = os.path.realpath(
+            os.path.join(root, "equirectangular_images", os.path.basename(rel)))
+        if not inside(cand):
+            return None, f"image_url is outside the property folder ({rel})"
+    if not os.path.isfile(cand):
+        return None, f"image not found ({rel})"
+    return cand, None
+
+
 def draw_overlays(prop_dir, tour, out_dir):
-    img_root = os.path.join(prop_dir, "equirectangular_images")
+    """Return (written paths, errors)."""
     os.makedirs(out_dir, exist_ok=True)
     try:
         font = ImageFont.truetype("Arial.ttf", 22)
     except OSError:
         font = ImageFont.load_default()
 
-    written = []
+    written, errors = [], []
     for scene in tour.get("scenes", []):
-        rel = scene.get("image_url", "")
-        # image_url may be "equirectangular_images/x.webp" or just "x.webp"
-        cand = os.path.join(prop_dir, rel)
-        if not os.path.exists(cand):
-            cand = os.path.join(img_root, os.path.basename(rel))
-        if not os.path.exists(cand):
-            print(f"  ! scene {scene['id']}: image not found ({rel})")
+        cand, error = resolve_image(prop_dir, scene.get("image_url", ""))
+        if error:
+            errors.append(f"{scene['id']}: {error}")
             continue
         im = Image.open(cand).convert("RGB")
         w, h = im.size
@@ -89,7 +110,7 @@ def draw_overlays(prop_dir, tour, out_dir):
         out_path = os.path.join(out_dir, f"{scene['id']}.png")
         im.save(out_path)
         written.append(out_path)
-    return written
+    return written, errors
 
 
 def check_graph(tour):
@@ -174,10 +195,11 @@ def main():
     tour = load_tour(prop_dir, args.tour)
 
     print(f"Tour: {tour.get('title')!r}  scenes={len(tour.get('scenes', []))}")
-    written = draw_overlays(prop_dir, tour, out_dir)
+    written, image_errors = draw_overlays(prop_dir, tour, out_dir)
     print(f"Wrote {len(written)} overlay(s) to {out_dir}/")
 
     errors, warnings = check_graph(tour)
+    errors = image_errors + errors
     for w in warnings:
         print(f"  WARN  {w}")
     for e in errors:
