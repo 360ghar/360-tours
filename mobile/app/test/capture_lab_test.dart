@@ -179,6 +179,32 @@ void main() {
     expect(File(zip).existsSync(), isTrue);
   });
 
+  test('reset reports a folder it cannot delete; an already deleted folder '
+      'is no error (review N10)', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.c.loadCapability();
+    await h.c.start();
+    await h.c.capture();
+    final dir = Directory(h.api.config!.outputDir);
+    final frames = Directory('${dir.path}/frames');
+    // A read-only frames folder: its frames cannot be deleted.
+    Process.runSync('chmod', ['555', frames.path]);
+    addTearDown(() => Process.runSync('chmod', ['755', frames.path]));
+    await h.c.reset();
+    expect(h.s.phase, CaptureLabPhase.idle);
+    expect(h.s.error, isNotNull);
+    expect(frames.listSync(), isNotEmpty);
+
+    Process.runSync('chmod', ['755', frames.path]);
+    await h.c.start();
+    await h.c.capture();
+    Directory(h.api.config!.outputDir).deleteSync(recursive: true);
+    await h.c.reset();
+    expect(h.s.phase, CaptureLabPhase.idle);
+    expect(h.s.error, isNull);
+  });
+
   test('each mode shows only its own reason (review F41)', () async {
     final h = _Harness();
     addTearDown(h.dispose);

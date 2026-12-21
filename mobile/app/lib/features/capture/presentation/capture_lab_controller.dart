@@ -271,15 +271,19 @@ class CaptureLabController extends Notifier<CaptureLabState> {
   }
 
   /// Stops a running session without saving it, or clears a finished one.
-  /// A session with no saved zip is discarded: its folder is deleted.
+  /// A session with no saved zip is discarded: its folder is deleted. A
+  /// folder that cannot be deleted is reported in [CaptureLabState.error].
   Future<void> reset() async {
     await _stopQuietly();
     final dir = _sessionDir;
+    String? error;
     if (dir != null && state.zipPath == null) {
       try {
         await dir.delete(recursive: true);
-      } on FileSystemException {
+      } on PathNotFoundException {
         // already gone
+      } on FileSystemException catch (e) {
+        error = 'Cannot delete ${dir.path}: ${e.osError?.message ?? e}';
       }
     }
     _sessionDir = null;
@@ -289,6 +293,7 @@ class CaptureLabController extends Notifier<CaptureLabState> {
       capability: state.capability,
       mode: state.mode,
       tripodReference: state.tripodReference,
+      error: error,
     );
   }
 
