@@ -2122,3 +2122,30 @@ Per room: mode A handheld, mode B handheld, mode A on a tripod with a nodal slid
 - Fix: The 500 on GET /admin/tours/jobs?user_id=9876543210. Reason: this lane did not run a backend. The reviewer reproduced the DataError with a SQLAlchemy probe. This lane confirmed the cause from source: ai_jobs.user_id and tour_entitlements.user_id are INTEGER.
 - Fix: Review of the screenshots in artifacts/screenshots/ by a person. I looked at the moderation screenshots at 1280 px and 390 px (dark): no overflow, and the form stacks on mobile. A person must still approve the design.
 - Fix: GitHub CI. Reason: no push in this build.
+
+### Tours v2 P0: orchestrator reruns (2026-12-18 to 2026-12-21)
+
+The orchestrator ran these checks itself after the lanes finished. They are newer than the lane tables above. Where a lane table shows FAIL for `flutter build apk --debug`, this table supersedes it: `eb2f129` fixed TD-026.
+
+| Repo | At commit | Command | Result | Detail |
+|---|---|---|---|---|
+| 360ghar-backend | `d7258b4` | `backend_gates.sh lint` | PASS | ruff: all checks passed |
+| 360ghar-backend | `d7258b4` | `backend_gates.sh types` (fresh mypy cache) | FAIL (pre-existing) | 13 errors in 7 files: redis.py 5, jwt_verification.py 1, openapi.py 1, mcp/apps_sdk.py 2, mcp/auth_provider.py 2, tour_ai/panorama.py 1, tour_ai/stitch.py 1. Same list as the P0 baseline (S2 in the WS0 plan). P0 adds no mypy error. |
+| 360ghar-backend | `d7258b4` | `backend_gates.sh drift` | PASS | models match the database (1 allowlisted difference, pre-existing) |
+| 360ghar-backend | `d7258b4` | `backend_gates.sh tests` (full suite, `test_db_review`) | PASS | 5928 passed, 10 skipped (baseline at `21079e5`: 5395 passed, 2 skipped) |
+| 360ghar-backend | `d7258b4` | `TOURS_S3_TEST_ENDPOINT=http://127.0.0.1:59000 … tests tests/integration/r2 -m integration` | PASS | 8 passed against local moto. These are 8 of the 10 skips in the full run. |
+| 360ghar-backend | `d7258b4` | `workers/gpu`: `uv run --frozen python -m pytest` | PASS | 64 passed |
+| 360ghar-backend | `d7258b4` | `generate_openapi.py` then `git diff --exit-code docs/openapi.json` | PASS | no diff |
+| 360ghar-backend | `d7258b4` | `validate_docs_contracts.py` | PASS | |
+| 360-tours `mobile/` | `eb2f129` | `flutter build apk --debug` | PASS | TD-026 fixed: `compileSdk = maxOf(flutter.compileSdkVersion, 37)`; targetSdk not changed |
+| 360-tours `mobile/` | `eb2f129` | `flutter analyze`; `flutter test` | PASS | no issues; 798 passed, 3 skipped (PERF-only) |
+| 360-tours `mobile/` | `eb2f129` | `pano_capture`: `flutter analyze`; `flutter test` | PASS | no issues; 8 passed |
+| 360-tours `mobile/` | `eb2f129` | `check_docs_harness.sh`; `check_architecture.dart` | PASS | pre-existing soft-limit warnings only |
+| 360-tours `mobile/` | `eb2f129` | `flutter build ios --simulator --debug`; `flutter build ios --debug --no-codesign` | PASS | |
+| 360-tours `web/` | `99107d8` | `npm run api:sync && npm run api:types`, then `type-check`, `lint`, `test:run`, `build` | PASS | 821 tests. The sync added 10 AI job types; `JOB_TYPE_LABELS` in `AIJobStatus.tsx` now names them. |
+| 360-vr | `f85604d` | `api:sync && api:types`, then `type-check`, `npm test`, `build` | PASS | 112 tests |
+| 360ghar-web-ui | `54b6d1d` | `pnpm api:sync && pnpm api:types`, then `lint`, `typecheck`, `test`, `build` | PASS | 1307 passed, 1 skipped |
+| 360-ghar-app | `468dcb0` | `flutter analyze`; `flutter test` (fvm 3.44.6) | PASS | no issues; 3856 passed |
+| 360ghar-admin-dashboard | `54ff5df` | `typecheck`, `lint`, `test`, `build` | PASS | 683 tests in 111 files; OpenAPI copy equals the backend copy |
+
+Open item found in P0 and moved to P1 (backend): `GET /admin/tours/jobs?user_id=9876543210` returns 500 (DataError: `ai_jobs.user_id` and `tour_entitlements.user_id` are INTEGER). The admin form now limits the input; the backend must answer 422.
