@@ -73,10 +73,11 @@ export function usePublicTourViewer(
   const fullscreenEnabled = viewerSettings?.enable_fullscreen !== false;
   const toggleFullscreen = useCallback(() => {
     if (!fullscreenEnabled) return;
+    // iPhone Safari has no element fullscreen, and some browsers return no promise.
     const request = document.fullscreenElement
-      ? document.exitFullscreen()
-      : document.documentElement.requestFullscreen();
-    void request.catch(() => undefined);
+      ? document.exitFullscreen?.()
+      : document.documentElement.requestFullscreen?.();
+    void request?.catch(() => undefined);
   }, [fullscreenEnabled]);
 
   const { trackEvent } = usePublicTourTracking({
