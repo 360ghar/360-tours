@@ -1,5 +1,14 @@
 # 360-tours — Features & User Flows
 
+> **Tours v2 P0 (2026-12-16 to 2026-12-21):** web capture is retired:
+> `/tours/capture` is now a hand-off page to the phone app. The public viewer
+> has an "Enter VR" link. The mobile app has guided capture on iPhone (Precise
+> or Quick), "Create 360 tour" links, a language setting (English, Hindi) and
+> account deletion. The check results are in `docs/VERIFICATION_LOG.md`
+> ("Tours v2 P0: …"). No device run was done in P0. Statements below about
+> camera, ARKit, deep-link or headset behaviour come from code reading and
+> unit tests only (device NOT-RUN).
+
 > **Working-tree status (2026-08-01):** the 90-file refactor (tour editor
 > persistence rework, auth hardening, mobile reliability) landed after this
 > doc's last full sync. A re-verification pass is recorded in
@@ -9,8 +18,8 @@
 
 Canonical, code-derived inventory of every feature and user flow in the monorepo, written as user stories with expected behavior and acceptance criteria. This is the contract for verification and quality work: expected behavior comes from reading the code, and `docs/VERIFICATION_LOG.md` records which stories have been verified and what errors were found.
 
-- **Web App — 360 Viewer** (`web/`): the React SPA — landing/auth, dashboard, tour creation (upload/guided capture/AI), tour editor (scenes, hotspots, settings, branding, floor plans), public viewing, embed/share, analytics, media library.
-- **Mobile App — 360 Tours** (`mobile/`): the Flutter client — guided 16-shot capture, on-device stitching, persistent upload queue, publish/share, in-app viewer, rooms/hotspots, LiDAR, floor plans (read + AI-generated schematic), analytics.
+- **Web App — 360 Viewer** (`web/`): the React SPA — landing/auth, dashboard, tour creation (upload/AI, plus a "Capture with the app" hand-off page), tour editor (scenes, hotspots, settings, branding, floor plans), public viewing (with an "Enter VR" link to the 360-vr app), embed/share, analytics, media library.
+- **Mobile App — 360 Tours** (`mobile/`): the Flutter client — guided capture (iPhone: Precise or Quick guided capture with an on-device preview stitch; Android and other phones: the legacy 16-shot capture), on-device stitching, persistent upload queue, publish/share, in-app viewer, rooms/hotspots, LiDAR, floor plans (read + AI-generated schematic), analytics, "Create 360 tour" deep links, English/Hindi, account deletion.
 
 Each section documents its route/screen inventory, then every feature as a user story with a numbered flow, expected behavior, and acceptance criteria derived from the code. A `**Known gap:**` line flags places where behavior differs from intent (with file:line evidence) — those feed the verification-and-fix pass.
 # Web App — 360 Viewer: Features & User Flows
@@ -30,9 +39,9 @@ Each section documents its route/screen inventory, then every feature as a user 
 | `/auth/callback` | `src/pages/auth/AuthCallbackPage.tsx` | Google OAuth code exchange, then redirect; no chrome | public |
 | `/dashboard` | `src/pages/dashboard/DashboardPage.tsx` | Overview: stats cards, storage bar, weekly views chart, recent tours | protected |
 | `/tours` | `src/pages/tours/ToursPage.tsx` | Tour list: search, status filter, grid/list, cursor pagination, row actions | protected |
-| `/tours/create` | `src/pages/tours/TourCreatePage.tsx` | Create tour: choose path (guided capture / upload / AI), info form, upload scenes | protected |
-| `/tours/capture` | `src/pages/tours/GuidedCapturePage.tsx` | Guided in-browser camera capture (session setup) | protected |
-| `/tours/capture/:sessionId` | `src/pages/tours/GuidedCapturePage.tsx` | Resume an existing capture session | protected |
+| `/tours/create` | `src/pages/tours/TourCreatePage.tsx` | Create tour: choose path (capture with the app / upload / AI), info form, upload scenes; reads `?property_id=` for the capture card | protected |
+| `/tours/capture` | `src/pages/tours/GuidedCapturePage.tsx` | "Capture with the app": QR code and link that open the 360 Tours phone app (no browser camera); reads `?property_id=` | protected |
+| `/tours/capture/:sessionId` | — (loader in `src/lib/router.tsx:276-277`) | Legacy link of the removed web capture; redirects to `/tours/capture` | redirect |
 | `/tours/:id/edit` | `src/pages/tours/TourEditPage.tsx` | Tour editor: scenes, hotspots, settings, branding, floor plans, AI, publish | protected |
 | `/tours/:id` | `src/pages/tours/TourViewPage.tsx` | Tour detail: viewer preview, stats, scenes grid, share entry point | protected |
 | `/tours/:id/analytics` | `src/pages/tours/TourAnalyticsPage.tsx` | Per-tour analytics: date range, charts, heatmap, CSV/JSON export | protected |
@@ -40,9 +49,9 @@ Each section documents its route/screen inventory, then every feature as a user 
 | `/analytics` | `src/pages/analytics/AnalyticsPage.tsx` | Cross-tour analytics: overview stats, tour selector, comparison table | protected |
 | `/profile` | `src/pages/settings/ProfilePage.tsx` | Profile: photo upload, name/phone, account status | protected |
 | `/settings` | `src/pages/settings/SettingsPage.tsx` | Settings: theme, notifications, change password, account deletion note | protected |
-| `/view/:id` | `src/pages/PublicTourPage.tsx` | Public tour viewer (the shareable URL; SEO meta + analytics) | public |
+| `/view/:id` | `src/pages/PublicTourPage.tsx` | Public tour viewer (the shareable URL; SEO meta + analytics; "Enter VR" link on WebXR headsets) | public |
 | `/embed/:id` | `src/pages/EmbedTourPage.tsx` | Chromeless embeddable viewer with parent-window `postMessage` protocol | public |
-| `/local/:propertyId` | `src/pages/LocalTourPage.tsx` | Dev-only harness rendering `seed_properties/<id>/tour.json` (`?calibrate=1` for position readout) | dev-only |
+| `/local/:propertyId` | `src/pages/LocalTourPage.tsx` | Dev-only harness rendering `seed_properties/<id>/tour.json` from a local copy of the seed folder (`?calibrate=1` for position readout) | dev-only |
 | `*` | `src/pages/NotFoundPage.tsx` | 404 fallback with Go Home / Go Back | public |
 
 ## Features & User Stories
@@ -222,12 +231,12 @@ Each section documents its route/screen inventory, then every feature as a user 
   - Given a published tour, when the page loads, then a working 360 preview and four stat cards render.
   - Given a draft tour, when Share is clicked, then the button is disabled with a "Publish the tour to share it" tooltip.
 
-### 4. Tour Creation (Upload & Guided Capture)
+### 4. Tour Creation (Upload & Capture Hand-off)
 
 #### Feature: Create-tour wizard
-- **Pages/Components:** `pages/tours/TourCreatePage.tsx`, `utils/validation.ts` (tourSchema), `constants/routes.ts`
+- **Pages/Components:** `pages/tours/TourCreatePage.tsx`, `utils/validation.ts` (tourSchema), `utils/appLinks.ts` (`parsePropertyId`), `constants/routes.ts`
 - **User flow:**
-  1. User opens `/tours/create` (or clicks Create Tour / New Tour); a three-card chooser offers "Guided capture" (→ `/tours/capture`), "Upload panoramas" (→ info step), and "AI generate" (→ AITourWizard).
+  1. User opens `/tours/create` (or clicks Create Tour / New Tour); a three-card chooser offers "Capture with the app" ("Use the 360 Tours app on your phone. It guides each shot and uploads the photos."; → `/tours/capture`), "Upload panoramas" (→ info step), and "AI generate" (→ AITourWizard). When the URL has a valid `?property_id=<n>` (for example the backend fallback link `/tours/create?property_id=42`), the capture card opens `/tours/capture?property_id=<n>` (TourCreatePage.tsx:68-71, 410-416). `property_id=new` or an invalid value gives no property.
   2. Info step: title (required), description, defaults `status=draft`, `visibility=private`, `settings=DEFAULT_TOUR_SETTINGS`; submit → `POST /tours` (or `PATCH /tours/:id` when returning to edit an already-created tour).
   3. Upload step: drag-drop or file picker accepts images (JPG/PNG/WebP, ≤50MB per `VITE_MAX_UPLOAD_SIZE_MB`); invalid files are marked `error` with a reason; the file list shows per-file progress.
   4. "Upload N Files" → each file: `POST /upload` (folder `scenes`, visibility `public`) then `POST /tours/:id/scenes` (title = filename without extension). Overall progress bar = bytes-based.
@@ -239,23 +248,25 @@ Each section documents its route/screen inventory, then every feature as a user 
   - Given an invalid file type, when added, then the file is marked with an error and is not uploaded.
   - Given a tour already created, when "Edit Info" then submit, then `PATCH /tours/:id` runs and the user returns to upload.
 - **Known gap:** Failed uploads cannot be retried (only removed) and, because "Continue to Editor" shows whenever `!isUploading && pendingCount === 0` — which is also true when **all** files errored — the user can continue with a zero-scene tour (TourCreatePage.tsx:546-548).
+- **Known gap:** only the capture card uses `?property_id=`. The upload and AI paths ignore it, so a tour made by those paths from the fallback link is not linked to the property (TourCreatePage.tsx:68-71).
 
-#### Feature: Guided capture session
-- **Pages/Components:** `pages/tours/GuidedCapturePage.tsx`, `api/capture.ts`, `api/upload.ts`
+#### Feature: Capture with the app (hand-off to the phone)
+- **Pages/Components:** `pages/tours/GuidedCapturePage.tsx`, `utils/appLinks.ts`, `utils/qrCode.ts`, `lib/router.tsx:187` (protected route), `lib/router.tsx:276-277` (legacy redirect)
 - **User flow:**
-  1. User picks "Guided capture" (or opens `/tours/capture`), enters a session title and first room name, reads the how-it-works list, and clicks "Start camera" (requests camera + iOS orientation permission inside the gesture).
-  2. `POST /capture-sessions` creates a session with a default plan (1 room, 1 center waypoint, device info); the URL becomes `/tours/capture/:sessionId` (`replace`).
-  3. Camera phase: live video with 8 discrete yaw targets (0–315°). The user turns to each highlighted direction and captures; each capture is drawn to a canvas, JPEG-encoded (0.92 quality), stored **locally** as a frame with yaw/pitch metadata and a preview URL; level hint shows tilt via `deviceorientation` (beta−90), green ≤20°.
-  4. Review phase: grid of captured frames with per-yaw labels; retake by returning to camera, remove individual frames.
-  5. "Upload & create tour": `PATCH /capture-sessions/:id {status: uploading}` → per frame `POST /upload` + `POST /capture-sessions/:id/frames` (pose metadata) → `POST /capture-sessions/:id/complete` → `POST /tours` (draft, private) → `POST /tours/:id/scenes` per frame ("Room · yaw°").
-  6. Done phase: "Open tour editor" → `/tours/:id/edit`, "Back to tours", or "New capture" (resets to setup).
-- **User story:** "As a photographer on-site, I want to capture a room with my phone camera and have frames turned into a draft tour, so that I don't need a separate 360 camera."
-- **Expected behavior:** Retakes replace the same yaw; already-uploaded frames are skipped on retry after partial failure; on pipeline failure the session is marked `failed` with an error message and the user returns to review.
+  1. User picks "Capture with the app" on `/tours/create`, or opens `/tours/capture` (optionally with `?property_id=<n>`).
+  2. The page reads `property_id` with `parsePropertyId` (a positive safe integer with no leading zero; anything else gives no property) and builds the app link `https://api.360ghar.com/tours/create/<id>`, or `…/tours/create/new` without a property (GuidedCapturePage.tsx:31-33, appLinks.ts:9-11, 19, 36).
+  3. It shows a QR code (240 px) of the link, the steps, the line "The app opens with property #<id> selected." when an id is present, the link as text, and an "Open in the 360 Tours app" button (GuidedCapturePage.tsx:40, 121, 135).
+  4. "Download on the App Store" and "Get it on Google Play" show only when `VITE_TOURS_APP_STORE_URL` / `VITE_TOURS_PLAY_STORE_URL` are https URLs (`readToursStoreLinks`, appLinks.ts:42-49, 64; GuidedCapturePage.tsx:147, 154).
+  5. Back keeps the `property_id`. Old `/tours/capture/:sessionId` links redirect to `/tours/capture`.
+- **User story:** "As a creator at my desk, I want to send the capture to my phone in one scan, so that the phone app captures the room for the right property."
+- **Expected behavior:** The page uses no camera, no API call and no storage. The web no longer creates capture sessions. A QR failure shows "The QR code could not be made. Open the link below on your phone instead." (GuidedCapturePage.tsx:96).
 - **Acceptance criteria:**
-  - Given a granted camera, when 8 yaws are captured, then a "Continue to review" prompt appears.
-  - Given a successful upload, when the pipeline finishes, then a draft tour with one scene per frame is created and the editor link works.
-  - Given a resumed session URL, when the page loads, then the session title is restored and the camera phase starts.
-- **Known gap:** Frames live only in component state; on reload of `/tours/capture/:sessionId` the resume effect restores the session title/phase but **not** the captured frames, so all captures are lost (GuidedCapturePage.tsx:183-200).
+  - Given `/tours/capture?property_id=42`, when the page loads, then the QR code and the link point to `https://api.360ghar.com/tours/create/42` and the page names property #42.
+  - Given no or an invalid `property_id`, when the page loads, then the link ends in `/tours/create/new`.
+  - Given unset or non-https store variables, when the page loads, then no store button shows.
+  - Given `/tours/capture/<anything>`, when opened, then the user lands on `/tours/capture`.
+- **Known gap:** `VITE_TOURS_APP_STORE_URL` and `VITE_TOURS_PLAY_STORE_URL` are not set on the hosted app, and the store pages do not exist yet, so no store button shows.
+- **Known gap:** the app link needs the backend "Create 360 tour" entry (fallback page and the tours-app association files on `api.360ghar.com`). That backend change is in code but not deployed, the Android signing SHA-256 is not known, and the 360 Tours app is not released. A QR scan on a real phone is NOT-RUN.
 
 ### 5. AI Tour Generation
 
@@ -275,15 +286,17 @@ Each section documents its route/screen inventory, then every feature as a user 
   - Given a finished spatial run with warnings, when the review step renders, then each warning is listed under Room Connections.
   - Given the review step, when "Sketch plan" is clicked, then `POST /tours/:id/floor-plans/generate` runs for the new tour and the row reads "Added".
 - **Known gap:** Closing the dialog (X / overlay / Cancel) calls `handleClose`, which clears wizard state but never cancels a running job — the backend job continues orphaned (AITourWizard.tsx:236-249).
+- **Known gap (tours v2 P0 backend):** AI jobs now cost monthly credits (for example `generate_tour` costs 10; the free tier gets 30 per UTC month; values are provisional, `360ghar-backend/app/services/tour_credits/costs.py`). When the balance is too low, `POST /ai/tours/generate` gives HTTP 402 `QUOTA_EXCEEDED`; burst limits give 429. The wizard only shows the server message on the options step (AITourWizard.tsx:229). The web has no credits balance or upgrade UI.
 
 #### Feature: AI job status monitoring
 - **Pages/Components:** `components/features/ai/AIJobStatus.tsx`, `hooks/useAIJobWebSocket.ts`, `api/ai.ts` (getJobStatus, cancelJob)
 - **User flow:** 1. A job id is passed in. 2. Component fetches `GET /ai/jobs/:id`, subscribes to the WebSocket, and falls back to 2s polling when the socket is unavailable (grace period 5s while connecting). 3. Progress bar, status badge, job-type label, estimated/actual duration, error message, and (optionally) a Cancel button render. 4. Terminal states (`completed`/`failed`/`canceled`) invoke `onComplete`/`onError` exactly once.
 - **User story:** "As a user running AI jobs, I want live progress with cancellation, so that I know when results are ready and can stop mistakes."
-- **Expected behavior:** WebSocket icon indicates realtime vs polling; terminal callbacks fire once per job id.
+- **Expected behavior:** WebSocket icon indicates realtime vs polling; terminal callbacks fire once per job id. The socket handles only `job_update` frames (useAIJobWebSocket.ts:52); the backend now sends one about 1 s after the job row changes. The tours v2 job types have labels, for example `pano_derive` "Panorama Processing" and `inpaint` "Image Repair" (AIJobStatus.tsx:22-31; added in `99107d8`, after the recorded P0 gates).
 - **Acceptance criteria:**
   - Given a processing job, when the socket is connected, then progress updates without polling.
   - Given a Cancel click, when the job is cancellable, then `POST /ai/jobs/:id/cancel` runs and `onCancel` fires.
+- **Known gap (tours v2 P0 backend):** AI jobs now run only in the separate worker service (`python -m app.worker`). Without a running worker, a new job stays `pending` and this component shows no progress. The worker service is not deployed (see `360ghar-backend/docs/tours-v2.md`).
 
 #### Feature: AI scene analysis
 - **Pages/Components:** `components/features/ai/SceneAnalysis.tsx`, `components/features/ai/AiRetryError.tsx`, `api/ai.ts` (analyzeScenes)
@@ -494,6 +507,23 @@ Each section documents its route/screen inventory, then every feature as a user 
   - Given `?navbar=false`, when loaded, then the thumbnail strip is hidden.
   - Given a custom-HTML hotspot, when opened, then content renders inside a sandboxed iframe with CSP.
 - **Known gap:** Any fetch failure (network, 5xx, non-404 errors) falls into the same `if (!tour)` branch as a genuine 404, showing "Tour Not Found" — errors and not-found are conflated (PublicTourPage.tsx:382-387).
+- **Known gap (tours v2 P0 backend):** an admin can now flag or reject a tour. A flagged or rejected tour gives 404 on every public route and share link, so this page shows "Tour Not Found" (`360ghar-backend/app/services/tour/moderation.py`). The owner's web pages do not show the moderation status or the admin note.
+
+#### Feature: Enter VR (open the tour in the 360-vr app)
+- **Pages/Components:** `pages/PublicTourPage.tsx`, `hooks/useImmersiveVrSupport.ts`, `utils/webxr.ts`
+- **User flow:**
+  1. A visitor opens `/view/:id` in a browser that supports WebXR `immersive-vr` (for example a headset browser).
+  2. `useImmersiveVrSupport` starts at false, asks `navigator.xr.isSessionSupported('immersive-vr')`, and asks again on each XR `devicechange` event; only the latest answer sets the value (PublicTourPage.tsx:72; webxr.ts:29, 47).
+  3. The page builds `${VITE_VR_BASE_URL}/t/<tourId>` from the fetched tour id. A base URL with `?` or `#`, or an empty value, gives no link (webxr.ts:74, 90-91; PublicTourPage.tsx:302).
+  4. When support is true, the URL exists and the tour setting `enable_vr` is not false, the top bar shows an "Enter VR" link (glasses icon) before Share (PublicTourPage.tsx:303, 406-418).
+  5. A click opens the 360-vr app in a new tab and sends the analytics event `vr_enter` with `mode: headset`.
+- **User story:** "As a buyer with a VR headset, I want to open the tour in a headset-first viewer, so that I can look around the rooms at full size."
+- **Expected behavior:** No support, no base URL, or `enable_vr` false hides the link. By code reading, the `vr=false` (or `vr=0`) URL parameter also hides it, because it sets `enable_vr` to false (`utils/tourSettings.ts:63`, `utils/url.ts:26-32`). The embed, editor and owner views do not show the link.
+- **Acceptance criteria:**
+  - Given WebXR support, a set `VITE_VR_BASE_URL` and a tour with `enable_vr` not false, when the page loads, then "Enter VR" shows before Share and links to `<base>/t/<tourId>` in a new tab.
+  - Given no `navigator.xr`, or `isSessionSupported` false, when the page loads, then no link shows.
+  - Given a click on the link, when it opens, then a `vr_enter` event with `mode: headset` is posted.
+- **Known gap:** `VITE_VR_BASE_URL` is not set on the hosted app and the 360-vr app (`vr.360ghar.com` is a placeholder host) is not deployed, so the link does not show in production. A real headset (Quest, Vision Pro, Android XR) is NOT-RUN.
 
 #### Feature: Tour likes
 - **Pages/Components:** `pages/PublicTourPage.tsx`, `api/tours.ts` (likePublicTour/unlikePublicTour)
@@ -507,7 +537,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 #### Feature: Public analytics tracking
 - **Pages/Components:** `hooks/usePublicTourTracking.ts`, `api/tours.ts` (trackEvent)
-- **User flow:** 1. On tour load, `tour_view` (once per mount) and `session_start` fire with a sessionStorage-backed session id. 2. Each scene change fires `scene_view`; hotspot clicks `hotspot_click`; fullscreen enter/exit, VR enter/exit, and share-platform clicks fire ad-hoc events (`POST /public/tours/:id/events`). 3. On unmount, `session_duration` is sent via `fetch(..., {keepalive})` (fallback `sendBeacon`). Failures are silent.
+- **User flow:** 1. On tour load, `tour_view` (once per mount) and `session_start` fire with a sessionStorage-backed session id. 2. Each scene change fires `scene_view`; hotspot clicks `hotspot_click`; fullscreen enter/exit, VR enter/exit (the "Enter VR" link sends `vr_enter` with `mode: headset`), and share-platform clicks fire ad-hoc events (`POST /public/tours/:id/events`). 3. On unmount, `session_duration` is sent via `fetch(..., {keepalive})` (fallback `sendBeacon`). Failures are silent.
 - **User story:** "As an owner, I want engagement data from public viewers, so that analytics pages reflect real usage."
 - **Expected behavior:** Tracking never blocks rendering; one session id per browser tab/session.
 - **Acceptance criteria:**
@@ -554,11 +584,12 @@ Each section documents its route/screen inventory, then every feature as a user 
 #### Feature: Local tour harness (dev-only)
 - **Pages/Components:** `pages/LocalTourPage.tsx`
 - **User flow:**
-  1. A developer runs the dev server (the Vite plugin serves `seed_properties/<id>/tour.json` — not in production builds).
+  1. A developer copies a seed property folder into the gitignored `web/seed_properties/` (`cp -R ../../360ghar-backend/seed_data/hardcoded/properties/<id> seed_properties/`, no trailing slash on the source; never a symlink, so that no tool writes into the backend seed data; `web/CLAUDE.md:199`, `web/.gitignore:28`) and runs the dev server (the Vite plugin serves `seed_properties/<id>/tour.json` — not in production builds).
   2. `/local/:propertyId` fetches the JSON, builds Scene/Hotspot objects (image paths resolved under `/seed_properties/<propertyId>/`), and renders them in the production `PanoramaViewer` with room steppers, a thumbnail rail, and keyboard shortcuts (←/→, F, ?).
   3. `?calibrate=1` adds an editor flag that logs yaw/pitch (1-decimal degrees) of panorama clicks and shows them in a badge — used to verify hotspot placement math without uploading.
 - **User story:** "As a developer, I want to preview a spatial tour locally, so that I can verify doorway hotspot coordinates before upload."
 - **Expected behavior:** Missing `tour.json` renders an error with a pointer to the generator tool (`backend/tools/build_spatial_tour.py`).
+- **Known gap:** the error text names `backend/tools/build_spatial_tour.py` (LocalTourPage.tsx:228), but the tool is at `360ghar-backend/tools/build_spatial_tour.py`. A browser run of the harness with a copied seed folder is NOT-RUN in P0.
 - **Acceptance criteria:**
   - Given a property folder with `tour.json`, when `/local/:propertyId` loads, then scenes render with working hotspots.
   - Given `?calibrate=1`, when the panorama is clicked, then the badge shows the clicked yaw/pitch in degrees.
@@ -638,7 +669,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 # Mobile App — 360 Tours: Features & User Flows
 
-The mobile app is a Flutter client for **360 Tours**: a real-estate photographer captures a room as a guided 16-shot 360° panorama on their phone, the app stitches the frames on-device (with a cloud re-stitch fallback), uploads the result to the 360ghar backend (`api.360ghar.com`), and publishes a shareable public link with QR code and embed snippet. A capture can grow into a multi-room walkable tour (rooms + navigation hotspots) and carries view analytics. Auth is Supabase; tours/scenes/uploads go through a typed `BackendApi`; all asset/room data is stored locally in JSON collections (`LocalStore`) with an upload queue that persists each pipeline step so uploads survive crashes and offline periods.
+The mobile app is a Flutter client for **360 Tours**: a real-estate photographer captures a room as a guided 360° panorama on their phone (on iPhone: guided capture in Precise or Quick mode with an on-device preview stitch; on Android and other phones: the legacy 16-shot capture), the app stitches the frames on-device (the legacy capture has a cloud re-stitch fallback), uploads the result to the 360ghar backend (`api.360ghar.com`), and publishes a shareable public link with QR code and embed snippet. A capture can grow into a multi-room walkable tour (rooms + navigation hotspots) and carries view analytics. Auth is Supabase; tours/scenes/uploads go through a typed `BackendApi`; all asset/room data is stored locally in JSON collections (`LocalStore`) with an upload queue that persists each pipeline step so uploads survive crashes and offline periods.
 
 How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 document every feature as user stories with expected behavior derived from the code (file paths + line refs). "Known gap" lines flag behavior that is missing, silently skipped, or dead — they describe the current state only, nothing is fixed here. Section 13 is the cross-app contract with the web viewer. This doc is the contract for a later verification-and-fix pass: every expected behavior is concrete and testable.
 
@@ -649,10 +680,11 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 | `/splash` | `core/router.dart` (`_SplashScreen`) | Parking screen while the auth session restores |
 | `/signin` | `features/auth/presentation/sign_in_screen.dart` | Email/password + Apple (iOS) + Google sign-in / sign-up |
 | `/` | `features/assets/presentation/asset_list_screen.dart` | Local asset library (grid of scans, status badges) |
-| `/capture` | `features/capture/presentation/capture_screen.dart` | Guided 360° capture, fullscreen dialog; `?assetId=` turns it into "add a room" for an existing asset |
+| `/capture` | `features/capture/presentation/capture_entry_screen.dart` → `guided_capture_screen.dart` or `capture_screen.dart` | 360° capture, fullscreen dialog. The entry screen opens guided capture (iPhone) or the legacy screen. `?assetId=` turns it into "add a room" for an existing asset; `?propertyId=<n>` preselects a property for a new tour (`core/router.dart:96-110`) |
 | `/lidar` | `features/lidar/presentation/lidar_scan_screen.dart` | Apple RoomPlan LiDAR room scan (Pro iPhones) |
 | `/capture-lab` | `features/capture/presentation/capture_lab_screen.dart` | Dev tool (debug builds or `CAPTURE_LAB=true`): records a capture log v1 session for the stitch replay harness |
-| `/settings` | `features/settings/presentation/settings_screen.dart` | Processing preference + capture hardware (LiDAR, Insta360); Capture lab tile in debug / `CAPTURE_LAB` builds |
+| `/settings` | `features/settings/presentation/settings_screen.dart` | Language, processing preference, capture hardware (LiDAR, Insta360), Account (Delete account, signed in only); Capture lab tile in debug / `CAPTURE_LAB` builds |
+| `/settings/delete-account` | `features/settings/presentation/account_deletion_screen.dart` | Delete the shared 360ghar account and the captures on this phone (`core/router.dart:112-121`) |
 | `/asset/:id` | `features/assets/presentation/asset_detail_screen.dart` | Asset detail: status, actions hub, delete |
 | `/asset/:id/view` | `features/viewer/presentation/viewer_screen.dart` | In-app WebView viewer (embed page) |
 | `/asset/:id/share` | `features/share/presentation/share_screen.dart` | Public link, native share sheet, QR code, embed code |
@@ -712,6 +744,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   2. A status change (stitching → ready) updates the card without user interaction.
   3. Tapping a card navigates to the matching `/asset/:id`.
   4. Sign-out from the app bar signs out after confirmation.
+- **Known gap:** the empty-state text "… Sixteen shots, under a minute." is a fixed English string (asset_list_screen.dart:158-160). It is not in Hindi, and it does not describe guided capture on iPhone, which takes a different number of photos per mode.
 
 #### Feature: Asset detail hub (actions + delete + retry)
 
@@ -720,7 +753,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   1. Open `/asset/:id`: hero panorama preview (local file or placeholder), name, status line ("Ready to share", "Stitching and uploading. The share link is minutes away.", etc.).
   2. Action list with enable/disable gating: **View 360°** and **Share link** need `status == ready && remoteTourId != null`; **Rooms & hotspots**, **Floor plan**, **Analytics** need only `remoteTourId`; there is no 3D action (removed with splat removal). Disabled rows show "Available after upload completes".
   3. When status is `failed`, a "Retry upload" button appears: it sets status back to `stitching`, re-enqueues the upload (`repo.enqueueUpload`), shows "Retrying upload…"; on enqueue failure it reverts the status to `failed` and shows "Could not retry the upload." (`asset_detail_screen.dart:149-163`).
-  4. "Delete scan" → confirmation dialog ("The panorama, its share link and the published tour are removed.") → `deleteAsset` removes local records, upload jobs, rooms, and local files; best-effort `DELETE /tours/:id`; navigates back to `/`.
+  4. "Delete scan" → confirmation dialog ("The panorama, its share link and the published tour are removed.") → `deleteAsset` removes local records, upload jobs, rooms, and local files, also the guided-capture session folders of the asset and its guided rooms (only direct children of `<docs>/captures`; `local_asset_repository.dart:148-157`, `:166-168`, `:186-196`); best-effort `DELETE /tours/:id`; navigates back to `/`.
 - **User story:** "As a photographer, I want one screen that tells me the state of a scan and lets me view, share, extend, or delete it."
 - **Expected behavior:**
   - Every action row is disabled with a hint until its precondition is met.
@@ -734,15 +767,71 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 ### 3. Guided 360° Capture
 
-#### Feature: 16-shot guided capture with auto-shutter
+#### Feature: Capture entry (guided capture or legacy screen)
 
-- **Screens/Components:** `features/capture/presentation/capture_screen.dart`, `features/capture/presentation/capture_controller.dart`, `features/capture/presentation/widgets/target_overlay.dart`, `features/capture/domain/capture_targets.dart`, `features/capture/domain/orientation_engine.dart`
+- **Screens/Components:** `core/router.dart:96-110`, `features/capture/presentation/capture_entry_screen.dart`, `widgets/mode_picker_sheet.dart`, `data/capture_mode_store.dart`, `core/env.dart:82-83`
 - **User flow:**
-  1. `/capture` opens as a fullscreen dialog; camera permission requested; denied → "Camera access is required to scan a room." with "Open Settings".
+  1. `/capture` opens `CaptureEntryScreen` as a fullscreen dialog with `assetId` and `propertyId` (a non-integer `propertyId` gives no property).
+  2. The entry screen opens the legacy screen (next features) when the kill switch `GUIDED_CAPTURE` is `false` (default `true`), when the capture capability is unknown or fails (Android, simulators), or when no capture mode can run on this phone (capture_entry_screen.dart:38-51).
+  3. Otherwise it first looks for an interrupted guided capture (see "Resume an interrupted guided capture"), then picks the mode: a stored mode that can run opens guided capture with a "Change" chip; with no stored mode, or a stored mode that cannot run, the "Choose a capture mode" sheet asks (capture_entry_screen.dart:105-110, 176-205).
+- **User story:** "As a photographer, I want the app to use the best capture this phone supports, and to ask me which mode I want, so that I control the trade-off between speed and quality."
+- **Expected behavior:** The app never picks a mode for the user: only a tap on the sheet saves it (key `capture_mode_last`). "Change" before the first photo ends the session and asks again. A mode that cannot run on the phone is disabled on the sheet with its reason.
+- **Acceptance criteria:**
+  1. With `GUIDED_CAPTURE=false`, `/capture` opens the legacy screen.
+  2. On a first run with a runnable mode, the sheet shows and nothing is saved until the user taps a mode.
+  3. With a stored runnable mode, guided capture opens in that mode with the "Change" chip.
+- **Known gap:** `GUIDED_CAPTURE` is on by default, but no device has run the guided flow (device NOT-RUN). The M5 device gate, which chooses a recommended mode, is open.
+
+#### Feature: Guided capture (iPhone, Precise or Quick)
+
+- **Screens/Components:** `guided_capture_screen.dart`, `guided_capture_controller.dart`, `guided_capture_core.dart`, `guided_capture_state.dart`, `guided_save.dart`, `widgets/guided_preview.dart`, `widgets/world_target_overlay.dart`, `widgets/coverage_sphere.dart`, `widgets/pivot_ring.dart`, `widgets/guided_results_sheet.dart`, `widgets/capture_review_sheet.dart`, `domain/stitching/preview_stitcher.dart`, plugin `packages/pano_capture`
+- **User flow:**
+  1. The user picks "Precise" ("Main lens with ARKit tracking. More photos, and a check that the phone stays in one spot.") or "Quick" ("Ultra-wide lens with the motion sensors. Fewer photos, so it is faster.").
+  2. "Starting the camera…" → a live camera preview with dots fixed on the room, a coverage sphere and, in Precise mode, a pivot ring ("Keep the phone in the same spot"). Before the first photo the app locks exposure, white balance and focus; where iOS allows, it snaps the exposure for 50 Hz light ("Exposure locked. The 50 Hz flicker guard is not applied" when it cannot).
+  3. The phone takes each photo automatically when it is on the dot and still; a haptic fires on each new photo (guided_capture_screen.dart:131). The floor photo is last: "Step back for the floor photo".
+  4. "Checking your photos…": a background isolate stitches the preview photos into a 4096×2048 panorama and a thumbnail (preview_stitcher.dart:47-48) and checks the overlaps.
+  5. "Check the result" shows "{percent}% of the room is covered" and the counts of weak and skipped photos. When coverage, isolated or skipped photos are flagged, "Re-shoot N photos" is the main action and "Use anyway" is the other choice. When only the seam check (residual) flags photos, the text says they "may not line up", "Continue" is the main action and "Re-shoot" is optional (guided_results_sheet.dart:8-30, 58, 160-179).
+  6. The name sheet (`CaptureReviewSheet`, with the preview photos and the preselected property for a new tour) saves the capture. A new tour returns to `/`; a room returns to `/asset/<id>/rooms`.
+- **User story:** "As a photographer with an iPhone, I want the app to take the photos for me and check the result before I leave the room, so that I do not come back for a re-shoot."
+- **Expected behavior:**
+  - The saved asset uses the session id as its id, status `stitching`, `panoramaPath` = the preview stitch, and `captureLogDir` = the session folder. It uploads through the existing upload queue (`enqueueUpload` for a tour, `enqueueRoom` for a room); the guided session record is cleared last (guided_save.dart:62-120).
+  - A guided asset never gets the legacy cloud stitch (`upload_queue.dart:180-200`, `upload_pipelines.dart:106-109`).
+  - When the app goes to the background during a camera phase, the capture is suspended ("Capture paused"); on return the user lines up again (guided_capture_core.dart:28-30, 111).
+  - Errors: no camera or motion permission → "Camera and motion access are needed. Allow them in Settings." with Open Settings; a failed check or save → Retry; a camera that cannot start during a resume → Retry or Discard (guided_capture_screen.dart:172-218).
+  - All texts are in English and Hindi.
+- **Acceptance criteria (unit and widget tests; device NOT-RUN):**
+  1. A full capture reaches "Check the result" with the coverage percent.
+  2. A skipped or coverage-weak photo makes "Re-shoot" the main action; a re-shoot in the same session replaces only those photos.
+  3. Save creates one asset (or room) with `captureLogDir` set and queues its upload.
+- **Known gap:** the upload sends only the 4096×2048 preview stitch through the existing Cloudinary pipeline. The app does not call the new R2 upload routes (`/tours/{id}/uploads`, `scenes/from-upload`) and sends no capture provenance, so the full-resolution originals stay on the phone.
+- **Known gap:** the seam check can miss a photo that is about 4° off and can flag a good photo in a high-contrast room; for this reason it is advice only (TD-024, guided_results_sheet.dart:8-13).
+- **Known gap:** device behaviour is NOT-RUN: live preview, dot alignment, ARKit pivot limits in real hands, auto-shutter feel, the 50 Hz snap result and the preview stitch time on a phone (VM times: Precise about 2.0 s, Quick about 2.5 s). The Hindi text has no native-speaker review.
+
+#### Feature: Resume an interrupted guided capture
+
+- **Screens/Components:** `capture_entry_screen.dart:105-155`, `guided_resume.dart`, `guided_run_resume.dart`, `capture_session_persistence.dart`
+- **User flow:**
+  1. The user opens `/capture` after a guided capture stopped before save (app killed or crashed).
+  2. A dialog "Resume previous capture?" offers "Discard" and "Resume". A tap outside does not close it.
+  3. "Resume" opens guided capture in the stored mode only. "Line up again": the user stands where they stood, points the phone at the shown photo, holds still and taps "Continue" (Continue needs a still phone).
+  4. "Discard" deletes the session folder and starts a new capture.
+- **User story:** "As a photographer, I want to continue a capture after the app stops, so that I do not shoot the room again."
+- **Expected behavior:** The offer shows when `/capture` opens, not at app launch. A stored mode that cannot run, or a failed resume, shows a message and offers a new capture. The session file is replaced in one step on each write, so a kill during a write leaves the old file.
+- **Acceptance criteria (unit and widget tests; device NOT-RUN):**
+  1. A stored guided session gives the resume dialog on the next `/capture`.
+  2. Discard removes the session folder; Resume opens the stored mode at the line-up step.
+- **Known gap:** re-anchor accuracy after a real process kill on a phone is NOT-RUN.
+
+#### Feature: Legacy 16-shot guided capture with auto-shutter
+
+- **Screens/Components:** `features/capture/presentation/capture_screen.dart`, `features/capture/presentation/capture_controller.dart`, `features/capture/presentation/widgets/target_overlay.dart`, `features/capture/domain/capture_targets.dart`, `features/capture/domain/orientation_engine.dart`, `core/permissions/permission_rationale.dart`, `widgets/capture_error_text.dart`
+- **Scope:** Android, iPhones where no guided mode runs, and builds with `GUIDED_CAPTURE=false` (see "Capture entry").
+- **User flow:**
+  1. `/capture` opens as a fullscreen dialog; camera permission requested (Android shows a "Camera access" rationale dialog before the system prompt; `capture_screen.dart:68`, `permission_rationale.dart:41`); denied → "Camera access is required to scan a room." with "Open Settings".
   2. Back camera initializes at 1080p (`ResolutionPreset.high`), session dir created under `Documents/captures/<timestamp>`, orientation engine (accelerometer + magnetometer, low-pass filtered, yaw zeroed at start) starts streaming at ~30 Hz.
   3. Overlay shows the current target dot (16 targets: 8 horizon @ 45°, 4 up @ +45°, 4 down @ -45°), a center reticle, ghost dots for upcoming targets, and an edge arrow when the target is off-screen. Text instructions: "Turn left/right", "Tilt up/down", "Hold the phone upright" (roll > 15°), "Hold…".
   4. When the phone is aimed within 5° of the target and stable (±2° over the recent window), a 400 ms dwell ring fills and the frame auto-captures; manual shutter and "Skip" are always available. A haptic fires on every saved frame.
-  5. After the 16th target (or skipping the last with ≥4 frames) the review sheet appears: frame strip, name field ("Living room"), "Save scan". For a new tour (not a room) the sheet also shows an optional "Linked property" picker (`widgets/property_picker.dart`, `GET /properties/me`; hidden when the user owns no listing). The pick is stored on `ScanAsset.propertyId` and sent as `property_id` on `POST /tours`. With <4 frames it stays aiming with "Need N more shots — turn toward an uncovered area".
+  5. After the 16th target (or skipping the last with ≥4 frames) the review sheet appears: frame strip, name field ("Living room"), "Save scan". For a new tour (not a room) the sheet also shows an optional "Linked property" picker (`widgets/property_picker.dart`, `GET /properties/me`; hidden when the user owns no listing). The pick is stored on `ScanAsset.propertyId` and sent as `property_id` on `POST /tours`. With `/capture?propertyId=<n>` (for example from a "Create 360 tour" link) the picker preselects that property. Save is disabled only while the first list load runs with a preselect; an id that is not in the user's list, or a load error, leaves the tour unlinked with the note "This property is not in your list. The tour stays unlinked." (capture_review_sheet.dart:14-16, 57-125, 235). The guided capture uses the same sheet. With <4 frames it stays aiming with "Need N more shots — turn toward an uncovered area".
   6. "Save scan" (existing asset context: "Add room") creates a `ScanAsset`/`Room` locally with `status: stitching`, then kicks off stitching + upload in the background (`unawaited`) and returns to `/` (or to `/asset/:id/rooms` for a room).
   7. App backgrounding pauses the camera + orientation stream; resume re-initializes them.
 - **User story:** "As a photographer, I want to be guided through a complete room capture in under a minute, so that I never miss a coverage angle."
@@ -750,7 +839,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   - Exposure locks after the first frame to keep seams consistent (best-effort).
   - Shutter pose is read *before* `takePicture()` so the recorded yaw/pitch matches the frame (`capture_controller.dart` `captureFrame`).
   - Frames and orientations are saved in parallel lists (`framePaths`, `frameOrientations`) and persisted as part of the asset/room record.
-  - Camera errors show the error message with Retry.
+  - Camera errors show a plain, localized text (English or Hindi; never the platform message) with Retry (`widgets/capture_error_text.dart`).
 - **Acceptance criteria:**
   1. Capturing all 16 targets with ≥4 frames reaches the review sheet with 16 thumbnails.
   2. Skipping every target still allows finishing with ≥4 frames; with <4 the app demands more shots.
@@ -782,7 +871,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   3. Start → the plan comes from the real lens intrinsics (portrait hold) plus a nadir shot. The screen shows the target, the current yaw/pitch and the difference, and the tracking state. Lock fixes exposure, white balance and focus. Capture takes one still; Skip moves to the next target.
   4. Finish & share → `session.json` (capture log v1) and the frames are zipped and the share sheet opens (AirDrop to a Mac). Discard stops without saving.
 - **User story:** "As the 360Ghar team, I want pose-tagged captures from real iPhones, so that we can measure stitch quality per capture mode before building the production capture UX."
-- **Expected behavior:** No camera preview (numeric guidance only). Frame times count from the first pose of the session. `exposure` is null unless duration and ISO are both positive. A failed shot shows the error and keeps the session.
+- **Expected behavior:** No camera preview (numeric guidance only). After Lock, the screen shows the lock result: "50 Hz snap" or "no 50 Hz snap", the exposure time in ms, the ISO and a note (capture_lab_screen.dart:148-149). Frame times count from the first pose of the session. `exposure` is null unless duration and ISO are both positive. A failed shot shows the error and keeps the session.
 - **Acceptance criteria:**
   1. The zip replays with `360ghar-backend/scripts/replay_capture.py` (end-to-end check in `docs/VERIFICATION_LOG.md`).
   2. `session.json` has one frame per shot, with the target index of the plan.
@@ -792,6 +881,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 #### Feature: On-device stitch ladder + cloud re-stitch
 
+- **Scope:** captures from the legacy 16-shot screen. A guided capture uses the preview stitch (see "Guided capture") and never gets the cloud re-stitch: `_legacyCloudStitch` and `_stepAfterDone` skip any asset with `captureLogDir` (upload_queue.dart:180-200).
 - **Screens/Components:** `capture/domain/stitching/stitcher_service.dart`, `capture/domain/capture_targets.dart` (FOV constants), `core/models/models.dart` (`AssetStatus`)
 - **User flow:**
   1. After Save, `StitcherService.stitch` runs in the background: Rung 1 = OpenCV spherical stitcher (frames downscaled to ≤1600 px, 90 s timeout, output padded to 2:1 equirect); Rung 2 = pure-Dart naive compositing (isolate, 2048×1024, per-frame yaw/pitch inverse-mapped through a pinhole model) which always succeeds.
@@ -808,6 +898,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   2. With `cloudFirst`, no OpenCV attempt happens and the asset goes straight to `pendingCloudStitch`.
   3. Stitch output is 2:1; a thumbnail file exists next to the panorama.
 - **Cloud re-stitch with missing frames:** when fewer than 2 frames uploaded and local frame files were missing, the asset is marked `failed` with a re-capture message (never `ready`); when fewer than 2 frames were captured and none were lost, the naive panorama stays and the asset is `ready`.
+- **Known gap (tours v2 P0 backend):** the cloud re-stitch now costs monthly credits (`panorama_stitch`, provisional cost 2; `360ghar-backend/app/services/tour_credits/costs.py`) and runs only when the backend worker service runs. A 402 (`QUOTA_EXCEEDED`) is a 4xx, so the queue fails the job at once with no retry (by code reading: `core/upload/upload_step_rules.dart:109-111`). The app shows no credit balance.
 
 ### 5. Upload Queue & Background Reliability
 
@@ -941,7 +1032,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 - **Screens/Components:** `features/viewer/presentation/viewer_screen.dart`, `core/env.dart` (`viewerBase`)
 - **User flow:**
-  1. From the asset detail "View 360°" → `/asset/:id/view` (pano mode): a WebView loads `${viewerBase}/embed/<tourId>?minimal=1&branding=0` — the same chromeless renderer the public share link uses.
+  1. From the asset detail "View 360°" → `/asset/:id/view`: a WebView loads `${viewerBase}/embed/<tourId>?minimal=1&branding=0` — the same chromeless renderer the public share link uses. The viewer has one mode only; the old 3D mode is removed, and legacy `view3d` deep links open this viewer too.
   2. While `remoteTourId` is missing, the screen shows a spinner ("still loading") or "This tour is still uploading…"; terminal states show an actionable "not available to view yet" message.
   3. Load errors show "Could not load the tour." with Retry (reloads the same tour id); main-frame errors only.
 - **User story:** "As a photographer, I want to preview exactly what my client will see, so that I can verify the tour before sharing it."
@@ -973,6 +1064,35 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 Removed with splat removal: the generate-3d screen, `POST /tours/:id/generate-3d` (the backend route is gone), the `processing3d` status and `model3dUrl`.
 
 ### 12. Settings & Processing Preferences
+
+#### Feature: Language (System default, English, Hindi)
+
+- **Screens/Components:** `features/settings/presentation/settings_screen.dart:33-34`, `:186-217`, `features/settings/domain/locale_preference.dart`, `lib/l10n/app_en.arb`, `lib/l10n/app_hi.arb`; iOS `Info.plist` (`CFBundleLocalizations` en, hi) and `hi.lproj/InfoPlist.strings`; Android `values-hi/strings.xml`
+- **User flow:**
+  1. `/settings` shows a "Language" card: "System default", "English", "हिन्दी".
+  2. The choice is saved on the phone and the app texts change at once.
+- **User story:** "As a Hindi-speaking photographer, I want the capture screens in Hindi, so that I can follow the guidance without errors."
+- **Expected behavior:** The capture screens, review sheet, property picker, settings, guided capture, account deletion and the camera, photo and location permission prompts (6 iOS keys) have English and Hindi text. A failed save shows "Could not save the language. Try again." and keeps the old value.
+- **Acceptance criteria:**
+  1. Picking "हिन्दी" shows the Hindi texts and persists across restarts.
+  2. "System default" stores no language and follows the phone language (`locale_preference.dart:6-11`).
+- **Known gap:** the Hindi text was drafted by an agent and has no native-speaker review (see TD-029). Hindi permission prompts on a device are NOT-RUN.
+
+#### Feature: Account deletion
+
+- **Screens/Components:** `settings_screen.dart:115-140`, `features/settings/presentation/account_deletion_screen.dart`, `account_deletion_controller.dart`, `features/settings/data/local_account_purge.dart`, `core/api/backend_api.dart`
+- **User flow:**
+  1. Signed-in users see Settings → Account → "Delete account" ("Delete your 360ghar account and the captures on this phone") → `/settings/delete-account`.
+  2. The screen says: the 360ghar account is deleted for all 360ghar apps; the user cannot sign in with it again; personal details are removed; the captures on this phone are deleted, also the ones that are not uploaded; this cannot be undone.
+  3. "Delete my account" → confirm dialog "Delete your account?" (account_deletion_screen.dart:91-107) → `DELETE /users/me`.
+  4. On 204 the app deletes the local data of this user (assets, rooms, upload jobs, files, the legacy capture session, the guided session folder and the image caches; only direct children of `<docs>/captures`), shows "Your account is deleted." and signs out (account_deletion_controller.dart:32-33, 69-74).
+- **User story:** "As a user, I want to delete my account from the app, so that my data is removed (store rule)."
+- **Expected behavior:** On an error nothing changes: a 503 shows "Account deletion is not available now. Try again in a moment." (account_deletion_screen.dart:119); no network or other errors show their own text, plus "Your account and the data on this phone did not change." The local purge makes no backend call.
+- **Acceptance criteria (unit and widget tests):**
+  1. Cancel in the confirm dialog sends no request.
+  2. A 204 purges only the signed-in user's local data and signs out.
+  3. A 503 keeps the account, the local data and the session.
+- **Known gap:** published tours stay after account deletion; the backend behaviour for them is an open question. A live `DELETE /users/me` with a test account is NOT-RUN.
 
 #### Feature: Processing preference + capture hardware
 
@@ -1027,16 +1147,53 @@ The mobile `viewer` and `share` features load web routes at runtime over WebView
   - **Dimensions:** web formats numeric dimensions with a `px` suffix (`formatDimension`) and defaults `width: '100%'`; mobile hardcodes `width="100%"`, `height="480"`.
 - **Known gap:** `embed_code_test.dart` is self-referential — it asserts the Dart constants (including `height="480"` and `minimal=1&branding=0`) against themselves, not against `web/src/utils/embedCode.ts`, so it cannot catch the divergences above; the doc-level contract in root `AGENTS.md` is not mechanically enforced.
 
-#### Feature: Deep links into the app
+#### Feature: Deep links into the app (share, viewer and "Create 360 tour" links)
 
-- **Flow:** `main.dart` listens on `AppLinks().uriLinkStream` and routes `/v/{code}` (share links) and `/view/{id}` (viewer links; legacy `/view3d/{id}` links open the same screen) to the matching local asset when this device owns it, navigating to `/asset/:id` (`main.dart:97-115`).
-- **User story:** "As a photographer, I want to tap my own share link on my phone and land on the tour, so that I can manage it immediately."
-- **Expected behavior:** only assets owned by the signed-in user match; unmatched links are ignored.
-- **Acceptance criteria:** tapping a `/v/<code>` link for an owned asset opens that asset's detail screen.
-- **Known gap:** deep-link gaps — `/view` links land on the plain detail screen, links for assets not on this device are silently ignored, and cold-start links are dropped because only the streaming API is subscribed (`uriLinkStream`, no `getInitialUri`), so a link that launched the app never arrives.
+- **Screens/Components:** `main.dart:150-158`, `core/deep_links.dart`, `core/deep_link_coordinator.dart`, `core/app_deep_links.dart`, `android/app/src/main/AndroidManifest.xml`, iOS `Runner.entitlements` and `Info.plist`
+- **Flow:**
+  1. `AppLinks().uriLinkStream` is the only link source; Flutter's own deep linking is off. app_links 7.x sends the link that launched the app to the first listener, so the app does not also call `getInitialLink` (main.dart:150-158).
+  2. `parseDeepLink` accepts `v/{code}` (share), `view/{id}`, legacy `view3d/{id}` (both open the viewer) and `create[/{propertyId}]`, on `https://api.360ghar.com` (with an optional leading `tours` segment) and on the `tours360://` scheme (deep_links.dart:65-69, 107-118). `create/new`, `create` or a bad id give no property.
+  3. With no settled signed-in user (signed out, or the session still restores), the link waits as pending (the last link wins) and runs after sign-in (deep_link_coordinator.dart:97-132). The same link again within 2 s does nothing (`repeatWindow`, :89).
+  4. A create link pushes `/capture` or `/capture?propertyId=<n>` (deep_links.dart:126-129), but not when a capture page is already open (deep_link_coordinator.dart:135-140).
+  5. A share or viewer link for an asset this device owns goes to `/asset/:id` (share) or `/asset/:id/view` (viewer). A link for a tour this device does not own opens the web viewer in the system browser (deep_link_coordinator.dart:141-154).
+  6. Android declares an `autoVerify` https filter for `api.360ghar.com` with path prefix `/tours/`, plus the `tours360` scheme; iOS has `applinks:api.360ghar.com` and the `tours360` URL scheme.
+- **User story:** "As an owner, I want to tap 'Create 360 tour' on the web or in the 360Ghar app and land in the capture flow for that property, so that the tour links to the right listing."
+- **Expected behavior:** The capture review sheet checks the property against the user's list; an unknown id leaves the tour unlinked with a note. A pending link runs for the next user who signs in; the coordinator keeps only the URI (deep_link_coordinator.dart:119-124).
+- **Acceptance criteria (unit and router tests with fakes):**
+  1. `https://api.360ghar.com/tours/create/42` while signed in opens `/capture?propertyId=42`.
+  2. The same link while signed out opens capture after sign-in.
+  3. A viewer link for a tour not on this device opens the browser.
+  4. A create link while guided capture runs does not open a second capture page.
+- **Known gap:** verified Android app links and iOS universal links need the backend AASA (paths `/tours/*` for the tours app, with `/v/*` kept out) and `assetlinks.json` (`app.agentpilot.tours360` with the release SHA-256) on `api.360ghar.com`. The backend code serves them but is not deployed, and the release SHA-256 is not known. Cold-start links on a real iPhone and Android phone are NOT-RUN; the cold-start behaviour comes from reading the app_links 7.2.2 native sources.
+
+#### Feature: "Create 360 tour" link from other 360ghar apps (tours v2 P0)
+
+- **Flow:** the link `https://api.360ghar.com/tours/create/{propertyId}` (`new` when there is no property) opens the capture flow of this app (see "Deep links into the app"). Entry points in P0:
+  - Web `/tours/capture` QR code and button (`web/src/pages/tours/GuidedCapturePage.tsx`).
+  - 360ghar.com: "Create 360 tour" for owners in My listings and in the post-property success sheet, same tab, with store badges only when `PUBLIC_TOURS_*` are set (`360ghar-web-ui/src/features/tours-app/`).
+  - 360Ghar app: a "Create 360 tour" card for the property owner on the property details screen, after the media section (`360-ghar-app/lib/core/utils/tours_app_link.dart`).
+  - Backend fallback page when the app is not installed: it tries `tours360://create/{id}`, then offers "View on Website" → `https://tours.360ghar.com/tours/create?property_id={id}` (web `/tours/create`, capture card). It has no "Get the App" button until a store URL is set.
+- **Acceptance criteria:** each entry point builds the same link for the same property id.
+- **Known gap:** none of the hand-offs is checked on a device. The backend change is not deployed, the association files are not live, the Android SHA-256 is not known, and the 360 Tours app is not in the stores (NOT-RUN).
+
+#### Feature: Public viewer → 360-vr app (tours v2 P0)
+
+- **Flow:** the web "Enter VR" link (section 8) opens `${VITE_VR_BASE_URL}/t/{tourId}` in the 360-vr app. 360-vr opens a published tour directly with one `GET` (counts a view), loads the 8192 px `vr_url` texture when present (else 6144 px), and sends yaw and pitch with `scene_view` events. A wrong id or a missing, draft, archived or private tour shows "We cannot find this tour"; Esc goes to the rooftop.
+- **Known gap:** 360-vr is configured for Cloudflare Workers but not deployed; `vr.360ghar.com` is a placeholder host. Backend and R2 CORS for the VR host and real headsets are NOT-RUN.
+
+#### Feature: tours.360ghar.com tours on 360ghar.com and in the 360Ghar app (tours v2 P0)
+
+- **Flow:** a property's `virtual_tour_url` on `tours.360ghar.com` (`/embed/{id}` or `/view/{id}`) plays on 360ghar.com (gallery and `/property/:id/virtual-tour`, with the tours sandbox, `allow` list and referrer policy; "Open in a new tab" goes to `/view/{id}`) and in the 360Ghar app tour WebView. A non-https tour URL counts as no tour.
+- **Known gap:** framing by the deployed tours host, playback in a native WebView, and gyroscope or WebXR inside the frame are NOT-RUN.
+
+#### Feature: Admin moderation, credits and job list (tours v2 P0)
+
+- **Flow:** the admin dashboard (admin role only) has Admin Tools → 360 Tours: Tour Jobs (`/tours/jobs`, all tour AI jobs, filters in the URL, refresh every 15 s, no cancel or retry), Tour Credits (`/tours/credits/:userId`: this month's credits, set tier and grant, adjust credits with a reason) and Tour Moderation (Flagged, Rejected, Approved tabs; approve, reject or flag with a note). A flagged or rejected tour gives 404 on the public viewer, the embed and share links of this repo.
+- **Known gap:** the owner gets no moderation status in the web or mobile app. An admin cannot preview a flagged or rejected tour (no admin read path). The pages are not checked against a live backend.
 
 ## Cross-cutting notes
 
+- **Tours v2 P0 backend changes that affect both apps** (`360ghar-backend/docs/tours-v2.md`): tour AI and media jobs run only in a separate worker service (`python -m app.worker`), and job progress comes from a row poll (`/ws/jobs` about 1 s, `/ws/user` about 5 s). Users have monthly tour credits (free 30, agent 200, builder 1000, team 10000; provisional); a job without enough credits gives 402 `QUOTA_EXCEEDED`, and burst limits give 429. Owners can upload full-resolution panoramas to R2 (`POST /tours/{id}/uploads`, then `scenes/from-upload`, which runs a `pano_derive` job for web, VR and tiled images). Flagged or rejected tours are hidden publicly. Neither app calls the R2 upload routes or shows credits in P0. The worker service, R2 and the GPU provider are not deployed.
 - **Persistence:** all app data lives in JSON collections under the app documents dir (`assets`, `rooms`, `upload_queue`), written atomically (tmp file + rename) and streamed via `LocalStore.watch`.
 - **Local store format:** each collection file is `{"schemaVersion": 1, "items": [...]}`. A corrupt, wrong-shape or newer-schema file is renamed `.corrupt-<ts>` (newest 3 kept). One unreadable record moves to `<collection>_quarantine` (newest 50 kept) and the rest of the list still loads. The asset repository filters by `ownerId` on the raw record before it parses, and an unknown status fails closed. `recoverQuarantined` runs at start and after sign-in and restores quarantined records and files that this build can read; data that is still unreadable stays quarantined with no screen to list it. Sign-out empties the image caches and keeps the local store (TD-023).
 - At startup, `sweepOrphanedCaptures` checks capture folders at least 24 hours old. It keeps files linked to saved or quarantined assets and rooms. It skips cleanup when a collection is marked corrupt.
