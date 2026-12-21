@@ -126,7 +126,7 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 
 ## Remote deletes
 
-Tour delete is best-effort. A room delete removes the scene on the server first; a failed delete throws and the room stays (404 counts as gone). The server removes hotspots that pointed at the deleted scene.
+Tour delete is best-effort. A room delete removes the scene on the server first; a failed delete throws and the room stays (404 counts as gone). Then the room record and its panorama go; for a guided room (`<session>/stitch/panorama.jpg`) its whole session folder goes too, as on an asset delete. The server removes hotspots that pointed at the deleted scene.
 
 ## Auth / env
 

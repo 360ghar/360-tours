@@ -149,12 +149,7 @@ class LocalAssetRepository implements AssetRepository {
     // room's panorama is `<capturesRoot>/<session>/stitch/panorama.jpg`:
     // its whole session folder goes.
     for (final pano in roomPanoramas) {
-      await _deleteFile(pano);
-      final stitchDir = File(pano).parent;
-      if (stitchDir.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ==
-          'stitch') {
-        await _deleteSessionFolder(stitchDir.parent.path);
-      }
+      await _deleteRoomFiles(pano);
     }
     if (asset == null) return;
     for (final path in [
@@ -237,12 +232,19 @@ class LocalAssetRepository implements AssetRepository {
       }
     }
     await _store.delete(_rooms, roomId);
-    if (room?.panoramaPath != null) {
-      try {
-        await File(room!.panoramaPath!).delete();
-      } catch (_) {
-        // best-effort local cleanup
-      }
+    final pano = room?.panoramaPath;
+    if (pano != null) await _deleteRoomFiles(pano);
+  }
+
+  /// Deletes a room panorama. A guided room's panorama is
+  /// `<capturesRoot>/<session>/stitch/panorama.jpg`: its whole session
+  /// folder (frames, previews, session.json) goes too.
+  Future<void> _deleteRoomFiles(String pano) async {
+    await _deleteFile(pano);
+    final stitchDir = File(pano).parent;
+    if (stitchDir.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ==
+        'stitch') {
+      await _deleteSessionFolder(stitchDir.parent.path);
     }
   }
 
