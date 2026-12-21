@@ -797,7 +797,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   - The saved asset uses the session id as its id, status `stitching`, `panoramaPath` = the preview stitch, and `captureLogDir` = the session folder. It uploads through the existing upload queue (`enqueueUpload` for a tour, `enqueueRoom` for a room); the guided session record is cleared last (guided_save.dart:62-120).
   - A guided asset never gets the legacy cloud stitch (`upload_queue.dart:180-200`, `upload_pipelines.dart:106-109`).
   - When the app goes to the background during a camera phase, the capture is suspended ("Capture paused"); on return the user lines up again (guided_capture_core.dart:28-30, 111).
-  - Errors: no camera or motion permission → "Camera and motion access are needed. Allow them in Settings." with Open Settings and Retry (back from Settings, Retry starts again); a failed check or save → Retry; a camera that cannot start during a resume → Retry or Discard (guided_capture_screen.dart:172-218).
+  - Errors: no camera or motion permission → "Camera and motion access are needed. Allow them in Settings." with Open Settings and Retry (back from Settings, Retry starts again; when access is refused during a shot, Retry resumes the photos taken so far); a failed check or save → Retry; a camera that cannot start during a resume → Retry or Discard (guided_capture_screen.dart:172-218).
   - All texts are in English and Hindi.
 - **Acceptance criteria (unit and widget tests; device NOT-RUN):**
   1. A full capture reaches "Check the result" with the coverage percent.
@@ -816,7 +816,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   3. "Resume" opens guided capture in the stored mode only. "Line up again": the user stands where they stood, points the phone at the shown photo, holds still and taps "Continue" (Continue needs a still phone).
   4. "Discard" deletes the session folder and starts a new capture.
 - **User story:** "As a photographer, I want to continue a capture after the app stops, so that I do not shoot the room again."
-- **Expected behavior:** The offer shows when `/capture` opens, not at app launch. A stored mode that cannot run, or a failed resume, shows a message and offers a new capture. The session file is replaced in one step on each write, so a kill during a write leaves the old file.
+- **Expected behavior:** The offer shows when `/capture` opens, not at app launch. A stored mode that cannot run, or a failed resume, shows a message and offers a new capture. The session file is replaced in one step on each write, so a kill during a write leaves the old file. A kill right after the first photo is written still gives the offer.
 - **Acceptance criteria (unit and widget tests; device NOT-RUN):**
   1. A stored guided session gives the resume dialog on the next `/capture`.
   2. Discard removes the session folder; Resume opens the stored mode at the line-up step.
