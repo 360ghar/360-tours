@@ -133,6 +133,9 @@ CaptureLog? _resumableLog(GuidedSessionRecord r) {
     }
     // One file per frame: a negative or repeated index is a corrupt log.
     if (f.index < 0 || !indices.add(f.index)) return null;
+    // A mode with positions (Precise) needs each stored position: the
+    // re-anchor maps the new session onto them.
+    if (r.mode.hasPosition && f.pose.position == null) return null;
     if (f.file != CaptureLogFrame.fileForIndex(f.index)) return null;
     if (!File('${r.sessionDir}/${f.file}').existsSync() ||
         !File(previewPathOf(r.sessionDir, f.index)).existsSync()) {

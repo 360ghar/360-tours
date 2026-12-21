@@ -176,6 +176,19 @@ void main() {
       expect(h.s.error, GuidedError.resumeUnavailable);
     });
 
+    test('a Precise frame with no position in session.json is not '
+        'resumable (review F12)', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 3);
+      final json = File('${h.s.sessionDir}/session.json');
+      final log = jsonDecode(json.readAsStringSync()) as Map<String, dynamic>;
+      ((log['frames'] as List)[0] as Map)['pose']['position_m'] = null;
+      json.writeAsStringSync(jsonEncode(log));
+      await h.relaunch();
+      expect(h.s.resumeOffer, isNull);
+      expect(h.s.error, GuidedError.resumeUnavailable);
+    });
+
     test('a missing frame clears the record; the files stay for the '
         'sweep', () async {
       h = GuidedHarness();
