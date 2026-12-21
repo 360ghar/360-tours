@@ -173,10 +173,14 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
     final canResume = s.resumeOffer != null;
     switch (error) {
       case GuidedError.permissionDenied:
+        // Back from Settings, the user starts again here: the lifecycle
+        // restarts only a suspended session.
         return GuidedMessage(
           message: text,
           actionLabel: l.captureOpenSettings,
           onAction: openAppSettings,
+          secondLabel: l.captureRetry,
+          onSecond: canResume ? _c.resume : _startIfIdle,
         );
       case GuidedError.stitchFailed:
         return GuidedMessage(

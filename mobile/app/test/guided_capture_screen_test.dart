@@ -299,6 +299,12 @@ void main() {
     );
     expect(find.text('Open Settings'), findsOneWidget);
     expect(h.api.started.single.lens, LensMsg.wide);
+
+    // Back from Settings with access granted: Retry starts again
+    // (review F2).
+    await tester.tap(find.text('Retry'));
+    await pumpUntil(tester, () => h.s.phase == GuidedPhase.aiming);
+    expect(h.api.started, hasLength(2));
   });
 
   testWidgets('Hindi: the prompts and controls are in Hindi', (tester) async {
