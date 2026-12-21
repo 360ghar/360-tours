@@ -3,6 +3,7 @@ import 'dart:ui' show Locale;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:tours360/features/settings/domain/locale_preference.dart';
 
 void main() {
@@ -68,5 +69,35 @@ void main() {
         AppLanguage.hindi,
       );
     });
+
+    test('a write that returns false keeps the stored value and throws '
+        '(review F28)', () async {
+      // The platform store answers every write with false.
+      SharedPreferences.resetStatic();
+      SharedPreferencesStorePlatform.instance = _RefusingStore();
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container.read(localePreferenceProvider.future);
+
+      await expectLater(
+        container
+            .read(localePreferenceProvider.notifier)
+            .set(AppLanguage.hindi),
+        throwsStateError,
+      );
+      expect(
+        container.read(localePreferenceProvider).value,
+        AppLanguage.system,
+      );
+    });
   });
+}
+
+class _RefusingStore extends InMemorySharedPreferencesStore {
+  _RefusingStore() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
 }

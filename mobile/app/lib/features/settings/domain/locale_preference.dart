@@ -49,7 +49,10 @@ class LocalePreferenceNotifier extends AsyncNotifier<AppLanguage> {
     final previous = state;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kAppLanguageKey, value.wire);
+      // The platform can report a failed write with false, not a throw.
+      if (!await prefs.setString(kAppLanguageKey, value.wire)) {
+        throw StateError('Could not save the app language');
+      }
       state = AsyncData(value);
     } catch (_) {
       state = previous;
