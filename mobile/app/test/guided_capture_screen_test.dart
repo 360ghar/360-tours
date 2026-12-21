@@ -130,6 +130,13 @@ void main() {
     expect(dot(0), findsNothing);
     expect(find.byKey(const Key('guided-edge-arrow')), findsOneWidget);
     expect(h.api.captureCalls, isEmpty, reason: 'no hold, no shot');
+
+    // Review F23: a target above sits at the top edge of the tall view
+    // (844 points high), not on a circle of the view width.
+    await act(tester, () => h.feedPose(h.poseAt(0, -80)));
+    final arrow = tester.getCenter(find.byKey(const Key('guided-edge-arrow')));
+    expect(arrow.dy, lessThan(60));
+    expect(arrow.dx, closeTo(195, 1));
   });
 
   testWidgets('a shot fills the coverage sphere and the counter', (

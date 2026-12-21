@@ -107,6 +107,11 @@ void main() {
     )!;
     expect(behindLeft.dx, closeTo(-1, 1e-9));
     expect(p.screenDirection(target, portraitHoldQuat(0, 0)), isNull);
+    // Review F30: straight behind still gets an arrow (turn right).
+    expect(
+      p.screenDirection(logDirection(180, 0), portraitHoldQuat(0, 0)),
+      const Offset(1, 0),
+    );
   });
 }
 

@@ -116,7 +116,12 @@ class WorldTargetOverlay extends StatelessWidget {
     final dir = projector.screenDirection(t.direction, pose);
     if (dir == null) return null;
     final centre = size.center(Offset.zero);
-    final reach = math.min(size.width, size.height) / 2 - 36;
+    // Where the ray from the centre meets the view rectangle, 36 px inside.
+    final halfW = size.width / 2 - 36, halfH = size.height / 2 - 36;
+    final reach = math.min(
+      dir.dx.abs() < 1e-9 ? double.infinity : halfW / dir.dx.abs(),
+      dir.dy.abs() < 1e-9 ? double.infinity : halfH / dir.dy.abs(),
+    );
     final p = centre + dir * reach;
     return Positioned(
       key: const Key('guided-edge-arrow'),

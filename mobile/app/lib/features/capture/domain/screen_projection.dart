@@ -58,12 +58,14 @@ class PreviewProjector {
 
   /// Unit screen vector from the view centre toward [dirWorld] (screen
   /// right = +dx, down = +dy), also for a direction behind the camera; for
-  /// an edge arrow. Null when the direction is on the optical axis (in
-  /// front or behind).
+  /// an edge arrow. Null when the direction is straight ahead (the dot is at
+  /// the centre). Straight behind has no screen direction: then the arrow
+  /// says "turn right".
   Offset? screenDirection(List<double> dirWorld, Quat camToWorld) {
     final c = rotateVecInverse(camToWorld, dirWorld);
     final n = math.sqrt(c[0] * c[0] + c[1] * c[1]);
-    if (n < 1e-9) return null;
+    // The camera looks along −z: c[2] > 0 is behind it.
+    if (n < 1e-9) return c[2] > 0 ? const Offset(1, 0) : null;
     return Offset(c[1] / n, c[0] / n);
   }
 }
