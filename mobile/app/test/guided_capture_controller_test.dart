@@ -43,8 +43,10 @@ void main() {
         h.captures.path,
         reason: 'one folder per session under <docs>/captures',
       );
-      // The record exists before the first frame.
+      // The record exists before the first frame, with the signed-in
+      // account as its owner (the account purge reads it; review F4).
       expect((await h.sessions.loadGuided())!.frameByTarget, isEmpty);
+      expect(await h.sessions.guidedOwnerId(), harnessUser.id);
 
       final replay = PoseReplay.load(kPrecisePanFixturePath);
       var accepted = 0;

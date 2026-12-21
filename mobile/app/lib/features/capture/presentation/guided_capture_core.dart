@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pano_capture/pano_capture.dart';
 
+import '../../../core/providers.dart';
 import '../data/capture_providers.dart';
 import '../data/pano_capture_provider.dart';
 import '../domain/auto_shutter.dart';
@@ -100,6 +101,7 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
         onPose: onPose,
         intoAssetId: intoAssetId,
         propertyId: propertyId,
+        ownerId: ref.read(authRepositoryProvider).currentUser?.id,
       );
       if (!ref.mounted) {
         opened.dispose();

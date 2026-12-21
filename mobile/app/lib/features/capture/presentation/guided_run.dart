@@ -104,6 +104,7 @@ class GuidedRun {
     required void Function(PoseMsg) onPose,
     String? intoAssetId,
     int? propertyId,
+    String? ownerId,
   }) async {
     final dir = Directory(
       '${root.path}/${DateTime.now().millisecondsSinceEpoch}',
@@ -128,6 +129,7 @@ class GuidedRun {
         ),
         intoAssetId: intoAssetId,
         propertyId: propertyId,
+        ownerId: ownerId,
       );
       await store.saveGuided(record);
       final run = GuidedRun._(

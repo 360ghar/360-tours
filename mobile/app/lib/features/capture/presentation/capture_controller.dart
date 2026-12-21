@@ -147,6 +147,7 @@ class CaptureController extends Notifier<CaptureState> {
           createdAt: DateTime.now(),
           profile: CameraProfile.fallbackWide,
           targetIndex: 0,
+          ownerId: ref.read(authRepositoryProvider).currentUser?.id,
         );
         await _persistSession();
       }
@@ -275,6 +276,7 @@ class CaptureController extends Notifier<CaptureState> {
       createdAt: DateTime.now(),
       profile: CameraProfile.fallbackWide,
       targetIndex: 0,
+      ownerId: ref.read(authRepositoryProvider).currentUser?.id,
     );
     await _persistSession();
     _consecutiveRejects = 0;

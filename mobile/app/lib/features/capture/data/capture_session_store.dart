@@ -87,6 +87,23 @@ class CaptureSessionStore {
     return null;
   }
 
+  /// The `ownerId` of the legacy (`active`) record, read raw. Null when
+  /// there is no record or it names no owner (a record of an older build).
+  Future<String?> legacyOwnerId() => _ownerOf(_activeId);
+
+  /// The `ownerId` of the guided (`active_guided`) record, read raw, so an
+  /// unreadable record still names its owner. Null as for [legacyOwnerId].
+  Future<String?> guidedOwnerId() => _ownerOf(activeGuidedId);
+
+  Future<String?> _ownerOf(String id) async {
+    for (final e in await _store.readAll(_collection)) {
+      if (e['id'] != id) continue;
+      final owner = e['ownerId'];
+      return owner is String && owner.isNotEmpty ? owner : null;
+    }
+    return null;
+  }
+
   /// The frame paths of the legacy record, read raw: an unreadable record
   /// still keeps its frames from the orphan sweep. Empty when there is no
   /// record or it names no frame.

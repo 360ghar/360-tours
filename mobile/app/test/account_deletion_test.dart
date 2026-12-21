@@ -81,27 +81,31 @@ void main() {
     {...Room(id: id, assetId: assetId, name: id, panoramaPath: pano).toJson()},
   );
 
-  Future<void> saveLegacySession(List<String> framePaths) =>
-      CaptureSessionStore(store).save(
-        CaptureSession(
-          id: 'legacy',
-          createdAt: DateTime(2026, 12, 17),
-          profile: CameraProfile.fallbackWide,
-          targetIndex: framePaths.length,
-          frames: [
-            for (final (i, p) in framePaths.indexed)
-              CapturedFrameRecord(
-                targetIndex: i,
-                path: file(p).path,
-                orientation: const FrameOrientation(yaw: 0, pitch: 0),
-              ),
-          ],
-        ),
-      );
+  Future<void> saveLegacySession(
+    List<String> framePaths, {
+    String? ownerId = owner,
+  }) => CaptureSessionStore(store).save(
+    CaptureSession(
+      id: 'legacy',
+      createdAt: DateTime(2026, 12, 17),
+      profile: CameraProfile.fallbackWide,
+      targetIndex: framePaths.length,
+      ownerId: ownerId,
+      frames: [
+        for (final (i, p) in framePaths.indexed)
+          CapturedFrameRecord(
+            targetIndex: i,
+            path: file(p).path,
+            orientation: const FrameOrientation(yaw: 0, pitch: 0),
+          ),
+      ],
+    ),
+  );
 
-  Future<void> saveGuided(String sessionDir) =>
+  Future<void> saveGuided(String sessionDir, {String? ownerId = owner}) =>
       CaptureSessionStore(store).saveGuided(
         GuidedSessionRecord(
+          ownerId: ownerId,
           sessionId: 'g1',
           sessionDir: sessionDir,
           mode: CaptureMode.quick,
@@ -275,6 +279,7 @@ void main() {
         'id': CaptureSessionStore.activeGuidedId,
         'sessionDir': '${root.path}/6000',
         'version': 99,
+        'ownerId': owner,
       });
       await expectLater(
         CaptureSessionStore(store).loadGuided(),
@@ -284,6 +289,62 @@ void main() {
       await purgeOf().purge(owner);
 
       expect(exists('${root.path}/6000'), isFalse);
+      expect(await store.readAll('capture_sessions'), isEmpty);
+    });
+
+    test('the sessions of another account stay with their files '
+        '(review F4)', () async {
+      await saveLegacySession([
+        '${root.path}/5000/frame_0.jpg',
+      ], ownerId: other);
+      session('${root.path}/6000');
+      await saveGuided('${root.path}/6000', ownerId: other);
+
+      await purgeOf().purge(owner);
+
+      expect(await ids('capture_sessions'), [
+        'active',
+        CaptureSessionStore.activeGuidedId,
+      ]);
+      expect(exists('${root.path}/5000/frame_0.jpg'), isTrue);
+      expect(exists('${root.path}/6000/session.json'), isTrue);
+    });
+
+    test('sessions with no owner (an older build) stay with their files '
+        '(review F4)', () async {
+      await saveLegacySession(['${root.path}/5000/frame_0.jpg'], ownerId: null);
+      session('${root.path}/6000');
+      await saveGuided('${root.path}/6000', ownerId: null);
+
+      await purgeOf().purge(owner);
+
+      expect(await store.readAll('capture_sessions'), hasLength(2));
+      expect(exists('${root.path}/5000/frame_0.jpg'), isTrue);
+      expect(exists('${root.path}/6000/session.json'), isTrue);
+    });
+
+    test('a failed read of the owned paths keeps the session files, the '
+        'records go (review F3)', () async {
+      store = _FailingStore('rooms_quarantine');
+      await saveLegacySession(['${root.path}/5000/frame_0.jpg']);
+      session('${root.path}/6000');
+      await saveGuided('${root.path}/6000');
+
+      await purgeOf().purge(owner);
+
+      expect(await store.readAll('capture_sessions'), isEmpty);
+      expect(exists('${root.path}/5000/frame_0.jpg'), isTrue);
+      expect(exists('${root.path}/6000/session.json'), isTrue);
+      expect(cachePurges, 1);
+    });
+
+    test('a set-aside collection file keeps the legacy frames', () async {
+      await saveLegacySession(['${root.path}/5000/frame_0.jpg']);
+      file('${docs.path}/assets_quarantine.json.corrupt-1765880000000');
+
+      await purgeOf().purge(owner);
+
+      expect(exists('${root.path}/5000/frame_0.jpg'), isTrue);
       expect(await store.readAll('capture_sessions'), isEmpty);
     });
 
@@ -484,4 +545,19 @@ void main() {
       expect(stateOf().phase, AccountDeletionPhase.idle);
     });
   });
+}
+
+/// A store whose reads of [failing] throw, as a storage error would.
+class _FailingStore extends InMemoryStore {
+  _FailingStore(this.failing);
+
+  final String failing;
+
+  @override
+  Future<List<Map<String, dynamic>>> readAll(String collection) {
+    if (collection == failing) {
+      throw const FileSystemException('read failed');
+    }
+    return super.readAll(collection);
+  }
 }

@@ -34,23 +34,37 @@ class LocalAccountPurge {
   /// Deletes, in this order:
   /// (a) each asset of [ownerId] with its records, upload jobs, rooms, room
   ///     panoramas, guided room folders, files and `captureLogDir`;
-  /// (b) the legacy capture session: its frames, then its record;
-  /// (c) the guided capture session: its folder when no remaining record
-  ///     owns it, then its record;
+  /// (b) the legacy capture session of [ownerId]: its frames, then its
+  ///     record;
+  /// (c) the guided capture session of [ownerId]: its folder when no
+  ///     remaining record owns it, then its record;
   /// then the caches of the account ([purgeAccountCaches]).
+  ///
+  /// The session records are device-wide: a record of another account, or
+  /// one with no `ownerId` (an older build), stays with its files (TD-032).
+  /// The files of (b) and (c) go only when the owned paths could be read
+  /// and no collection file waits for restore; else only the record goes
+  /// and the orphan sweep checks the files later.
   ///
   /// Each record is read before it is cleared, so its files can be found.
   /// A failed step is logged and the next step runs. Never throws.
   Future<void> purge(String ownerId) async {
     await _step('assets', () => _deleteAssets(ownerId));
     final sessions = CaptureSessionStore(_store);
-    // Read after (a): the records that remain own their files.
-    var referenced = const <String>{};
+    // Read after (a): the records that remain own their files. Null when
+    // the read failed: then no file can be shown to be unowned.
+    Set<String>? referenced;
     await _step('references', () async {
       referenced = await referencedCapturePaths(_store);
     });
-    await _step('legacy session', () => _deleteLegacy(sessions, referenced));
-    await _step('guided session', () => _deleteGuided(sessions, referenced));
+    await _step(
+      'legacy session',
+      () => _deleteLegacy(sessions, ownerId, referenced),
+    );
+    await _step(
+      'guided session',
+      () => _deleteGuided(sessions, ownerId, referenced),
+    );
     await _step('caches', _purgeCaches);
   }
 
@@ -70,13 +84,17 @@ class LocalAccountPurge {
 
   Future<void> _deleteLegacy(
     CaptureSessionStore sessions,
-    Set<String> referenced,
+    String ownerId,
+    Set<String>? referenced,
   ) async {
+    if (await sessions.legacyOwnerId() != ownerId) return;
     final session = await sessions.load();
     // A record of another account can own the frames (a kill between its
     // save and the session clear): then only the session record goes.
     if (session != null &&
-        !session.frames.any((f) => referenced.contains(f.path))) {
+        referenced != null &&
+        !session.frames.any((f) => referenced.contains(f.path)) &&
+        !hasSetAsideCollections(_root.parent)) {
       CaptureSessionStore.deleteFrameFiles(session, capturesRoot: _root.path);
     }
     await sessions.clear();
@@ -84,14 +102,17 @@ class LocalAccountPurge {
 
   Future<void> _deleteGuided(
     CaptureSessionStore sessions,
-    Set<String> referenced,
+    String ownerId,
+    Set<String>? referenced,
   ) async {
+    if (await sessions.guidedOwnerId() != ownerId) return;
     // The raw `sessionDir`, so the folder of a record that does not parse
     // (`loadGuided` throws FormatException) goes too. The same guards as the
     // guided discard apply: a set-aside collection file can hold records
     // that own the folder.
     final dir = await sessions.guidedSessionDir();
     if (dir != null &&
+        referenced != null &&
         isDirectChildOf(dir, _root) &&
         !isFolderOwned(dir, referenced) &&
         !hasSetAsideCollections(_root.parent)) {

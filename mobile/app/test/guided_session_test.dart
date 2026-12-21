@@ -20,6 +20,7 @@ GuidedSessionRecord _record() => GuidedSessionRecord(
   pivotAnchor: [0.01, 1.4, -0.02],
   intoAssetId: 'asset-9',
   propertyId: 42,
+  ownerId: 'owner-1',
 );
 
 /// Through JSON text, as the store keeps it.
@@ -44,6 +45,8 @@ void main() {
     expect(r.pivotAnchor, [0.01, 1.4, -0.02]);
     expect(r.intoAssetId, 'asset-9');
     expect(r.propertyId, 42);
+    expect(r.ownerId, 'owner-1');
+    expect(r.copyWith(nextFrameIndex: 9).ownerId, 'owner-1');
   });
 
   test('a fresh record round-trips with empty progress and nulls', () {
@@ -62,6 +65,7 @@ void main() {
     expect(r.yawOriginRawDeg, isNull);
     expect(r.pivotAnchor, isNull);
     expect(r.propertyId, isNull);
+    expect(r.ownerId, isNull);
   });
 
   group('fromJson returns null, never a default mode', () {
@@ -126,6 +130,7 @@ void main() {
         GuidedSessionRecord.fromJson({...good, 'createdAt': 'yesterday'}),
         isNull,
       );
+      expect(GuidedSessionRecord.fromJson({...good, 'ownerId': 7}), isNull);
     });
   });
 

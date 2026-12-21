@@ -11,7 +11,7 @@
 
 - Settings → "Account" → "Delete account" (shown only when signed in) opens `/settings/delete-account` (ExecPlan `docs/exec-plans/active/ws7-store-readiness.md` W2; App Store Guideline 5.1.1(v)).
 - The screen says what is deleted: the 360ghar account for all 360ghar apps (sign-in stops working), personal details, and the captures stored on this phone, also the ones not uploaded. It does not promise that published tours are removed: the backend keeps them.
-- After a confirm step the app calls `DELETE /users/me`. On 204 it deletes the owner's local data (`LocalAccountPurge`, see `docs/RELIABILITY.md` "Local data on sign-out") and signs out. On an error (503 → "Try again in a moment", no connection, other) the account and the data on this phone do not change, and the user can retry without a second confirm.
+- After a confirm step the app calls `DELETE /users/me`. On 204 it deletes the owner's local data (`LocalAccountPurge`, see `docs/RELIABILITY.md` "Local data on sign-out"; a capture session record of another account or of an older build stays) and signs out. On an error (503 → "Try again in a moment", no connection, other) the account and the data on this phone do not change, and the user can retry without a second confirm.
 - English and Hindi text. The live DELETE with a test account is NOT-RUN (no hosted writes).
 
 ## Session → API

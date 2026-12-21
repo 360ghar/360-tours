@@ -24,6 +24,7 @@ class GuidedSessionRecord {
     this.pivotAnchor,
     this.intoAssetId,
     this.propertyId,
+    this.ownerId,
   });
 
   static const int currentVersion = 1;
@@ -61,6 +62,11 @@ class GuidedSessionRecord {
   /// Backend property to link a new tour to.
   final int? propertyId;
 
+  /// The account that started the capture. The record is device-wide; the
+  /// account purge deletes it only for this owner. Null in a record of an
+  /// older build.
+  final String? ownerId;
+
   GuidedSessionRecord copyWith({
     Map<int, int>? frameByTarget,
     Set<int>? lowQualityTargets,
@@ -82,6 +88,7 @@ class GuidedSessionRecord {
     pivotAnchor: pivotAnchor ?? this.pivotAnchor,
     intoAssetId: intoAssetId,
     propertyId: propertyId,
+    ownerId: ownerId,
   );
 
   /// JSON-safe map: map keys are strings, sets are sorted lists. It has no
@@ -103,6 +110,7 @@ class GuidedSessionRecord {
     'pivotAnchor': pivotAnchor,
     'intoAssetId': intoAssetId,
     'propertyId': propertyId,
+    'ownerId': ownerId,
   };
 
   /// The record in [j], or null when it cannot be trusted (see the class
@@ -159,8 +167,10 @@ class GuidedSessionRecord {
     }
     final intoAssetId = j['intoAssetId'];
     final propertyId = j['propertyId'];
+    final ownerId = j['ownerId'];
     if (intoAssetId != null && intoAssetId is! String) return null;
     if (propertyId != null && propertyId is! int) return null;
+    if (ownerId != null && ownerId is! String) return null;
 
     return GuidedSessionRecord(
       sessionId: sessionId,
@@ -176,6 +186,7 @@ class GuidedSessionRecord {
       pivotAnchor: anchor,
       intoAssetId: intoAssetId as String?,
       propertyId: propertyId as int?,
+      ownerId: ownerId as String?,
     );
   }
 }

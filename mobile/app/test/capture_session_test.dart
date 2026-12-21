@@ -6,6 +6,8 @@ import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/capture/data/capture_session_store.dart';
 import 'package:tours360/features/capture/domain/capture_session.dart';
 import 'package:tours360/features/capture/domain/capture_targets.dart';
+import 'package:tours360/features/capture/presentation/capture_session_persistence.dart';
+import 'package:tours360/features/capture/presentation/capture_state.dart';
 
 void main() {
   late Directory dir;
@@ -31,6 +33,7 @@ void main() {
     targetIndex: targetIndex,
     frames: frames,
     skippedTargets: skipped,
+    ownerId: 'owner-1',
   );
 
   CapturedFrameRecord frame(int targetIndex) => CapturedFrameRecord(
@@ -66,6 +69,8 @@ void main() {
     expect(loaded.frames[1].lowQuality, isTrue);
     expect(loaded.frames[2].orientation.yaw, 72);
     expect(loaded.skippedTargets, [5]);
+    expect(loaded.ownerId, 'owner-1');
+    expect(await sessionStore.legacyOwnerId(), 'owner-1');
   });
 
   test('resume scenario: capture 1 + 2, persist, fresh instance reloads, '
@@ -148,6 +153,23 @@ void main() {
     );
 
     expect(outside.existsSync(), isTrue);
+  });
+
+  test('each persist keeps the owner of the session (review F4)', () async {
+    final next = await persistCaptureSession(
+      session: session(targetIndex: 0),
+      store: sessionStore,
+      state: CaptureState(
+        phase: CapturePhase.aiming,
+        targetIndex: 1,
+        framePaths: [frame(0).path],
+        frameOrientations: const [FrameOrientation(yaw: 0, pitch: 0)],
+        capturedTargets: const [0],
+      ),
+    );
+
+    expect(next!.ownerId, 'owner-1');
+    expect(await sessionStore.legacyOwnerId(), 'owner-1');
   });
 
   test('zero-progress session is not offered for resume', () async {
