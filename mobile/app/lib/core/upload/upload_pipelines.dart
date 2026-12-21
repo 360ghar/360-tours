@@ -58,6 +58,13 @@ extension _Pipelines on UploadQueue {
         }
         if (stepsBeforeScene.contains(job['step'])) job['step'] = 'publish';
       }
+      // A guided asset never gets the pose-less cloud stitch. A stored job
+      // of an older build can wait at a cloud-stitch step: publish again,
+      // which ends the job without the stitch.
+      if (asset.captureLogDir != null &&
+          (job['step'] == 'uploadFrames' || job['step'] == 'requestStitch')) {
+        job['step'] = 'publish';
+      }
       final ranUploadStep = await _advanceUpload(
         job,
         assetId: asset.id,
