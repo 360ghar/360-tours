@@ -84,7 +84,7 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 1. The record cannot be read (`loadGuided()` throws `FormatException`, also for a missing or unknown mode; there is no fallback mode) → clear it, show "cannot resume".
 2. No record → nothing.
 3. The record's folder is **owned**: an asset record's `captureLogDir` names it, or an asset path or a room panorama is under it (`referencedCapturePaths`, `isFolderOwned` in `data/capture_references.dart`, also over the quarantine collections). This is the kill window between the save and the record clear → clear the record silently. The saved asset and its files stay.
-4. No accepted photo in the record and none that can resume in `session.json` → delete the folder (guarded, see "Folder deletes") and clear the record silently. A photo that is only in `session.json` (the kill window above) goes to step 5.
+4. No accepted photo in the record and none that can resume in `session.json` → delete the folder (guarded, see "Folder deletes") and clear the record silently. A photo that is only in `session.json` (the kill window above) goes to step 5. A `session.json` that cannot be read (a storage error) keeps the record and the folder and shows "cannot resume"; the next launch checks again.
 5. `session.json` decodes with the record's session id and mode, and every frame and preview file exists → offer Resume / Discard.
 6. Else → clear the record, show "cannot resume".
 
@@ -92,7 +92,7 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 
 **App lifecycle.** The controller decides (`handleLifecycle`); the screen only forwards every `AppLifecycleState`:
 
-- Camera phases (`starting`, `aiming`, `shooting`, `reanchor`): `paused` stops the plugin and keeps the record (phase `suspended`); `resumed` restarts the stored mode with a re-anchor (with no accepted photo: a restart with a new yaw origin).
+- Camera phases (`starting`, `aiming`, `shooting`, `reanchor`): `paused` stops the plugin and keeps the record (phase `suspended`); `resumed` restarts the stored mode with a re-anchor (with no accepted photo: a restart with a new yaw origin). A restart first waits for a photo still in its quality check, so that photo keeps the old pose basis and the restart re-anchors.
 - `checking` and `results`: `paused` stops the plugin, and the phase does not change; a later re-shoot starts the stored mode and re-anchors first.
 - `idle`, `naming`, `saving`, `error`, `suspended`: no action. `inactive` and `hidden` never act (system alerts, Control Centre).
 
