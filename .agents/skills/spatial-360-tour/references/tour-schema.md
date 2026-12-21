@@ -1,11 +1,17 @@
 # tour.json schema reference
 
-Mirrors the API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`,
-`SceneMetadata`) so a local `tour.json` ports 1:1 to the backend. Only `image_url` differs:
-locally it is a path relative to the seed property folder
-(`../360ghar-backend/seed_data/hardcoded/properties/<id>/`), for example
-`equirectangular_images/foo.webp`; in production it is a CDN URL. Paths in this file are
-relative to the `360-tours` repo root.
+This is the local draft format that `web/src/pages/LocalTourPage.tsx` reads. It follows the
+API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`, `SceneMetadata`), with two
+differences:
+
+- `image_url`: locally a path relative to the seed property folder
+  (`../360ghar-backend/seed_data/hardcoded/properties/<id>/`), for example
+  `equirectangular_images/foo.webp`; in production a CDN URL.
+- `metadata`: the API `Scene` field is `scene_metadata`. `LocalTourPage` maps `metadata` to
+  `scene_metadata`. Before you send a draft to the API, rename the key; a draft sent as is
+  loses its initial view.
+
+Paths in this file are relative to the `360-tours` repo root.
 
 ## Table of contents
 - [Top-level tour object](#top-level-tour-object)
@@ -39,7 +45,7 @@ relative to the `360-tours` repo root.
   "image_url": "equirectangular_images/living_room_panorama.webp",  // relative to the seed property folder
   "order_index": 1,                        // number, walk order
   "provenance": "ai_generated",            // required; see "Tours v2 scene fields"
-  "metadata": {
+  "metadata": {                            // local key; the API key is scene_metadata
     "initial_view": { "yaw": 0, "pitch": 0, "zoom": 0 }
   },
   "hotspots": [ /* Hotspot[] */ ]

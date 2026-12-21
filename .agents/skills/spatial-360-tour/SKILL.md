@@ -18,7 +18,9 @@ description: >-
 Turn a folder of equirectangular room panoramas into a Matterport-style virtual tour: a set
 of **scenes** (one per panorama) connected by **navigation hotspots** placed on the actual
 doorway that leads to each adjacent room, plus per-scene title, description, caption, and
-narration. The output is a `tour.json` that the project's viewer renders 1:1.
+narration. The output is a `tour.json` that the project's local viewer (`LocalTourPage`)
+renders as is. For the API, rename the scene key `metadata` to `scene_metadata` (see
+`references/tour-schema.md`).
 
 This skill distills `web/docs/spatial-tour-sop.md` (the validated SOP for properties 00101 /
 00102 / 00173). When that doc is present, treat it as the source of truth and read it for the
@@ -188,8 +190,8 @@ are often open-plan with multiple links; an entrance/foyer is a hub.
 - `initial_scene_id`: entrance if present, else living_room, else the most-connected scene.
 - `order_index`: a natural walk order (hub → rooms → balcony/bath).
 - Each scene carries `title`, `description`, `caption`, `narration_script`, `provenance`
-  (`"ai_generated"` for seed panoramas), `metadata.initial_view` (`{yaw, pitch:0, zoom:0}`),
-  and its `hotspots`.
+  (`"ai_generated"` for seed panoramas), `metadata.initial_view` (`{yaw, pitch:0, zoom:0}`;
+  `metadata` is the local key, the API key is `scene_metadata`), and its `hotspots`.
 - Each navigation hotspot: `{ id: "<src>-><dst>", type: "navigation", target_scene_id,
   title: <target's title>, position: {yaw, pitch}, custom_data: {auto_generated: true,
   opening_type} }`.
