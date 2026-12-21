@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pano_capture/pano_capture.dart';
+import 'package:tours360/core/providers.dart';
 import 'package:tours360/features/capture/domain/capture_mode.dart';
 import 'package:tours360/features/capture/presentation/capture_entry_screen.dart';
 import 'package:tours360/features/capture/presentation/capture_screen.dart';
@@ -11,6 +12,7 @@ import 'package:tours360/features/capture/presentation/guided_capture_controller
 import 'package:tours360/features/capture/presentation/guided_capture_screen.dart';
 import 'package:tours360/features/capture/presentation/widgets/mode_picker_sheet.dart';
 
+import 'fakes.dart';
 import 'support/capture_entry_overrides.dart';
 import 'support/fake_pano_capture.dart';
 import 'support/guided_capture_harness.dart';
@@ -43,7 +45,14 @@ void main() {
     await tester.pumpWidget(
       localizedApp(
         locale: locale,
-        overrides: f.overrides,
+        overrides: [
+          ...f.overrides,
+          // main.dart always provides the auth repository; the guided
+          // session records its owner.
+          authRepositoryProvider.overrideWithValue(
+            FakeAuthRepository(user: harnessUser),
+          ),
+        ],
         home: CaptureEntryScreen(assetId: assetId, propertyId: propertyId),
       ),
     );
