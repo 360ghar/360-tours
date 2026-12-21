@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/models/api_dtos.dart';
+import 'package:tours360/core/theme/app_theme.dart';
 import 'package:tours360/features/capture/presentation/widgets/capture_review_sheet.dart';
 import 'package:tours360/features/capture/presentation/widgets/property_picker.dart';
 
@@ -37,6 +38,7 @@ void main() {
     int? initialPropertyId,
     VoidCallback? onRetakeMissing,
     Future<void> Function()? saveGate,
+    Color? pageColor,
   }) async {
     await tester.pumpWidget(
       localizedApp(
@@ -48,6 +50,7 @@ void main() {
           }),
         ],
         home: Scaffold(
+          backgroundColor: pageColor,
           body: CaptureReviewSheet(
             framePaths: _frames,
             missingCount: missing,
@@ -75,6 +78,18 @@ void main() {
     await tester.tap(saveButton());
     await tester.pump();
   }
+
+  testWidgets('the sheet paints its own light surface on the black capture '
+      'page (review N13)', (tester) async {
+    await pumpSheet(tester, pageColor: Colors.black);
+    // The nearest surface behind the dark heading and the dark Save button.
+    final surface = tester.widget<Material>(
+      find
+          .ancestor(of: saveButton(), matching: find.byType(Material))
+          .first,
+    );
+    expect(surface.color, AppColors.background);
+  });
 
   group('text', () {
     testWidgets('English: counts, warnings and the retake action', (
