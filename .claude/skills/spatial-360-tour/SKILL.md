@@ -219,7 +219,8 @@ overlay is the check for a draft:
 
    The script reads the panoramas from the seed folder and the draft from `--tour`. It draws
    every puck on the flat panorama into `<work>/_overlay/` (one PNG per scene, named
-   `<scene_id>.png` — not the image filename) and exits non-zero if the graph is broken. Open
+   `<scene_id>.png` — not the image filename) and exits non-zero if the graph is broken or
+   an `image_url` is missing or resolves outside the seed folder. Open
    the PNGs and confirm each puck sits *on its doorway*. If a puck is on a wall
    or window, fix that hotspot's `yaw`/`pitch` and re-run. The script also reports schema/graph
    problems (unreachable scenes, dangling targets, one-way links, off-floor pucks).
