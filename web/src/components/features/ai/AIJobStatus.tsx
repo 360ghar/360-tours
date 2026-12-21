@@ -19,6 +19,16 @@ const JOB_TYPE_LABELS: Record<AIJobType, string> = {
   spatial_connect: 'Spatial Linking',
   analyze_floor_plan: 'Floor Plan Analysis',
   panorama_stitch: 'Panorama Stitching',
+  pano_derive: 'Panorama Processing',
+  tour_media_purge: 'Media Removal',
+  pano_stitch_v3: 'Panorama Stitching',
+  floorplan_build: 'Floor Plan Tour Build',
+  floorplan_render: 'Floor Plan Rendering',
+  video_to_tour: 'Video to Tour',
+  video_to_world: 'Video to 3D World',
+  depth: 'Depth Estimation',
+  blur: 'Face and Plate Blur',
+  inpaint: 'Image Repair',
 };
 
 /** Statuses a job can still leave. `completed`, `failed` and `cancelled` are final. */
