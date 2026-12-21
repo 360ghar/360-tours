@@ -102,6 +102,12 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       created.onError = { [weak self] code, message in
         DispatchQueue.main.async { self?.poseHandler.fail(code: code, message: message) }
       }
+      // A start that overlapped this one (both waited for the permission
+      // prompt) may have set a source: stop it before it is replaced. The
+      // older start's completion then fails ("session stopped") and stops
+      // nothing: a second stop there would stop the shared motion manager
+      // that the new source uses.
+      self.endSource()
       self.source = created
       self.sourceStarted = false
       created.start { result in
