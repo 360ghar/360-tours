@@ -137,6 +137,31 @@ void main() {
     expect(File(fresh.framePath).existsSync(), isTrue);
   });
 
+  test('a failed session.json write keeps the files of the replaced frame '
+      '(review F7)', () async {
+    h = GuidedHarness();
+    h.stitch.weakTargets = [3];
+    await h.start();
+    await h.shootAll();
+    final old = h.s.frames.firstWhere((f) => f.targetIndex == 3);
+    // The next write of session.json cannot replace a folder.
+    final json = File('${h.s.sessionDir}/session.json')..deleteSync();
+    File('${json.path}/keep').createSync(recursive: true);
+
+    h.stitch.weakTargets = const [];
+    h.c.reshootWeak();
+    await h.holdOn(h.s.currentTarget!, maxPoses: 40);
+    await h.settle();
+
+    expect(
+      Directory(json.path).existsSync(),
+      isTrue,
+      reason: 'the write failed',
+    );
+    expect(File(old.framePath).existsSync(), isTrue);
+    expect(File(old.previewPath).existsSync(), isTrue);
+  });
+
   test('a skipped re-shoot keeps the old frame', () async {
     h = GuidedHarness();
     h.stitch.weakTargets = [1];

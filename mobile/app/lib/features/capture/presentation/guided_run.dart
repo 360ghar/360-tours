@@ -252,7 +252,6 @@ class GuidedRun {
   Future<void> _keep(GuidedFrame frame) async {
     final replaced = frames.accept(frame);
     if (replaced != null) {
-      deleteShotFiles(replaced.framePath, replaced.previewPath);
       frames.repaint(coverage);
     } else {
       coverage.paintFrame(frame.appPose, frame.k);
@@ -260,9 +259,15 @@ class GuidedRun {
     skipped.remove(frame.targetIndex);
     queue.remove(frame.targetIndex);
     aim.anchorIfUnset();
-    if (_closed) return;
-    await frames.writeLog();
-    await _saveRecord();
+    if (!_closed) {
+      await frames.writeLog();
+      await _saveRecord();
+    }
+    // Only after `session.json` and the record stop naming them: a failed
+    // write keeps the old files that the saved log still points to.
+    if (replaced != null) {
+      deleteShotFiles(replaced.framePath, replaced.previewPath);
+    }
   }
 
   /// Removes the current target from the queue. It counts as skipped
