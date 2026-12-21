@@ -41,7 +41,8 @@ class CaptureState {
   /// A retake REPLACES the entry for its target, so this is never a set.
   final List<int> capturedTargets;
 
-  /// Set with [CapturePhase.error]; null otherwise.
+  /// Set with [CapturePhase.error]; null otherwise ([copyWith] clears it
+  /// when the phase leaves [CapturePhase.error]).
   final CaptureErrorKind? errorKind;
 
   /// Platform error text for logs (`debugPrint`) only, never shown.
@@ -134,10 +135,14 @@ class CaptureState {
     framePaths: framePaths ?? this.framePaths,
     frameOrientations: frameOrientations ?? this.frameOrientations,
     capturedTargets: capturedTargets ?? this.capturedTargets,
-    errorKind: identical(errorKind, _sentinel)
+    errorKind: (phase ?? this.phase) != CapturePhase.error
+        ? null
+        : identical(errorKind, _sentinel)
         ? this.errorKind
         : errorKind as CaptureErrorKind?,
-    errorDetail: identical(errorDetail, _sentinel)
+    errorDetail: (phase ?? this.phase) != CapturePhase.error
+        ? null
+        : identical(errorDetail, _sentinel)
         ? this.errorDetail
         : errorDetail as String?,
     dwellProgress: dwellProgress ?? this.dwellProgress,

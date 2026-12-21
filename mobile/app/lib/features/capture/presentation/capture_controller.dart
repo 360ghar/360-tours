@@ -87,6 +87,9 @@ class CaptureController extends Notifier<CaptureState> {
     try {
       final cameras = await availableCameras();
       if (!ref.mounted) return;
+      if (cameras.isEmpty) {
+        throw CameraException('noCamera', 'The device reports no camera');
+      }
       final back = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,

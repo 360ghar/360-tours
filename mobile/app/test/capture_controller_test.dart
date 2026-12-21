@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/models/models.dart';
@@ -110,6 +111,39 @@ void main() {
     expect(state.phase, CapturePhase.aiming);
     expect(state.targetIndex, 3);
     expect(state.needMoreShots, isFalse);
+  });
+
+  test('a device with no camera is cameraUnavailable, not unexpected '
+      '(review F40)', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('plugins.flutter.io/camera');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'availableCameras' ? <Object>[] : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await controller.initialize();
+
+    final state = container.read(captureControllerProvider);
+    expect(state.phase, CapturePhase.error);
+    expect(state.errorKind, CaptureErrorKind.cameraUnavailable);
+  });
+
+  test('leaving the error phase clears the error kind and detail '
+      '(review F61)', () {
+    const failed = CaptureState(
+      phase: CapturePhase.error,
+      errorKind: CaptureErrorKind.cameraUnavailable,
+      errorDetail: 'busy',
+    );
+    final retried = failed.copyWith(phase: CapturePhase.aiming);
+    expect(retried.errorKind, isNull);
+    expect(retried.errorDetail, isNull);
+    // In the error phase the fields stay.
+    expect(failed.copyWith(dwellProgress: 0.5).errorKind, failed.errorKind);
   });
 
   group('resume failure flag (no user text in the controller)', () {
