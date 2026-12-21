@@ -16,6 +16,14 @@ describe('viewer links', () => {
     });
   });
 
+  it.each(['public', 'embed'] as const)('lets rotate set auto-rotation on the %s route', route => {
+    // Documented URL override (docs/FEATURES_AND_USER_FLOWS.md, public viewer step 6).
+    const on = resolveViewerSettings({ auto_rotate: false }, new URLSearchParams('rotate=1'), route);
+    const off = resolveViewerSettings({ auto_rotate: true }, new URLSearchParams('rotate=0'), route);
+    expect(on.auto_rotate).toBe(true);
+    expect(off.auto_rotate).toBe(false);
+  });
+
   it('allows the embed alone to hide the watermark', () => {
     const settings = { branding: { show_watermark: true } };
     const params = new URLSearchParams('branding=false');

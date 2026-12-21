@@ -54,7 +54,9 @@ export function resolveViewerSettings(
 ): ResolvedTourSettings {
   const base = resolveTourSettings(settings);
   const flag = (name: string) => parseBooleanParam(params.get(name));
-  // A link can hide controls, but cannot enable a feature the owner disabled.
+  // A link can hide controls, but cannot show a control the owner hid.
+  // Auto-rotation is a view option, not a control: `rotate` sets it both ways
+  // (the embed code writes it), and `autoplay=false` turns it off.
   return {
     ...base,
     auto_rotate: flag('autoplay') !== false && (flag('rotate') ?? base.auto_rotate),
