@@ -318,8 +318,8 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
   bool _gone(GuidedRun run) => !ref.mounted || !identical(this.run, run);
 
   /// The phase after a shot: [GuidedPhase.shooting] goes back to aiming.
-  /// Any other phase was set during the shot and stays: a suspend, or a
-  /// restart (`starting`, then `reanchor`, which only "Continue" ends).
+  /// Any other phase was set during the shot and stays: a suspend (a
+  /// restart waits for the shot, see [shotDone]).
   GuidedPhase get _afterShot => state.phase == GuidedPhase.shooting
       ? GuidedPhase.aiming
       : state.phase;
