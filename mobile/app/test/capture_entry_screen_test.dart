@@ -296,4 +296,43 @@ void main() {
       expect(await f.storedModeWire(), 'precise');
     });
   });
+
+  testWidgets('the mode picker scrolls with large Hindi text on a short '
+      'screen (review F33)', (tester) async {
+    tester.view.physicalSize = const Size(640, 1136);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      localizedApp(
+        locale: const Locale('hi'),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ModePickerSheet(
+              blocks: const {
+                CaptureMode.precise: [
+                  ModeBlockReason.needsIos16,
+                  ModeBlockReason.arkitUnavailable,
+                ],
+                CaptureMode.quick: [
+                  ModeBlockReason.noUltraWideCamera,
+                  ModeBlockReason.noMotionSensors,
+                ],
+              },
+              onPick: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('mode-option-quick')),
+      100,
+    );
+    expect(find.byKey(const Key('mode-option-quick')), findsOneWidget);
+  });
 }

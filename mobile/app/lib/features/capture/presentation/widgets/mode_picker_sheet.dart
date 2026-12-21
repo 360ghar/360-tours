@@ -51,7 +51,9 @@ class ModePickerSheet extends StatelessWidget {
       borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       child: SafeArea(
         top: false,
-        child: Padding(
+        // Large text, Hindi or a short screen can make the options taller
+        // than the view: they scroll, so every mode stays reachable.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
