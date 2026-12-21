@@ -33,7 +33,10 @@ class LocalAccountPurge {
 
   /// Deletes, in this order:
   /// (a) each asset of [ownerId] with its records, upload jobs, rooms, room
-  ///     panoramas, guided room folders, files and `captureLogDir`;
+  ///     panoramas, guided room folders, files and `captureLogDir`; also
+  ///     each set-aside (`assets_quarantine`) asset record of [ownerId] and
+  ///     the set-aside room records (`rooms_quarantine`) of its assets, with
+  ///     their files under the documents folder;
   /// (b) the legacy capture session of [ownerId]: its frames, then its
   ///     record;
   /// (c) the guided capture session of [ownerId]: its folder when no
@@ -80,7 +83,94 @@ class LocalAccountPurge {
     for (final id in ids) {
       await _step('asset $id', () => repo.deleteAsset(id));
     }
+    await _step(
+      'set-aside assets',
+      () => _deleteQuarantined(repo, ownerId, ids.toSet()),
+    );
   }
+
+  /// The set-aside records of [ownerId]: unreadable now, but a later build
+  /// can restore them, and they keep their files from the orphan sweep.
+  /// A path of such a record is not trusted: a file goes only inside the
+  /// documents folder, a folder only as a direct child of the captures root.
+  Future<void> _deleteQuarantined(
+    LocalAssetRepository repo,
+    String ownerId,
+    Set<String> assetIds,
+  ) async {
+    Map<String, dynamic>? recordOf(Map<String, dynamic> entry) =>
+        entry['record'] is Map
+        ? Map<String, dynamic>.from(entry['record'] as Map)
+        : null;
+    final files = <String>[];
+    final folders = <String>[];
+    final assets = await _store.readAll('assets_quarantine');
+    final keepAssets = <Map<String, dynamic>>[];
+    for (final entry in assets) {
+      final a = recordOf(entry);
+      if (a == null || a['ownerId'] != ownerId) {
+        keepAssets.add(entry);
+        continue;
+      }
+      if (a['id'] is String) assetIds.add(a['id'] as String);
+      for (final key in ['panoramaPath', 'thumbnailPath']) {
+        if (a[key] is String) files.add(a[key] as String);
+      }
+      if (a['framePaths'] case final List frames) {
+        files.addAll(frames.whereType<String>());
+      }
+      if (a['captureLogDir'] case final String dir) folders.add(dir);
+    }
+    if (keepAssets.length != assets.length) {
+      await _store.writeAll('assets_quarantine', keepAssets);
+    }
+    final rooms = await _store.readAll('rooms_quarantine');
+    final keepRooms = <Map<String, dynamic>>[];
+    for (final entry in rooms) {
+      final r = recordOf(entry);
+      if (r == null || !assetIds.contains(r['assetId'])) {
+        keepRooms.add(entry);
+        continue;
+      }
+      if (r['panoramaPath'] case final String pano) {
+        files.add(pano);
+        // A guided room's panorama is `<session>/stitch/panorama.jpg`.
+        final stitch = File(pano).parent;
+        if (stitch.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ==
+            'stitch') {
+          folders.add(stitch.parent.path);
+        }
+      }
+    }
+    if (keepRooms.length != rooms.length) {
+      await _store.writeAll('rooms_quarantine', keepRooms);
+    }
+    // The live rooms and upload jobs of a set-aside asset.
+    for (final id in assetIds.difference({...await _liveAssetIds()})) {
+      await _step('set-aside asset $id', () => repo.deleteAsset(id));
+    }
+    for (final path in files) {
+      if (!isUnder(path, _root.parent)) continue;
+      try {
+        await File(path).delete();
+      } on FileSystemException {
+        // already gone
+      }
+    }
+    for (final dir in folders) {
+      if (!isDirectChildOf(dir, _root)) continue;
+      try {
+        await Directory(dir).delete(recursive: true);
+      } on FileSystemException {
+        // already gone
+      }
+    }
+  }
+
+  Future<List<String>> _liveAssetIds() async => [
+    for (final raw in await _store.readAll('assets'))
+      if (raw['id'] is String) raw['id'] as String,
+  ];
 
   Future<void> _deleteLegacy(
     CaptureSessionStore sessions,

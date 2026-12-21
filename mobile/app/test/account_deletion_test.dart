@@ -220,6 +220,53 @@ void main() {
       expect(cachePurges, 1);
     });
 
+    test('set-aside records of the owner go with their files; those of '
+        'another account stay (review F18)', () async {
+      session('${root.path}/9000');
+      session('${root.path}/9100');
+      file('${root.path}/9100/stitch/panorama.jpg');
+      session('${root.path}/9900');
+      final outside = file('${docs.path}/outside/keep.jpg');
+      Map<String, dynamic> held(Map<String, dynamic> record) => {
+        'id': 'q-${record['id']}',
+        'reason': 'FormatException',
+        'quarantinedAt': 1,
+        'record': record,
+      };
+      await store.writeAll('assets_quarantine', [
+        held({
+          ...guidedAsset('q1', owner, '${root.path}/9000').toJson(),
+          // A path outside the documents folder is not trusted.
+          'thumbnailPath': '${docs.path}/../not_ours.jpg',
+        }),
+        held(guidedAsset('q2', other, '${root.path}/9900').toJson()),
+      ]);
+      await store.writeAll('rooms_quarantine', [
+        held(
+          Room(
+            id: 'qr1',
+            assetId: 'q1',
+            name: 'qr1',
+            panoramaPath: '${root.path}/9100/stitch/panorama.jpg',
+          ).toJson(),
+        ),
+      ]);
+      await saveRoom('r9', 'q1', '${root.path}/9200/panorama.jpg');
+      file('${root.path}/9200/panorama.jpg');
+
+      await purgeOf().purge(owner);
+
+      final heldAssets = await store.readAll('assets_quarantine');
+      expect([for (final e in heldAssets) (e['record'] as Map)['id']], ['q2']);
+      expect(await store.readAll('rooms_quarantine'), isEmpty);
+      expect(await ids('rooms'), isNot(contains('r9')));
+      expect(Directory('${root.path}/9000').existsSync(), isFalse);
+      expect(Directory('${root.path}/9100').existsSync(), isFalse);
+      expect(File('${root.path}/9200/panorama.jpg').existsSync(), isFalse);
+      expect(Directory('${root.path}/9900').existsSync(), isTrue);
+      expect(outside.existsSync(), isTrue);
+    });
+
     test('folders outside the captures root stay', () async {
       final log = session('${docs.path}/outside_log');
       await store.upsert('assets', {
