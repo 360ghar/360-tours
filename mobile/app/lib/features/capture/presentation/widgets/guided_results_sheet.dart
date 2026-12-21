@@ -33,7 +33,7 @@ class GuidedResultsSheet extends StatelessWidget {
     super.key,
     required this.report,
     required this.plan,
-    required this.skippedCount,
+    required this.skippedTargets,
     required this.reshootTargets,
     required this.onReshoot,
     required this.onAccept,
@@ -43,7 +43,7 @@ class GuidedResultsSheet extends StatelessWidget {
   final GuidedPlan plan;
 
   /// Targets with no frame (skipped, or open at an early finish).
-  final int skippedCount;
+  final Set<int> skippedTargets;
 
   /// Weak and skipped targets, ascending.
   final List<int> reshootTargets;
@@ -58,9 +58,15 @@ class GuidedResultsSheet extends StatelessWidget {
     final advice = residualAdviceTargets(report, reshootTargets);
     // Targets that need a re-shoot: weak for a gap or no overlap, or skipped.
     final needed = reshoot - advice.length;
-    final weak = report.weakReasons.values
-        .where((r) => r != WeakReason.residual)
+    // A skipped target leaves a coverage gap: count it once, as skipped.
+    final weak = report.weakReasons.entries
+        .where(
+          (e) =>
+              e.value != WeakReason.residual &&
+              !skippedTargets.contains(e.key),
+        )
         .length;
+    final skippedCount = skippedTargets.length;
     final adviceSet = advice.toSet();
     return Material(
       color: AppColors.background,

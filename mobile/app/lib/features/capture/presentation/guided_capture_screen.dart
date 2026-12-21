@@ -139,7 +139,7 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
       GuidedPhase.results => GuidedResultsSheet(
         report: s.report!,
         plan: s.plan!,
-        skippedCount: s.skippedTargets.length,
+        skippedTargets: s.skippedTargets,
         reshootTargets: s.reshootTargets,
         onReshoot: _c.reshootWeak,
         onAccept: _c.acceptResults,

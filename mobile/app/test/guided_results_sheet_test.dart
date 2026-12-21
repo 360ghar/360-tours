@@ -49,7 +49,7 @@ void main() {
         home: GuidedResultsSheet(
           report: r,
           plan: plan,
-          skippedCount: skipped.length,
+          skippedTargets: skipped.toSet(),
           reshootTargets: {...r.weakTargets, ...skipped}.toList()..sort(),
           onReshoot: () => taps.add('reshoot'),
           onAccept: () => taps.add('accept'),
@@ -181,7 +181,7 @@ void main() {
         home: GuidedResultsSheet(
           report: r,
           plan: plan,
-          skippedCount: 1,
+          skippedTargets: const {9},
           reshootTargets: const [2, 6, 9],
           onReshoot: () {},
           onAccept: () {},
@@ -192,6 +192,17 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('guided-results-reshoot')), findsOneWidget);
     expect(find.byKey(const Key('guided-results-accept')), findsOneWidget);
+  });
+
+  testWidgets('a skipped target with a coverage gap counts once, as '
+      'skipped (review F22)', (tester) async {
+    await pump(
+      tester,
+      {2: WeakReason.coverage, 5: WeakReason.coverage},
+      skipped: [5],
+    );
+    expect(find.text('1 weak photo'), findsOneWidget);
+    expect(find.text('1 photo was skipped'), findsOneWidget);
   });
 
   test('the plan has the targets that the cases use', () {
