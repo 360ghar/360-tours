@@ -123,7 +123,7 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 
 ## Context and Orientation
 
-Read first: `../../AGENTS.md`, `../../ARCHITECTURE.md`, `ws1-m1-1-capture-ux.md` (Decision Log and Interfaces), `../../../../docs/capture-log-v1.md`.
+Read first: `../../../AGENTS.md`, `../../../ARCHITECTURE.md` (both in `mobile/`), `ws1-m1-1-capture-ux.md` (Decision Log and Interfaces), `../../../../docs/capture-log-v1.md`.
 
 Code this plan changes (lines at plan time):
 
@@ -418,7 +418,7 @@ Asset and room jobs gain: `csSessionId`, `csAttempt` (int), `csFrames` (list of 
 
 ### Docs to update (T9; mobile only)
 
-`docs/references/backend-api.md` (new endpoints, enum source), `docs/references/native-plugins.md` (Android plugin, `readMapAnchor`), `docs/generated/feature-map.md` (feature `intake`, new files), `../ARCHITECTURE.md` (feature table row `intake`), `docs/product-specs/` (capture spec: Android, cloud refinement, map anchor; new spec page for 360 photo upload, linked from `index.md`), `docs/RELIABILITY.md` (cloud steps and intake steps, guards, timeouts), `docs/SECURITY.md` (location data: when read and where sent; R2 presigned URLs on a bare client), `docs/QUALITY_SCORE.md`, `docs/exec-plans/tech-debt-tracker.md` (TD-028 Android, TD-030 update, new rows: main-lens Android mode (D1), distortion not sent (D5), room cloud state not shown (D20)).
+`docs/references/backend-api.md` (new endpoints, enum source), `docs/references/native-plugins.md` (Android plugin, `readMapAnchor`), `docs/generated/feature-map.md` (feature `intake`, new files), `ARCHITECTURE.md` (`mobile/ARCHITECTURE.md`, inside the scope; feature table row `intake`), `docs/product-specs/` (capture spec: Android, cloud refinement, map anchor; new spec page for 360 photo upload, linked from `index.md`), `docs/RELIABILITY.md` (cloud steps and intake steps, guards, timeouts), `docs/SECURITY.md` (location data: when read and where sent; R2 presigned URLs on a bare client), `docs/QUALITY_SCORE.md`, `docs/exec-plans/tech-debt-tracker.md` (TD-028 Android, TD-030 update, new rows: main-lens Android mode (D1), distortion not sent (D5), room cloud state not shown (D20)).
 
 ### Dependencies
 
