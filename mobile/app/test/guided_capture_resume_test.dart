@@ -660,6 +660,37 @@ void main() {
       await lifecycle(h, AppLifecycleState.resumed);
       expect(h.s.phase, GuidedPhase.reanchor);
     });
+
+    test('a shot that ends after the restart keeps the re-anchor '
+        '(review F1)', () async {
+      final quality = Completer<FrameQuality>();
+      var calls = 0;
+      // The first shot passes at once; the second waits for [quality].
+      h = GuidedHarness(
+        evaluate: (path) async =>
+            ++calls == 1 ? goodQuality : quality.future,
+      );
+      await startAndShoot(h, 1);
+      await wobbleAt(h, a1);
+      await shootWithoutSettle(h);
+      expect(h.s.phase, GuidedPhase.shooting);
+
+      await lifecycle(h, AppLifecycleState.paused);
+      expect(h.s.phase, GuidedPhase.suspended);
+      await lifecycle(h, AppLifecycleState.resumed);
+      expect(h.s.phase, GuidedPhase.reanchor);
+      quality.complete(goodQuality);
+      for (var i = 0; i < 100 && h.s.frames.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      expect(h.s.frames, hasLength(2));
+      expect(
+        h.s.phase,
+        GuidedPhase.reanchor,
+        reason: 'only "Continue" aligns the new session',
+      );
+    });
   });
 }
 

@@ -307,10 +307,12 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
   /// or a failed restart replaced it): drop the result.
   bool _gone(GuidedRun run) => !ref.mounted || !identical(this.run, run);
 
-  /// The phase after a shot: a suspend during the shot stays.
-  GuidedPhase get _afterShot => state.phase == GuidedPhase.suspended
-      ? GuidedPhase.suspended
-      : GuidedPhase.aiming;
+  /// The phase after a shot: [GuidedPhase.shooting] goes back to aiming.
+  /// Any other phase was set during the shot and stays: a suspend, or a
+  /// restart (`starting`, then `reanchor`, which only "Continue" ends).
+  GuidedPhase get _afterShot => state.phase == GuidedPhase.shooting
+      ? GuidedPhase.aiming
+      : state.phase;
 
   /// After a shot or a skip: re-arm, and move to the next open target. An
   /// empty queue finishes (enough frames) or opens the skipped targets
