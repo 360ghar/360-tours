@@ -38,7 +38,9 @@ Future<File> writeSessionJson(CaptureLog log, Directory sessionDir) async {
 /// `<sessionDir>.zip` (a sibling, so the zip never contains itself) and
 /// returns the zip. Entries sit at the archive root and are stored without
 /// compression: JPEG does not compress further. Files stream from disk, so
-/// 12 MP frames never sit in memory together.
+/// 12 MP frames never sit in memory together. The archive is written to
+/// `<sessionDir>.zip.tmp` and renamed when it is complete: a failure
+/// deletes the temporary file and leaves no partial zip.
 Future<File> zipSession(Directory sessionDir) async {
   final session = File('${sessionDir.path}/session.json');
   if (!session.existsSync()) {
@@ -55,15 +57,27 @@ Future<File> zipSession(Directory sessionDir) async {
       : <File>[];
 
   final zipPath = '${sessionDir.path}.zip';
+  final tmp = File('$zipPath.tmp');
   final encoder = ZipFileEncoder()
-    ..create(zipPath, level: ZipFileEncoder.store);
+    ..create(tmp.path, level: ZipFileEncoder.store);
   try {
-    await encoder.addFile(session, 'session.json');
-    for (final frame in frames) {
-      await encoder.addFile(frame, 'frames/${frame.uri.pathSegments.last}');
+    try {
+      await encoder.addFile(session, 'session.json');
+      for (final frame in frames) {
+        await encoder.addFile(frame, 'frames/${frame.uri.pathSegments.last}');
+      }
+    } finally {
+      await encoder.close();
     }
-  } finally {
-    await encoder.close();
+    return await tmp.rename(zipPath);
+  } on Object {
+    if (tmp.existsSync()) {
+      try {
+        tmp.deleteSync();
+      } on FileSystemException {
+        // Best effort: a stale .tmp is never shared.
+      }
+    }
+    rethrow;
   }
-  return File(zipPath);
 }

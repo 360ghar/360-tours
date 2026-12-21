@@ -84,10 +84,7 @@ void main() {
     expect(archive.files.map((f) => f.name).toList(), ['session.json']);
   });
 
-  test('a failed write deletes its temporary file and keeps the old '
-      'log', () async {
-    final dir = Directory('${root.path}/s1')..createSync();
-    await writeSessionJson(_emptyLog(), dir);
+  test('a failed rename deletes its temporary file', () async {
     // A folder at session.json makes the rename fail.
     final blocked = Directory('${root.path}/s2')..createSync();
     Directory('${blocked.path}/session.json').createSync();
@@ -96,10 +93,46 @@ void main() {
       throwsA(isA<FileSystemException>()),
     );
     expect(names(blocked), ['session.json']);
+  });
+
+  test('a failed write keeps the old log of the same folder '
+      '(review F38)', () async {
+    final dir = Directory('${root.path}/s1')..createSync();
+    await writeSessionJson(_emptyLog(), dir);
+    // A read-only folder: the temporary file cannot be created.
+    Process.runSync('chmod', ['555', dir.path]);
+    addTearDown(() => Process.runSync('chmod', ['755', dir.path]));
+    final next = CaptureLog(
+      sessionId: 's1-next',
+      createdAt: DateTime.utc(2026, 12, 17),
+      mode: _emptyLog().mode,
+      device: _emptyLog().device,
+      frames: const [],
+    );
+    await expectLater(
+      writeSessionJson(next, dir),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(names(dir), ['session.json']);
     expect(
       File('${dir.path}/session.json').readAsStringSync(),
       encodeCaptureLog(_emptyLog()),
     );
+  });
+
+  test('a failed zip leaves no zip and no temporary file '
+      '(review F45)', () async {
+    final dir = Directory('${root.path}/s1')..createSync();
+    Directory('${dir.path}/frames').createSync();
+    File('${dir.path}/frames/0000.jpg').writeAsBytesSync([3]);
+    // A frame that cannot be read makes addFile fail.
+    final locked = File('${dir.path}/frames/0001.jpg')..writeAsBytesSync([1]);
+    Process.runSync('chmod', ['000', locked.path]);
+    addTearDown(() => Process.runSync('chmod', ['644', locked.path]));
+    await writeSessionJson(_emptyLog(), dir);
+
+    await expectLater(zipSession(dir), throwsA(anything));
+    expect(names(root), ['s1']);
   });
 
   test('zips session.json and frames at the archive root', () async {
