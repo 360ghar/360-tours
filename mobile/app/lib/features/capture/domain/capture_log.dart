@@ -379,8 +379,14 @@ double _dbl(Map<String, dynamic> j, String key) => _req<num>(j, key).toDouble();
 Map<String, dynamic> _obj(Map<String, dynamic> j, String key) =>
     Map<String, dynamic>.from(_req<Map<dynamic, dynamic>>(j, key));
 
-Map<String, dynamic>? _optObj(Map<String, dynamic> j, String key) =>
-    j[key] == null ? null : _obj(j, key);
+/// A nullable object: the key must be present (the contract writes `null`
+/// explicitly; the backend model also requires the key).
+Map<String, dynamic>? _optObj(Map<String, dynamic> j, String key) {
+  if (!j.containsKey(key)) {
+    throw FormatException('capture log: "$key" is missing');
+  }
+  return j[key] == null ? null : _obj(j, key);
+}
 
 String _isoSeconds(DateTime t) {
   final u = t.toUtc();

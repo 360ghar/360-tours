@@ -121,7 +121,10 @@ class GuidedSessionRecord {
     if (mode == null) return null;
     final sessionId = _asString(j['sessionId']);
     final sessionDir = _asString(j['sessionDir']);
-    if (sessionId == null || sessionDir == null || sessionDir.isEmpty) {
+    // A relative folder would resolve against the working directory.
+    if (sessionId == null ||
+        sessionDir == null ||
+        !sessionDir.startsWith('/')) {
       return null;
     }
     final createdAtText = _asString(j['createdAt']);

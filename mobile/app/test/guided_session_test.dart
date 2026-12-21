@@ -97,6 +97,14 @@ void main() {
         isNull,
       );
       expect(GuidedSessionRecord.fromJson({...good, 'sessionDir': ''}), isNull);
+      // Review F53: a relative folder is not trusted.
+      for (final dir in ['captures/1', './captures/1', '../x']) {
+        expect(
+          GuidedSessionRecord.fromJson({...good, 'sessionDir': dir}),
+          isNull,
+          reason: dir,
+        );
+      }
       expect(GuidedSessionRecord.fromJson({...good}..remove('plan')), isNull);
     });
 

@@ -188,6 +188,24 @@ void main() {
         () => decodeCaptureLog(jsonEncode(missing)),
         throwsFormatException,
       );
+      // Review F34: a nullable field is written as null, never left out.
+      for (final key in ['target', 'exposure', 'white_balance']) {
+        final log = _syntheticLog();
+        ((log['frames'] as List).first as Map).remove(key);
+        expect(
+          () => decodeCaptureLog(jsonEncode(log)),
+          throwsFormatException,
+          reason: key,
+        );
+      }
+      final noPosition = _syntheticLog();
+      (((noPosition['frames'] as List).first as Map)['pose'] as Map).remove(
+        'position_m',
+      );
+      expect(
+        () => decodeCaptureLog(jsonEncode(noPosition)),
+        throwsFormatException,
+      );
       final badIndex = _syntheticLog();
       ((badIndex['frames'] as List).first as Map)['index'] = 1.5;
       expect(
