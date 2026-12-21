@@ -106,14 +106,18 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       self.sourceStarted = false
       created.start { result in
         DispatchQueue.main.async {
-          if self.source === created {
-            switch result {
-            case .success:
-              self.sourceStarted = true
-              if let host = self.previewHost { created.attachPreview(to: host) }
-            case .failure:
-              self.endSource()
-            }
+          // A stop or a new start during the start: this source is no longer
+          // the session, so the caller must not use it.
+          guard self.source === created else {
+            completion(.failure(CaptureErrors.captureFailed("session stopped")))
+            return
+          }
+          switch result {
+          case .success:
+            self.sourceStarted = true
+            if let host = self.previewHost { created.attachPreview(to: host) }
+          case .failure:
+            self.endSource()
           }
           completion(result)
         }

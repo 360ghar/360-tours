@@ -81,6 +81,11 @@ final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
           return
         }
         self.queue.async {
+          // A stop during the lock: the restore runs after it, so report it.
+          guard self.running else {
+            completion(.failure(CaptureErrors.notRunning()))
+            return
+          }
           self.exposureLocked = result.exposureLocked
           self.wbLocked = result.whiteBalanceLocked
           completion(.success(result))
@@ -158,7 +163,11 @@ final class ArkitCaptureSource: NSObject, CaptureSource, ARSessionDelegate {
 
   func stop() {
     queue.async {
-      ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera?.restoreAutoSettings()
+      // On `configQueue`, so the restore runs after a lock in flight.
+      self.configQueue.async {
+        ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera?
+          .restoreAutoSettings()
+      }
       self.session.pause()
       self.running = false
       if let pending = self.pendingStart {
