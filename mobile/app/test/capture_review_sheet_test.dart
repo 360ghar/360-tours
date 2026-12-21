@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/models/api_dtos.dart';
 import 'package:tours360/features/capture/presentation/widgets/capture_review_sheet.dart';
@@ -185,6 +186,34 @@ void main() {
       expect(saveEnabled(tester), isTrue);
       await tapSave(tester);
       expect(saved, [(name: '', propertyId: 42)]);
+    });
+
+    testWidgets('a failed refresh after a good load links nothing '
+        '(review F37)', (tester) async {
+      var calls = 0;
+      await pumpSheet(
+        tester,
+        initialPropertyId: 42,
+        properties: () =>
+            calls++ == 0 ? _owned : Future.error(StateError('offline')),
+      );
+      await tester.pump();
+      expect(find.text('Flat 42'), findsOneWidget);
+      // The list loads again and fails; Riverpod keeps the old list.
+      ProviderScope.containerOf(
+        tester.element(find.byType(CaptureReviewSheet)),
+      ).invalidate(myPropertiesProvider);
+      await tester.pump();
+      await tester.pump();
+      expect(calls, 2);
+      expect(
+        find.text(
+          'This property is not in your list. The tour stays unlinked.',
+        ),
+        findsOneWidget,
+      );
+      await tapSave(tester);
+      expect(saved, [(name: '', propertyId: null)]);
     });
 
     testWidgets('an id not in the list links nothing and shows the note', (

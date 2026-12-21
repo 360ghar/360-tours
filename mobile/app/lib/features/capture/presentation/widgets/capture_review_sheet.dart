@@ -80,10 +80,12 @@ class _CaptureReviewSheetState extends ConsumerState<CaptureReviewSheet> {
   int? _effectivePropertyId(AsyncValue<List<PropertySummaryDto>> list) {
     final id = _propertyId;
     if (!_picksProperty || id == null) return null;
+    // A failed refresh keeps the old list as its value: the error wins.
+    if (list.hasError) return null;
     if (list.hasValue) {
       return list.requireValue.any((p) => p.id == id) ? id : null;
     }
-    return list.hasError ? null : id;
+    return id;
   }
 
   /// True while the preselected id is still the choice but is not usable:
@@ -93,10 +95,11 @@ class _CaptureReviewSheetState extends ConsumerState<CaptureReviewSheet> {
     if (!_picksProperty || initial == null || _propertyId != initial) {
       return false;
     }
+    if (list.hasError) return true;
     if (list.hasValue) {
       return !list.requireValue.any((p) => p.id == initial);
     }
-    return list.hasError;
+    return false;
   }
 
   Future<void> _save() async {
