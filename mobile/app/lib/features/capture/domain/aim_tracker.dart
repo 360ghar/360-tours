@@ -20,7 +20,15 @@ class AimTracker {
   /// The latest pose, or null before the first [add].
   Quat? get latest => _samples.isEmpty ? null : _samples.last.q;
 
+  /// A sample with a non-finite time or a non-finite or zero quaternion
+  /// clears the window: the aim and the rate are then unknown, which blocks
+  /// the auto-shutter (a NaN would pass its comparisons).
   void add(double tS, Quat q) {
+    final normSq = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
+    if (!tS.isFinite || !normSq.isFinite || normSq == 0) {
+      _samples.clear();
+      return;
+    }
     if (_samples.isNotEmpty && tS <= _samples.last.t) _samples.clear();
     _samples.add((t: tS, q: q));
     final from = tS - windowS - 1e-9;

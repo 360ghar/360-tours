@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show PlatformException;
@@ -157,6 +158,22 @@ void main() {
       expect(h.s.phase, GuidedPhase.error);
       expect(h.s.error, GuidedError.resumeUnavailable);
       expect(h.s.resumeOffer, isNull);
+    });
+
+    test('a repeated frame index in session.json is not resumable '
+        '(review F50)', () async {
+      h = GuidedHarness();
+      await startAndShoot(h, 3);
+      final json = File('${h.s.sessionDir}/session.json');
+      final log = jsonDecode(json.readAsStringSync()) as Map<String, dynamic>;
+      final frames = log['frames'] as List;
+      // Two targets name one file.
+      (frames[1] as Map)['index'] = (frames[0] as Map)['index'];
+      (frames[1] as Map)['file'] = (frames[0] as Map)['file'];
+      json.writeAsStringSync(jsonEncode(log));
+      await h.relaunch();
+      expect(h.s.resumeOffer, isNull);
+      expect(h.s.error, GuidedError.resumeUnavailable);
     });
 
     test('a missing frame clears the record; the files stay for the '

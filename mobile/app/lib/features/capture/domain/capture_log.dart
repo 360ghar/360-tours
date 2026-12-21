@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'capture_log_enums.dart';
 import 'pose_conversion.dart';
@@ -20,6 +21,9 @@ export 'capture_log_enums.dart';
 /// value, a missing field or a wrong type. It ignores `distortion`, which is
 /// reserved; the encoder always writes null.
 const String kCaptureLogSchema = 'tours360.capture-log/1';
+
+/// The contract tolerance of `|orientation_quat| − 1`.
+const double kQuatNormTolerance = 1e-3;
 
 class CaptureLogDevice {
   final String platform;
@@ -128,16 +132,30 @@ class CaptureLogPose {
     required this.trackingBackend,
   });
 
+  /// Throws [FormatException] also for a quaternion that is not a unit
+  /// quaternion within the contract tolerance ([kQuatNormTolerance]).
   factory CaptureLogPose.fromJson(Map<String, dynamic> j) {
     final q = _obj(j, 'orientation_quat');
     final position = _optObj(j, 'position_m');
+    final orientation = Quat(
+      w: _dbl(q, 'w'),
+      x: _dbl(q, 'x'),
+      y: _dbl(q, 'y'),
+      z: _dbl(q, 'z'),
+    );
+    final norm = math.sqrt(
+      orientation.w * orientation.w +
+          orientation.x * orientation.x +
+          orientation.y * orientation.y +
+          orientation.z * orientation.z,
+    );
+    if (!((norm - 1).abs() <= kQuatNormTolerance)) {
+      throw const FormatException(
+        'capture log: orientation_quat is not a unit quaternion',
+      );
+    }
     return CaptureLogPose(
-      orientation: Quat(
-        w: _dbl(q, 'w'),
-        x: _dbl(q, 'x'),
-        y: _dbl(q, 'y'),
-        z: _dbl(q, 'z'),
-      ),
+      orientation: orientation,
       position: position == null ? null : CaptureLogPosition.fromJson(position),
       trackingQuality: TrackingQuality.fromWire(
         _req<String>(j, 'tracking_quality'),

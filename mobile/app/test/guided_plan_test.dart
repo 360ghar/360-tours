@@ -59,6 +59,28 @@ void main() {
     }
   });
 
+  test('fromJson throws FormatException for a nadir off (0, -90) '
+      '(review F16)', () {
+    final good = _viaJson(planFor(kMainLensK));
+    final targets = (good['targets'] as List).cast<Map<String, dynamic>>();
+    for (final moved in [
+      {'yawDeg': 0.0, 'pitchDeg': 0.0},
+      {'yawDeg': 36.0, 'pitchDeg': -90.0},
+    ]) {
+      expect(
+        () => GuidedPlan.fromJson({
+          ...good,
+          'targets': [
+            ...targets.take(targets.length - 1),
+            {...targets.last, ...moved},
+          ],
+        }),
+        throwsFormatException,
+        reason: '$moved',
+      );
+    }
+  });
+
   test('fromJson throws FormatException for a broken plan', () {
     final good = _viaJson(planFor(kMainLensK));
     final targets = (good['targets'] as List).cast<Map<String, dynamic>>();

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/features/capture/domain/aim_tracker.dart';
+import 'package:tours360/features/capture/domain/pose_conversion.dart';
 import 'package:tours360/features/capture/domain/pose_math.dart';
 
 import 'support/pose_replay.dart';
@@ -16,6 +17,23 @@ void main() {
     expect(a.angularRateRadS, isNull);
     a.add(2 / 30, portraitHoldQuat(0, 0));
     expect(a.angularRateRadS, closeTo(0, 1e-12));
+  });
+
+  test('a non-finite or zero sample makes aim and rate unknown '
+      '(review F48)', () {
+    for (final (t, q) in [
+      (double.nan, portraitHoldQuat(0, 0)),
+      (1.0, const Quat(w: double.nan, x: 0, y: 0, z: 0)),
+      (1.0, const Quat(w: 0, x: 0, y: 0, z: 0)),
+    ]) {
+      final a = AimTracker();
+      for (var i = 0; i < 3; i++) {
+        a.add(i / 30, portraitHoldQuat(0, 0));
+      }
+      a.add(t, q);
+      expect(a.angularRateRadS, isNull, reason: '$t $q');
+      expect(a.aimErrorDeg(logDirection(0, 0)), isNull, reason: '$t $q');
+    }
   });
 
   test('a steady turn gives its rate in rad/s', () {

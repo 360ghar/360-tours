@@ -91,7 +91,8 @@ class GuidedPlan {
   };
 
   /// Throws [FormatException] when the profile or a target is malformed,
-  /// the indices are not 0…n−1, or the last target is not the only nadir.
+  /// the indices are not 0…n−1, the last target is not the only nadir, or
+  /// the nadir is not `(0, −90)`.
   factory GuidedPlan.fromJson(Map<String, dynamic> j) {
     final profile = j['profile'];
     final targets = j['targets'];
@@ -116,6 +117,9 @@ class GuidedPlan {
       final last = i == targets.length - 1;
       if (target.index != i || target.isNadir != last) {
         throw const FormatException('guided plan target order is wrong');
+      }
+      if (last && (target.yawDeg != 0 || target.pitchDeg != kNadirPitchDeg)) {
+        throw const FormatException('guided plan nadir is not (0, -90)');
       }
       parsed.add(target);
     }

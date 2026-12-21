@@ -109,8 +109,8 @@ Future<GuidedResumeCheck> checkGuidedResume({
 }
 
 /// `session.json` of [r] when the session can resume: it decodes, belongs
-/// to [r] (id and mode), names each frame by its index, every frame
-/// answers one plan target, every frame and preview file exists, and every
+/// to [r] (id and mode), names each frame by its own index (no repeat, none
+/// negative), every frame answers one plan target, every frame and preview file exists, and every
 /// target the record counts has a frame. Null otherwise.
 CaptureLog? _resumableLog(GuidedSessionRecord r) {
   if (r.yawOriginRawDeg == null) return null;
@@ -125,11 +125,14 @@ CaptureLog? _resumableLog(GuidedSessionRecord r) {
   }
   if (log.sessionId != r.sessionId || log.mode != r.mode.logMode) return null;
   final targets = <int>{};
+  final indices = <int>{};
   for (final f in log.frames) {
     final t = f.target?.index;
     if (t == null || t < 0 || t >= r.plan.length || !targets.add(t)) {
       return null;
     }
+    // One file per frame: a negative or repeated index is a corrupt log.
+    if (f.index < 0 || !indices.add(f.index)) return null;
     if (f.file != CaptureLogFrame.fileForIndex(f.index)) return null;
     if (!File('${r.sessionDir}/${f.file}').existsSync() ||
         !File(previewPathOf(r.sessionDir, f.index)).existsSync()) {

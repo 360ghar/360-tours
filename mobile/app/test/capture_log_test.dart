@@ -203,6 +203,38 @@ void main() {
       expect(() => decodeCaptureLog('[]'), throwsFormatException);
       expect(() => decodeCaptureLog('{'), throwsFormatException);
     });
+
+    test('a quaternion off unit length throws FormatException '
+        '(review F35)', () {
+      Map<String, Object?> quat0(Map<String, Object?> log) =>
+          (((log['frames'] as List).first as Map)['pose']
+                  as Map)['orientation_quat']
+              as Map<String, Object?>;
+      for (final bad in [
+        {'w': 0.0, 'x': 0.0, 'y': 0.0, 'z': 0.0},
+        {'w': 2.0, 'x': 0.0, 'y': 0.0, 'z': 0.0},
+        {'w': 0.999, 'x': 0.0, 'y': 0.0, 'z': 0.0},
+      ]) {
+        final log = _syntheticLog();
+        final quat = quat0(log);
+        for (final e in bad.entries) {
+          quat[e.key] = e.value;
+        }
+        expect(
+          () => decodeCaptureLog(jsonEncode(log)),
+          throwsFormatException,
+          reason: '$bad',
+        );
+      }
+      // Seven decimals, as the golden stores them, are within 1e-3.
+      final ok = _syntheticLog();
+      final quat = quat0(ok);
+      for (final e in {'w': 0.9238795, 'x': 0.0, 'y': -0.3826834}.entries) {
+        quat[e.key] = e.value;
+      }
+      quat['z'] = 0.0;
+      expect(decodeCaptureLog(jsonEncode(ok)).frames, hasLength(1));
+    });
   });
 }
 
