@@ -24,6 +24,8 @@ describe('usePublicTourViewer fullscreen', () => {
 
   afterEach(() => {
     root.requestFullscreen = saved;
+    delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+    delete (document as { exitFullscreen?: unknown }).exitFullscreen;
   });
 
   it('does nothing when the browser has no element fullscreen (iPhone Safari)', () => {
@@ -38,6 +40,24 @@ describe('usePublicTourViewer fullscreen', () => {
     const { toggleFullscreen } = renderViewer();
     expect(() => toggleFullscreen()).not.toThrow();
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it('exits fullscreen when the page is in fullscreen', () => {
+    const request = vi.fn();
+    const exit = vi.fn().mockResolvedValue(undefined);
+    root.requestFullscreen = request;
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => document.documentElement,
+    });
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      value: exit,
+    });
+    const { toggleFullscreen } = renderViewer();
+    toggleFullscreen();
+    expect(exit).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('ignores a rejected request', async () => {
