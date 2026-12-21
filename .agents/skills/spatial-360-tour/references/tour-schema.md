@@ -1,7 +1,7 @@
 # tour.json schema reference
 
 This is the local draft format that `web/src/pages/LocalTourPage.tsx` reads. It follows the
-API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`, `SceneMetadata`), with two
+API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`, `SceneMetadata`), with these
 differences:
 
 - `image_url`: locally a path relative to the seed property folder
@@ -10,6 +10,8 @@ differences:
 - `metadata`: the API `Scene` field is `scene_metadata`. `LocalTourPage` maps `metadata` to
   `scene_metadata`. Before you send a draft to the API, rename the key; a draft sent as is
   loses its initial view.
+- `caption` and `narration_script`: authoring keys that the API `Scene` type does not have.
+  The viewer and the backend ignore them (see [Scene object](#scene-object)).
 
 Paths in this file are relative to the `360-tours` repo root.
 
