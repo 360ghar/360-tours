@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Verify a spatial 360 tour: draw each hotspot on its flat panorama and check the graph.
+r"""Verify a spatial 360 tour: draw each hotspot on its flat panorama and check the graph.
 
-Usage:
-    python overlay_tour_hotspots.py <property_dir> [--out _overlay]
+Usage (one command, from the 360-tours repo root; check a draft in a work folder):
+    python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py <property_dir> \
+        --tour <work>/tour.json --out <work>/_overlay
 
-<property_dir> must contain equirectangular_images/ (and tour.json, unless --tour is given).
-By default it writes overlays to <property_dir>/_overlay/<scene_id>.png; pass --out to write
-elsewhere (--out is resolved relative to your current directory, or use an absolute path). Each
+<property_dir> is the seed property folder,
+../360ghar-backend/seed_data/hardcoded/properties/<id>. It must contain
+equirectangular_images/ (and tour.json, unless --tour is given). The script reads the
+panoramas from it and resolves each image_url against it. --tour selects the draft tour.json.
+Without --out, it writes overlays to <property_dir>/_overlay/<scene_id>.png, so always pass
+--out to a work folder. --out is resolved relative to your current directory, or use an
+absolute path. Each
 hotspot is drawn at its angle->pixel position so
 you can confirm pucks land on real doorways. It also prints a graph report: dangling targets,
 missing reciprocal (one-way) links, unreachable scenes, out-of-range angles, and duplicate
@@ -15,7 +20,7 @@ out-of-range angle / duplicate) is found, so it doubles as a CI/grader check.
 
 Only dependency: Pillow (`pip install Pillow`).
 
-Coordinate convention (see SKILL.md / docs/spatial-tour-sop.md):
+Coordinate convention (see SKILL.md / web/docs/spatial-tour-sop.md):
     x = ((yaw + 180) mod 360) / 360 * W      y = (90 - pitch) / 180 * H
     yaw in [-180,180] (0=center,+right), pitch in [-90,90] (0=horizon,+up)
 """

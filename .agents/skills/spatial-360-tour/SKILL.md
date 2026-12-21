@@ -5,7 +5,7 @@ description: >-
   panoramas of a property. Analyzes each panorama with vision to classify the room, detect
   doorways/openings, place navigation hotspots at the right yaw/pitch, generate the title,
   description, caption and narration script, and wire the rooms into a connected, bidirectional
-  graph written to tour.json — then verifies it with an overlay render and the local viewer.
+  graph written to a draft tour.json in a work folder — then verifies it with an overlay render.
   Use this whenever the user wants to create, build, generate, author, stitch, or assemble a
   360 tour, virtual tour, panorama tour, property walkthrough, or interactive real-estate
   walkthrough; whenever they have equirectangular / 360 / panorama room images and want them
@@ -20,9 +20,13 @@ of **scenes** (one per panorama) connected by **navigation hotspots** placed on 
 doorway that leads to each adjacent room, plus per-scene title, description, caption, and
 narration. The output is a `tour.json` that the project's viewer renders 1:1.
 
-This skill distills `docs/spatial-tour-sop.md` (the validated SOP for properties 00101 /
+This skill distills `web/docs/spatial-tour-sop.md` (the validated SOP for properties 00101 /
 00102 / 00173). When that doc is present, treat it as the source of truth and read it for the
 full rationale; this skill is the actionable procedure plus bundled tooling.
+
+**Paths.** All paths in this skill are relative to the `360-tours` repo root, unless a step
+says "from `web/`". The backend is the sibling repo `../360ghar-backend`. Other references:
+`web/src/utils/coordinates.ts` (angle conversion) and `web/src/types/index.ts` (API types).
 
 ## Why the order matters
 
@@ -39,18 +43,35 @@ doorway* and making every room reachable. Two ideas drive the whole procedure:
 
 ## Inputs and outputs
 
-- **Input:** a property folder (e.g. `seed_properties/<id>/`) containing
-  `equirectangular_images/*.{webp,jpg,png}`. Equirectangular = a single 2:1 image covering
-  the full 360°×180° sphere.
-- **Output:** `tour.json` written to that folder, plus `_overlay/*.png` verification renders.
-  The format mirrors the API `Scene`/`Hotspot` so it ports straight to the backend; only
-  `image_url` differs (relative path locally, CDN URL in production). Full schema:
-  `references/tour-schema.md`.
+- **Input:** a seed property folder
+  `../360ghar-backend/seed_data/hardcoded/properties/<id>/` (below: the *seed folder*).
+  `<id>` is the full folder name, for example `00173-aurelia-sky-residence`. This data is
+  local-only: the backend git ignores it (`../360ghar-backend/.gitignore:175`), and it is
+  NOT committed. Each property folder has `equirectangular_images/*.{webp,jpg,png}`,
+  `floor_plan.png` and `property.json`. Most also have a seed `tour.json`; 00126, 00133,
+  00134, 00155 and 00207 do not. Equirectangular = a single 2:1 image covering the full
+  360°×180° sphere.
+- **Stop rule.** Stop and ask the user when the property folder or its
+  `equirectangular_images/` folder is missing. Do not guess another folder. A missing seed
+  `tour.json` does not stop the skill: write a new draft, and tell the user that the
+  `/local/<id>` harness has nothing to show for that folder.
+- **Output:** a draft `tour.json` plus `_overlay/*.png` verification renders, written to a
+  *work folder*: a folder that the user names, else `spatial-tours/<id>/` in the session
+  scratchpad or in `$TMPDIR`. Below, `<work>` is that folder. Never write to the seed folder,
+  unless the user asks for that in so many words. Reason: git cannot restore an overwritten
+  seed `tour.json`, and tours v2 (WS2) uses it as ground truth.
+- `image_url` stays relative to the seed folder (for example
+  `equirectangular_images/living_room_panorama.webp`), not to the work folder. The overlay
+  script resolves it against the seed folder. The format mirrors the API `Scene`/`Hotspot`
+  so it ports straight to the backend; only `image_url` differs (relative path locally, CDN
+  URL in production). Full schema:
+  `.claude/skills/spatial-360-tour/references/tour-schema.md`.
 
 ## Coordinate convention (memorize this)
 
 The viewer (`@photo-sphere-viewer` v5) and the API store positions in **degrees**, converted
-to radians with **no offset** (`src/utils/coordinates.ts`). For an equirectangular image `W×H`:
+to radians with **no offset** (`web/src/utils/coordinates.ts`). For an equirectangular image
+`W×H`:
 
 ```
 yaw  0°  = horizontal CENTER of the image;  + = right,  − = left   (range −180..180)
@@ -74,8 +95,11 @@ file's true pixel size and the angles stay correct.
 
 ### Step 1 — Inventory
 
-List the panoramas in `equirectangular_images/`. Note the count — it decides whether to fan
-out (Step 2). Read `property.json` if present for a property name to seed the tour title.
+First apply the stop rule (see "Inputs and outputs"). Then make the work folder `<work>`.
+List the panoramas in the seed folder's `equirectangular_images/`. Note the count — it
+decides whether to fan out (Step 2). Read `property.json` for a property name to seed the
+tour title, and to find the source of the panoramas (see `provenance` in "Tours v2 scene
+fields").
 
 ### Step 2 — Analyze every panorama (fan out when there are more than ~3)
 
@@ -163,35 +187,86 @@ are often open-plan with multiple links; an entrance/foyer is a hub.
 
 - `initial_scene_id`: entrance if present, else living_room, else the most-connected scene.
 - `order_index`: a natural walk order (hub → rooms → balcony/bath).
-- Each scene carries `title`, `description`, `caption`, `narration_script`,
-  `metadata.initial_view` (`{yaw, pitch:0, zoom:0}`), and its `hotspots`.
+- Each scene carries `title`, `description`, `caption`, `narration_script`, `provenance`
+  (`"ai_generated"` for seed panoramas), `metadata.initial_view` (`{yaw, pitch:0, zoom:0}`),
+  and its `hotspots`.
 - Each navigation hotspot: `{ id: "<src>-><dst>", type: "navigation", target_scene_id,
   title: <target's title>, position: {yaw, pitch}, custom_data: {auto_generated: true,
   opening_type} }`.
+- Tours v2 scene fields: see "Tours v2 scene fields" below. Always write `provenance`.
+  Omit `position_m` and `heading_deg` unless they are known.
 
-Copy the exact field shapes from `references/tour-schema.md`. A real generated example to
-match is `seed_properties/00173-aurelia-sky-residence/tour.json`.
+Write the draft to `<work>/tour.json`, never to the seed folder (see "Inputs and outputs").
+Copy the exact field shapes from `.claude/skills/spatial-360-tour/references/tour-schema.md`.
+A real generated example to match is
+`../360ghar-backend/seed_data/hardcoded/properties/00173-aurelia-sky-residence/tour.json`.
+It is older than tours v2, so it has no `provenance`. Your draft must have it.
 
 ### Step 5 — Verify and fine-tune (this is not optional — it's how positions get correct)
 
-A first-pass yaw from a squished low-res equirectangular is often a few degrees off. Two
-checks catch and fix it:
+A first-pass yaw from a squished low-res equirectangular is often a few degrees off. The
+overlay is the check for a draft:
 
-1. **Overlay (precise, no browser):**
-   `python .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py seed_properties/<id>`
-   draws every puck on the flat panorama into `<id>/_overlay/` (one PNG per scene, named
+1. **Overlay (precise, no browser; the check for a draft):**
+
+   ```
+   python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py \
+     ../360ghar-backend/seed_data/hardcoded/properties/<id> \
+     --tour <work>/tour.json --out <work>/_overlay
+   ```
+
+   The script reads the panoramas from the seed folder and the draft from `--tour`. It draws
+   every puck on the flat panorama into `<work>/_overlay/` (one PNG per scene, named
    `<scene_id>.png` — not the image filename) and exits non-zero if the graph is broken. Open
    the PNGs and confirm each puck sits *on its doorway*. If a puck is on a wall
    or window, fix that hotspot's `yaw`/`pitch` and re-run. The script also reports schema/graph
    problems (unreachable scenes, dangling targets, one-way links, off-floor pucks).
-   If your `tour.json` lives outside the property folder, pass `--tour <path/to/tour.json>`;
-   pass `--out <dir>` to write overlays elsewhere (relative paths resolve against your current
-   directory — they are *not* placed inside the property folder).
-2. **Interactive harness (in this repo):** `npm run dev`, then open
-   `http://localhost:3000/local/<folder-name>`. Walk the tour by clicking pucks. Append
-   `?calibrate=1` to click anywhere and read the exact yaw/pitch in the console for tuning.
+   Always pass both options. Without `--tour`, the script checks the seed `tour.json`, not
+   your draft. Without `--out`, it writes `_overlay/` into the seed folder. A relative
+   `--out` resolves against your current directory.
+   The script needs Pillow (`pip install Pillow`).
+2. **Interactive harness (seed tour only):** the dev-only `/local/<id>` page shows the seed
+   `tour.json` only, never your draft. Use it to walk an existing seed tour, or to read
+   angles on a panorama: append `?calibrate=1`, click anywhere, and read the yaw/pitch in the
+   console. It works only for a folder that has a seed `tour.json`. Set it up from `web/`
+   with a copy of the seed folder:
+
+   ```
+   mkdir -p seed_properties
+   cp -R ../../360ghar-backend/seed_data/hardcoded/properties/<id> seed_properties/
+   npm run dev
+   ```
+
+   Do not put a trailing slash on the source folder: `cp -R <id>/` copies the contents, not
+   the folder. Then open `http://localhost:3000/local/<id>`. Git ignores `seed_properties`
+   (`web/.gitignore`). Use a copy, never a symlink to the backend folder. Through a
+   symlink, a tool that writes to `seed_properties/<id>/` changes the seed data, and git
+   cannot restore it. If `seed_properties` is a symlink from an earlier setup
+   (`test -L seed_properties` exits 0), remove only the link with `rm seed_properties`
+   (no trailing slash), then copy.
 
 Iterate Step 5 until every puck lands in a doorway and every room is reachable.
+
+## Tours v2 scene fields
+
+Tours v2 adds three scene fields. They are top-level scene keys, not `metadata` keys.
+Always write `provenance`. Omit `position_m` and `heading_deg` unless they are known.
+
+- `position_m` `{x, y, z, estimated}`: the scene position in metres. +y is up. The origin is
+  the first scene. This is the backend `ScenePosition`; `estimated` defaults to `true`.
+  Every `position_m` that you write has `"estimated": true`. Never write
+  `"estimated": false`: a person confirms a position in the editor.
+- `heading_deg`: the scene heading, in degrees.
+- `provenance`: how the panorama was made. One of `camera_360`, `phone_stitch`,
+  `rendered_from_plan`, `video_keyframe`, `ai_edited`, `ai_generated`. AI output must carry
+  `provenance`, so that tours v2 can show its label ("AI visualisation — artist's
+  impression").
+  - Seed panoramas are AI output. Each seed `property.json` holds the image-generation
+    data (`style_guide`, `master_grid.prompt`, `master_grid.negative_prompt`). For a seed
+    folder, write `"provenance": "ai_generated"` on every scene.
+  - For panoramas from another source (no generation data in `property.json`), ask the
+    user how they were made. Never omit `provenance` silently, and never guess
+    `camera_360`.
 
 ## Writing the metadata
 

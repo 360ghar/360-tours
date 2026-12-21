@@ -1,12 +1,16 @@
 # tour.json schema reference
 
-Mirrors the API types in `src/types/index.ts` (`Tour`, `Scene`, `Hotspot`, `SceneMetadata`)
-so a local `tour.json` ports 1:1 to the backend. Only `image_url` differs: a relative path
-locally (`equirectangular_images/foo.webp`) vs. a CDN URL in production.
+Mirrors the API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`,
+`SceneMetadata`) so a local `tour.json` ports 1:1 to the backend. Only `image_url` differs:
+locally it is a path relative to the seed property folder
+(`../360ghar-backend/seed_data/hardcoded/properties/<id>/`), for example
+`equirectangular_images/foo.webp`; in production it is a CDN URL. Paths in this file are
+relative to the `360-tours` repo root.
 
 ## Table of contents
 - [Top-level tour object](#top-level-tour-object)
 - [Scene object](#scene-object)
+  - [Tours v2 scene fields](#tours-v2-scene-fields)
 - [Hotspot object](#hotspot-object)
 - [Hotspot content by type](#hotspot-content-by-type)
 - [Coordinate math](#coordinate-math)
@@ -32,8 +36,9 @@ locally (`equirectangular_images/foo.webp`) vs. a CDN URL in production.
   "description": "2–4 sentences…",         // string
   "caption": "Sea-view sunken lounge",     // string, ≤8 words (authoring field, viewer ignores)
   "narration_script": "As you step in…",   // string, one spoken paragraph (authoring field)
-  "image_url": "equirectangular_images/living_room_panorama.webp",  // relative locally
+  "image_url": "equirectangular_images/living_room_panorama.webp",  // relative to the seed property folder
   "order_index": 1,                        // number, walk order
+  "provenance": "ai_generated",            // required; see "Tours v2 scene fields"
   "metadata": {
     "initial_view": { "yaw": 0, "pitch": 0, "zoom": 0 }
   },
@@ -48,6 +53,31 @@ Keep them top-level; do not stuff them into `metadata` (which is typed).
 `SceneMetadata` may also carry `camera` (`{fov, min_fov, max_fov}`), `gps`
 (`{latitude, longitude}`), and `exif` — omit unless you have real values. Default
 `initial_view` is `{yaw:0, pitch:0, zoom:0}` (zoom 0 = wide view).
+
+### Tours v2 scene fields
+
+Tours v2 adds three top-level scene keys (not `metadata` keys). Always write `provenance`.
+Omit `position_m` and `heading_deg` unless they are known.
+
+```jsonc
+{
+  "position_m": { "x": 3.2, "y": 0, "z": -1.5, "estimated": true }, // metres; agent always writes estimated: true
+  "heading_deg": 90,                       // number, degrees
+  "provenance": "ai_generated"             // required; seed panoramas: ai_generated. One of camera_360 | phone_stitch | rendered_from_plan | video_keyframe | ai_edited | ai_generated
+}
+```
+
+- `position_m` `{x, y, z, estimated}`: metres, +y up, origin at the first scene (backend
+  `ScenePosition`; `estimated` defaults to `true`).
+  Every `position_m` that the agent writes has `"estimated": true`. The skill never writes
+  `"estimated": false`, because a person confirms a position in the editor.
+- `heading_deg`: degrees.
+- `provenance`: one of `camera_360`, `phone_stitch`, `rendered_from_plan`,
+  `video_keyframe`, `ai_edited`, `ai_generated`. AI output must carry it, so that tours v2
+  can show its label ("AI visualisation — artist's impression"). Seed panoramas are AI
+  output: each seed `property.json` holds the image-generation data (`style_guide`,
+  `master_grid.prompt`). Write `ai_generated` for them. For another source, ask the user.
+  Never omit `provenance`.
 
 ## Hotspot object
 
@@ -103,7 +133,7 @@ Navigation pucks: `yaw` = doorway center, `pitch` on the floor just inside the o
 roughly −25..−40 for a normal doorway, as shallow as −15..−22 for one across a large open
 room, steeper (−40..−45) for one right beside you. Anything shallower than ≈−10 is drifting
 toward the horizon. No offset between stored degrees and viewer radians — `degreesToRadians`
-is the only transform (`src/utils/coordinates.ts`).
+is the only transform (`web/src/utils/coordinates.ts`).
 
 ## Edge cases
 
@@ -114,4 +144,5 @@ is the only transform (`src/utils/coordinates.ts`).
 - **AI-generated panoramas** aren't always globally consistent room-to-room; bidirectional
   matching + connectivity repair compensates.
 - **Low-resolution source** (~1774×887) → a few-degree yaw error is normal; pucks still land
-  in the doorway. Fine-tune borderline ones in the harness with `?calibrate=1`.
+  in the doorway. Fine-tune borderline ones with the overlay. The harness `?calibrate=1`
+  mode can also read angles, but only for a folder that has a seed `tour.json`.

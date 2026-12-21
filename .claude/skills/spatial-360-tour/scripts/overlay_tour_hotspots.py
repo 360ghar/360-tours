@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Verify a spatial 360 tour: draw each hotspot on its flat panorama and check the graph.
+r"""Verify a spatial 360 tour: draw each hotspot on its flat panorama and check the graph.
 
 Usage (one command, from the 360-tours repo root; check a draft in a work folder):
-    python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py <property_dir>
+    python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py <property_dir> \
         --tour <work>/tour.json --out <work>/_overlay
 
 <property_dir> is the seed property folder,
