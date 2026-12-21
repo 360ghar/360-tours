@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,6 +90,23 @@ void main() {
       find.textContaining(RegExp('publish', caseSensitive: false)),
       findsNothing,
     );
+  });
+
+  testWidgets('the delete label meets WCAG AA contrast (review F47)', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    final label = tester.widget<Text>(find.text('Delete my account'));
+    final fg = DefaultTextStyle.of(
+      tester.element(find.text('Delete my account')),
+    ).style.merge(label.style).color!;
+    final button = tester.widget<FilledButton>(
+      find.byKey(const Key('account-delete-button')),
+    );
+    final bg = button.style!.backgroundColor!.resolve(<WidgetState>{})!;
+    double lum(Color c) => c.computeLuminance();
+    final hi = math.max(lum(fg), lum(bg)), lo = math.min(lum(fg), lum(bg));
+    expect((hi + 0.05) / (lo + 0.05), greaterThanOrEqualTo(4.5));
   });
 
   testWidgets('Cancel in the confirm dialog calls nothing', (tester) async {

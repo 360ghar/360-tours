@@ -73,7 +73,7 @@ class AccountDeletionScreen extends ConsumerWidget {
       const SizedBox(height: 28),
       FilledButton(
         key: const Key('account-delete-button'),
-        style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+        style: FilledButton.styleFrom(backgroundColor: AppColors.dangerStrong),
         // The user confirmed before the first try; a retry does not ask again.
         onPressed: failed
             ? controller.deleteAccount
