@@ -15,6 +15,7 @@ import '../../domain/screen_projection.dart';
 /// camera pose, so a dot stays on the same spot of the room while the
 /// phone turns. Open targets are hollow; the current target is filled and
 /// gets a hold ring when the aim error is within the auto-shutter limit.
+/// A captured target shows no dot, unless it is current (a re-shoot).
 /// When the current target is off screen (or behind the phone), an arrow
 /// at the view edge points to it. A fixed reticle marks the view centre.
 ///
@@ -63,8 +64,9 @@ class WorldTargetOverlay extends StatelessWidget {
         if (pose != null) {
           final projector = PreviewProjector(k: intrinsics, viewSize: size);
           for (final t in plan.targets) {
-            if (capturedTargets.contains(t.index)) continue;
             final current = t.index == currentTarget;
+            // A re-shoot keeps the old frame: its target is current again.
+            if (capturedTargets.contains(t.index) && !current) continue;
             final p = projector.project(t.direction, pose);
             final visible = p != null && projector.isOnScreen(p);
             if (!visible) {

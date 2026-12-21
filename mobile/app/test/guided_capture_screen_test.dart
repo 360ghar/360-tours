@@ -261,6 +261,26 @@ void main() {
     expect(h.enqueued.single.ownerId, harnessUser.id);
   });
 
+  testWidgets('re-shoot: the current target keeps its dot and edge arrow, '
+      'though it has a frame (review R1)', (tester) async {
+    await startHarness(tester);
+    h.stitch.weakTargets = [1];
+    await pumpScreen(tester, router: true);
+    await act(tester, h.shootAll);
+    await tester.tap(find.byKey(const Key('guided-results-reshoot')));
+    await tester.pump();
+    expect(h.s.targetIndex, 1);
+    expect(h.s.capturedTargets, contains(1));
+
+    final t = h.s.plan!.targets[1];
+    await act(tester, () => h.feedPose(h.poseAt(t.yawDeg, t.pitchDeg)));
+    expect(dot(1), findsOneWidget);
+    expect(dot(0), findsNothing, reason: 'a captured target has no dot');
+    // Turned away: the arrow points to the re-shoot target.
+    await act(tester, () => h.feedPose(h.poseAt(t.yawDeg + 180, 0)));
+    expect(find.byKey(const Key('guided-edge-arrow')), findsOneWidget);
+  });
+
   testWidgets('the screen forwards app lifecycle changes: a pause '
       'suspends, a resume re-anchors', (tester) async {
     await startHarness(tester);
