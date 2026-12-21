@@ -1,17 +1,20 @@
 # tour.json schema reference
 
 This is the local draft format that `web/src/pages/LocalTourPage.tsx` reads. It follows the
-API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`, `SceneMetadata`), with these
-differences:
+API types in `web/src/types/index.ts` (`Tour`, `Scene`, `Hotspot`, `SceneMetadata`), with the
+differences below. The draft is not a request body: the API rejects a key that it does not
+know with HTTP 422 (`WriteModel` in `360ghar-backend/app/schemas/base.py`), so convert a draft
+before you send it.
 
 - `image_url`: locally a path relative to the seed property folder
   (`../360ghar-backend/seed_data/hardcoded/properties/<id>/`), for example
   `equirectangular_images/foo.webp`; in production a CDN URL.
 - `metadata`: the API `Scene` field is `scene_metadata`. `LocalTourPage` maps `metadata` to
-  `scene_metadata`. Before you send a draft to the API, rename the key; a draft sent as is
-  loses its initial view.
-- `caption` and `narration_script`: authoring keys that the API `Scene` type does not have.
-  The viewer and the backend ignore them (see [Scene object](#scene-object)).
+  `scene_metadata`. For the API, rename the key.
+- `caption` and `narration_script`: top-level keys in the draft. The API `Scene` has no such
+  top-level keys; the API `SceneMetadata` has them (`caption` up to 500 characters,
+  `narration_script` up to 5000). For the API, move both into `scene_metadata`. The local
+  viewer ignores them.
 
 Paths in this file are relative to the `360-tours` repo root.
 
@@ -54,9 +57,10 @@ Paths in this file are relative to the `360-tours` repo root.
 }
 ```
 
-`caption` and `narration_script` are **not** in the current `Scene` type — they are extra
-top-level keys the viewer/backend ignore harmlessly (forward-compatible authoring metadata).
-Keep them top-level; do not stuff them into `metadata` (which is typed).
+In the draft, keep `caption` and `narration_script` top-level: the evals and the seed tours
+read them there, and `LocalTourPage` ignores them. The API stores them in `SceneMetadata`
+(`scene_metadata.caption`, `scene_metadata.narration_script`), not on the top-level `Scene`,
+so a conversion for the API moves them there (see the differences at the top of this file).
 
 `SceneMetadata` may also carry `camera` (`{fov, min_fov, max_fov}`), `gps`
 (`{latitude, longitude}`), and `exif` — omit unless you have real values. Default

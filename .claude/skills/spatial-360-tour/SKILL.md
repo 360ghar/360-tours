@@ -19,8 +19,8 @@ Turn a folder of equirectangular room panoramas into a Matterport-style virtual 
 of **scenes** (one per panorama) connected by **navigation hotspots** placed on the actual
 doorway that leads to each adjacent room, plus per-scene title, description, caption, and
 narration. The output is a `tour.json` that the project's local viewer (`LocalTourPage`)
-renders as is. For the API, rename the scene key `metadata` to `scene_metadata` (see
-`references/tour-schema.md`).
+renders as is. For the API, rename the scene key `metadata` to `scene_metadata` and move
+`caption` and `narration_script` into it (see `references/tour-schema.md`).
 
 This skill distills `web/docs/spatial-tour-sop.md` (the validated SOP for properties 00101 /
 00102 / 00173). When that doc is present, treat it as the source of truth and read it for the
@@ -284,8 +284,8 @@ Aim for real-estate-listing quality — specific and grounded in what's visible,
   visitor ("As you step in…"), point out two or three features, and gesture toward the next
   room. This is text only; no audio is synthesized.
 
-`caption` and `narration_script` are top-level scene fields the current viewer/backend ignore
-harmlessly — they are authoring metadata, forward-compatible for when narration ships.
+`caption` and `narration_script` are top-level keys of the draft, and the local viewer
+ignores them. The API stores them in `scene_metadata` (see `references/tour-schema.md`).
 
 ## Common failure modes (from real runs)
 
