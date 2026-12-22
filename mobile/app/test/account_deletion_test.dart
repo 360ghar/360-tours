@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -211,6 +212,40 @@ void main() {
   }
 
   group('LocalAccountPurge', () {
+    test(
+      'deletes only the matching private gallery drafts after a kill',
+      () async {
+        Directory draft(int i, String owner) {
+          final id = 'aabbccdd-1010-4321-a321-00000000000$i';
+          final dir = Directory('${docs.path}/intake/$id')
+            ..createSync(recursive: true);
+          File('${dir.path}/.draft.json').writeAsStringSync(
+            jsonEncode({
+              'schema': 'tours360.intake-draft/1',
+              'owner_id': owner,
+              'asset_id': id,
+            }),
+          );
+          file('${dir.path}/001.jpg');
+          file('${dir.path}/002.part');
+          return dir;
+        }
+
+        final mine = draft(1, 'me');
+        final other = draft(2, 'someone-else');
+        final untrusted = draft(3, 'me');
+        final unrelated = draft(4, 'me');
+        final untouched = file('${docs.path}/outside.jpg');
+        Link('${untrusted.path}/003.jpg').createSync(untouched.path);
+        file('${unrelated.path}/manifest.json');
+        await purgeOf().purge('me');
+        expect(mine.existsSync(), isFalse);
+        expect(other.listSync(), hasLength(3));
+        expect(untrusted.listSync(), hasLength(4));
+        expect(unrelated.listSync(), hasLength(4));
+        expect(untouched.existsSync(), isTrue);
+      },
+    );
     test('deletes the records and files of the owner only', () async {
       await seedTwoAccounts();
 

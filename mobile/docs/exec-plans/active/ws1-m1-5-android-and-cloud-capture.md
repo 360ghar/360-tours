@@ -40,7 +40,7 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   consent, private previews, recovery on camera interruption, owner-scoped
   capture records and AA error text.
 - [x] T3 (2026-12-22) Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
-- [ ] T4 Gallery pick and local panorama check (no upload yet).
+- [x] T4 (2026-12-22) Gallery pick and local panorama check (no upload yet).
 - [ ] T5 E3 sync, DTOs, `BackendApi` P1 calls, R2 transfer (needs backend).
 - [ ] T6 Capture-session upload pipeline and job follow (needs backend).
 - [ ] T7 Gallery upload, scenes and assembly pipeline (needs backend).
@@ -48,6 +48,13 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T4. WebP often stores XMP after the compressed image.
+  A crop with narrow dimensions and XMP beyond the 256 KiB prefix was
+  incorrectly rejected by aspect alone. The regression now defers that
+  case, and incomplete JPEG or PNG metadata, to original-file validation.
+  Picker tests exercise a content grant with neither a filesystem path
+  nor a declared length.
 
 - 2026-12-22, T3. The first full app gate passed 919 tests and skipped
   three. Five failures were old assumptions about the Android manifest
@@ -211,6 +218,17 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 - Decision D22: Gallery picker: `file_picker` (MIT; record the version and licence) with two sources: Photos (`FileType.image`, multiple) and Files (`FileType.custom`, extensions `jpg jpeg png webp heic heif insp insv`). The picker must give the original bytes (GPano kept). If `flutter pub get` cannot fetch it, or it breaks a build, use `image_picker` 1.2.4 (BSD-3, cached) for Photos only (`requestFullMetadata: true`, no resize) and drop Files; record that `.insp` is then caught only by the server 422. No new storage or photo permission (both pickers use the system picker).
   Date/Author: 2026-12-21 / planner.
+- T4 implementation, 2026-12-22. Use `file_picker` 13.6.3 (MIT) with
+  `android_file_picker` 2.4.1 and `file_picker_darwin` 2.7.1 (both MIT).
+  Select the current iOS representation and disable compression. Promote
+  the already locked pure Dart `xml` 7.0.1 (MIT) for namespace-aware GPano
+  events. The backend now reads 256 KiB and uses stored dimensions before
+  EXIF. Use that stricter bound, the same 16K area limit, 1% crop tolerance
+  and horizontal seam rule. No new OS permission is requested.
+- T4 drafts use `<docs>/intake/<assetId>/` with a private owner marker.
+  Remove that marker at the T7 handoff, after writing the protected durable
+  manifest. Never sweep a queued file as an abandoned draft.
+
 - Decision D23: The local check reads headers only (≤ 1 MiB): JPEG SOF + APP1 XMP GPano, PNG IHDR (+ iTXt XMP), WebP VP8/VP8L/VP8X (+ XMP chunk). HEIC/HEIF and unreadable headers are `unknown` and go to the server. Rules mirror the backend intake table: `.insp`/`.insv` → reject (Insta360 message); GPano full → full; GPano partial → partial; no GPano and `|w/h − 2| ≤ 0.02` → full; `w/h > 2.02` → partial (accepted); `w/h < 1.98` → reject (not a panorama); size > 200 MiB → reject. The executor checks the backend intake code for EXIF orientation handling and mirrors it.
   Date/Author: 2026-12-21 / planner.
 - Decision D24. Use bare Dio for signed PUTs. Persist multipart ID, part size, ETags and the stage. Renew multipart URLs with POST /tours/{id}/uploads/refresh and key, multipart_upload_id, content_type and size_bytes. Never persist credentials. Complete both transfer kinds. Reconcile response loss before retrying.
@@ -229,6 +247,21 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T4, 2026-12-22. The local-only route supports Photos and Files.
+  A fake system picker confirmed original bytes without a filesystem
+  path or size. Consent, permission boundaries, cleanup after an
+  interrupted draft and per-account isolation passed. The first full
+  gate passed 951 app tests. With the content-grant and incomplete
+  metadata regressions, the rerun passed 953. Three opt-in performance
+  tests stayed skipped, one also requiring a fixture directory. Real
+  picker behaviour on phones, iOS simulator and iOS device builds
+  remain NOT-RUN. Upload and the launcher wait for T7.
+  The final local gate passed both analyzers, docs, architecture (131
+  files, eight existing size warnings), 11 plugin tests, 11 Kotlin tests
+  and the debug APK. The v2 signature verified. Flutter and OpenCV
+  libraries were present on arm64-v8a, armeabi-v7a and x86_64. The
+  merged permission list matched T3 exactly.
 
 - T3, 2026-12-22. Pigeon regeneration was byte-stable. Both analyzers
   passed, the plugin passed 11 tests, and all 11 Kotlin tests passed.
@@ -319,7 +352,7 @@ Tasks run in order. T1–T4 need no backend. T5–T8 need the backend P1 contrac
 
 1. Add the picker package (D22); record version and licence in this Decision Log.
 2. `features/intake/domain/pano_probe.dart` (pure, bytes in): `PanoProbe probePano(Uint8List head, {required String fileName, required int sizeBytes})` → `{format, width?, height?, gpano?: {projection, fullW, fullH, croppedW, croppedH, left, top}, exifOrientation?}`. `features/intake/domain/intake_rules.dart`: `IntakeVerdict classify(PanoProbe p)` → `full | partial | unknown | rejectInsta360 | rejectNotPanorama | rejectTooLarge | rejectUnsupported` (D23).
-3. `features/intake/data/intake_picker.dart` (the package behind an interface `IntakePicker { Future<List<PickedFile>> pickPhotos(); Future<List<PickedFile>> pickFiles(); }`, a provider, and a fake for tests); `intake_files.dart` copies accepted files to `<docs>/intake/<assetId>/NNN.<ext>` and reads the first 1 MiB for the probe.
+3. `features/intake/data/intake_picker.dart` (the package behind an interface `IntakePicker { Future<List<PickedFile>> pickPhotos(); Future<List<PickedFile>> pickFiles(); }`, a provider, and a fake for tests); `intake_files.dart` copies accepted files to `<docs>/intake/<assetId>/NNN.<ext>` and reads at most 256 KiB for the probe.
 4. `features/intake/presentation/intake_screen.dart` + `intake_controller.dart`: pick → list with thumbnail (from the file when decodable, else an icon), verdict text and a remove button; "Upload N photos" stays disabled in T4 (T7 enables it). Route `/upload` in `core/router.dart`. No entry point yet (T7).
 5. Strings en + hi with the new prefix `intake` (add it to `test/l10n_test.dart`). The Insta360 text: "Export as 360 photo from the Insta360 app first".
 6. Tests: probe fixtures built in the test (a JPEG with an APP1 XMP GPano packet, full and partial; a 2:1 JPEG without XMP; 2.5:1; 1.5:1; PNG IHDR; WebP VP8X and VP8L; a truncated header; `.insp` name); classify table; widget test with a fake picker (verdict texts in en and hi).

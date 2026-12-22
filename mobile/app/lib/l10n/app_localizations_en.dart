@@ -620,4 +620,82 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get capturePrivacyPending =>
       'Sharing is paused until the guided rooms pass privacy processing.';
+
+  @override
+  String get intakeTitle => 'Upload 360 photos';
+
+  @override
+  String get intakeConsentTitle => 'Before you choose photos';
+
+  @override
+  String get intakeRights =>
+      'I have permission to use these photos, upload the originals and share the tour.';
+
+  @override
+  String get intakePrivacy =>
+      'If uploaded, original photos and their metadata go to the server. Faces and number plates are blurred by default. GPS or EXIF data can make the location public.';
+
+  @override
+  String get intakeCost =>
+      'You can check photos on this phone for free. Creating a tour from uploaded photos costs 10 credits per attempt.';
+
+  @override
+  String get intakeAccept => 'I agree. Choose photos';
+
+  @override
+  String get intakeInstructions =>
+      'Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.';
+
+  @override
+  String get intakeLocalOnly =>
+      'Uploads are unavailable. Leaving this screen clears your private copies from this phone.';
+
+  @override
+  String get intakePhotos => 'Photos';
+
+  @override
+  String get intakeFiles => 'Files';
+
+  @override
+  String get intakeRemove => 'Remove photo';
+
+  @override
+  String intakeUpload(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Upload $count photos',
+      one: 'Upload 1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeFull => 'Full 360° photo';
+
+  @override
+  String get intakePartial => 'Partial panorama';
+
+  @override
+  String get intakeUnknown => 'Check on upload';
+
+  @override
+  String get intakeInsta360 =>
+      'Export as 360 photo from the Insta360 app first';
+
+  @override
+  String get intakeNotPanorama => 'Not a panorama';
+
+  @override
+  String get intakeTooLarge => 'The file or image dimensions are too large';
+
+  @override
+  String get intakeUnsupported => 'Choose a JPEG, PNG, WebP or HEIC photo';
+
+  @override
+  String get intakeReadFailed =>
+      'Could not read the selected photo. Try again.';
+
+  @override
+  String get intakeClosed => 'Your account changed. Choose photos again.';
 }

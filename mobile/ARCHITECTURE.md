@@ -31,7 +31,8 @@ mobile/                 # in the 360-tours monorepo — agent knowledge base liv
 | l10n | `app/lib/l10n/` | `app_en.arb` (template), `app_hi.arb`, generated `AppLocalizations` (`flutter gen-l10n`, config `app/l10n.yaml`). Not a feature: every layer above `domain/` may import it; `domain/` and controllers hold no user text |
 | auth | `app/lib/features/auth/` | Supabase sign-in (email, Google, Apple); JWT session for backend |
 | assets | `app/lib/features/assets/` | Local tour/scan assets, list/detail, enqueue upload |
-| capture | `app/lib/features/capture/` | `/capture` entry; guided iOS capture on `pano_capture` (mode choice with no default, auto-shutter, pivot check, preview stitch, re-shoot, session recovery); legacy capture (orientation engine, stitch ladder) for Android and as fallback; Capture lab (dev tool) |
+| capture | `app/lib/features/capture/` | `/capture` entry; guided iOS and Android capture on `pano_capture` (mode choice with no default, auto-shutter, pivot check, preview stitch, re-shoot, session recovery); legacy capture (orientation engine, stitch ladder) for Android and as fallback; Capture lab (dev tool) |
+| intake | `app/lib/features/intake/` | Local picker, GPano and aspect checks, private drafts on `/upload` |
 | lidar | `app/lib/features/lidar/` | RoomPlan scan + photogrammetry UI |
 | tours | `app/lib/features/tours/` | Rooms, hotspots, floor plans |
 | viewer | `app/lib/features/viewer/` | WebView host for the web viewer (`../web` in this monorepo; deployed separately, loaded by URL at runtime) |

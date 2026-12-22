@@ -27,6 +27,16 @@
 - Folder deletes of capture sessions run only inside the captures root (`<docs>/captures`, direct children only). The guided discard, the launch check and the purge also skip a folder that a remaining record owns (RELIABILITY.md, "Folder deletes").
 - The API client keeps no response cache, so `Cache-Control: no-store` bodies are never written to disk.
 
+## Gallery drafts
+
+Use the system picker and its individual grants. No extra storage or photo
+permission is needed. The app never derives a local path from the original
+filename. Declining consent opens no files. Original bytes, including
+metadata, stay private. Never log picker errors, signed URLs or EXIF data.
+Discard late grants after an account change. Reject XML with declarations
+of document types or entities before parsing GPano. A malformed packet
+cannot override the aspect check.
+
 ## Deep links
 
 - `applinks:api.360ghar.com` requires AASA on the backend listing this app's team + bundle id. The Android verified app link for `https://api.360ghar.com/tours/` requires `assetlinks.json` with the release SHA-256 fingerprint (TD-004).

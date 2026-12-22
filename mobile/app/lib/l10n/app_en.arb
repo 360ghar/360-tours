@@ -434,5 +434,34 @@
   "captureOwnerlessError": "Could not check the files on this phone. Try again.",
   "capturePrivatePreview": "Private preview saved on this phone",
   "captureCameraInterrupted": "The camera stopped. Your saved photos are safe.",
-  "capturePrivacyPending": "Sharing is paused until the guided rooms pass privacy processing."
+  "capturePrivacyPending": "Sharing is paused until the guided rooms pass privacy processing.",
+  "intakeTitle": "Upload 360 photos",
+  "intakeConsentTitle": "Before you choose photos",
+  "intakeRights": "I have permission to use these photos, upload the originals and share the tour.",
+  "intakePrivacy": "If uploaded, original photos and their metadata go to the server. Faces and number plates are blurred by default. GPS or EXIF data can make the location public.",
+  "intakeCost": "You can check photos on this phone for free. Creating a tour from uploaded photos costs 10 credits per attempt.",
+  "intakeAccept": "I agree. Choose photos",
+  "intakeInstructions": "Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.",
+  "intakeLocalOnly": "Uploads are unavailable. Leaving this screen clears your private copies from this phone.",
+  "intakePhotos": "Photos",
+  "intakeFiles": "Files",
+  "intakeRemove": "Remove photo",
+  "intakeUpload": "{count, plural, =1{Upload 1 photo} other{Upload {count} photos}}",
+  "intakeFull": "Full 360° photo",
+  "intakePartial": "Partial panorama",
+  "intakeUnknown": "Check on upload",
+  "intakeInsta360": "Export as 360 photo from the Insta360 app first",
+  "intakeNotPanorama": "Not a panorama",
+  "intakeTooLarge": "The file or image dimensions are too large",
+  "intakeUnsupported": "Choose a JPEG, PNG, WebP or HEIC photo",
+  "intakeReadFailed": "Could not read the selected photo. Try again.",
+  "intakeClosed": "Your account changed. Choose photos again.",
+  "@intakeUpload": {
+    "description": "Number of accepted panorama files",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

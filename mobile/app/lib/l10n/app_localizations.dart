@@ -1042,6 +1042,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sharing is paused until the guided rooms pass privacy processing.'**
   String get capturePrivacyPending;
+
+  /// No description provided for @intakeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload 360 photos'**
+  String get intakeTitle;
+
+  /// No description provided for @intakeConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you choose photos'**
+  String get intakeConsentTitle;
+
+  /// No description provided for @intakeRights.
+  ///
+  /// In en, this message translates to:
+  /// **'I have permission to use these photos, upload the originals and share the tour.'**
+  String get intakeRights;
+
+  /// No description provided for @intakePrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'If uploaded, original photos and their metadata go to the server. Faces and number plates are blurred by default. GPS or EXIF data can make the location public.'**
+  String get intakePrivacy;
+
+  /// No description provided for @intakeCost.
+  ///
+  /// In en, this message translates to:
+  /// **'You can check photos on this phone for free. Creating a tour from uploaded photos costs 10 credits per attempt.'**
+  String get intakeCost;
+
+  /// No description provided for @intakeAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree. Choose photos'**
+  String get intakeAccept;
+
+  /// No description provided for @intakeInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.'**
+  String get intakeInstructions;
+
+  /// No description provided for @intakeLocalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads are unavailable. Leaving this screen clears your private copies from this phone.'**
+  String get intakeLocalOnly;
+
+  /// No description provided for @intakePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get intakePhotos;
+
+  /// No description provided for @intakeFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get intakeFiles;
+
+  /// No description provided for @intakeRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get intakeRemove;
+
+  /// Number of accepted panorama files
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Upload 1 photo} other{Upload {count} photos}}'**
+  String intakeUpload(int count);
+
+  /// No description provided for @intakeFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full 360° photo'**
+  String get intakeFull;
+
+  /// No description provided for @intakePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial panorama'**
+  String get intakePartial;
+
+  /// No description provided for @intakeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Check on upload'**
+  String get intakeUnknown;
+
+  /// No description provided for @intakeInsta360.
+  ///
+  /// In en, this message translates to:
+  /// **'Export as 360 photo from the Insta360 app first'**
+  String get intakeInsta360;
+
+  /// No description provided for @intakeNotPanorama.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a panorama'**
+  String get intakeNotPanorama;
+
+  /// No description provided for @intakeTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The file or image dimensions are too large'**
+  String get intakeTooLarge;
+
+  /// No description provided for @intakeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a JPEG, PNG, WebP or HEIC photo'**
+  String get intakeUnsupported;
+
+  /// No description provided for @intakeReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the selected photo. Try again.'**
+  String get intakeReadFailed;
+
+  /// No description provided for @intakeClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account changed. Choose photos again.'**
+  String get intakeClosed;
 }
 
 class _AppLocalizationsDelegate

@@ -118,6 +118,20 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 
 **Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. T6 will use these files for the capture-session pipeline.
 
+## Gallery selection
+
+`IntakeFiles` streams one source at a time. It stops an unsupported
+panorama at the header prefix, validates the reported and actual lengths
+and enforces the 200 MiB cap even for an unknown length. Only a flushed
+copy can move from `NNN.part` to `NNN.ext` under
+`<docs>/intake/<assetId>/`. An interrupted stream leaves no selected item.
+
+`IntakeDraft` checks the private marker, owner ID, asset ID and file names
+before cleanup. Symlinks, other owners, unrecognised files and manifests
+make a folder ineligible. Normal recovery skips active routes. Account
+deletion also covers this owner's pending drafts. A future queue handoff
+must retire the draft marker before an upload owns a file.
+
 ## Local store
 
 `core/storage/local_store.dart` writes one file per collection as `{"schemaVersion": 1, "items": [...]}`. A plain list from before the header reads as version 0. A file from a newer schema is set aside whole. A corrupt file is renamed `.corrupt-<ts>` (newest 3 kept). One unreadable record moves to the `<collection>_quarantine` collection (newest 50 kept). The asset repository checks `ownerId` on the raw record before it parses, and the models are strict: an unknown status fails closed, a missing `createdAt` is an error.

@@ -63,6 +63,7 @@ void main() {
     const prefixes = [
       'capture',
       'guided',
+      'intake',
       'mode',
       'settings',
       'account',

@@ -111,6 +111,25 @@ void main() {
     return tester.widget<CaptureEntryScreen>(find.byType(CaptureEntryScreen));
   }
 
+  testWidgets('/upload is protected and only opens the local consent screen', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    router().go('/upload');
+    await tester.pump();
+    expect(find.byKey(const Key('intake-consent-accept')), findsNothing);
+    await signIn(tester);
+    router().go('/upload');
+    await pumpUntil(
+      tester,
+      () =>
+          find.byKey(const Key('intake-consent-accept')).evaluate().isNotEmpty,
+    );
+    expect(permissionCalls, isEmpty);
+    expect(f.api.started, isEmpty);
+    expect(find.byKey(const Key('intake-upload')), findsNothing);
+  });
+
   group('/capture query parameters', () {
     testWidgets('propertyId=42 reaches the entry as 42', (tester) async {
       await pumpApp(tester);

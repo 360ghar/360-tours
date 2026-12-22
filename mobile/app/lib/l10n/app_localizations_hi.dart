@@ -619,4 +619,75 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get capturePrivacyPending =>
       'गाइडेड कमरों की गोपनीयता जाँच पूरी होने तक शेयर करना रुका है।';
+
+  @override
+  String get intakeTitle => '360 फ़ोटो अपलोड करें';
+
+  @override
+  String get intakeConsentTitle => 'फ़ोटो चुनने से पहले';
+
+  @override
+  String get intakeRights =>
+      'मुझे इन फ़ोटो का उपयोग करने, मूल फ़ोटो अपलोड करने और टूर शेयर करने की अनुमति है।';
+
+  @override
+  String get intakePrivacy =>
+      'अपलोड करने पर मूल फ़ोटो और उनका मेटाडेटा सर्वर पर जाता है। चेहरों और नंबर प्लेट को डिफ़ॉल्ट रूप से धुंधला किया जाता है। GPS या EXIF डेटा से लोकेशन सार्वजनिक हो सकती है।';
+
+  @override
+  String get intakeCost =>
+      'इस फ़ोन पर फ़ोटो की जाँच मुफ़्त है। अपलोड की गई फ़ोटो से टूर बनाने के हर प्रयास में 10 क्रेडिट लगते हैं।';
+
+  @override
+  String get intakeAccept => 'मैं सहमत हूँ। फ़ोटो चुनें';
+
+  @override
+  String get intakeInstructions =>
+      'हर कमरे के लिए एक पैनोरमा चुनें। हर JPEG, PNG, WebP या HEIC फ़ाइल 200 MiB तक की हो सकती है।';
+
+  @override
+  String get intakeLocalOnly =>
+      'अभी अपलोड उपलब्ध नहीं है। इस स्क्रीन से बाहर जाने पर इस फ़ोन से निजी प्रतियाँ हट जाएँगी।';
+
+  @override
+  String get intakePhotos => 'फ़ोटो';
+
+  @override
+  String get intakeFiles => 'फ़ाइलें';
+
+  @override
+  String get intakeRemove => 'फ़ोटो हटाएँ';
+
+  @override
+  String intakeUpload(int count) {
+    return '$count फ़ोटो अपलोड करें';
+  }
+
+  @override
+  String get intakeFull => 'पूरा 360° फ़ोटो';
+
+  @override
+  String get intakePartial => 'आंशिक पैनोरमा';
+
+  @override
+  String get intakeUnknown => 'अपलोड पर जाँच होगी';
+
+  @override
+  String get intakeInsta360 =>
+      'पहले Insta360 ऐप से 360 फ़ोटो के रूप में एक्सपोर्ट करें';
+
+  @override
+  String get intakeNotPanorama => 'यह पैनोरमा नहीं है';
+
+  @override
+  String get intakeTooLarge => 'फ़ाइल का आकार या फ़ोटो के आयाम बहुत बड़े हैं';
+
+  @override
+  String get intakeUnsupported => 'JPEG, PNG, WebP या HEIC फ़ोटो चुनें';
+
+  @override
+  String get intakeReadFailed => 'चुनी हुई फ़ोटो नहीं पढ़ सके। फिर कोशिश करें।';
+
+  @override
+  String get intakeClosed => 'आपका खाता बदल गया है। फ़ोटो फिर से चुनें।';
 }

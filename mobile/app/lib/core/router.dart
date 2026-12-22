@@ -11,6 +11,7 @@ import '../features/assets/presentation/asset_list_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/capture/presentation/capture_entry_screen.dart';
 import '../features/capture/presentation/capture_lab_screen.dart';
+import '../features/intake/presentation/intake_screen.dart';
 import '../features/lidar/presentation/lidar_scan_screen.dart';
 import '../features/settings/presentation/account_deletion_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -108,6 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      GoRoute(path: '/upload', builder: (_, _) => const IntakeScreen()),
       GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),
       GoRoute(
         path: '/settings',
