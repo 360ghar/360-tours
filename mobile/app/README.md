@@ -13,8 +13,9 @@ device, publish it to the 360ghar backend, and share a public link.
   verifies the Supabase JWT.
 - Tours/scenes/hotspots/uploads/analytics: existing 360ghar backend
   (`/api/v1`), presigned direct-to-Cloudinary uploads.
-- Viewing: the 360-viewer web app (`/embed/:id`, `/view/:id`, `/view3d/:id`)
-  in a WebView; public share links are `https://api.360ghar.com/v/{code}`.
+- Viewing: the 360-viewer web app (`/embed/:id`, `/view/:id`; the legacy
+  `/view3d/:id` route opens the same 360 viewer) in a WebView; public share
+  links are `https://api.360ghar.com/v/{code}`.
 - Stitching ladder: on-device OpenCV (`opencv_dart` Stitcher) → pure-Dart
   orientation compositing fallback → backend OpenCV re-stitch
   (`POST /scenes/{id}/stitch`) fed by the raw frames.

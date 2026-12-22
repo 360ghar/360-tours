@@ -13,8 +13,6 @@ export const QUERY_KEYS = {
   DASHBOARD_REALTIME: 'dashboard-realtime',
   MEDIA_FILES: 'media-files',
   AI_JOBS: 'ai-jobs',
-  CAPTURE_SESSIONS: 'capture-sessions',
-  CAPTURE_SESSION: 'capture-session',
   MY_PROPERTIES: 'my-properties',
   // Anonymous viewer queries. The string values are load-bearing: they are the
   // cache keys the public/embed viewers already share.

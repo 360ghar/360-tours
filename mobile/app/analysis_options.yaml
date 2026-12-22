@@ -13,6 +13,11 @@ analyzer:
     - android/**
     - ios/**
     - web/**
+    # The Pigeon input imports `package:pigeon`, a dev dependency of the
+    # plugin only. A clean checkout (CI) resolves the app, not the plugin, so
+    # the app analysis cannot read that import. The plugin analyzes the file
+    # with its own dependencies (`packages/pano_capture`).
+    - packages/pano_capture/pigeons/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

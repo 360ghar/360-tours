@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/models/api_dtos.dart';
 import '../../../../core/providers.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../l10n/app_localizations.dart';
 
 /// The caller's listings (`GET /properties/me`, all pages).
 final myPropertiesProvider =
@@ -25,40 +26,52 @@ class PropertyPicker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
     final properties = ref.watch(myPropertiesProvider);
     return properties.when(
-      loading: () => _field(const [], loading: true),
-      error: (_, _) => const Padding(
-        padding: EdgeInsets.only(top: 12),
+      loading: () => _field(l, const [], loading: true),
+      error: (_, _) => Padding(
+        padding: const EdgeInsets.only(top: 12),
         child: Text(
-          'Could not load your properties. The tour stays unlinked.',
-          style: TextStyle(color: AppColors.inkDim),
+          l.capturePropertyLoadFailed,
+          style: const TextStyle(color: AppColors.inkDim),
         ),
       ),
-      data: (list) => list.isEmpty ? const SizedBox.shrink() : _field(list),
+      data: (list) => list.isEmpty ? const SizedBox.shrink() : _field(l, list),
     );
   }
 
-  Widget _field(List<PropertySummaryDto> list, {bool loading = false}) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: DropdownButtonFormField<int?>(
-          key: const Key('property-picker'),
-          initialValue: value,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: 'Linked property',
-            hintText: loading ? 'Loading properties…' : null,
+  Widget _field(
+    AppLocalizations l,
+    List<PropertySummaryDto> list, {
+    bool loading = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: DropdownButtonFormField<int?>(
+      key: const Key('property-picker'),
+      // The dropdown asserts that its value is one of its items: an id that
+      // is not in the list (or any id while the list loads) shows as null.
+      initialValue: list.any((p) => p.id == value) ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: l.capturePropertyLabel,
+        hintText: loading ? l.capturePropertyLoading : null,
+      ),
+      items: [
+        // While loading, no item: the dropdown then shows the loading hint
+        // (with an "Unlinked" item it would show that item instead).
+        if (!loading)
+          DropdownMenuItem<int?>(
+            value: null,
+            child: Text(l.capturePropertyUnlinked),
           ),
-          items: [
-            const DropdownMenuItem<int?>(value: null, child: Text('Unlinked')),
-            for (final p in list)
-              DropdownMenuItem<int?>(
-                value: p.id,
-                child: Text(p.title, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: loading ? null : onChanged,
-        ),
-      );
+        for (final p in list)
+          DropdownMenuItem<int?>(
+            value: p.id,
+            child: Text(p.title, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: loading ? null : onChanged,
+    ),
+  );
 }

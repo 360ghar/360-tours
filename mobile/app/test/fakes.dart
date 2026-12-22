@@ -21,9 +21,15 @@ class InMemoryStore extends LocalStore {
   final Map<String, StreamController<List<Map<String, dynamic>>>>
       _controllers = {};
 
+  /// Errors that reads of a collection throw, as a storage error would.
+  final Map<String, Object> readErrors = {};
+
   @override
-  Future<List<Map<String, dynamic>>> readAll(String collection) async =>
-      List.of(_data[collection] ?? const []);
+  Future<List<Map<String, dynamic>>> readAll(String collection) async {
+    final error = readErrors[collection];
+    if (error != null) throw error;
+    return List.of(_data[collection] ?? const []);
+  }
 
   @override
   Future<void> writeAll(
@@ -32,8 +38,26 @@ class InMemoryStore extends LocalStore {
     _controllers[collection]?.add(List.of(items));
   }
 
+  /// Upserts for which this returns true throw, as a failed write (or a
+  /// process kill before the write) would.
+  bool Function(String collection, Map<String, dynamic> item)? refuseUpsert;
+
+  /// Runs once at the start of the next write of a collection, before that
+  /// write reads the stored items: the write of another task (an upload
+  /// step) that lands between a caller's read and its write.
+  final Map<String, Future<void> Function()> beforeNextWrite = {};
+
+  Future<void> _beforeWrite(String collection) async {
+    final hook = beforeNextWrite.remove(collection);
+    if (hook != null) await hook();
+  }
+
   @override
   Future<void> upsert(String collection, Map<String, dynamic> item) async {
+    await _beforeWrite(collection);
+    if (refuseUpsert?.call(collection, item) ?? false) {
+      throw const FileSystemException('write refused');
+    }
     final items =
         List<Map<String, dynamic>>.from(_data[collection] ?? const []);
     final i = items.indexWhere((e) => e['id'] == item['id']);
@@ -45,8 +69,39 @@ class InMemoryStore extends LocalStore {
     await writeAll(collection, items);
   }
 
+  /// One step, as [LocalStore.update]: nothing runs between the read and
+  /// the write.
+  @override
+  Future<Map<String, dynamic>> update(
+    String collection,
+    String id,
+    Map<String, dynamic> Function(Map<String, dynamic>? current) change,
+  ) async {
+    await _beforeWrite(collection);
+    final items =
+        List<Map<String, dynamic>>.from(_data[collection] ?? const []);
+    final i = items.indexWhere((e) => e['id'] == id);
+    final written = change(i >= 0 ? items[i] : null);
+    if (refuseUpsert?.call(collection, written) ?? false) {
+      throw const FileSystemException('write refused');
+    }
+    if (i >= 0) {
+      items[i] = written;
+    } else {
+      items.add(written);
+    }
+    await writeAll(collection, items);
+    return written;
+  }
+
+  /// Deletes for which this returns true throw, as a failed write would.
+  bool Function(String collection, String id)? refuseDelete;
+
   @override
   Future<void> delete(String collection, String id) async {
+    if (refuseDelete?.call(collection, id) ?? false) {
+      throw const FileSystemException('delete refused');
+    }
     final items =
         List<Map<String, dynamic>>.from(_data[collection] ?? const []);
     items.removeWhere((e) => e['id'] == id);
@@ -80,18 +135,21 @@ class FakeAssetRepository extends LocalAssetRepository {
   FakeAssetRepository() : super(InMemoryStore());
 }
 
-/// Minimal auth repository: no session, no events. Screens under test only
-/// read `currentUser` (assetProvider skips the tick stream when null).
+/// Minimal auth repository. Screens under test only read `currentUser`
+/// (assetProvider skips the tick stream when null). [events] feeds
+/// `authStateChanges()` (no events when null); the router stays on
+/// `/splash` until the first event, so a router test passes one.
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({this.user});
+  FakeAuthRepository({this.user, this._events});
 
   AppUser? user;
+  final Stream<AppUser?>? _events;
 
   @override
   AppUser? get currentUser => user;
 
   @override
-  Stream<AppUser?> authStateChanges() => const Stream.empty();
+  Stream<AppUser?> authStateChanges() => _events ?? const Stream.empty();
 
   @override
   Future<AppUser> signInWithEmail(String email, String password) =>
@@ -107,8 +165,18 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<AppUser> signInWithGoogle() => throw UnimplementedError();
 
+  /// Number of [signOut] calls.
+  int signOutCalls = 0;
+
+  /// Thrown by [signOut] when set (after the call is counted).
+  Object? signOutError;
+
   @override
-  Future<void> signOut() async {}
+  Future<void> signOut() async {
+    signOutCalls++;
+    final error = signOutError;
+    if (error != null) throw error;
+  }
 }
 
 /// Scriptable [BackendApi]: records every call and answers with typed DTOs.
@@ -163,6 +231,26 @@ class FakeBackendApi extends BackendApi {
   Object? tourError;
   Object? sceneError;
   Object? uploadError;
+
+  /// Thrown by `deleteMyAccount` when set (after the call is recorded).
+  Object? deleteAccountError;
+
+  /// Completes `deleteMyAccount` when set; the call waits for it.
+  Completer<void>? deleteAccountGate;
+
+  @override
+  Future<void> deleteMyAccount() async {
+    calls.add('deleteMyAccount');
+    final gate = deleteAccountGate;
+    if (gate != null) await gate.future;
+    final error = deleteAccountError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> deleteTour(String tourId) async {
+    calls.add('deleteTour:$tourId');
+  }
 
   @override
   Future<TourDto> createTour({

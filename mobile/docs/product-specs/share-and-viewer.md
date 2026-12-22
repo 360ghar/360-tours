@@ -9,14 +9,33 @@
 
 ## Viewer
 
-- `ViewerScreen` loads WebView against viewer base paths (`/embed/:id`, `/view/:id`, `/view3d/:id` as used by the product). This is a live cross-app contract with `../web` (routes defined in `web/src/constants/routes.ts`) — confirmed shipped as of this monorepo merge.
+- `ViewerScreen` loads the chromeless `/embed/:id` page in a WebView. It has no other mode (the '3d' mode was removed in 2026-12, plan `ws1-m1-1-capture-ux.md` E4). The web viewer's public page is `/view/:id`: a viewer deep link for a tour that this device does not own opens it in the browser (`deepLinkBrowserUrl`). The web app keeps `/view3d/:id` as a legacy route that redirects to `/view/:id`, and a legacy `view3d` deep link opens the in-app panorama viewer (`core/deep_links.dart`). This is a live cross-app contract with `../web` (routes defined in `web/src/constants/routes.ts` and `web/src/lib/router.tsx`).
 - Canonical viewer host: `Env.viewerBase` (default `https://tours.360ghar.com`, verified live 2026-08-10). The legacy `360viewer.360ghar.com` does NOT resolve in DNS and must never be used (mobile default, web `embedCode.ts` fallback, and both `.env.example`s updated).
 - Local file or remote tour id modes depend on asset state.
-- The deployed viewer (Netlify) must ship `web/public/_redirects` (`/view/* /embed/* /view3d/* → /index.html 200`) or deep links 404 at the edge (Phase 4 finding).
+- The deployed viewer must rewrite the SPA routes (`/view/*`, `/embed/*`, and the legacy `/view3d/*`) to `/index.html` with status 200, or deep links 404 at the edge (Phase 4 finding). The Cloudflare Worker config `web/wrangler.jsonc` does this with `not_found_handling: single-page-application`.
+
+## Deep links
+
+Plan: `docs/exec-plans/active/ws7-store-readiness.md` (W1).
+
+- Link shapes (`core/deep_links.dart`). An https link can start with one `tours` segment, the prefix that the backend deep-link registry gives the tours app:
+  - `…/tours/v/{code}` and `tours360://v/{code}`: share link. Opens the asset detail page of the matching local asset.
+  - `…/tours/view/{tourId}`, `…/tours/view3d/{tourId}` and the `tours360://` forms: viewer link. Opens the in-app panorama viewer of the matching local asset.
+  - `https://api.360ghar.com/tours/create/{propertyId}` and `tours360://create/{propertyId}`: "Create 360 tour". Opens `/capture?propertyId={propertyId}`. The id `new`, no id, or an id that is not a positive integer opens `/capture` with no property. The capture flow preselects the property only when it is in the user's list (`myPropertiesProvider`); otherwise the review sheet says "This property is not in your list" and the tour stays unlinked.
+  - The links without the `tours` segment (`https://api.360ghar.com/v/{code}`) still work.
+- Rules (`core/deep_link_coordinator.dart`, `DeepLinkCoordinator`):
+  - A link that arrives while nobody is signed in, or while the session restores, waits. Only the last waiting link is kept. It runs after the router knows the user.
+  - A create link pushes `/capture` on top of the current screen. It never opens the browser. While a capture route (`/capture` or `/capture-lab`) is open, a create link does nothing: the running capture keeps its session and its property.
+  - The same link again within 2 s of its first delivery does nothing (one tap, two deliveries).
+  - A share or viewer link for a tour that this device does not own opens the web page in the system browser. A `tours/…` link is rebuilt for the browser: `view`/`view3d` → `${VIEWER_BASE}/view/{tourId}`, `v` → `${API_ROOT}/v/{code}`, anything else → `${VIEWER_BASE}`. The browser never gets a URL under `https://api.360ghar.com/tours/`, because Android sends that prefix back to this app (a loop).
+- One owner: `app_links` in `main.dart` receives every link through `uriLinkStream` only (`core/app_deep_links.dart` wires it). The stream also delivers the link that launched the app, so `main.dart` does not call `getInitialLink()`. Flutter's own deep-link routing is off (`FlutterDeepLinkingEnabled = false` in `Info.plist`, `flutter_deeplinking_enabled = false` in `AndroidManifest.xml`), so go_router does not route the same link a second time.
+- Android (`AndroidManifest.xml`, `.MainActivity`): a verified app-link filter (`autoVerify`) for `https://api.360ghar.com` with `pathPrefix="/tours/"`, and a `tours360` scheme filter. iOS: `applinks:api.360ghar.com` (`Runner.entitlements`) and the `tours360` URL scheme.
+- Verification needs backend files that this app does not own (TD-004): the AASA must list the tours app for `/tours/*`, and `assetlinks.json` must list `app.agentpilot.tours360` with the release SHA-256 fingerprint. The AASA must keep `/v/*` out of the tours app's paths, because the browser fallback for a share link is `${API_ROOT}/v/{code}`. Device checks of verified links are NOT-RUN.
 
 ## Acceptance
 
 - `flutter test test/embed_code_test.dart` green.
+- `flutter test test/deep_links_test.dart test/deep_link_coordinator_test.dart test/capture_route_test.dart test/platform_config_test.dart` green.
 - Share screen shows code after successful publish linkage.
 - Viewer opens without crashing when URL is valid; shows error state when asset missing.
 - Load timeout (45s), HTTP/resource errors, and Retry are handled (spec §11).
@@ -28,3 +47,5 @@
 - `app/lib/features/share/data/api_share_repository.dart`
 - `app/lib/features/viewer/presentation/viewer_screen.dart`
 - `app/lib/core/env.dart`
+- `app/lib/core/deep_links.dart`, `app/lib/core/deep_link_coordinator.dart`, `app/lib/core/app_deep_links.dart`
+- `app/android/app/src/main/AndroidManifest.xml`, `app/ios/Runner/Info.plist`, `app/ios/Runner/Runner.entitlements`

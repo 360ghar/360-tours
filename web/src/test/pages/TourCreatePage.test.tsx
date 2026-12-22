@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TourCreatePage } from '@/pages/tours/TourCreatePage';
 import { toursApi, uploadApi } from '@/api';
-import { DEFAULT_TOUR_SETTINGS } from '@/constants';
+import { DEFAULT_TOUR_SETTINGS, ROUTES } from '@/constants';
 import { makeScene, makeTour } from '@/test/fixtures';
 import type { Tour } from '@/types';
 
@@ -40,14 +40,14 @@ const createdTour: Tour = makeTour({
   settings: { ...DEFAULT_TOUR_SETTINGS },
 });
 
-function renderPage() {
+function renderPage(initialEntry = '/tours/create') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/tours/create']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <TourCreatePage />
       </MemoryRouter>
     </QueryClientProvider>
@@ -173,5 +173,38 @@ describe('TourCreatePage manual upload', () => {
     const [, options] = vi.mocked(uploadApi.uploadFile).mock.calls[0];
     expect(options).toMatchObject({ folderType: 'tour_original', tourId: 'tour-new' });
     expect(options).not.toHaveProperty('folder');
+  });
+});
+
+describe('TourCreatePage capture card', () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+  });
+
+  it('opens the handoff page with no property when the URL has no property_id', async () => {
+    renderPage('/tours/create');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Capture with the app' }));
+
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock).toHaveBeenCalledWith(ROUTES.TOUR_CAPTURE);
+  });
+
+  it('forwards a valid property_id to the handoff page', async () => {
+    renderPage('/tours/create?property_id=42');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Capture with the app' }));
+
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock).toHaveBeenCalledWith('/tours/capture?property_id=42');
+  });
+
+  it('drops property_id=new, because new means no property', async () => {
+    renderPage('/tours/create?property_id=new');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Capture with the app' }));
+
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock).toHaveBeenCalledWith(ROUTES.TOUR_CAPTURE);
   });
 });

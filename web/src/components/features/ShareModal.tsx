@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Copy,
   Check,
@@ -31,9 +31,9 @@ import {
   generateShareUrl,
   generateIframeCode,
   generateSocialShareLinks,
-  copyToClipboard,
   type EmbedOptions,
 } from '@/utils/embedCode';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { generateQRCodeDataURL, downloadQRCodePNG, downloadQRCodeSVG } from '@/utils/qrCode';
 import { useToast } from '@/hooks/useToast';
 
@@ -55,10 +55,8 @@ export function ShareModal({
   onTrackShare,
 }: ShareModalProps) {
   const { toast } = useToast();
-  const copiedLinkTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const copiedEmbedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const { copied: copiedLink, copy: copyLink } = useCopyFeedback();
+  const { copied: copiedEmbed, copy: copyEmbed } = useCopyFeedback();
   const [qrCode, setQrCode] = useState<{ shareUrl: string; dataUrl: string } | null>(null);
   const [qrError, setQrError] = useState<{ shareUrl: string; message: string } | null>(null);
   const [embedOptions, setEmbedOptions] = useState<EmbedOptions>({
@@ -70,14 +68,6 @@ export function ShareModal({
     enableVR: true,
     branding: true,
   });
-
-  // Cleanup timers on unmount
-  useEffect(() => {
-    return () => {
-      clearTimeout(copiedLinkTimerRef.current);
-      clearTimeout(copiedEmbedTimerRef.current);
-    };
-  }, []);
 
   const shareUrl = generateShareUrl(tourId);
   const embedCode = generateIframeCode(tourId, embedOptions);
@@ -98,7 +88,6 @@ export function ShareModal({
       });
   }, [shareUrl]);
 
-  // Generate QR code when modal opens
   useEffect(() => {
     if (!open || qrCode?.shareUrl === shareUrl) {
       return;
@@ -127,34 +116,26 @@ export function ShareModal({
   }, [open, qrCode?.shareUrl, shareUrl]);
 
   const handleCopyLink = useCallback(async () => {
-    const success = await copyToClipboard(shareUrl);
-    if (success) {
+    if (await copyLink(shareUrl)) {
       onTrackShare?.('copy_link');
-      setCopiedLink(true);
       toast('success', 'Tour link copied to clipboard.', { title: 'Link copied' });
-      clearTimeout(copiedLinkTimerRef.current);
-      copiedLinkTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
     } else {
       toast('error', 'Copy failed. Select the link and copy it manually.', {
         title: 'Could not copy link',
       });
     }
-  }, [onTrackShare, shareUrl, toast]);
+  }, [copyLink, onTrackShare, shareUrl, toast]);
 
   const handleCopyEmbed = useCallback(async () => {
-    const success = await copyToClipboard(embedCode);
-    if (success) {
+    if (await copyEmbed(embedCode)) {
       onTrackShare?.('other');
-      setCopiedEmbed(true);
       toast('success', 'Embed code copied to clipboard.', { title: 'Embed code copied' });
-      clearTimeout(copiedEmbedTimerRef.current);
-      copiedEmbedTimerRef.current = setTimeout(() => setCopiedEmbed(false), 2000);
     } else {
       toast('error', 'Copy failed. Select the embed code and copy it manually.', {
         title: 'Could not copy embed code',
       });
     }
-  }, [embedCode, onTrackShare, toast]);
+  }, [copyEmbed, embedCode, onTrackShare, toast]);
 
   const handleDownloadQR = useCallback(
     async (format: 'png' | 'svg') => {
@@ -213,7 +194,6 @@ export function ShareModal({
             </TabsTrigger>
           </TabsList>
 
-          {/* Link Tab */}
           <TabsContent value="link" className="space-y-4 mt-4">
             <div className="space-y-2">
               <Label htmlFor="share-tour-link">Share Link</Label>
@@ -239,7 +219,6 @@ export function ShareModal({
               </div>
             </div>
 
-            {/* Social Sharing Buttons */}
             <div className="space-y-2">
               <Label>Share on Social Media</Label>
               <div className="grid grid-cols-5 gap-2">
@@ -295,7 +274,6 @@ export function ShareModal({
             </div>
           </TabsContent>
 
-          {/* QR Code Tab */}
           <TabsContent value="qr" className="space-y-4 mt-4">
             <div className="flex flex-col items-center">
               <div className="bg-white p-4 rounded-lg shadow-sm border border-[var(--color-border)]">
@@ -347,9 +325,7 @@ export function ShareModal({
             </div>
           </TabsContent>
 
-          {/* Embed Tab */}
           <TabsContent value="embed" className="space-y-4 mt-4">
-            {/* Embed Options */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="embed-width">Width</Label>
@@ -382,7 +358,6 @@ export function ShareModal({
               </div>
             </div>
 
-            {/* Embed Code */}
             <div className="space-y-2">
               <Label htmlFor="share-embed-code">Embed Code</Label>
               <div className="relative">

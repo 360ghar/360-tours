@@ -87,6 +87,9 @@ class CaptureController extends Notifier<CaptureState> {
     try {
       final cameras = await availableCameras();
       if (!ref.mounted) return;
+      if (cameras.isEmpty) {
+        throw CameraException('noCamera', 'The device reports no camera');
+      }
       final back = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,
@@ -131,9 +134,7 @@ class CaptureController extends Notifier<CaptureState> {
             // Unrecoverable (frames deleted, zero progress, corrupt):
             // surface a clear message; a fresh session starts below.
             await _sessionStore!.clear();
-            state = state.copyWith(
-              resumeError: 'Unable to resume capture.\nStart a new capture.',
-            );
+            state = state.copyWith(resumeFailed: true);
           }
         }
       }
@@ -149,6 +150,7 @@ class CaptureController extends Notifier<CaptureState> {
           createdAt: DateTime.now(),
           profile: CameraProfile.fallbackWide,
           targetIndex: 0,
+          ownerId: ref.read(authRepositoryProvider).currentUser?.id,
         );
         await _persistSession();
       }
@@ -176,7 +178,7 @@ class CaptureController extends Notifier<CaptureState> {
           state.phase == CapturePhase.error) {
         state = state.copyWith(
           // Hold the spinner while a resume offer/error is pending.
-          phase: (state.resumeOffer != null || state.resumeError != null)
+          phase: (state.resumeOffer != null || state.resumeFailed)
               ? CapturePhase.initializing
               : CapturePhase.aiming,
           plan: const CaptureTargetPlanner().createPlan(
@@ -186,13 +188,20 @@ class CaptureController extends Notifier<CaptureState> {
       }
     } on CameraException catch (e) {
       if (!ref.mounted) return;
+      debugPrint('[capture] camera error ${e.code}: ${e.description}');
       state = state.copyWith(
         phase: CapturePhase.error,
-        errorMessage: e.description ?? 'Camera unavailable',
+        errorKind: CaptureErrorKind.cameraUnavailable,
+        errorDetail: e.description ?? e.code,
       );
     } catch (e) {
       if (!ref.mounted) return;
-      state = state.copyWith(phase: CapturePhase.error, errorMessage: '$e');
+      debugPrint('[capture] initialize failed: $e');
+      state = state.copyWith(
+        phase: CapturePhase.error,
+        errorKind: CaptureErrorKind.unexpected,
+        errorDetail: '$e',
+      );
     } finally {
       _initializing = false;
     }
@@ -270,6 +279,7 @@ class CaptureController extends Notifier<CaptureState> {
       createdAt: DateTime.now(),
       profile: CameraProfile.fallbackWide,
       targetIndex: 0,
+      ownerId: ref.read(authRepositoryProvider).currentUser?.id,
     );
     await _persistSession();
     _consecutiveRejects = 0;
@@ -290,8 +300,8 @@ class CaptureController extends Notifier<CaptureState> {
 
   /// Dismiss the informational "unable to resume" message.
   void dismissResumeError() {
-    if (state.resumeError == null) return;
-    state = state.copyWith(resumeError: null, phase: CapturePhase.aiming);
+    if (!state.resumeFailed) return;
+    state = state.copyWith(resumeFailed: false, phase: CapturePhase.aiming);
   }
 
   void _onOrientation(FrameOrientation o) {
@@ -344,7 +354,7 @@ class CaptureController extends Notifier<CaptureState> {
     if (state.phase != CapturePhase.aiming) return;
     // Never shoot while a resume offer is unresolved (session dir is not
     // valid yet and the user has not chosen how to proceed).
-    if (state.resumeOffer != null || state.resumeError != null) return;
+    if (state.resumeOffer != null || state.resumeFailed) return;
     _capturing = true;
     state = state.copyWith(phase: CapturePhase.shooting);
     try {
@@ -421,7 +431,7 @@ class CaptureController extends Notifier<CaptureState> {
   /// angle recorded so the completion gate can demand a retake of it.
   void skipTarget() {
     if (state.phase != CapturePhase.aiming) return;
-    if (state.resumeOffer != null || state.resumeError != null) return;
+    if (state.resumeOffer != null || state.resumeFailed) return;
     if (state.targetIndex + 1 >= state.total) {
       if (state.framePaths.length >= 4) {
         state = state.copyWith(
@@ -470,10 +480,12 @@ class CaptureController extends Notifier<CaptureState> {
 
   /// Name the scan and hand it off: save asset (or a room on an existing
   /// asset), kick stitching, enqueue upload. The persisted session is cleared
-  /// (frame files stay — they now belong to the asset).
+  /// (frame files stay — they now belong to the asset). [defaultName]
+  /// (localized by the screen) replaces an empty [name].
   Future<void> saveScan(
     String name,
     String ownerId, {
+    required String defaultName,
     String? intoAssetId,
     int? propertyId,
   }) async {
@@ -484,7 +496,7 @@ class CaptureController extends Notifier<CaptureState> {
     final preferDevice =
         ref.read(processingPreferenceProvider).value !=
         ProcessingPreference.cloudFirst;
-    final cleanName = name.trim().isEmpty ? 'Untitled room' : name.trim();
+    final cleanName = name.trim().isEmpty ? defaultName : name.trim();
     final framePaths = state.framePaths;
     final frameOrientations = state.frameOrientations;
     final outDir = _sessionDir?.path ?? _docsDir?.path ?? '.';

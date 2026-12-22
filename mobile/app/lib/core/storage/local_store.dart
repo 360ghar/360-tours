@@ -324,6 +324,29 @@ class LocalStore {
     });
   }
 
+  /// Reads the item [id] (null when none) and writes `change(item)` in one
+  /// locked step: no other write of [collection] lands between the read and
+  /// the write. [change] must not call this store. Returns the written item.
+  Future<Map<String, dynamic>> update(
+    String collection,
+    String id,
+    Map<String, dynamic> Function(Map<String, dynamic>? current) change,
+  ) async {
+    late Map<String, dynamic> written;
+    await _runLocked(collection, () async {
+      final items = List<Map<String, dynamic>>.from(await readAll(collection));
+      final i = items.indexWhere((e) => e['id'] == id);
+      written = change(i >= 0 ? items[i] : null);
+      if (i >= 0) {
+        items[i] = written;
+      } else {
+        items.add(written);
+      }
+      await _writeAllUnlocked(collection, items);
+    });
+    return written;
+  }
+
   Future<void> delete(String collection, String id) {
     return _runLocked(collection, () async {
       final items = List<Map<String, dynamic>>.from(await readAll(collection));

@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Copy,
@@ -45,9 +45,9 @@ import {
   generateIframeCode,
   generateResponsiveCode,
   generateShareUrl,
-  copyToClipboard,
   type EmbedOptions,
 } from '@/utils/embedCode';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 
 /**
  * What the panel saves: the basics plus only the viewer keys it edits. The
@@ -118,7 +118,6 @@ export function TourSettingsPanel({
   const [settings, setSettings] = useState<PanelSettings>(() => toPanelSettings(tour.settings));
   const [propertyId, setPropertyId] = useState<number | null>(tour.property_id ?? null);
 
-  // The owner's listings, read only while the dialog is open.
   const {
     data: properties,
     isLoading: isLoadingProperties,
@@ -144,17 +143,12 @@ export function TourSettingsPanel({
     branding: true,
   });
 
-  const copiedEmbedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const copiedLinkTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const shareUrl = generateShareUrl(tour.id);
+  const embedCode = generateIframeCode(tour.id, embedOptions);
+  const { copied: copiedLink, copy: copyLink } = useCopyFeedback();
+  const { copied: copiedEmbed, copy: copyEmbed } = useCopyFeedback();
 
-  // Re-sync local form state whenever the dialog opens (so Cancel truly
-  // discards edits — reopening shows the persisted values) and whenever a
-  // persisted field actually changes. Deps are the field values themselves,
-  // not the `tour` object reference: the editor store re-creates the tour
-  // object on every scenes refetch, and object-identity deps would clobber
-  // in-progress edits mid-typing.
+  // A scene refresh creates a new tour object. Depending on it would erase unsaved edits.
   useEffect(() => {
     if (!open) return;
     setTitle(tour.title);
@@ -175,13 +169,6 @@ export function TourSettingsPanel({
     }));
   }, [settings]);
 
-  useEffect(() => {
-    return () => {
-      clearTimeout(copiedEmbedTimerRef.current);
-      clearTimeout(copiedLinkTimerRef.current);
-    };
-  }, []);
-
   const canSave = title.trim().length > 0 && !isLoading;
 
   const handleSave = () => {
@@ -195,26 +182,6 @@ export function TourSettingsPanel({
       settings: { ...settings, initial_scene_id: settings.initial_scene_id ?? null },
       property_id: propertyId,
     });
-  };
-
-  const handleCopyEmbed = async () => {
-    const code = generateIframeCode(tour.id, embedOptions);
-    const success = await copyToClipboard(code);
-    if (success) {
-      setCopiedEmbed(true);
-      clearTimeout(copiedEmbedTimerRef.current);
-      copiedEmbedTimerRef.current = setTimeout(() => setCopiedEmbed(false), 2000);
-    }
-  };
-
-  const handleCopyLink = async () => {
-    const link = generateShareUrl(tour.id);
-    const success = await copyToClipboard(link);
-    if (success) {
-      setCopiedLink(true);
-      clearTimeout(copiedLinkTimerRef.current);
-      copiedLinkTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
-    }
   };
 
   const updateSettings = (updates: Partial<PanelSettings>) => {
@@ -511,11 +478,11 @@ export function TourSettingsPanel({
               <div className="space-y-2">
                 <Label>Share Link</Label>
                 <div className="flex gap-2">
-                  <Input readOnly value={generateShareUrl(tour.id)} className="font-mono text-sm" />
+                  <Input readOnly value={shareUrl} className="font-mono text-sm" />
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={handleCopyLink}
+                    onClick={() => void copyLink(shareUrl)}
                     aria-label={copiedLink ? 'Share link copied' : 'Copy share link'}
                   >
                     {copiedLink ? (
@@ -564,14 +531,14 @@ export function TourSettingsPanel({
                 <div className="relative">
                   <Textarea
                     readOnly
-                    value={generateIframeCode(tour.id, embedOptions)}
+                    value={embedCode}
                     className="font-mono text-xs min-h-[120px] resize-none"
                   />
                   <Button
                     variant="secondary"
                     size="sm"
                     className="absolute right-2 top-2"
-                    onClick={handleCopyEmbed}
+                    onClick={() => void copyEmbed(embedCode)}
                   >
                     {copiedEmbed ? (
                       <>

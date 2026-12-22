@@ -122,6 +122,52 @@ void main() {
       expect(await repo.getRooms('a1'), isEmpty);
     });
 
+    test('a merged save keeps the fields of an upload write in flight '
+        '(review R5, R6)', () async {
+      await repo.saveAsset(asset('a1'));
+      const room = Room(id: 'r1', assetId: 'a1', name: 'Kitchen');
+      await repo.saveRoom(room);
+      // The upload step writes; its file write is still in progress when
+      // the merged saves start.
+      final uploadRoom = repo.saveRoom(
+        room.copyWith(remoteSceneId: 'scene-1', status: 'ready'),
+      );
+      final uploadAsset = repo.saveAsset(
+        asset('a1').copyWith(remoteTourId: 'tour-1', remoteSceneId: 'scene-0'),
+      );
+      final merged = repo.saveRoomMerged(
+        room.copyWith(name: 'Fresh'),
+        (stored) => stored.copyWith(name: 'Kitchen 2'),
+      );
+      final mergedAsset = repo.saveAssetMerged(
+        asset('a1').copyWith(name: 'Fresh'),
+        (stored) => stored.copyWith(name: 'Hall'),
+      );
+      await Future.wait([uploadRoom, uploadAsset]);
+
+      final r = await merged;
+      expect(r.remoteSceneId, 'scene-1');
+      expect(r.name, 'Kitchen 2');
+      final stored = (await repo.getRooms('a1')).single;
+      expect(stored.remoteSceneId, 'scene-1');
+      expect(stored.status, 'ready');
+      expect(stored.name, 'Kitchen 2');
+      final a = await mergedAsset;
+      expect(a.remoteTourId, 'tour-1');
+      final storedAsset = (await repo.getAsset('a1'))!;
+      expect(storedAsset.remoteTourId, 'tour-1');
+      expect(storedAsset.remoteSceneId, 'scene-0');
+      expect(storedAsset.name, 'Hall');
+
+      // With nothing stored, the save writes the given record.
+      final fresh = await repo.saveRoomMerged(
+        const Room(id: 'r2', assetId: 'a1', name: 'New'),
+        (stored) => throw StateError('nothing is stored'),
+      );
+      expect(fresh.name, 'New');
+      expect(await repo.getRooms('a1'), hasLength(2));
+    });
+
     test('watchAssets filters by owner and sorts newest first', () async {
       await repo.saveAsset(asset('a1'));
       await repo.saveAsset(ScanAsset(

@@ -24,6 +24,32 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Deep links have one owner: app_links in main.dart. Flutter's
+                 own deep-link routing would send the same link to go_router. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false" />
+            <!-- Verified app links for the tours app's prefix of the backend
+                 deep-link registry (same host as the iOS applinks
+                 entitlement). Verification needs assetlinks.json with the
+                 release SHA-256 on the backend (TD-004). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="api.360ghar.com"
+                    android:pathPrefix="/tours/"/>
+            </intent-filter>
+            <!-- Custom-scheme fallback: tours360://create/{propertyId},
+                 tours360://view/{tourId}, tours360://v/{code}. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="tours360"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

@@ -1,7 +1,8 @@
 # AI spatial navigation (Phase 5)
 
 **Status: implemented.** Automatic Matterport-style navigation for published
-tours, triggered after publish, strictly non-fatal.
+tours, triggered after publish, strictly non-fatal. ExecPlan (completed):
+[`phase-5-ai-spatial-navigation.md`](../exec-plans/completed/phase-5-ai-spatial-navigation.md).
 
 ## What it does
 

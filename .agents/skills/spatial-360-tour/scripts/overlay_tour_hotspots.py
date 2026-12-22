@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Verify a spatial 360 tour: draw each hotspot on its flat panorama and check the graph.
+r"""Verify a spatial 360 tour: draw each hotspot on its flat panorama and check the graph.
 
-Usage:
-    python overlay_tour_hotspots.py <property_dir> [--out _overlay]
+Usage (one command, from the 360-tours repo root; check a draft in a work folder):
+    python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py <property_dir> \
+        --tour <work>/tour.json --out <work>/_overlay
 
-<property_dir> must contain equirectangular_images/ (and tour.json, unless --tour is given).
-By default it writes overlays to <property_dir>/_overlay/<scene_id>.png; pass --out to write
-elsewhere (--out is resolved relative to your current directory, or use an absolute path). Each
+<property_dir> is the seed property folder,
+../360ghar-backend/seed_data/hardcoded/properties/<id>. It must contain
+equirectangular_images/ (and tour.json, unless --tour is given). The script reads the
+panoramas from it and resolves each image_url against it. --tour selects the draft tour.json.
+Without --out, it writes overlays to <property_dir>/_overlay/<scene_id>.png, so always pass
+--out to a work folder. --out is resolved relative to your current directory, or use an
+absolute path. Each
 hotspot is drawn at its angle->pixel position so
 you can confirm pucks land on real doorways. It also prints a graph report: dangling targets,
 missing reciprocal (one-way) links, unreachable scenes, out-of-range angles, and duplicate
 hotspots. Exit code is non-zero if any hard error (dangling target / unreachable scene /
-out-of-range angle / duplicate) is found, so it doubles as a CI/grader check.
+out-of-range angle / duplicate / image_url outside the property folder or not found) is
+found, so it doubles as a CI/grader check. An image_url that leaves the property folder
+(an absolute path, "..", or a link out) is never opened.
 
 Only dependency: Pillow (`pip install Pillow`).
 
-Coordinate convention (see SKILL.md / docs/spatial-tour-sop.md):
+Coordinate convention (see SKILL.md / web/docs/spatial-tour-sop.md):
     x = ((yaw + 180) mod 360) / 360 * W      y = (90 - pitch) / 180 * H
     yaw in [-180,180] (0=center,+right), pitch in [-90,90] (0=horizon,+up)
 """
@@ -49,23 +56,45 @@ def load_tour(prop_dir, tour_path=None):
         return json.load(f)
 
 
+def resolve_image(prop_dir, rel):
+    """Return (path, error) for an image_url. The path is always under prop_dir.
+
+    image_url may be "equirectangular_images/x.webp" or just "x.webp". A URL is
+    an error, and only a bare file name falls back to equirectangular_images/,
+    so the check never draws a panorama other than the one the tour names.
+    """
+    root = os.path.realpath(prop_dir)
+
+    def inside(path):
+        return os.path.commonpath([path, root]) == root
+
+    if "://" in rel or rel.startswith("//"):
+        return None, f"image_url is a URL, not a file in the property folder ({rel})"
+    cand = os.path.realpath(os.path.join(root, rel))
+    if not inside(cand):
+        return None, f"image_url is outside the property folder ({rel})"
+    if not os.path.isfile(cand) and os.path.basename(rel) == rel:
+        cand = os.path.realpath(os.path.join(root, "equirectangular_images", rel))
+        if not inside(cand):
+            return None, f"image_url is outside the property folder ({rel})"
+    if not os.path.isfile(cand):
+        return None, f"image not found ({rel})"
+    return cand, None
+
+
 def draw_overlays(prop_dir, tour, out_dir):
-    img_root = os.path.join(prop_dir, "equirectangular_images")
+    """Return (written paths, errors)."""
     os.makedirs(out_dir, exist_ok=True)
     try:
         font = ImageFont.truetype("Arial.ttf", 22)
     except OSError:
         font = ImageFont.load_default()
 
-    written = []
+    written, errors = [], []
     for scene in tour.get("scenes", []):
-        rel = scene.get("image_url", "")
-        # image_url may be "equirectangular_images/x.webp" or just "x.webp"
-        cand = os.path.join(prop_dir, rel)
-        if not os.path.exists(cand):
-            cand = os.path.join(img_root, os.path.basename(rel))
-        if not os.path.exists(cand):
-            print(f"  ! scene {scene['id']}: image not found ({rel})")
+        cand, error = resolve_image(prop_dir, scene.get("image_url", ""))
+        if error:
+            errors.append(f"{scene['id']}: {error}")
             continue
         im = Image.open(cand).convert("RGB")
         w, h = im.size
@@ -84,7 +113,7 @@ def draw_overlays(prop_dir, tour, out_dir):
         out_path = os.path.join(out_dir, f"{scene['id']}.png")
         im.save(out_path)
         written.append(out_path)
-    return written
+    return written, errors
 
 
 def check_graph(tour):
@@ -169,10 +198,11 @@ def main():
     tour = load_tour(prop_dir, args.tour)
 
     print(f"Tour: {tour.get('title')!r}  scenes={len(tour.get('scenes', []))}")
-    written = draw_overlays(prop_dir, tour, out_dir)
+    written, image_errors = draw_overlays(prop_dir, tour, out_dir)
     print(f"Wrote {len(written)} overlay(s) to {out_dir}/")
 
     errors, warnings = check_graph(tour)
+    errors = image_errors + errors
     for w in warnings:
         print(f"  WARN  {w}")
     for e in errors:
