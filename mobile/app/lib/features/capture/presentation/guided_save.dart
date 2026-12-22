@@ -68,7 +68,8 @@ ScanAsset guidedAsset({
 /// second asset over the same session folder.
 ///
 /// - New tour ([GuidedSessionRecord.intoAssetId] null): [guidedAsset] →
-///   `saveAsset` → `enqueueUpload`.
+///   `saveAsset` → `enqueueUpload`. A retry keeps the saved asset (the
+///   screen retries with the same name and property).
 /// - Room: `Room(panoramaPath)` → `saveRoom` → `UploadQueue.enqueueRoom`.
 ///   A parent asset that no longer exists throws [StateError] before
 ///   anything is saved. A retry keeps the saved room's `remoteSceneId`,
@@ -114,17 +115,23 @@ Future<String> saveGuidedCapture({
     await queue.enqueueRoom(parent, room);
     assetId = intoAssetId;
   } else {
-    final asset = guidedAsset(
-      id: record.sessionId,
-      ownerId: ownerId,
-      name: name,
-      createdAt: now ?? DateTime.now(),
-      record: record,
-      frames: frames,
-      stitch: stitch,
-      skippedTargets: skippedTargets,
-      propertyId: propertyId,
-    );
+    // A retry keeps the asset the first save wrote, with its upload fields
+    // (`remoteTourId`, `remoteSceneId`, `status`): a finished job goes on
+    // at `publish`, which does not write them again (review PR104-R4).
+    final saved = await assets.getAsset(record.sessionId);
+    final asset =
+        saved?.copyWith(name: name) ??
+        guidedAsset(
+          id: record.sessionId,
+          ownerId: ownerId,
+          name: name,
+          createdAt: now ?? DateTime.now(),
+          record: record,
+          frames: frames,
+          stitch: stitch,
+          skippedTargets: skippedTargets,
+          propertyId: propertyId,
+        );
     await assets.saveAsset(asset);
     await assets.enqueueUpload(asset);
     assetId = asset.id;

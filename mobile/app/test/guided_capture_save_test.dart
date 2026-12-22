@@ -259,6 +259,40 @@ void main() {
     expect(await h.sessions.loadGuided(), isNull);
   });
 
+  test('a save retry after a failed record clear keeps the uploaded tour '
+      '(review R4)', () async {
+    h = GuidedHarness();
+    await h.start();
+    await captureToNaming(h);
+    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+
+    final first = await h.c.save('Hall', 'user-1', defaultName: 'Untitled');
+    expect(first, isNull);
+    expect(h.s.error, GuidedError.saveFailed);
+    // The queued upload goes on and ends: the tour and scene exist.
+    final queued = h.enqueued.single;
+    await h.assets.saveAsset(
+      queued.copyWith(
+        status: AssetStatus.ready,
+        remoteTourId: 'remote-tour-1',
+        remoteSceneId: 'scene-1',
+        shareCode: 'abc123',
+        published: true,
+      ),
+    );
+    h.store.refuseDelete = null;
+
+    final id = await h.c.save('Hall', 'user-1', defaultName: 'Untitled');
+    expect(id, queued.id);
+    final asset = (await h.assets.getAsset(queued.id))!;
+    expect(asset.remoteTourId, 'remote-tour-1');
+    expect(asset.remoteSceneId, 'scene-1');
+    expect(asset.shareCode, 'abc123');
+    expect(asset.status, AssetStatus.ready);
+    expect(h.enqueued.last.remoteSceneId, 'scene-1');
+    expect(await h.sessions.loadGuided(), isNull);
+  });
+
   test('a failed save keeps the record; the retry writes one asset', () async {
     h = GuidedHarness();
     await h.start();
