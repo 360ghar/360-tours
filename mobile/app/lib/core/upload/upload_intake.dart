@@ -264,6 +264,9 @@ extension _IntakePipeline on UploadQueue {
     final detail = await _api.getTour(id);
     if (detail.tour.id != id ||
         detail.tour.visibility != TourVisibility.unlisted ||
+        // An owner can unpublish on another device after a lost reply.
+        (detail.tour.status == TourStatus.draft &&
+            detail.tour.shortCode != null) ||
         !const {
           TourStatus.published,
           TourStatus.draft,

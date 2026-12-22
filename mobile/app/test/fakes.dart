@@ -197,6 +197,9 @@ class FakeBackendApi extends BackendApi with FakePipeline {
   final tourPropertyIds = <int?>[];
   final sceneKeys = <String?>[];
 
+  /// Unpublishing retains this code even though the tour is a draft.
+  String? draftShareCode;
+
   /// Scenes `getTour` reports (the lookup after a lost create response).
   final tourScenes = <SceneDto>[];
 
@@ -335,7 +338,7 @@ class FakeBackendApi extends BackendApi with FakePipeline {
         title: 't',
         status: TourStatus.draft,
         visibility: TourVisibility.unlisted,
-        shortCode: null,
+        shortCode: draftShareCode,
       ),
       mainSceneId: tourScenes.isEmpty ? null : tourScenes.first.id,
       scenes: List.of(tourScenes),

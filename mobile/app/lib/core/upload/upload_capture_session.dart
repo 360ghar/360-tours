@@ -265,6 +265,8 @@ extension _CaptureSession on UploadQueue {
         _validateTarget(next.job, job['tourId'], job['sceneId']);
         job
           ..['csNextJobId'] = next.job.id
+          ..['csStartedAt'] = DateTime.now().millisecondsSinceEpoch
+          ..['pollCount'] = 0
           ..['step'] = 'csFollow';
       case 'csVerify' || 'csPublish':
         return _finishCapture(job, asset);

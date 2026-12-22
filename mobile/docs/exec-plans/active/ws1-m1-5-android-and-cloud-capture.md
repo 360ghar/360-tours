@@ -47,7 +47,19 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] T8 (2026-12-22) Bilingual progress and retry cards, owner checks and the published scene viewer.
 - [x] T9 (2026-12-22) Updated the mobile references and completed locally available gates. Device and live checks remain open.
 
+- [x] 2026-12-22. Reproduce a republish after an owner unpublishes on
+  another device and a failed image retry without a polling timestamp.
+  The two queue suites passed 66 tests after the fixes.
+- [ ] Finish the open mobile review items in the Phase 1 handoff. Keep
+  this plan active until the fixes and full checks are complete.
+
 ## Surprises & Discoveries
+
+- A draft can retain its old short code after unpublish. A lost publish
+  reply must not give the phone permission to restore the link. Stop
+  gallery recovery with `VISIBILITY_CHANGED` when the draft has a code.
+  A second image retry must start a fresh polling clock. The original
+  paid stitch and the original image stay the same.
 
 - 2026-12-22, T9. Several earlier milestones still described the gallery
   button as disabled, the guided upload as held and the embed as opening

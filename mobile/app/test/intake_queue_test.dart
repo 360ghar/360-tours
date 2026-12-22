@@ -342,6 +342,23 @@ void main() {
     );
   }
 
+  test('a lost publish reply cannot undo a later unpublish', () async {
+    api.failPublishOnce = true;
+    await run();
+    expect((await job())['step'], 'publish');
+    expect((await current()).published, isFalse);
+    // The owner received a link, then unpublished on another device.
+    api.draftShareCode = 'previousCode';
+    await restart();
+    await wake();
+    await queue.retry(asset.id);
+    await queue.pump();
+    expect((await job())['errorCode'], 'VISIBILITY_CHANGED');
+    expect((await current()).published, isFalse);
+    expect(api.calls, isNot(contains('publish:tour')));
+    expect(api.sent('assembleTour'), hasLength(1));
+  });
+
   test('409 waits 30 seconds and replays assembly with one receipt', () async {
     api.assemblyError = const ApiException(
       statusCode: 409,

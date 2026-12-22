@@ -205,6 +205,9 @@ createTour → inUpload → inDerive → inFollow → inVerify
   → inAssemble → inAssembleFollow → publish → done
 ```
 
+- If the owner unpublishes on another device, the draft keeps its short
+  code. Stop before assembly or publication if this code is present.
+  An image retry starts a new polling interval for the returned job.
 - Create the approved unlisted draft and confirm each private original.
   The Stop action invalidates the current revision and runs `inCancel`.
   Reconcile writes before aborting unused transfers. Stopping keeps
