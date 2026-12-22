@@ -9,10 +9,12 @@ import '../api/backend_api.dart';
 import '../models/api_dtos.dart';
 import '../models/models.dart';
 import '../models/wire_enums.dart';
+import '../storage/guided_preview.dart';
 import '../storage/local_store.dart';
 import 'upload_progress.dart';
 import 'upload_step_rules.dart';
 
+part 'private_capture.dart';
 part 'upload_pipelines.dart';
 
 /// Outcome of advancing a single job one step.
@@ -127,6 +129,7 @@ class UploadQueue {
         .where((j) => j['assetId'] == asset.id && j['kind'] != 'room')
         .map(Map<String, dynamic>.from)
         .firstOrNull;
+    if (asset.isGuidedCapture) return _holdPreview(asset, existing);
     if (existing != null && existing['step'] != 'done') {
       if (existing['step'] == 'failed') {
         await _resumeJob(existing);
@@ -140,7 +143,7 @@ class UploadQueue {
       // failed). The tour and its main scene exist: reuse them. Never rewind
       // to presign, which uploaded the panorama and created a second scene.
       existing['sceneId'] = sceneId;
-      existing['step'] = _stepAfterDone(existing, asset);
+      existing['step'] = _stepAfterDone(existing);
       if (existing['step'] == 'uploadFrames') {
         existing['frameIndex'] = 0;
         existing['frameUrls'] = <String>[];
@@ -180,11 +183,8 @@ class UploadQueue {
 
   /// Where a finished job resumes on a retry. A job that needed the cloud
   /// stitch goes back to it: to `requestStitch` when every frame is already
-  /// uploaded, else to `uploadFrames`. Anything else only re-publishes. A
-  /// guided asset ([ScanAsset.captureLogDir]) always re-publishes, and its
-  /// job forgets the cloud stitch.
-  String _stepAfterDone(Map<String, dynamic> done, ScanAsset asset) {
-    if (asset.captureLogDir != null) done['cloudStitch'] = false;
+  /// uploaded, else to `uploadFrames`. Guided jobs never enter this path.
+  String _stepAfterDone(Map<String, dynamic> done) {
     if (done['cloudStitch'] != true) return 'publish';
     final uploaded = (done['frameUrls'] as List?)?.length ?? 0;
     final missing = done['missingFrames'] as int? ?? 0;
@@ -210,6 +210,9 @@ class UploadQueue {
         .map(Map<String, dynamic>.from)
         .firstOrNull;
 
+    if (isGuidedPreviewPath(room.panoramaPath)) {
+      return _holdPreview(asset, existing, room: room);
+    }
     // The scene already exists remotely: nothing left to upload.
     if (room.remoteSceneId != null) {
       if (existing != null && existing['step'] != 'done') {
@@ -274,6 +277,11 @@ class UploadQueue {
       // session re-holds them without burning attempts.
       final held = await _store.readAll(_collection);
       for (final j in held.where((j) => j['step'] == 'waiting-auth')) {
+        final owner = _currentOwnerId;
+        if (owner != null) {
+          final asset = await _getAsset(j['assetId'] as String);
+          if (asset == null || asset.ownerId != owner()) continue;
+        }
         final fresh = Map<String, dynamic>.from(j);
         fresh['step'] = resumeStep(fresh);
         fresh['attempts'] = 0;
@@ -293,6 +301,8 @@ class UploadQueue {
                   j['step'] != 'done' &&
                   j['step'] != 'failed' &&
                   j['step'] != 'spatialFailed' &&
+                  j['step'] != 'awaitingCaptureSession' &&
+                  j['step'] != 'awaitingPrivacyProcessing' &&
                   j['step'] != 'waiting-auth',
             )
             .map(Map<String, dynamic>.from)
@@ -329,7 +339,14 @@ class UploadQueue {
       return _Step.idle; // another account's job, or nobody is signed in
     }
     if (job['kind'] == 'room') return _advanceRoom(job, asset);
-    if (job['kind'] == 'spatial') return _advanceSpatial(job, asset);
+    if (job['kind'] == 'spatial') {
+      if (asset.hasPrivatePreview) return _Step.idle;
+      return _advanceSpatial(job, asset);
+    }
+    if (asset.isGuidedCapture) {
+      await _holdPreview(asset, job);
+      return _Step.idle;
+    }
     return _advanceAsset(job, asset);
   }
 

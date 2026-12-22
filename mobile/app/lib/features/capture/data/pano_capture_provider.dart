@@ -9,14 +9,18 @@ import '../domain/capture_mode.dart';
 final panoCaptureProvider = Provider<PanoCapture>((ref) => PanoCapture());
 
 /// What the `pano_capture` plugin can run on this phone, or null when it
-/// cannot run at all: not iOS (`defaultTargetPlatform`, so tests can
+/// cannot run at all: outside iOS or Android (`defaultTargetPlatform`, so tests can
 /// override it), or `checkCapability` failed. It never throws.
 ///
 /// `CapabilityMsg.reason` is one joined English string, so it goes to
 /// `debugPrint` only; the UI builds a localized reason per mode from the
 /// booleans.
 final captureCapabilityProvider = FutureProvider<CapabilityMsg?>((ref) async {
-  if (defaultTargetPlatform != TargetPlatform.iOS) return null;
+  if (kIsWeb ||
+      (defaultTargetPlatform != TargetPlatform.iOS &&
+          defaultTargetPlatform != TargetPlatform.android)) {
+    return null;
+  }
   final capture = ref.watch(panoCaptureProvider);
   try {
     final capability = await capture.capability();
@@ -37,7 +41,15 @@ Map<CaptureMode, List<ModeBlockReason>> modeBlocksOf(CapabilityMsg cap) => {
     mode: modeBlockReasons(
       mode,
       arkitHighRes: cap.arkitHighRes,
-      ultraWideAvailable: cap.ultraWideAvailable,
+      isIos: cap.device.platform == 'ios',
+      ultraWideAvailable:
+          cap.ultraWideAvailable &&
+          (cap.device.platform == 'ios' ||
+              (cap.device.platform == 'android' &&
+                  (cap.sensorOrientationDeg == 90 ||
+                      cap.sensorOrientationDeg == 270) &&
+                  (cap.minZoomRatio ?? 0) > 0 &&
+                  (cap.minZoomRatio ?? 1) < 1)),
       motionAvailable: cap.motionAvailable,
       osVersion: cap.device.osVersion,
     ),

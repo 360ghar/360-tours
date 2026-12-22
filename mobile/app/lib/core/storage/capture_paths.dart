@@ -40,3 +40,45 @@ String _absolute(String path) {
 
 bool _hasDotSegment(String path) =>
     path.split('/').any((s) => s == '.' || s == '..');
+
+/// A capture path can come from an older or damaged record. Never follow
+/// links from the private captures root into another folder on the device.
+bool isSafeCapturePath(String path, Directory root) {
+  if (!isUnder(path, root) || path.contains('\\') || path.contains('//')) {
+    return false;
+  }
+  try {
+    final base = _absolute(root.path);
+    var part = _absolute(path);
+    while (part != base) {
+      if (FileSystemEntity.typeSync(part, followLinks: false) ==
+          FileSystemEntityType.link) {
+        return false;
+      }
+      final parent = File(part).parent.path;
+      if (parent == part) return false;
+      part = parent;
+    }
+    return FileSystemEntity.typeSync(base, followLinks: false) !=
+        FileSystemEntityType.link;
+  } on FileSystemException {
+    return false;
+  }
+}
+
+/// Never reuse a directory left by another session, even in the same ms.
+Directory createCaptureDirectory(Directory root) {
+  root.createSync(recursive: true);
+  var timestamp = DateTime.now().millisecondsSinceEpoch;
+  while (true) {
+    final dir = Directory('${root.path}/$timestamp');
+    if (FileSystemEntity.typeSync(dir.path, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      if (!isSafeCapturePath(dir.path, root)) {
+        throw const FileSystemException('Invalid capture directory');
+      }
+      return dir..createSync();
+    }
+    timestamp++;
+  }
+}

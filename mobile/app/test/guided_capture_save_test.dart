@@ -237,7 +237,8 @@ void main() {
     await h.assets.saveAsset(parent);
     await h.start(intoAssetId: parent.id);
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
 
     final first = await h.c.save('Kitchen', 'user-1', defaultName: 'Untitled');
     expect(first, isNull);
@@ -264,7 +265,8 @@ void main() {
     h = GuidedHarness();
     await h.start();
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
 
     final first = await h.c.save('Hall', 'user-1', defaultName: 'Untitled');
     expect(first, isNull);
@@ -307,7 +309,8 @@ void main() {
     await h.assets.saveAsset(parent);
     await h.start(intoAssetId: parent.id);
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
     expect(await h.c.save('Kitchen', 'user-1', defaultName: 'U'), isNull);
     h.store.refuseDelete = null;
     final queued = (await h.assets.getRooms(parent.id)).single;
@@ -328,7 +331,8 @@ void main() {
     h = GuidedHarness();
     await h.start();
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
     expect(await h.c.save('Hall', 'user-1', defaultName: 'U'), isNull);
     h.store.refuseDelete = null;
     final queued = h.enqueued.single;

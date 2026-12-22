@@ -421,5 +421,18 @@
   "@permissionRationaleContinue": {
     "description": "Closes the rationale and opens the system permission prompt."
   },
-  "permissionRationaleNotNow": "Not now"
+  "permissionRationaleNotNow": "Not now",
+  "captureConsentTitle": "Before you capture",
+  "captureConsentRights": "I have permission to photograph this space, upload the photos and share the tour.",
+  "captureConsentUpload": "Saving may upload photos and source frames. A guided preview stays on this phone. Cloud stitching costs 5 credits per attempt, including retries you choose.",
+  "captureConsentPrivacy": "Cloud processing blurs faces and number plates by default. Standard camera uploads may publish without blur. GPS or EXIF data can make the location public.",
+  "captureConsentAccept": "I agree and want to continue",
+  "captureOwnerlessTitle": "Unfinished capture on this phone",
+  "captureOwnerlessBody": "This older capture has no account information. It cannot be opened. Remove its local files or keep them on this phone.",
+  "captureOwnerlessRemove": "Remove from this phone",
+  "captureOwnerlessKeep": "Keep files",
+  "captureOwnerlessError": "Could not check the files on this phone. Try again.",
+  "capturePrivatePreview": "Private preview saved on this phone",
+  "captureCameraInterrupted": "The camera stopped. Your saved photos are safe.",
+  "capturePrivacyPending": "Sharing is paused until the guided rooms pass privacy processing."
 }

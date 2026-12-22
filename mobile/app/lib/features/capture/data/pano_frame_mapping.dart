@@ -30,6 +30,7 @@ CameraIntrinsics intrinsicsFromMsg(IntrinsicsMsg k) => CameraIntrinsics(
   fy: k.fy,
   cx: k.cx,
   cy: k.cy,
+  sensorOrientationDeg: k.sensorOrientationDeg,
   width: k.width,
   height: k.height,
 );

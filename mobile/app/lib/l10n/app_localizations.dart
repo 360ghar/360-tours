@@ -964,6 +964,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not now'**
   String get permissionRationaleNotNow;
+
+  /// No description provided for @captureConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you capture'**
+  String get captureConsentTitle;
+
+  /// No description provided for @captureConsentRights.
+  ///
+  /// In en, this message translates to:
+  /// **'I have permission to photograph this space, upload the photos and share the tour.'**
+  String get captureConsentRights;
+
+  /// No description provided for @captureConsentUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving may upload photos and source frames. A guided preview stays on this phone. Cloud stitching costs 5 credits per attempt, including retries you choose.'**
+  String get captureConsentUpload;
+
+  /// No description provided for @captureConsentPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud processing blurs faces and number plates by default. Standard camera uploads may publish without blur. GPS or EXIF data can make the location public.'**
+  String get captureConsentPrivacy;
+
+  /// No description provided for @captureConsentAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree and want to continue'**
+  String get captureConsentAccept;
+
+  /// No description provided for @captureOwnerlessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfinished capture on this phone'**
+  String get captureOwnerlessTitle;
+
+  /// No description provided for @captureOwnerlessBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This older capture has no account information. It cannot be opened. Remove its local files or keep them on this phone.'**
+  String get captureOwnerlessBody;
+
+  /// No description provided for @captureOwnerlessRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from this phone'**
+  String get captureOwnerlessRemove;
+
+  /// No description provided for @captureOwnerlessKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep files'**
+  String get captureOwnerlessKeep;
+
+  /// No description provided for @captureOwnerlessError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check the files on this phone. Try again.'**
+  String get captureOwnerlessError;
+
+  /// No description provided for @capturePrivatePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Private preview saved on this phone'**
+  String get capturePrivatePreview;
+
+  /// No description provided for @captureCameraInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera stopped. Your saved photos are safe.'**
+  String get captureCameraInterrupted;
+
+  /// No description provided for @capturePrivacyPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing is paused until the guided rooms pass privacy processing.'**
+  String get capturePrivacyPending;
 }
 
 class _AppLocalizationsDelegate

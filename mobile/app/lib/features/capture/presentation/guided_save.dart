@@ -96,11 +96,14 @@ Future<String> saveGuidedCapture({
   int? propertyId,
   DateTime? now,
 }) async {
+  if (ownerId.isEmpty || record.ownerId != ownerId) {
+    throw StateError('Capture owner changed');
+  }
   final intoAssetId = record.intoAssetId;
   final String assetId;
   if (intoAssetId != null) {
     final parent = await assets.getAsset(intoAssetId);
-    if (parent == null) {
+    if (parent == null || parent.ownerId != ownerId) {
       throw StateError('guided save: asset $intoAssetId does not exist');
     }
     // A retry merges into the room the first save wrote, in one step: its
@@ -113,7 +116,12 @@ Future<String> saveGuidedCapture({
         name: name,
         panoramaPath: stitch.panoramaPath,
       ),
-      (saved) => saved.copyWith(name: name, panoramaPath: stitch.panoramaPath),
+      (saved) {
+        if (saved.assetId != intoAssetId) {
+          throw StateError('Room parent changed');
+        }
+        return saved.copyWith(name: name, panoramaPath: stitch.panoramaPath);
+      },
     );
     await queue.enqueueRoom(parent, room);
     assetId = intoAssetId;
@@ -134,7 +142,13 @@ Future<String> saveGuidedCapture({
         skippedTargets: skippedTargets,
         propertyId: propertyId,
       ),
-      (saved) => saved.copyWith(name: name),
+      (saved) {
+        if (saved.ownerId != ownerId ||
+            saved.captureLogDir != record.sessionDir) {
+          throw StateError('Capture changed');
+        }
+        return saved.copyWith(name: name);
+      },
     );
     await assets.enqueueUpload(asset);
     assetId = asset.id;

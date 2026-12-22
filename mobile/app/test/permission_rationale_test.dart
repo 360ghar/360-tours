@@ -3,11 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:tours360/core/permissions/permission_rationale.dart';
+import 'package:tours360/core/providers.dart';
 import 'package:tours360/features/capture/presentation/capture_entry_screen.dart';
 import 'package:tours360/features/capture/presentation/capture_screen.dart';
 import 'package:tours360/l10n/app_localizations.dart';
 
+import 'fakes.dart';
 import 'support/capture_entry_overrides.dart';
+import 'support/guided_capture_harness.dart';
 import 'support/l10n_app.dart';
 
 /// Answers [status] and [request] from fields; records each request.
@@ -152,6 +155,9 @@ void main() {
         locale: const Locale('en'),
         overrides: [
           ...f.overrides,
+          authRepositoryProvider.overrideWithValue(
+            FakeAuthRepository(user: harnessUser),
+          ),
           permissionGateProvider.overrideWithValue(gate),
         ],
         home: const CaptureEntryScreen(),
@@ -164,6 +170,8 @@ void main() {
       }
     }
 
+    await frames();
+    await tester.tap(find.byKey(const Key('capture-consent-accept')));
     await frames();
 
     expect(find.byType(CaptureScreen), findsOneWidget);

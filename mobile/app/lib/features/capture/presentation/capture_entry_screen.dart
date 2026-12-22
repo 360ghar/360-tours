@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +6,7 @@ import '../data/capture_mode_store.dart';
 import '../data/capture_providers.dart';
 import '../data/pano_capture_provider.dart';
 import '../domain/capture_mode.dart';
+import 'capture_access.dart';
 import 'capture_screen.dart';
 import 'guided_capture_controller.dart';
 import 'guided_capture_screen.dart';
@@ -18,7 +17,7 @@ import 'widgets/mode_picker_sheet.dart';
 ///
 /// Opens the legacy [CaptureScreen] when the kill switch
 /// (`guidedCaptureEnabledProvider`) is off, when the plugin capability is
-/// unknown (null also covers "not iOS"), or when neither mode can run.
+/// unknown, or when neither mode can run.
 /// Otherwise the guided flow: a stored guided session first (resume or
 /// discard), then the mode rule. The stored mode, when it can run, opens
 /// [GuidedCaptureScreen] with a "Change" chip; with no stored mode, or a
@@ -31,6 +30,17 @@ class CaptureEntryScreen extends ConsumerWidget {
   final String? assetId;
 
   /// Property to preselect for a new tour.
+  final int? propertyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CaptureAccess(
+    child: _CaptureChoice(assetId: assetId, propertyId: propertyId),
+  );
+}
+
+class _CaptureChoice extends ConsumerWidget {
+  const _CaptureChoice({this.assetId, this.propertyId});
+  final String? assetId;
   final int? propertyId;
 
   @override
@@ -49,6 +59,9 @@ class CaptureEntryScreen extends ConsumerWidget {
             if (cap == null) return legacy;
             final blocks = modeBlocksOf(cap);
             if (blocks.values.every((r) => r.isNotEmpty)) return legacy;
+            if (cap.device.platform == 'android') {
+              blocks.removeWhere((_, reasons) => reasons.isNotEmpty);
+            }
             return _GuidedEntry(
               blocks: blocks,
               assetId: assetId,
@@ -151,7 +164,6 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
       _generation++;
       _step = _Step.capture;
     });
-    unawaited(_c.resume());
   }
 
   Future<void> _showResumeFailed() async {

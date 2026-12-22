@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
+import '../../../core/storage/guided_preview.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../assets/presentation/asset_providers.dart';
 import '../domain/embed_code.dart';
@@ -32,7 +33,7 @@ class ShareScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final assetAsync = ref.watch(assetProvider(assetId));
     final asset = assetAsync.value;
-    if (asset == null || asset.remoteTourId == null) {
+    if (asset == null || asset.remoteTourId == null || asset.hasPrivatePreview) {
       // While the asset is still loading, show a spinner instead of flashing
       // the "Not uploaded yet" message for a frame.
       if (assetAsync.isLoading) {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../api/backend_api.dart';
 import '../models/models.dart';
+import '../storage/guided_preview.dart';
 import '../storage/local_store.dart';
 import 'upload_queue.dart';
 
@@ -78,6 +79,11 @@ Future<void> sweepStuckUploads({
         .where((j) => j['assetId'] == asset.id && j['kind'] != 'room')
         .firstOrNull;
 
+    if (asset.hasPrivatePreview) {
+      byId[asset.id]=asset;
+      if (job?['step'] != 'awaitingCaptureSession') await queue.enqueue(asset);
+      continue;
+    }
     if (asset.remoteTourId != null && asset.remoteSceneId == null) {
       var sceneId = job?['sceneId'] as String?;
       if (sceneId == null && (job == null || job['step'] == 'done')) {
@@ -119,6 +125,12 @@ Future<void> sweepStuckUploads({
     try {
       room = Room.fromJson(raw);
     } on Object {
+      continue;
+    }
+    if (isGuidedPreviewPath(room.panoramaPath) && room.remoteSceneId == null) {
+      if (!jobs.any((j)=>j['id']=='room-${room.id}' && j['step']=='awaitingCaptureSession')) {
+        await queue.enqueueRoom(asset,room);
+      }
       continue;
     }
     if (room.remoteSceneId != null || room.status == 'failed') continue;

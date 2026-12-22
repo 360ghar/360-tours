@@ -104,7 +104,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 if (_error != null && _error!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(_error!,
-                      style: const TextStyle(color: AppColors.danger)),
+                      style: const TextStyle(color: AppColors.dangerStrong)),
                 ],
                 const SizedBox(height: 16),
                 SizedBox(

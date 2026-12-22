@@ -21,6 +21,32 @@ void main() {
   final target = logDirection(0, 0);
   final p = PreviewProjector(k: _k, viewSize: _phone);
 
+  test('sensor 270 rotates the portrait projection and the edge arrows', () {
+    final other = PreviewProjector(
+      k: _k,
+      viewSize: _phone,
+      sensorOrientationDeg: 270,
+    );
+    final pose = portraitHoldQuat(0, 0);
+    final turned = portraitHoldQuat(0, 0, rollDeg: 180);
+    for (final dir in [logDirection(9, 12), logDirection(-7, -2)]) {
+      final normal = p.project(dir, pose)!;
+      final reversed = other.project(dir, pose)!;
+      expect(reversed.dx, closeTo(_phone.width - normal.dx, 1e-6));
+      expect(reversed.dy, closeTo(_phone.height - normal.dy, 1e-6));
+      expect((other.project(dir, turned)! - normal).distance, lessThan(1e-6));
+      final arrow = p.screenDirection(dir, pose)!;
+      expect(
+        (other.screenDirection(dir, pose)! + arrow).distance,
+        lessThan(1e-6),
+      );
+      expect(
+        (other.screenDirection(dir, turned)! - arrow).distance,
+        lessThan(1e-6),
+      );
+    }
+  });
+
   test('on target: the dot is at the view centre', () {
     final dot = p.project(target, portraitHoldQuat(0, 0))!;
     expect(dot.dx, closeTo(195, 1e-6));

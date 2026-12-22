@@ -19,7 +19,7 @@ const Object _keep = Object();
 
 class CaptureLabState {
   final CapabilityMsg? capability;
-  final CaptureLabMode mode;
+  final CaptureLabMode? mode;
   final bool tripodReference;
   final CaptureLabPhase phase;
   final List<CaptureTarget> targets;
@@ -39,7 +39,7 @@ class CaptureLabState {
 
   const CaptureLabState({
     this.capability,
-    this.mode = CaptureLabMode.arkitMain,
+    this.mode,
     this.tripodReference = false,
     this.phase = CaptureLabPhase.idle,
     this.targets = const [],
@@ -76,10 +76,17 @@ class CaptureLabState {
   String? unavailableReason(CaptureLabMode m) {
     final cap = capability;
     if (cap == null) return 'checking the device';
+    final android = cap.device.platform == 'android';
     final ok = switch (m) {
-      CaptureLabMode.arkitMain => cap.arkitHighRes,
+      CaptureLabMode.arkitMain => !android && cap.arkitHighRes,
       CaptureLabMode.motionUltrawide =>
-        cap.ultraWideAvailable && cap.motionAvailable,
+        cap.ultraWideAvailable &&
+            cap.motionAvailable &&
+            (!android ||
+                ((cap.minZoomRatio ?? 0) > 0 &&
+                    (cap.minZoomRatio ?? 1) < 1 &&
+                    (cap.sensorOrientationDeg == 90 ||
+                        cap.sensorOrientationDeg == 270))),
     };
     if (ok) return null;
     // The native reason joins the reasons of every mode ("; "): keep only

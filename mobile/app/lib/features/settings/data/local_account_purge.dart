@@ -54,12 +54,13 @@ class LocalAccountPurge {
   Future<void> purge(String ownerId) async {
     final setAside = (files: <String>[], folders: <String>[]);
     await _step('assets', () => _deleteAssets(ownerId, setAside));
-    final sessions = CaptureSessionStore(_store);
+    final sessions = CaptureSessionStore(_store).forOwner(ownerId);
     // Read after (a): the records that remain own their files. Null when
     // the read failed: then no file can be shown to be unowned.
     Set<String>? referenced;
     await _step('references', () async {
-      referenced = await referencedCapturePaths(_store);
+      referenced = await referencedCapturePaths(_store)
+        ..addAll(await sessions.heldPaths(excludingOwner: ownerId));
     });
     await _step(
       'set-aside files',
@@ -170,9 +171,7 @@ class LocalAccountPurge {
   ) async {
     if (setAside.files.isEmpty && setAside.folders.isEmpty) return;
     if (referenced == null || hasSetAsideCollections(_root.parent)) return;
-    final held = {...referenced, ...await sessions.legacyFramePaths()};
-    final guided = await sessions.guidedSessionDir();
-    if (guided != null) held.add(guided);
+    final held = {...referenced, ...await sessions.heldPaths()};
     final root = _root.absolute.path;
     bool owned(String path) {
       final p = File(path).absolute.path;
@@ -218,7 +217,7 @@ class LocalAccountPurge {
     // save and the session clear): then only the session record goes.
     if (session != null &&
         referenced != null &&
-        !session.frames.any((f) => referenced.contains(f.path)) &&
+        !session.frames.any((f) => isFolderOwned(File(f.path).parent.path, referenced)) &&
         !hasSetAsideCollections(_root.parent)) {
       CaptureSessionStore.deleteFrameFiles(session, capturesRoot: _root.path);
     }
@@ -238,7 +237,7 @@ class LocalAccountPurge {
     final dir = await sessions.guidedSessionDir();
     if (dir != null &&
         referenced != null &&
-        isDirectChildOf(dir, _root) &&
+        isDirectChildOf(dir, _root) && isSafeCapturePath(dir,_root) &&
         !isFolderOwned(dir, referenced) &&
         !hasSetAsideCollections(_root.parent)) {
       try {

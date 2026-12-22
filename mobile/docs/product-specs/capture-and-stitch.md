@@ -6,24 +6,25 @@ User captures a room with the phone camera under guided targets, producing a 2:1
 
 There are two capture flows behind one route:
 
-- **Guided capture** (iOS, tours v2 WS1 M1.1–M1.2, ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`): the `pano_capture` plugin, a live camera preview, world-fixed target dots, an automatic shutter, an on-device preview stitch with a re-shoot offer. Device behaviour is NOT-RUN: no device has run this flow yet.
-- **Legacy capture** (**Smart Capture V2**, `CaptureScreen`): the `camera` package, adaptive targets, quality gating, single-target retake, crash-safe session recovery and the stitch ladder. Android, and iPhones where no guided mode can run, use it.
+- **Guided capture** (iOS and Android, WS1 M1.5): the `pano_capture` plugin, a live camera preview, world-fixed target dots, an automatic shutter, an on-device preview stitch with a re-shoot offer. Device behaviour is NOT-RUN: no device has run this flow yet.
+- **Legacy capture** (**Smart Capture V2**, `CaptureScreen`): the `camera` package, adaptive targets, quality gating, single-target retake, crash-safe session recovery and the stitch ladder. Phones with no runnable guided mode use it.
 
 ## Entry: `/capture`
 
 1. Navigate to `/capture?assetId=&propertyId=` (a full-screen page). `assetId` adds a room to an existing tour. `propertyId` (an integer; any other value is ignored) preselects a property for a new tour. The "Create 360 tour" deep link opens this route (`share-and-viewer.md`).
-2. `CaptureEntryScreen` opens the legacy `CaptureScreen` when one of these is true:
+2. Ask before capture. Explain photo rights, frame uploads, blur, credit use and public location from GPS or EXIF. An older record with no owner can be kept or explicitly removed. It cannot be opened.
+3. `CaptureEntryScreen` opens the legacy `CaptureScreen` when one of these is true:
    - the kill switch is off (`GUIDED_CAPTURE=false`; read only through `guidedCaptureEnabledProvider`, default `Env.guidedCapture`, which is `true`);
-   - `captureCapabilityProvider` is null (not iOS, or the capability check failed);
+   - `captureCapabilityProvider` is null (outside iOS and Android, or the capability check failed);
    - neither mode can run on this phone (`modeBlockReasons` is not empty for both modes).
-3. Else the guided flow starts. A stored unfinished guided session comes first (see "Recovery"). Then the mode rule.
+4. Otherwise the guided flow starts. A stored unfinished guided session comes first (see "Recovery"). Then the mode rule.
 
 ## Capture modes (no default)
 
 - **Precise** (mode A): main lens with ARKit world tracking, iOS 16+. More photos, and a pivot check that the phone stays in one spot.
-- **Quick** (mode B): ultra-wide lens with the CoreMotion attitude. Fewer photos, no pivot check.
+- **Quick** (mode B): ultra-wide lens with CoreMotion on iOS or the Android game rotation vector. Android needs a verified ultra-wide zoom below 1, a 90° or 270° sensor and camera permission. Fewer photos, no pivot check.
 - The capture mode is a user choice. No mode is the default, and the picker shows no preselection and no "recommended" label. The default-mode decision is the M5 device gate in `ws1-m1-0-capture-spike.md`, which has not run.
-- First run: `ModePickerSheet` shows both modes with a one-line explanation each. A mode that cannot run is disabled and shows its reason in the app language (`ModeBlockReason`: needs iOS 16, ARKit high resolution not available, no ultra-wide camera, no motion sensors). When only one mode can run, the picker still shows; the user taps the mode. The app never picks a mode.
+- On first use, the Android picker shows runnable modes only. The iOS picker also shows blocked modes and explains why. Even when just one mode can run, wait for the user to tap it.
 - Later runs: the last tapped mode (`CaptureModeStore`, key `capture_mode_last`) starts at once, with a "Change" chip before the first photo. "Change" discards the empty session and shows the picker. When the stored mode cannot run now, the picker shows again. Only a tap in the picker writes the stored mode.
 
 ## Guided flow
@@ -37,7 +38,7 @@ There are two capture flows behind one route:
 7. Each photo has a preview JPEG next to it. The quality gate reads only the preview. A rejected photo is deleted and the same target stays; after 3 rejections in a row the photo is accepted with a low-quality flag. `session.json` (capture log v1) is written after each accepted photo.
 8. Nadir: before the floor photo a "Floor photo" card asks the user to take one step back and to hold the phone over the capture point. "Ready" arms the shutter.
 9. Finish (all targets, or at least 4 photos): "Checking your photos…" runs the preview stitch (see below). The results show the covered percent, the number of weak photos (a gap or no overlap), the number of skipped photos, and "Re-shoot N photos" with "Use anyway" (or "Continue" when nothing needs a re-shoot). A photo that only the residual flags is advice: the text says it "may not line up exactly", "Continue" is the main action and "Re-shoot N photos" is optional. When a weak or skipped photo is also in the list, "Re-shoot" stays the main action and re-shoots the advice photos too. The report scrolls; the actions stay at the bottom. A re-shoot runs in the same plugin session and replaces the old files.
-10. The review sheet (`CaptureReviewSheet`) asks for a name and, for a new tour, a property. A new tour is saved as a `ScanAsset` with status `stitching` and `captureLogDir`, then queued for upload (presign → scene → publish). A room is saved into its tour and queued with `enqueueRoom`. A guided asset never gets the legacy cloud stitch (`RELIABILITY.md`).
+10. Name the tour or room in the review sheet. A new tour can also name a property. Keep the local guided preview private. Enqueue a held job for capture-session upload. The legacy pipeline cannot send, publish or share that preview.
 11. All guided text is in English and Hindi (ARB files). The controllers hold enums only.
 
 ## On-device preview stitch (M1.2)
@@ -48,7 +49,8 @@ There are two capture flows behind one route:
 
 ## Recovery (guided)
 
-- A guided session keeps a progress record (`CaptureSessionStore`, id `active_guided`) next to its own folder. On the next `/capture`, a record with accepted photos gives a Resume / Discard offer. Resume starts the stored mode (never another mode) and shows a "Line up again" card: the user points at the spot of a stored photo, holds still and taps Continue; new poses are then mapped into the first session's world. A broken record shows "cannot resume" and is cleared.
+- A guided session keeps a progress record (`CaptureSessionStore`, key `active_guided:<owner>` or the matching earlier device-wide record) next to its own folder. On the next `/capture`, the current owner can resume or discard a record with accepted photos. The app checks the folder before reading the log. Resume starts the stored mode (never another mode) and shows a "Line up again" card: the user points at the spot of a stored photo, holds still and taps Continue; new poses are then mapped into the first session's world. A broken record shows "cannot resume" and is cleared.
+- A terminal camera failure shows Retry. Allow an in-flight exposure to finish before stopping. Re-anchor when saved photos exist.
 - When the app goes to the background while the camera runs, the capture pauses ("Capture paused") and continues with the same re-anchor step. Details: `RELIABILITY.md`, "Guided capture recovery".
 
 ## Legacy flow

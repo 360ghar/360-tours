@@ -84,11 +84,9 @@ Future<void> sweepOrphanedCaptures({
   if (hasSetAsideCollections(root)) return;
   final referenced = await referencedCapturePaths(store);
   final sessions = CaptureSessionStore(store);
-  final guided = await sessions.guidedSessionDir();
-  if (guided != null) referenced.add(guided);
-  referenced.addAll(await sessions.legacyFramePaths());
+  referenced.addAll(await sessions.heldPaths());
   final now = DateTime.now();
-  await for (final entry in captures.list()) {
+  await for (final entry in captures.list(followLinks: false)) {
     if (entry is! Directory) continue;
     try {
       // Session dirs are named with their creation epoch-ms, which is more

@@ -87,7 +87,152 @@ void main() {
 
   tearDown(() => h.dispose());
 
+  Future<void> loseSession() async {
+    h.feed.addError(
+      PlatformException(code: PanoCaptureException.captureFailed),
+    );
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  for (final orientation in [90, 270]) {
+    test(
+      'Android $orientation handles loss on open, restart, and re-anchor',
+      () async {
+        h = GuidedHarness(
+          mode: CaptureMode.quick,
+          capability: fakeAndroidCapability(orientation),
+          intrinsics: smallUltraWideK()..sensorOrientationDeg = orientation,
+        );
+        await h.start();
+        await loseSession();
+        await h.c.lifecycleDone;
+        expect(h.s.phase, GuidedPhase.suspended);
+        expect(h.api.running, isFalse);
+        await h.c.resume();
+        expect(h.s.phase, GuidedPhase.aiming);
+        await h.holdOn(h.s.currentTarget!);
+        expect(h.s.frames, hasLength(1));
+        await loseSession();
+        await h.c.lifecycleDone;
+        expect(h.s.phase, GuidedPhase.suspended);
+        expect(h.api.running, isFalse);
+        await h.c.resume();
+        expect(h.s.phase, GuidedPhase.reanchor);
+        await loseSession();
+        await h.c.lifecycleDone;
+        expect(h.s.phase, GuidedPhase.suspended);
+        await h.relaunch();
+        expect(h.s.resumeOffer, isNotNull);
+        h.yawOffsetDeg += worldTurnDeg;
+        await h.c.resume();
+        expect(h.s.phase, GuidedPhase.reanchor);
+        await loseSession();
+        await h.c.lifecycleDone;
+        expect(h.s.phase, GuidedPhase.suspended);
+        await h.c.resume();
+        await holdOnStoredFrame(h);
+        expect(h.c.confirmReanchor(), isTrue);
+        expect(h.s.targetIndex, 1);
+        await h.wobble();
+        await h.holdOn(h.s.currentTarget!);
+        expect(h.s.frames, hasLength(2));
+        for (final config in h.api.started) {
+          expect(config.poseSource, PoseSourceMsg.gameRotationVector);
+        }
+      },
+    );
+  }
+
+  test(
+    'terminal pose failure waits for an in-flight shutter before stop',
+    () async {
+      final gate = Completer<FrameQuality>();
+      var checking = false;
+      h = GuidedHarness(
+        evaluate: (_) {
+          checking = true;
+          return gate.future;
+        },
+      );
+      await h.start();
+      final t = h.s.currentTarget!;
+      for (var i = 0; i < 40 && !checking; i++) {
+        h.feed.add(h.poseAt(t.yawDeg, t.pitchDeg));
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(checking, isTrue);
+      await loseSession();
+      expect(h.s.phase, GuidedPhase.suspended);
+      expect(h.api.running, isTrue);
+      final restarting = h.c.resume();
+      gate.complete(goodQuality);
+      await restarting;
+      await h.settle();
+      expect(h.s.frames, hasLength(1));
+      expect(h.s.phase, GuidedPhase.reanchor);
+      expect(h.api.stopCalls, 1);
+    },
+  );
+
   group('launch check', () {
+    test(
+      'a second account cannot see or replace an interrupted session',
+      () async {
+        h = GuidedHarness();
+        await startAndShoot(h, 1);
+        final saved = h.s.sessionDir!;
+        h.auth.user = const AppUser(id: 'other', email: 'other@example.com');
+        await h.relaunch();
+        expect(h.s.resumeOffer, isNull);
+        await h.start();
+        expect(h.s.phase, GuidedPhase.aiming);
+        expect(h.s.sessionDir, isNot(saved));
+        await h.c.discard();
+        expect(File('$saved/session.json').existsSync(), isTrue);
+        h.auth.user = harnessUser;
+        await h.relaunch();
+        expect(h.s.resumeOffer?.record.sessionDir, saved);
+      },
+    );
+
+    test(
+      'an ownerless interrupted session is never offered or overwritten',
+      () async {
+        h = GuidedHarness();
+        await startAndShoot(h, 1);
+        final dir = h.s.sessionDir!;
+        final old = (await h.store.readAll('capture_sessions')).single;
+        await h.store.writeAll('capture_sessions', [
+          {...old, 'id': 'active_guided'}..remove('ownerId'),
+        ]);
+        await h.relaunch();
+        expect(h.s.resumeOffer, isNull);
+        await h.start();
+        await h.c.discard();
+        expect(File('$dir/session.json').existsSync(), isTrue);
+        expect(
+          (await h.store.readAll('capture_sessions')).single['sessionDir'],
+          dir,
+        );
+      },
+    );
+
+    test(
+      'account change between offer and resume or discard never grants access',
+      () async {
+        h = GuidedHarness();
+        await startAndShoot(h, 1);
+        final saved = h.s.sessionDir!;
+        await h.relaunch();
+        h.auth.user = const AppUser(id: 'other', email: 'other@example.com');
+        await h.c.resume();
+        expect(h.api.running, isFalse);
+        await h.c.discard();
+        expect(File('$saved/session.json').existsSync(), isTrue);
+        expect(await h.store.readAll('capture_sessions'), hasLength(1));
+      },
+    );
+
     test('no record: no offer, no error', () async {
       h = GuidedHarness();
       await h.c.resumeCheck;
@@ -137,6 +282,7 @@ void main() {
       await h.c.resumeCheck;
       await h.store.upsert('capture_sessions', {
         'id': 'active_guided',
+        'ownerId': harnessUser.id,
         'mode': 'precise',
         'plan': 'not a plan',
       });
@@ -282,7 +428,7 @@ void main() {
         })!,
       );
       await h.relaunch();
-      expect(h.s.error, isNull);
+      expect(h.s.error, GuidedError.resumeUnavailable);
       expect(await h.sessions.loadGuided(), isNull);
       expect(outside.existsSync(), isTrue);
     });
@@ -538,8 +684,9 @@ void main() {
         })!,
       );
       await h.relaunch();
-      expect(h.s.resumeOffer!.record.sessionDir, outside);
-      expect(h.s.resumeOffer!.record.sessionId, isNot(record.sessionId));
+      expect(moved.sessionId, isNot(record.sessionId));
+      expect(h.s.resumeOffer, isNull);
+      expect(h.s.error, GuidedError.resumeUnavailable);
       await h.c.discard();
       expect(Directory(outside).existsSync(), isTrue);
       expect(await h.sessions.loadGuided(), isNull);

@@ -27,7 +27,7 @@ String modeBlockReasonText(AppLocalizations l, ModeBlockReason reason) =>
       ModeBlockReason.noMotionSensors => l.modeBlockNoMotionSensors,
     };
 
-/// The capture mode choice: both options, each with a one-line
+/// The capture mode choice: available options, each with a one-line
 /// explanation, no preselection and no "recommended" label. A mode that
 /// cannot run is disabled and shows its reasons. Only a tap on an enabled
 /// option calls [onPick]; the caller saves the mode. When one mode can run,
@@ -73,10 +73,10 @@ class ModePickerSheet extends StatelessWidget {
                 style: const TextStyle(fontSize: 14, color: AppColors.inkDim),
               ),
               const SizedBox(height: 16),
-              for (final mode in CaptureMode.values) ...[
+              for (final mode in blocks.keys) ...[
                 _ModeOption(
                   mode: mode,
-                  reasons: blocks[mode] ?? const [],
+                  reasons: blocks[mode]!,
                   onTap: () => onPick(mode),
                 ),
                 const SizedBox(height: 10),
@@ -147,7 +147,7 @@ class _ModeOption extends StatelessWidget {
                           modeBlockReasonText(l, reason),
                           style: const TextStyle(
                             fontSize: 13,
-                            color: AppColors.danger,
+                            color: AppColors.dangerStrong,
                           ),
                         ),
                       ),

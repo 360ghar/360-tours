@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/features/capture/domain/capture_mode.dart';
 import 'package:tours360/features/capture/domain/pivot_monitor.dart';
+import 'package:tours360/features/capture/domain/pose_conversion.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_screen.dart';
 import 'package:tours360/features/capture/presentation/widgets/capture_review_sheet.dart';
@@ -32,6 +33,17 @@ String statusText(WidgetTester tester) =>
 
 void main() {
   late GuidedHarness h;
+
+  test('pivot arrows follow both Android preview rotations', () {
+    Offset arrow(int rotation) => PivotRing(
+      state: PivotState.warn,
+      backDirection: const [0, 1, 0],
+      cameraPose: Quat.identity,
+      sensorOrientationDeg: rotation,
+    ).arrow!;
+    expect(arrow(90), const Offset(1, 0));
+    expect(arrow(270), const Offset(-1, 0));
+  });
 
   /// Runs harness work with real I/O, then pumps a frame.
   Future<void> act(WidgetTester tester, Future<void> Function() work) async {
@@ -99,6 +111,28 @@ void main() {
     }
     expect(h.s.frames, hasLength(4));
   }
+
+  testWidgets(
+    'terminal camera failure offers Retry and resumes with re-anchor',
+    (tester) async {
+      await startHarness(tester);
+      await pumpScreen(tester);
+      await act(tester, () => h.holdOn(h.s.currentTarget!));
+      h.feed.addError(
+        PlatformException(code: PanoCaptureException.captureFailed),
+      );
+      await pumpUntil(
+        tester,
+        () => h.s.phase == GuidedPhase.suspended && !h.api.running,
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(h.s.frames, hasLength(1));
+      await tester.tap(find.text('Retry'));
+      await pumpUntil(tester, () => h.s.phase == GuidedPhase.reanchor);
+      expect(find.text('Line up again'), findsOneWidget);
+      expect(h.api.started, hasLength(2));
+    },
+  );
 
   testWidgets('dots stay on the room: they move against the turn; an edge '
       'arrow points to a target off screen', (tester) async {

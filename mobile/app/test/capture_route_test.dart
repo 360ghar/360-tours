@@ -93,6 +93,14 @@ void main() {
   /// async work has settled). Nothing starts: no plugin session, no legacy
   /// screen, no permission request.
   Future<CaptureEntryScreen> entry(WidgetTester tester) async {
+    final consent = find.byKey(const Key('capture-consent-accept'));
+    await pumpUntil(
+      tester,
+      () =>
+          consent.evaluate().isNotEmpty ||
+          find.byType(ModePickerSheet).evaluate().isNotEmpty,
+    );
+    if (consent.evaluate().isNotEmpty) await tester.tap(consent);
     await pumpUntil(
       tester,
       () => find.byType(ModePickerSheet).evaluate().isNotEmpty,

@@ -123,11 +123,11 @@ class SettingsScreen extends ConsumerWidget {
               ),
               leading: const Icon(
                 Icons.person_remove_outlined,
-                color: AppColors.danger,
+                color: AppColors.dangerStrong,
               ),
               title: Text(
                 l.accountDeleteTitle,
-                style: const TextStyle(color: AppColors.danger),
+                style: const TextStyle(color: AppColors.dangerStrong),
               ),
               subtitle: Text(
                 l.accountDeleteSubtitle,

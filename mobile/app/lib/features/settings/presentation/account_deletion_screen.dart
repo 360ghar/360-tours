@@ -102,7 +102,7 @@ class AccountDeletionScreen extends ConsumerWidget {
           ),
           TextButton(
             key: const Key('account-delete-confirm'),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            style: TextButton.styleFrom(foregroundColor: AppColors.dangerStrong),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(l.accountDeleteConfirmAction),
           ),
@@ -155,7 +155,7 @@ class _ErrorCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(message, style: const TextStyle(color: AppColors.danger)),
+        Text(message, style: const TextStyle(color: AppColors.dangerStrong)),
         const SizedBox(height: 6),
         Text(kept, style: const TextStyle(color: AppColors.inkDim)),
       ],

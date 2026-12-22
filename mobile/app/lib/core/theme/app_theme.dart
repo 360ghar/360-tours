@@ -36,7 +36,7 @@ abstract final class AppTheme {
       secondary: AppColors.accentDim,
       onSurface: AppColors.ink,
       onSurfaceVariant: AppColors.inkDim,
-      error: AppColors.danger,
+      error: AppColors.dangerStrong,
       outline: Color(0xFFE4E0D8),
     );
 

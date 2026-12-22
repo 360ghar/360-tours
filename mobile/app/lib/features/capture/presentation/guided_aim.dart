@@ -53,7 +53,8 @@ class AimReading {
 /// ([aligned]) before anything else reads it, so [yawOriginRawDeg], the
 /// pivot anchor and `session.json` stay in that one world.
 class GuidedAim {
-  GuidedAim({required this.hasPosition});
+  GuidedAim({required this.hasPosition, this.sensorOrientationDeg});
+  final int? sensorOrientationDeg;
 
   /// The pose source reports a position (Precise): the pivot check runs.
   final bool hasPosition;
@@ -114,7 +115,9 @@ class GuidedAim {
   }) {
     final t = pose.timestampS;
     clockOriginS ??= t;
-    final raw = aligned(logQuatOf(pose));
+    final raw = aligned(
+      logQuatOf(pose, sensorOrientationDeg: sensorOrientationDeg),
+    );
     if (yawOriginRawDeg == null) {
       final yp = yawPitchFromLogPose(raw);
       if (yp.pitchDeg.abs() < kYawOriginMaxPitchDeg) {

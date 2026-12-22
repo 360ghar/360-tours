@@ -58,13 +58,6 @@ extension _Pipelines on UploadQueue {
         }
         if (stepsBeforeScene.contains(job['step'])) job['step'] = 'publish';
       }
-      // A guided asset never gets the pose-less cloud stitch. A stored job
-      // of an older build can wait at a cloud-stitch step: publish again,
-      // which ends the job without the stitch.
-      if (asset.captureLogDir != null &&
-          (job['step'] == 'uploadFrames' || job['step'] == 'requestStitch')) {
-        job['step'] = 'publish';
-      }
       final ranUploadStep = await _advanceUpload(
         job,
         assetId: asset.id,
@@ -109,6 +102,14 @@ extension _Pipelines on UploadQueue {
           );
           job['step'] = 'publish';
         case 'publish':
+          final rooms = await _getRooms?.call(asset.id);
+          if (rooms != null && containsGuidedRoom(rooms)) {
+            job['step']='awaitingPrivacyProcessing';
+            await _saveProgress(job);
+            return _Step.idle;
+          }
+          final owner = _currentOwnerId;
+          if (owner != null && owner() != asset.ownerId) return _Step.idle;
           final tour = await _api.publishTour(job['tourId'] as String);
           // A guided asset never gets the cloud stitch, even when an older
           // job says so.
@@ -298,21 +299,22 @@ extension _Pipelines on UploadQueue {
     final getRooms = _getRooms;
     final saveRoom = _saveRoom;
     final tourId = asset.remoteTourId;
-    if (getRooms == null || saveRoom == null || tourId == null) {
-      // Tour not created yet — wait for the asset job to finish first.
-      return _Step.idle;
-    }
-    // The server orders scenes by creation (the client sends no order_index),
-    // so the main scene must be created before any room scene.
-    if (asset.remoteSceneId == null && await _mainSceneInFlight(asset.id)) {
-      return _Step.idle;
-    }
+    if (getRooms == null || saveRoom == null) return _Step.idle;
     final rooms = await getRooms(asset.id);
     final room = rooms.where((r) => r.id == job['roomId']).firstOrNull;
     if (room == null) {
       job['step'] = 'done';
       await _store.upsert(UploadQueue._collection, job);
       return _Step.progressed;
+    }
+    if (isGuidedPreviewPath(room.panoramaPath)) {
+      await _holdPreview(asset, job, room:room);
+      return _Step.idle;
+    }
+    if (tourId == null) return _Step.idle;
+    // The main scene must be created before any room scene.
+    if (asset.remoteSceneId == null && await _mainSceneInFlight(asset.id)) {
+      return _Step.idle;
     }
     // The room may be deleted while a step awaits the network; saving the
     // earlier snapshot afterwards would bring it back.

@@ -266,7 +266,7 @@ class _HotspotEditorScreenState extends ConsumerState<HotspotEditorScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete',
-                style: TextStyle(color: AppColors.danger)),
+                style: TextStyle(color: AppColors.dangerStrong)),
           ),
         ],
       ),
@@ -491,7 +491,7 @@ class _HotspotListPanel extends StatelessWidget {
                         IconButton(
                           tooltip: 'Delete hotspot',
                           icon: const Icon(Icons.delete_outline,
-                              size: 18, color: AppColors.danger),
+                              size: 18, color: AppColors.dangerStrong),
                           onPressed:
                               busy ? null : () => onDelete(h),
                         ),

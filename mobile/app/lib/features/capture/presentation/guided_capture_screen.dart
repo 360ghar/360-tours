@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/permissions/permission_rationale.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/capture_mode.dart';
@@ -91,7 +92,21 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
       );
     }
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startIfIdle());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _c.requestAndroidCamera = () async =>
+          mounted &&
+          await requestCameraWithRationale(
+            context,
+            ref.read(permissionGateProvider),
+          ) &&
+          mounted;
+      if (widget.resumed) {
+        unawaited(_c.resume());
+      } else {
+        _startIfIdle();
+      }
+    });
   }
 
   @override
@@ -171,6 +186,12 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
         onSave: _save,
       ),
       GuidedPhase.error => _error(l, s),
+      GuidedPhase.suspended when s.error == GuidedError.cameraFailed =>
+        GuidedMessage(
+          message: l.captureCameraInterrupted,
+          actionLabel: l.captureRetry,
+          onAction: _c.resume,
+        ),
       GuidedPhase.aiming ||
       GuidedPhase.shooting ||
       GuidedPhase.reanchor ||
@@ -291,6 +312,7 @@ class _CameraView extends ConsumerWidget {
         if (mode.hasPosition && !reanchor)
           Center(
             child: PivotRing(
+              sensorOrientationDeg: k?.sensorOrientationDeg ?? 90,
               state: s.pivotState,
               backDirection: s.pivotBackDirection,
               cameraPose: pose,

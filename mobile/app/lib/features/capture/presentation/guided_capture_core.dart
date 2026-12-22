@@ -1,16 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pano_capture/pano_capture.dart';
 
-import '../../../core/providers.dart';
 import '../data/capture_providers.dart';
-import '../data/pano_capture_provider.dart';
 import '../domain/auto_shutter.dart';
-import '../domain/capture_mode.dart';
 import 'guided_capture_state.dart';
 import 'guided_run.dart';
+import 'guided_session_core.dart';
 
 /// The shooting part of the guided capture on the `pano_capture` plugin
 /// (ExecPlan `ws1-m1-1-capture-ux.md`, C1): session start, auto-shutter,
@@ -21,17 +18,7 @@ import 'guided_run.dart';
 /// `GuidedCaptureController` (`guided_capture_controller.dart`) extends it
 /// with the save, the recovery and the app lifecycle (C2). The split keeps
 /// both files under the size limit; the `@protected` members are the seam.
-abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
-  /// The running session. A field, because `onDispose` may not read `ref`.
-  @protected
-  GuidedRun? run;
-
-  /// The app is in the background (`AppLifecycleState.paused`). A session
-  /// that finishes its start then stops at once and waits in
-  /// [GuidedPhase.suspended].
-  @protected
-  bool appInBackground = false;
-
+abstract class GuidedCaptureCore extends GuidedSessionCore {
   bool _busy = false;
   bool _finishAfterShot = false;
   Completer<void>? _shot;
@@ -49,89 +36,6 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
     _settleS = ref.read(guidedFirstShotSettleProvider);
     ref.onDispose(() => run?.dispose());
     return const GuidedCaptureState();
-  }
-
-  /// Runs before [start]; false stops it (a stored session waits).
-  @protected
-  Future<bool> mayStart() async => true;
-
-  /// True when [cap] is known and [mode] can run with it.
-  @protected
-  bool canRun(CaptureMode mode, CapabilityMsg? cap) =>
-      cap != null &&
-      modeBlockReasons(
-        mode,
-        arkitHighRes: cap.arkitHighRes,
-        ultraWideAvailable: cap.ultraWideAvailable,
-        motionAvailable: cap.motionAvailable,
-        osVersion: cap.device.osVersion,
-      ).isEmpty;
-
-  /// Starts a session in [mode] in a new `<captures>/<epochMs>/` folder.
-  /// [intoAssetId] makes the capture a new room of that asset. A mode the
-  /// phone cannot run gives [GuidedError.modeUnavailable]; no other mode
-  /// is tried.
-  Future<void> start(
-    CaptureMode mode, {
-    String? intoAssetId,
-    int? propertyId,
-  }) async {
-    if (!await mayStart() || !ref.mounted) return;
-    final phase = state.phase;
-    final restart = phase == GuidedPhase.error && run == null;
-    if (phase != GuidedPhase.idle && !restart) return;
-    state = GuidedCaptureState(
-      phase: GuidedPhase.starting,
-      mode: mode,
-      resumeChecked: true,
-    );
-    final capture = ref.read(panoCaptureProvider);
-    final root = ref.read(capturesRootProvider);
-    final store = ref.read(captureSessionStoreProvider);
-    final cap = await ref.read(captureCapabilityProvider.future);
-    if (!ref.mounted) return;
-    if (!canRun(mode, cap)) {
-      state = state.copyWith(
-        phase: GuidedPhase.error,
-        error: GuidedError.modeUnavailable,
-      );
-      return;
-    }
-    try {
-      final opened = await GuidedRun.open(
-        capture: capture,
-        store: store,
-        root: root,
-        mode: mode,
-        capability: cap!,
-        onPose: onPose,
-        intoAssetId: intoAssetId,
-        propertyId: propertyId,
-        ownerId: ref.read(authRepositoryProvider).currentUser?.id,
-      );
-      if (!ref.mounted) {
-        opened.dispose();
-        return;
-      }
-      run = opened;
-      final away = appInBackground;
-      state = state.copyWith(
-        phase: away ? GuidedPhase.suspended : GuidedPhase.aiming,
-        sessionDir: opened.sessionDir,
-        plan: opened.plan,
-        intrinsics: opened.k,
-        coverage: opened.coverage,
-      );
-      if (away) {
-        await opened.stop();
-      } else {
-        onTargetChanged();
-      }
-    } on Object catch (e) {
-      debugPrint('guided capture: start failed: $e');
-      if (!ref.mounted) return;
-      state = state.copyWith(phase: GuidedPhase.error, error: guidedErrorOf(e));
-    }
   }
 
   /// Skips the current target (for example, furniture in the way).
@@ -216,7 +120,7 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
   }
 
   /// One plugin pose: aim, pivot, shutter and the live prompt.
-  @protected
+  @override
   void onPose(PoseMsg pose) {
     final run = this.run;
     final phase = state.phase;
@@ -327,7 +231,7 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
   /// After a shot or a skip: re-arm, and move to the next open target. An
   /// empty queue finishes (enough frames) or opens the skipped targets
   /// again.
-  @protected
+  @override
   void onTargetChanged() {
     final run = this.run!;
     run.aim.rearm();
@@ -388,12 +292,3 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
     }
   }
 }
-
-/// The [GuidedError] of a failed plugin start.
-GuidedError guidedErrorOf(Object e) => switch (e) {
-  PanoCaptureException(code: PanoCaptureException.permissionDenied) =>
-    GuidedError.permissionDenied,
-  PanoCaptureException(code: PanoCaptureException.unsupported) =>
-    GuidedError.modeUnavailable,
-  _ => GuidedError.cameraFailed,
-};

@@ -95,10 +95,16 @@ Future<GuidedResumeCheck> checkGuidedResume({
     return const GuidedResumeCheck(unavailable: true);
   }
   if (record == null) return GuidedResumeCheck.none;
-  final referenced = await referencedCapturePaths(store);
+  final referenced = await referencedCapturePaths(store)
+    ..addAll(await sessions.otherSessionPaths(guided: true));
   if (isFolderOwned(record.sessionDir, referenced)) {
     await sessions.clearGuided();
     return GuidedResumeCheck.none;
+  }
+  if (!isDirectChildOf(record.sessionDir, capturesRoot) ||
+      !isSafeCapturePath(record.sessionDir, capturesRoot)) {
+    await sessions.clearGuided();
+    return const GuidedResumeCheck(unavailable: true);
   }
   final log = _resumableLog(record);
   if (record.frameByTarget.isEmpty && (log == null || log.frames.isEmpty)) {
@@ -124,7 +130,8 @@ Future<GuidedResumeCheck> checkGuidedResume({
 CaptureLog? _resumableLog(GuidedSessionRecord r) {
   if (r.yawOriginRawDeg == null) return null;
   final json = File('${r.sessionDir}/session.json');
-  if (!json.existsSync()) return null;
+  final root = Directory(r.sessionDir);
+  if (!isSafeCapturePath(json.path, root) || !json.existsSync()) return null;
   final bytes = json.readAsBytesSync();
   final CaptureLog log;
   try {
@@ -147,7 +154,9 @@ CaptureLog? _resumableLog(GuidedSessionRecord r) {
     // re-anchor maps the new session onto them.
     if (r.mode.hasPosition && f.pose.position == null) return null;
     if (f.file != CaptureLogFrame.fileForIndex(f.index)) return null;
-    if (!File('${r.sessionDir}/${f.file}').existsSync() ||
+    if (!isSafeCapturePath('${r.sessionDir}/${f.file}', root) ||
+        !isSafeCapturePath(previewPathOf(r.sessionDir, f.index), root) ||
+        !File('${r.sessionDir}/${f.file}').existsSync() ||
         !File(previewPathOf(r.sessionDir, f.index)).existsSync()) {
       return null;
     }
@@ -195,7 +204,9 @@ bool deleteUnownedSessionFolder(
   Directory root,
   Set<String> referenced,
 ) {
-  if (!isDirectChildOf(dir, root) || isFolderOwned(dir, referenced)) {
+  if (!isDirectChildOf(dir, root) ||
+      !isSafeCapturePath(dir, root) ||
+      isFolderOwned(dir, referenced)) {
     return false;
   }
   if (hasSetAsideCollections(root.parent)) return false;
@@ -218,7 +229,8 @@ Future<void> discardGuidedSession(
   required LocalStore store,
   required Directory capturesRoot,
 }) async {
-  final referenced = await referencedCapturePaths(store);
+  final referenced = await referencedCapturePaths(store)
+    ..addAll(await sessions.otherSessionPaths(guided: true));
   deleteUnownedSessionFolder(record.sessionDir, capturesRoot, referenced);
   await sessions.clearGuided();
 }
@@ -227,6 +239,8 @@ Future<void> discardGuidedSession(
 /// window of positions and the latest pose, all in the new session's own
 /// world.
 class GuidedReanchor {
+  GuidedReanchor({this.sensorOrientationDeg});
+  final int? sensorOrientationDeg;
   final AimTracker _rate = AimTracker();
   final PivotMonitor _window = PivotMonitor();
   Quat? _latest;
@@ -243,7 +257,7 @@ class GuidedReanchor {
   }
 
   void add(PoseMsg pose) {
-    final q = logQuatOf(pose);
+    final q = logQuatOf(pose, sensorOrientationDeg: sensorOrientationDeg);
     _latest = q;
     _latestT = pose.timestampS;
     _tracking = pose.trackingQuality;

@@ -4,13 +4,13 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
-import '../../../core/storage/local_store.dart';
+import '../../../core/storage/capture_paths.dart';
 import '../../settings/domain/processing_preference.dart';
+import '../data/capture_providers.dart';
 import '../data/capture_session_store.dart';
 import '../domain/capture_session.dart';
 import '../domain/capture_targets.dart';
@@ -39,7 +39,8 @@ class CaptureController extends Notifier<CaptureState> {
   Directory? _sessionDir;
   CaptureSession? _session;
   CaptureSessionStore? _sessionStore;
-  Directory? _docsDir;
+  Directory get _root => ref.read(capturesRootProvider);
+  String? get _owner => ref.read(authRepositoryProvider).currentUser?.id;
   bool _capturing = false;
   bool _cameraPaused = false;
   bool _initializing = false;
@@ -106,12 +107,11 @@ class CaptureController extends Notifier<CaptureState> {
         'preview=${camera!.value.previewSize}',
       );
 
-      if (_sessionStore == null) {
-        final docs = await getApplicationDocumentsDirectory();
-        if (!ref.mounted) return;
-        _docsDir = docs;
-        _sessionStore = CaptureSessionStore(LocalStore(docs));
+      final owner = _owner;
+      if (owner == null || (_session != null && _session!.ownerId != owner)) {
+        throw StateError('Capture owner changed');
       }
+      _sessionStore ??= ref.read(captureSessionStoreProvider).forOwner(owner);
 
       // A fresh controller offers to resume an interrupted session; a
       // controller that already has one (lifecycle re-init) skips this.
@@ -119,7 +119,10 @@ class CaptureController extends Notifier<CaptureState> {
         final stored = await _sessionStore!.load();
         if (!ref.mounted) return;
         if (stored != null) {
-          if (CaptureSessionStore.framesIntact(stored) &&
+          if (await _sessionStore!.canUseLegacyFrames(stored, _root) &&
+              ref.mounted &&
+              owner == _owner &&
+              CaptureSessionStore.framesIntact(stored) &&
               stored.targetIndex > 0) {
             _session = stored;
             state = state.copyWith(
@@ -140,10 +143,7 @@ class CaptureController extends Notifier<CaptureState> {
       }
 
       if (_session == null && _sessionDir == null) {
-        _sessionDir = Directory(
-          '${_docsDir!.path}/captures/${DateTime.now().millisecondsSinceEpoch}',
-        );
-        await _sessionDir!.create(recursive: true);
+        _sessionDir = createCaptureDirectory(_root);
         if (!ref.mounted) return;
         _session = CaptureSession(
           id: const Uuid().v4(),
@@ -210,19 +210,16 @@ class CaptureController extends Notifier<CaptureState> {
   /// Resume an interrupted session offered at screen entry.
   Future<void> resumeSession() async {
     final session = _session;
-    if (session == null) return;
+    if (session == null || session.ownerId != _owner) return;
     final plan = const CaptureTargetPlanner().createPlan(session.profile);
     _planFor(session, plan);
     if (session.frames.isNotEmpty) {
       final dir = File(session.frames.first.path).parent;
       _sessionDir = Directory(dir.path);
-    } else if (_sessionDir == null) {
+    } else {
       // Skip-only session (no frames yet): nothing to reuse — create a fresh
       // session directory so captureFrame never sees a null dir.
-      _sessionDir = Directory(
-        '${_docsDir!.path}/captures/${DateTime.now().millisecondsSinceEpoch}',
-      );
-      await _sessionDir!.create(recursive: true);
+      _sessionDir ??= createCaptureDirectory(_root);
     }
     await _persistSession();
   }
@@ -263,17 +260,16 @@ class CaptureController extends Notifier<CaptureState> {
   Future<void> discardSession() async {
     final session = _session;
     if (session != null) {
-      CaptureSessionStore.deleteFrameFiles(
-        session,
-        capturesRoot: '${_docsDir!.path}/captures',
-      );
+      if (session.ownerId != _owner) return;
+      final root = _root;
+      if (await _sessionStore!.canUseLegacyFrames(session, root)) {
+        CaptureSessionStore.deleteFrameFiles(session, capturesRoot: root.path);
+      }
       await _sessionStore?.clear();
     }
     _session = null;
-    _sessionDir = Directory(
-      '${_docsDir!.path}/captures/${DateTime.now().millisecondsSinceEpoch}',
-    );
-    await _sessionDir!.create(recursive: true);
+    if (!ref.mounted) return;
+    _sessionDir = createCaptureDirectory(_root);
     _session = CaptureSession(
       id: const Uuid().v4(),
       createdAt: DateTime.now(),
@@ -499,7 +495,16 @@ class CaptureController extends Notifier<CaptureState> {
     final cleanName = name.trim().isEmpty ? defaultName : name.trim();
     final framePaths = state.framePaths;
     final frameOrientations = state.frameOrientations;
-    final outDir = _sessionDir?.path ?? _docsDir?.path ?? '.';
+    if (ownerId != _owner ||
+        _session?.ownerId != ownerId ||
+        _sessionDir == null) {
+      throw StateError('Capture owner changed');
+    }
+    if (intoAssetId != null &&
+        (await assets.getAsset(intoAssetId))?.ownerId != ownerId) {
+      throw StateError('Room parent changed');
+    }
+    final outDir = _sessionDir!.path;
 
     // The frames now belong to the asset: drop the session RECORD (the
     // files themselves stay on disk).

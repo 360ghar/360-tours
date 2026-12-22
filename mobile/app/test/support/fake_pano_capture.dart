@@ -34,6 +34,20 @@ IntrinsicsMsg fakeMainIntrinsics() => IntrinsicsMsg(
   height: 3024,
 );
 
+CapabilityMsg fakeAndroidCapability(int orientation) => CapabilityMsg(
+  arkitHighRes: false,
+  ultraWideAvailable: true,
+  motionAvailable: true,
+  sensorOrientationDeg: orientation,
+  minZoomRatio: 0.5,
+  device: DeviceMsg(
+    platform: 'android',
+    model: 'synthetic',
+    osVersion: '15',
+    appVersion: '1.0.0+1',
+  ),
+);
+
 CapabilityMsg fakeCapability({
   bool arkitHighRes = true,
   bool ultraWideAvailable = true,

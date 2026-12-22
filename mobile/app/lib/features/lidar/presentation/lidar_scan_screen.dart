@@ -167,7 +167,7 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                     if (_error != null)
                       Text(_error!,
                           style:
-                              const TextStyle(color: AppColors.danger)),
+                              const TextStyle(color: AppColors.dangerStrong)),
                     if (_measurements.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Expanded(

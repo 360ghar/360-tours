@@ -35,9 +35,10 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 
 - [x] (2026-12-21) Plan written (this file).
 - [x] T1 (2026-12-22) Android CameraX plugin, pose source, preview,
-  Pigeon update and Flutter 3.50.4 migration. The full APK needs another
-  run after the machine has room. See Outcomes.
-- [ ] T2 Dart Android integration (pose conversion, capability, mode blocks, Android picker, projector, camera permission).
+  Pigeon update and Flutter 3.50.4 migration. The full APK retry passed.
+- [x] T2 (2026-12-22) Android Quick integration, permission and
+  consent, private previews, recovery on camera interruption, owner-scoped
+  capture records and AA error text.
 - [ ] T3 Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
 - [ ] T4 Gallery pick and local panorama check (no upload yet).
 - [ ] T5 E3 sync, DTOs, `BackendApi` P1 calls, R2 transfer (needs backend).
@@ -47,6 +48,19 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T2. P0 could publish the local guided preview at several
+  steps, including a retry after a completed upload. An old mixed tour can
+  also contain a private room. Keep the standard-camera pipeline for
+  ordinary tours with consent. Hold mixed tours before publication and
+  guard the separate share-link path. Until T6 and T7 introduce default
+  blur before publication, tell users that standard-camera uploads can
+  publish without blur.
+- 2026-12-22, T2. A session could offer a folder outside the private
+  captures root. Validate the folder before reading its log. Use owner keys
+  for new records. Never open records with missing or blank owner IDs.
+  The explicit removal action checks other sessions and saved assets and
+  rejects links out of the captures tree.
 
 - 2026-12-22, T1. The Flutter 3.50.4 analyzer reported 48 deprecated
   Material imports and a deprecated generated delegate. The new plugin tests
@@ -79,6 +93,13 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T2. Hold guided uploads at `awaitingCaptureSession`
+  until T6. Block queued legacy steps and direct sharing of unpublished
+  previews. Keep old remote IDs and outstanding stitch job IDs for
+  reconciliation. Do not upload the local stitch, republish it, or erase
+  the source frames. An already sent legacy request may still complete
+  remotely. No live service was queried or changed in these checks.
 
 - 2026-12-22, T1. Use Flutter 3.50.4 and the official `material_ui`
   1.14.0. Regenerate the localizations and the three Pigeon outputs.
@@ -199,14 +220,25 @@ These changes apply to the task list and tests below.
 
 ## Outcomes & Retrospective
 
+- T2, 2026-12-22. Android Quick at 90° and 270° reached the preview
+  stitch in a synthetic replay and recorded `game_rotation_vector`.
+  The app suite passed 898 tests with three skips. Subsequent focused
+  runs passed 35 widget tests and 16 lab tests, including three more cases
+  for the stored Quick mode, pivot direction and lab camera loss. The
+  plugin passed ten tests. Do not infer a device result from the replays.
+  Both iOS builds and physical camera tests remain NOT-RUN.
+
 - T1, 2026-12-22. Both analyzers, lockfile checks, binding regeneration,
   docs and architecture passed. The architecture check still has eight
   existing size warnings. App tests passed 858 with three performance
   skips. Plugin tests passed 10. The JVM ran eight CameraMath tests with
   no failures or skips. The full gate failed at `:app:mergeDebugNativeLibs`
   when the shared disk filled and Gradle could no longer make transform
-  directories. Keep the APK check open and rerun it with more space.
-  Flutter also warns about future minimums for AGP and Kotlin. The two
+  directories. The full APK retry passed during T2 with more space.
+  `apksigner verify --verbose` found one v2 signer. `unzip -l` showed
+  Flutter and OpenCV libraries for arm64-v8a, armeabi-v7a and x86_64.
+  The offline Kotlin check passed. Flutter warns about future minimums
+  for AGP and Kotlin. The two
   iOS builds and device checks are NOT-RUN. No Mac or phone here.
 
 ## Context and Orientation

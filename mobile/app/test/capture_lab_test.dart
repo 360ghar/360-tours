@@ -62,6 +62,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     expect(h.s.phase, CaptureLabPhase.running);
     expect(h.api.config!.lens, LensMsg.wide);
@@ -90,9 +91,9 @@ void main() {
     expect(File(h.s.zipPath!).existsSync(), isTrue);
 
     final sessionDir = Directory(h.api.config!.outputDir);
-    final log =
-        jsonDecode(File('${sessionDir.path}/session.json').readAsStringSync())
-            as Map<String, Object?>;
+    final log = jsonDecode(
+      File('${sessionDir.path}/session.json').readAsStringSync(),
+    ) as Map<String, Object?>;
     expect(log['schema'], 'tours360.capture-log/1');
     expect(log['mode'], 'arkit_main');
     expect((log['device'] as Map)['model'], 'iPhone16,1');
@@ -107,10 +108,33 @@ void main() {
     expect([for (final f in frames) f['timestamp_s']], [2.0, 4.0, 6.0]);
   });
 
+  test(
+    'a terminal pose error stops the lab but preserves a manual export',
+    () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.c.loadCapability();
+      h.c.selectMode(CaptureLabMode.arkitMain);
+      await h.c.start();
+      await h.c.capture();
+      h.feed.addError(
+        PlatformException(code: PanoCaptureException.captureFailed),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(h.api.running, isFalse);
+      expect(h.s.phase, CaptureLabPhase.done);
+      expect(h.s.frameCount, 1);
+      expect(h.shared, isEmpty);
+      await h.c.retryExport();
+      expect(h.shared, hasLength(1));
+    },
+  );
+
   test('without pose events the first frame starts the clock', () async {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     for (var i = 0; i < 3; i++) {
       await h.c.capture();
@@ -126,6 +150,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     await h.c.capture();
     await h.c.finish();
@@ -137,6 +162,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     await h.c.capture();
     final dir = h.api.config!.outputDir;
@@ -162,6 +188,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     await h.c.capture();
     final discarded = Directory(h.api.config!.outputDir);
@@ -184,6 +211,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     await h.c.capture();
     final dir = Directory(h.api.config!.outputDir);
@@ -216,6 +244,7 @@ void main() {
           'no rear ultra-wide camera',
     );
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     expect(
       h.s.unavailableReason(CaptureLabMode.arkitMain),
       'ARKit high-resolution capture needs iOS 16',
@@ -230,6 +259,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     // Pitched down 80 deg about camera +x: yaw is ill-conditioned here.
     final down = (-80 / 2) * 3.141592653589793 / 180;
@@ -244,11 +274,47 @@ void main() {
     expect(h.s.yawDeg, closeTo(0, 1e-9));
   });
 
-  test('without ARKit the lab defaults to mode B', () async {
+  for (final rotation in [90, 270]) {
+    test(
+      'Android $rotation lab records the game rotation vector after a tap',
+      () async {
+        final h = _Harness(arkit: false);
+        addTearDown(h.dispose);
+        h.api.capability = fakeAndroidCapability(rotation);
+        h.api.intrinsics.sensorOrientationDeg = rotation;
+        await h.c.loadCapability();
+        expect(h.s.mode, isNull);
+        expect(h.s.unavailableReason(CaptureLabMode.arkitMain), isNotNull);
+        await h.c.start();
+        expect(h.api.started, isEmpty);
+        h.c.selectMode(CaptureLabMode.motionUltrawide);
+        await h.c.start(requestAndroidCamera: () async => true);
+        expect(h.api.config!.poseSource, PoseSourceMsg.gameRotationVector);
+        final pose = fakeArkitPose(1, qw: math.sqrt(0.5), qx: math.sqrt(0.5))
+          ..frame = PoseFrameMsg.androidDevice;
+        await h.feed.play([pose]);
+        expect(h.s.yawDeg, closeTo(0, 1e-9));
+        expect(h.s.pitchDeg, closeTo(0, 1e-9));
+        h.api.framePose = (_) => pose;
+        await h.c.capture();
+        await h.c.finish();
+        final log = jsonDecode(
+          File('${h.api.config!.outputDir}/session.json').readAsStringSync(),
+        );
+        expect(
+          log['frames'][0]['pose']['tracking_backend'],
+          'game_rotation_vector',
+        );
+      },
+    );
+  }
+
+  test('without ARKit the lab still waits for a tap', () async {
     final h = _Harness(arkit: false);
     addTearDown(h.dispose);
     await h.c.loadCapability();
-    expect(h.s.mode, CaptureLabMode.motionUltrawide);
+    expect(h.s.mode, isNull);
+    h.c.selectMode(CaptureLabMode.motionUltrawide);
     expect(h.s.unavailableReason(CaptureLabMode.arkitMain), contains('iOS 16'));
     await h.c.start();
     expect(h.api.config!.lens, LensMsg.ultraWide);
@@ -259,13 +325,13 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     h.c.setTripodReference(true);
     await h.c.start();
     await h.c.capture();
     await h.c.finish();
-    final json = File(
-      '${h.api.config!.outputDir}/session.json',
-    ).readAsStringSync();
+    final json = File('${h.api.config!.outputDir}/session.json')
+        .readAsStringSync();
     expect(jsonDecode(json)['mode'], 'tripod_reference');
   });
 
@@ -273,6 +339,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     h.api.queueError(
       FakePanoCall.capture,
@@ -295,6 +362,7 @@ void main() {
     final h = _Harness();
     addTearDown(h.dispose);
     await h.c.loadCapability();
+    h.c.selectMode(CaptureLabMode.arkitMain);
     await h.c.start();
     h.c.skip();
     await h.c.capture();

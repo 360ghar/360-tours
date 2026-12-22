@@ -574,4 +574,50 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionRationaleNotNow => 'Not now';
+
+  @override
+  String get captureConsentTitle => 'Before you capture';
+
+  @override
+  String get captureConsentRights =>
+      'I have permission to photograph this space, upload the photos and share the tour.';
+
+  @override
+  String get captureConsentUpload =>
+      'Saving may upload photos and source frames. A guided preview stays on this phone. Cloud stitching costs 5 credits per attempt, including retries you choose.';
+
+  @override
+  String get captureConsentPrivacy =>
+      'Cloud processing blurs faces and number plates by default. Standard camera uploads may publish without blur. GPS or EXIF data can make the location public.';
+
+  @override
+  String get captureConsentAccept => 'I agree and want to continue';
+
+  @override
+  String get captureOwnerlessTitle => 'Unfinished capture on this phone';
+
+  @override
+  String get captureOwnerlessBody =>
+      'This older capture has no account information. It cannot be opened. Remove its local files or keep them on this phone.';
+
+  @override
+  String get captureOwnerlessRemove => 'Remove from this phone';
+
+  @override
+  String get captureOwnerlessKeep => 'Keep files';
+
+  @override
+  String get captureOwnerlessError =>
+      'Could not check the files on this phone. Try again.';
+
+  @override
+  String get capturePrivatePreview => 'Private preview saved on this phone';
+
+  @override
+  String get captureCameraInterrupted =>
+      'The camera stopped. Your saved photos are safe.';
+
+  @override
+  String get capturePrivacyPending =>
+      'Sharing is paused until the guided rooms pass privacy processing.';
 }

@@ -56,6 +56,21 @@ void main() {
   });
 
   group('createLink', () {
+    test('a private guided preview cannot publish even with an old link or tour', () async {
+      for (final code in [null, 'old']) {
+        final preview = asset(code:code).copyWith(captureLogDir:'/captures/1');
+        await expectLater(repo.createLink(preview), throwsStateError);
+      }
+      expect(api.calls, isEmpty);
+    });
+
+    test('a mixed tour cannot publish an old guided room', () async {
+      final mixed = ApiShareRepository(api, saveAsset: (a) async => saved.add(a),
+        getRooms: (_) async => [const Room(id:'r1',assetId:'a1',name:'Room',panoramaPath:'/captures/1/stitch/panorama.jpg')]);
+      await expectLater(mixed.createLink(asset()), throwsStateError);
+      expect(api.calls,isEmpty);
+    });
+
     test('publishes, stores the code and builds the /v/ link from it',
         () async {
       final link = await repo.createLink(asset());

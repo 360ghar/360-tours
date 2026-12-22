@@ -62,7 +62,11 @@ class WorldTargetOverlay extends StatelessWidget {
           ),
         ];
         if (pose != null) {
-          final projector = PreviewProjector(k: intrinsics, viewSize: size);
+          final projector = PreviewProjector(
+            k: intrinsics,
+            viewSize: size,
+            sensorOrientationDeg: intrinsics.sensorOrientationDeg ?? 90,
+          );
           for (final t in plan.targets) {
             final current = t.index == currentTarget;
             // A re-shoot keeps the old frame: its target is current again.

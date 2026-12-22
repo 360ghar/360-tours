@@ -7,7 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
+import '../../../core/storage/guided_preview.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../assets/data/local_asset_repository.dart';
 import '../../assets/presentation/asset_providers.dart';
 
@@ -144,6 +146,7 @@ class _RoomTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final uploaded = room.remoteSceneId != null;
+    final private = !uploaded && isGuidedPreviewPath(room.panoramaPath);
     // A room without a scene is uploading unless it terminally failed. Two
     // independent sources: the queue job gave up, OR the stitch failed before
     // the room was ever enqueued (no job exists at all, so `room.status` is the
@@ -173,12 +176,12 @@ class _RoomTile extends ConsumerWidget {
       ),
       title: Text(room.name,
           style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: _statusLine(uploaded, failed, waitingForAuth),
+      subtitle: private ? Text(AppLocalizations.of(context).capturePrivatePreview) : _statusLine(uploaded, failed, waitingForAuth),
       trailing: !isMain
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (failed || waitingForAuth)
+                if (!private && (failed || waitingForAuth))
                   IconButton(
                     tooltip: waitingForAuth ? 'Sign in to resume' : 'Retry upload',
                     icon: Icon(waitingForAuth ? Icons.lock_clock : Icons.refresh,
@@ -214,7 +217,7 @@ class _RoomTile extends ConsumerWidget {
     }
     if (waitingForAuth) {
       return const Text('Paused — sign in to resume',
-          style: TextStyle(color: AppColors.danger, fontSize: 13));
+          style: TextStyle(color: AppColors.dangerStrong, fontSize: 13));
     }
     if (failed) {
       return Row(
@@ -227,12 +230,12 @@ class _RoomTile extends ConsumerWidget {
             ),
             child: const Text('Upload failed',
                 style: TextStyle(
-                    color: AppColors.danger,
+                    color: AppColors.dangerStrong,
                     fontSize: 12,
                     fontWeight: FontWeight.w600)),
           ),
           const SizedBox(width: 8),
-          const Icon(Icons.error_outline, size: 15, color: AppColors.danger),
+          const Icon(Icons.error_outline, size: 15, color: AppColors.dangerStrong),
         ],
       );
     }
@@ -316,7 +319,7 @@ class _RoomTile extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete',
-                style: TextStyle(color: AppColors.danger)),
+                style: TextStyle(color: AppColors.dangerStrong)),
           ),
         ],
       ),

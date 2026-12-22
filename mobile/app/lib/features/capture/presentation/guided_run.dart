@@ -6,8 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/storage/capture_paths.dart';
 import '../data/capture_providers.dart';
 import '../data/capture_session_store.dart';
+import '../data/guided_camera.dart';
 import '../data/pano_frame_mapping.dart';
 import '../domain/camera_intrinsics.dart';
 import '../domain/capture_log.dart';
@@ -102,22 +104,21 @@ class GuidedRun {
     required CaptureMode mode,
     required CapabilityMsg capability,
     required void Function(PoseMsg) onPose,
+    required VoidCallback onLost,
     String? intoAssetId,
     int? propertyId,
     String? ownerId,
   }) async {
-    final dir = Directory(
-      '${root.path}/${DateTime.now().millisecondsSinceEpoch}',
-    );
+    final dir = createCaptureDirectory(root);
     StreamSubscription<PoseMsg>? poses;
     try {
-      await dir.create(recursive: true);
-      poses = capture.poses.listen(
-        onPose,
-        onError: (Object e) => debugPrint('guided capture: pose error $e'),
-      );
-      final k = intrinsicsFromMsg(
-        await capture.start(_configFor(mode, dir.path)),
+      poses = watchCameraPoses(capture, onPose, onLost);
+      final k = await openGuidedCamera(
+        capture,
+        mode,
+        dir.path,
+        capability.device.platform,
+        expectedRotation: capability.sensorOrientationDeg,
       );
       final record = GuidedSessionRecord(
         sessionId: const Uuid().v4(),
@@ -135,7 +136,10 @@ class GuidedRun {
       final run = GuidedRun._(
         capture: capture,
         store: store,
-        aim: GuidedAim(hasPosition: mode.hasPosition),
+        aim: GuidedAim(
+          hasPosition: mode.hasPosition,
+          sensorOrientationDeg: k.sensorOrientationDeg,
+        ),
         frames: GuidedFrames(
           sessionDir: dir.path,
           sessionId: record.sessionId,
@@ -158,15 +162,6 @@ class GuidedRun {
       }
       rethrow;
     }
-  }
-
-  static SessionConfigMsg _configFor(CaptureMode mode, String dir) {
-    final precise = mode == CaptureMode.precise;
-    return SessionConfigMsg(
-      poseSource: precise ? PoseSourceMsg.arkit : PoseSourceMsg.coremotion,
-      lens: precise ? LensMsg.wide : LensMsg.ultraWide,
-      outputDir: dir,
-    );
   }
 
   /// Locks exposure, white balance and focus with 50 Hz antibanding, once
@@ -226,7 +221,16 @@ class GuidedRun {
   GuidedFrame _frameOf(FrameMsg msg, int seq, int target, bool lowQuality) {
     final t = plan.targets[target];
     aim.clockOriginS ??= msg.pose.timestampS;
-    final raw = aim.aligned(logQuatOf(msg.pose));
+    if (k.sensorOrientationDeg != msg.intrinsics.sensorOrientationDeg ||
+        (k.sensorOrientationDeg != null &&
+            msg.pose.frame != PoseFrameMsg.androidDevice)) {
+      throw const FormatException(
+        'Camera or orientation changed during capture',
+      );
+    }
+    final raw = aim.aligned(
+      logQuatOf(msg.pose, sensorOrientationDeg: k.sensorOrientationDeg),
+    );
     final log = frameFromMsg(
       msg,
       index: seq,

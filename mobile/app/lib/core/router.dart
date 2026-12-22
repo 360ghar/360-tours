@@ -97,7 +97,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/capture',
         pageBuilder: (_, state) => MaterialPage(
           fullscreenDialog: true,
-          // Guided capture, or the legacy screen (kill switch, Android,
+          // Guided capture, or the legacy screen (kill switch,
           // no runnable mode): CaptureEntryScreen decides.
           child: CaptureEntryScreen(
             assetId: state.uri.queryParameters['assetId'],

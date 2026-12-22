@@ -73,11 +73,13 @@ as "Paused — sign in to resume", and delete is always available.
 
 Settings domain exposes processing preference (device vs cloud-first).
 
-The ladder serves the legacy capture flow only. A guided capture (iOS) has its own preview stitch (`runPreviewStitch`, 4096×2048, in an isolate) before the save, and never enters the ladder or the cloud stitch (next section).
+The ladder serves the legacy capture flow only. A guided capture (iOS and Android) has its own preview stitch (`runPreviewStitch`, 4096×2048, in an isolate) before the save, and never enters the ladder or the cloud stitch (next section).
 
 ## Guided capture recovery
 
-Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) keeps each session in its own folder `<docs>/captures/<epochMs>/` (`session.json` (capture log v1), `frames/`, `preview/`, `stitch/`) and a progress record `GuidedSessionRecord` in `CaptureSessionStore` under id `active_guided`. The legacy record (id `active`) is separate. `session.json` and the record are written after each accepted photo. Before the first accepted photo, the record also gets the yaw origin and the pivot anchor, so a kill between the `session.json` write and the record save keeps that photo (step 4). `writeSessionJson` writes `session.json` atomically (a flushed temporary file, then a rename), so a kill during the write keeps the last good log.
+Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) keeps each session in its own folder `<docs>/captures/<epochMs>/` (`session.json` (capture log v1), `frames/`, `preview/`, `stitch/`) and a progress record `GuidedSessionRecord` in `CaptureSessionStore` under `active_guided:<owner>`. Legacy capture uses `active:<owner>`. Read previous device-wide records only for a matching owner. Never offer records with missing or blank owners. The capture entry can remove these locally after an explicit tap. `session.json` and the record are written after each accepted photo. Before the first accepted photo, the record also gets the yaw origin and the pivot anchor, so a kill between the `session.json` write and the record save keeps that photo (step 4). `writeSessionJson` writes `session.json` atomically (a flushed temporary file, then a rename), so a kill during the write keeps the last good log.
+
+**Camera loss.** On a terminal pose error, suspend shooting and wait for the active shutter to settle. A Retry starts the same camera and waits for alignment if photos exist.
 
 **Launch check.** When the guided controller builds, it checks the record in this order:
 
@@ -96,9 +98,9 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 - `checking` and `results`: `paused` stops the plugin, and the phase does not change; a later re-shoot starts the stored mode and re-anchors first.
 - `idle`, `naming`, `saving`, `error`, `suspended`: no action. `inactive` and `hidden` never act (system alerts, Control Centre).
 
-**Save.** The order is `saveAssetMerged` (or `saveRoomMerged`) → enqueue the upload → `clearGuided()`. The asset (or room) takes the session id, so a save retry upserts the same record. A retry keeps the saved record with its upload fields: when `clearGuided()` fails after the upload was queued, that upload can end before the retry. A room with no `remoteSceneId` would upload a second scene, and a new tour asset would lose `remoteTourId` and `remoteSceneId`, because the finished job goes on at `publish` and does not write them again (review PR104-R4) The retry merges into the stored record with `saveAssetMerged` / `saveRoomMerged`: one locked read and write (`LocalStore.update`), so an upload step that writes the same record during the save is kept, and the queue gets the merged record (review PR104-R5, PR104-R6). A kill before the clear is safe because of launch check step 3.
+**Save.** Merge the room or asset by session ID, enqueue the held job, then clear the guided record. Guard the owner and parent on every retry. A locked merge keeps fields written concurrently. A kill before the clear is handled by launch check step 3.
 
-**Upload.** One rule at all three decision points of the queue: `asset.captureLogDir != null` → no cloud stitch. `enqueue` writes `cloudStitch: false` for a new job; an existing done job resumes at `publish` (never at `uploadFrames` or `requestStitch`); `publish` ignores `job['cloudStitch']` for such an asset. The legacy cloud stitch sends frame URLs without poses and could replace a good scene with a wrong one. `retryStitch` refuses a guided asset (TD-025).
+**Private previews.** The legacy queue holds any guided asset or room at `awaitingCaptureSession`. This includes recovered publish and confirmation steps. Keep identifiers of outstanding uploads and stitch jobs for later reconciliation. A request sent by an older build can still finish remotely. Drop saved signatures and raw URLs. A mixed tour with a guided room holds at `awaitingPrivacyProcessing` before an older publish can run. A share-link request cannot bypass the hold. The standard camera still uses its existing upload after consent. T6 and T7 must apply the new privacy processing before publication.
 
 **Folder deletes.** Every recursive delete of a session folder needs, after normalisation, a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`). The other guards depend on the path:
 
@@ -106,11 +108,11 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 - Launch check (step 4) and `discard()`: the folder must also have no owner (`isFolderOwned`), and no set-aside collection file (`<name>.json.corrupt-*` of `assets`, `rooms`, `assets_quarantine`, `rooms_quarantine` or `capture_sessions`) may exist. Else only the record is cleared. Only the `assets` and `rooms` files have a restore path; a set-aside file of the other three keeps every folder until it is removed (TD-031).
 - Account purge (guided folder): the same guards as `discard()`, checked after the owner's assets are deleted. The purge deletes no session file when the read of the owned paths fails, and touches only session records that name the owner (`ownerId`).
 
-**Orphan sweep.** `sweepOrphanedCaptures` (`capture_recovery.dart`) runs at app start. It deletes capture folders older than 24 h that no record names, and deletes nothing while a set-aside collection file exists. It keeps a folder named by `captureLogDir`, the folder of the `active_guided` record, and a folder that holds a frame of the legacy `active` record (read raw, so an unreadable record also keeps its frames).
+**Orphan sweep.** `sweepOrphanedCaptures` (`capture_recovery.dart`) runs at app start. It deletes capture folders older than 24 h that no record names, and deletes nothing while a set-aside collection file exists. It keeps a folder named by `captureLogDir`, every folder of every guided or legacy session across accounts (read raw, so an unreadable record also keeps its frames).
 
-**Frame deletes.** `CaptureSessionStore.deleteFrameFiles` (legacy discard and the account purge) deletes a frame only when its path lies under the captures root (`isUnder`; no `.` or `..` segment), and removes its folder only when that folder is a direct child of the root and empty.
+**Frame deletes.** `CaptureSessionStore.deleteFrameFiles` (legacy discard and the account purge) deletes a frame only when its path lies under the captures root (`isSafeCapturePath` checks for dot segments and symbolic links), and removes its folder only when that folder is a direct child of the root and empty.
 
-**Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. M1.4 uploads them for the cloud stitch.
+**Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. T6 will use these files for the capture-session pipeline.
 
 ## Local store
 

@@ -2,6 +2,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/api/backend_api.dart';
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
+import '../../../core/storage/guided_preview.dart';
 
 /// User-facing failure when publishing a tour (minting its share link) fails.
 /// The server's message (from the error envelope) is shown; raw Dio/network
@@ -22,19 +23,25 @@ class ApiShareRepository implements ShareRepository {
   ApiShareRepository(
     this._api, {
     required this._saveAsset,
+    this._getRooms,
   });
 
   final BackendApi _api;
   final Future<void> Function(ScanAsset asset) _saveAsset;
+  final Future<List<Room>> Function(String id)? _getRooms;
 
   @override
   Future<ShareLink> createLink(ScanAsset asset) async {
     final tourId = asset.remoteTourId;
-    if (tourId == null) {
+    if (tourId == null || asset.hasPrivatePreview) {
       throw StateError('Asset is not uploaded yet');
     }
     var code = asset.shareCode;
     if (code == null) {
+      final rooms=await _getRooms?.call(asset.id);
+      if (rooms!=null && containsGuidedRoom(rooms)) {
+        throw StateError('A guided room awaits privacy processing');
+      }
       try {
         code = (await _api.publishTour(tourId)).shortCode;
       } catch (e) {

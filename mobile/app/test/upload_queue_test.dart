@@ -653,7 +653,7 @@ void main() {
   // A guided asset (captureLogDir set) never gets the legacy cloud stitch,
   // which has no pose input (ws1-m1-1-capture-ux.md, Decision Log).
   group('guided capture', () {
-    test('a finished cloud-stitch job of a guided asset resumes at publish',
+    test('a finished guided job cannot republish on retry',
         () async {
       final pano = await writePano();
       assets['a1'] = ScanAsset(
@@ -678,16 +678,16 @@ void main() {
       await queue.enqueue(assets['a1']!);
       await queue.pump();
 
-      expect(api.calls, ['publish:tour-1']);
+      expect(api.calls, isEmpty);
       expect(api.calls.where((c) => c.startsWith('requestStitch')), isEmpty);
       final job = (await store.readAll('upload_queue')).single;
-      expect(job['step'], 'done');
+      expect(job['step'], 'awaitingCaptureSession');
       expect(job['cloudStitch'], isFalse);
       expect(assets['a1']!.status, AssetStatus.ready);
     });
 
-    for (final step in ['uploadFrames', 'requestStitch']) {
-      test('a stored guided job at $step publishes and never uploads frames '
+    for (final step in ['createTour', 'presign', 'putCloudinary', 'confirm', 'createScene', 'publish', 'uploadFrames', 'requestStitch', 'awaitStitch', 'waiting-auth']) {
+      test('a stored guided job at $step is held without sending previews or frames '
           '(review F51)', () async {
         final pano = await writePano();
         assets['a1'] = ScanAsset(
@@ -714,12 +714,20 @@ void main() {
           ),
           'step': step,
           'frameIndex': 0,
+          'panoramaUrl': 'https://old.invalid/raw',
+          'presigned': {'url': 'https://old.invalid/temporary'},
+          'stitchJobId': 'outstanding-legacy-job',
         });
         await queue.pump();
 
-        expect(api.calls, ['publish:tour-1']);
+        expect(api.calls, isEmpty);
         final job = (await store.readAll('upload_queue')).single;
-        expect(job['step'], 'done');
+        expect(job['step'], 'awaitingCaptureSession');
+        expect(job['sceneId'], 'scene-9');
+        expect(job['stitchJobId'], 'outstanding-legacy-job');
+        expect(job['presigned'],isNull);
+        expect(job['panoramaUrl'],isNull);
+        expect(job['frameUrls'],isNull);
         expect(job['cloudStitch'], isFalse);
         expect(assets['a1']!.status, AssetStatus.ready);
       });
@@ -742,19 +750,49 @@ void main() {
           isFalse);
       await queue.pump();
 
-      expect(api.calls, [
-        'createTour',
-        'presign',
-        'putCloudinary',
-        'confirm:up-1',
-        'createScene:tour-1',
-        'publish:tour-1',
-      ]);
+      expect(api.calls, isEmpty);
+      expect(assets['a1']!.published, isFalse);
+      expect(assets['a1']!.framePaths.every((path)=>File(path).existsSync()),isTrue);
       final job = (await store.readAll('upload_queue')).single;
-      expect(job['step'], 'done');
+      expect(job['step'], 'awaitingCaptureSession');
       expect(job['cloudStitch'], isFalse);
       expect(assets['a1']!.status, AssetStatus.ready);
     });
+    test('an old standard-camera publish cannot expose a guided room', () async {
+      assets['a1'] = makeAsset('a1',tourId:'tour-1').copyWith(remoteSceneId:'main');
+      rooms.add(Room(id:'r1',assetId:'a1',name:'Kitchen',
+        panoramaPath:'${dir.path}/captures/2/stitch/panorama.jpg',
+        remoteSceneId:'pending-guided-scene'));
+      await store.upsert('upload_queue',{
+        'id':'a1','kind':'asset','assetId':'a1','tourId':'tour-1','sceneId':'main','step':'publish',
+      });
+      await queue.pump();
+      expect(api.calls,isEmpty);
+      expect(assets['a1']!.published,isFalse);
+      expect((await store.readAll('upload_queue')).single['step'],'awaitingPrivacyProcessing');
+    });
+
+    for (final stage in ['new', 'confirm', 'createScene']) {
+      test('a guided room at $stage stays on the phone', () async {
+        final pano = await File('${dir.path}/captures/1/stitch/panorama.jpg').create(recursive:true);
+        await pano.writeAsBytes([0xff,0xd8,0xff,0xd9]);
+        final parent = makeAsset('a1', tourId:'tour-1').copyWith(remoteSceneId:'main');
+        assets['a1']=parent;
+        rooms.add(Room(id:'r1',assetId:'a1',name:'Kitchen',panoramaPath:pano.path));
+        if(stage=='new') {
+          await queue.enqueueRoom(parent, rooms.single);
+        } else {
+          await store.upsert('upload_queue', {'id':'room-r1','kind':'room','assetId':'a1','roomId':'r1','step':stage,'panoramaUrl':'https://old.invalid/raw'});
+        }
+        await queue.pump();
+        expect(api.calls,isEmpty);
+        final job = (await store.readAll('upload_queue')).single;
+        expect(job['step'],'awaitingCaptureSession');
+        expect(job['roomId'],'r1');
+        expect(job['panoramaUrl'],isNull);
+        expect(pano.existsSync(),isTrue);
+      });
+    }
   });
 
   group('failures', () {

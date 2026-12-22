@@ -72,7 +72,7 @@ Future<void> main() async {
     capturesRoot: Directory('${docs.path}/captures'),
   );
   auth = SupabaseAuthRepository(Supabase.instance.client, api);
-  final share = ApiShareRepository(api, saveAsset: assets.saveAsset);
+  final share = ApiShareRepository(api, saveAsset: assets.saveAsset, getRooms: assets.getRooms);
 
   // Resume interrupted uploads and reconcile what a kill left half-done: now,
   // and again each time a different account signs in. A queue with nobody

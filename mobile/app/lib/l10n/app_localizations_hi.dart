@@ -573,4 +573,50 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get permissionRationaleNotNow => 'अभी नहीं';
+
+  @override
+  String get captureConsentTitle => 'फ़ोटो लेने से पहले';
+
+  @override
+  String get captureConsentRights =>
+      'मुझे इस जगह की फ़ोटो लेने, उन्हें अपलोड करने और टूर शेयर करने की अनुमति है।';
+
+  @override
+  String get captureConsentUpload =>
+      'सेव करने पर फ़ोटो और मूल फ़्रेम अपलोड हो सकते हैं। गाइडेड प्रीव्यू इस फ़ोन पर रहता है। क्लाउड पर फ़ोटो जोड़ने के हर प्रयास में 5 क्रेडिट लगते हैं, दोबारा प्रयास करने पर भी।';
+
+  @override
+  String get captureConsentPrivacy =>
+      'क्लाउड प्रोसेसिंग में चेहरे और नंबर प्लेट अपने आप धुंधले होते हैं। सामान्य कैमरे से ली गई फ़ोटो बिना धुंधली किए प्रकाशित हो सकती हैं। GPS या EXIF डेटा से जगह की जानकारी सार्वजनिक हो सकती है।';
+
+  @override
+  String get captureConsentAccept => 'मैं सहमत हूँ और आगे बढ़ना चाहता हूँ';
+
+  @override
+  String get captureOwnerlessTitle => 'इस फ़ोन पर अधूरा कैप्चर';
+
+  @override
+  String get captureOwnerlessBody =>
+      'इस पुराने कैप्चर में खाते की जानकारी नहीं है। इसे खोला नहीं जा सकता। इसकी स्थानीय फ़ाइलें हटाएँ या इस फ़ोन पर रखें।';
+
+  @override
+  String get captureOwnerlessRemove => 'इस फ़ोन से हटाएँ';
+
+  @override
+  String get captureOwnerlessKeep => 'फ़ाइलें रखें';
+
+  @override
+  String get captureOwnerlessError =>
+      'इस फ़ोन की फ़ाइलें जाँची नहीं जा सकीं। फिर से कोशिश करें।';
+
+  @override
+  String get capturePrivatePreview => 'निजी प्रीव्यू इस फ़ोन पर सेव है';
+
+  @override
+  String get captureCameraInterrupted =>
+      'कैमरा रुक गया है। आपकी सेव की गई फ़ोटो सुरक्षित हैं।';
+
+  @override
+  String get capturePrivacyPending =>
+      'गाइडेड कमरों की गोपनीयता जाँच पूरी होने तक शेयर करना रुका है।';
 }

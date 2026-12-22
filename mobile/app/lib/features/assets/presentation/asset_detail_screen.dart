@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
+import '../../../core/storage/guided_preview.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import 'asset_providers.dart';
 
 class AssetDetailScreen extends ConsumerWidget {
@@ -78,7 +80,11 @@ class _Body extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          _statusLine(job),
+          job?['step'] == 'awaitingPrivacyProcessing'
+              ? AppLocalizations.of(context).capturePrivacyPending
+              : asset.hasPrivatePreview
+                  ? AppLocalizations.of(context).capturePrivatePreview
+                  : _statusLine(job),
           style: const TextStyle(color: AppColors.inkDim),
         ),
         if (_showProgress(job)) ...[
@@ -128,10 +134,10 @@ class _Body extends ConsumerWidget {
         const SizedBox(height: 24),
         TextButton.icon(
           onPressed: () => _confirmDelete(context, ref),
-          icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+          icon: const Icon(Icons.delete_outline, color: AppColors.dangerStrong),
           label: const Text(
             'Delete scan',
-            style: TextStyle(color: AppColors.danger),
+            style: TextStyle(color: AppColors.dangerStrong),
           ),
         ),
       ],
@@ -232,7 +238,7 @@ class _Body extends ConsumerWidget {
     if (asset.published && asset.spatialAiFailed) {
       return _Banner(
         icon: Icons.warning_amber_rounded,
-        color: AppColors.danger,
+        color: AppColors.dangerStrong,
         title: 'Your virtual tour is ready. AI navigation could not be '
             'generated — manual navigation still works.',
         actions: [
@@ -255,7 +261,7 @@ class _Body extends ConsumerWidget {
     if (asset.published && asset.cloudStitchFailed) {
       return _Banner(
         icon: Icons.warning_amber_rounded,
-        color: AppColors.danger,
+        color: AppColors.dangerStrong,
         title: 'Your virtual tour is ready. Panorama refinement could not be '
             'completed.',
         actions: [
@@ -273,7 +279,7 @@ class _Body extends ConsumerWidget {
     if (!asset.published && asset.status == AssetStatus.failed) {
       return _Banner(
         icon: Icons.cloud_off,
-        color: AppColors.danger,
+        color: AppColors.dangerStrong,
         title: asset.panoramaPath != null &&
                 File(asset.panoramaPath!).existsSync()
             ? 'Upload could not be completed. Your panorama is saved on this '
@@ -291,7 +297,7 @@ class _Body extends ConsumerWidget {
     if (asset.published && asset.status == AssetStatus.failed) {
       return _Banner(
         icon: Icons.cloud_off,
-        color: AppColors.danger,
+        color: AppColors.dangerStrong,
         title: 'Your tour is live, but an upload job failed.',
         detail: _jobError(job),
         actions: [
@@ -411,7 +417,7 @@ class _Body extends ConsumerWidget {
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text(
               'Delete',
-              style: TextStyle(color: AppColors.danger),
+              style: TextStyle(color: AppColors.dangerStrong),
             ),
           ),
         ],

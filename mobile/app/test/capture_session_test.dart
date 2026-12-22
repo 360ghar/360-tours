@@ -50,6 +50,77 @@ void main() {
     await f.writeAsString('jpeg');
   }
 
+  test(
+    'scoped writes and clears keep ownerless and other owners intact',
+    () async {
+      final row = session(frames: [frame(0)]).toJson();
+      for (final owner in [null, '', '   ', 'other']) {
+        await store.writeAll('capture_sessions', [
+          {...row, 'id': 'active', 'ownerId': owner},
+        ]);
+        final mine = sessionStore.forOwner('owner-1');
+        expect(await mine.load(), isNull);
+        await mine.save(session(frames: [frame(1)]));
+        expect((await mine.load())?.frames.single.path, frame(1).path);
+        await mine.clear();
+        expect(
+          (await store.readAll('capture_sessions')).single['ownerId'],
+          owner,
+        );
+      }
+    },
+  );
+
+  test('removing ownerless records protects files held by other sessions, saved photos, and symlinks', () async {
+    final captures = Directory('${dir.path}/captures');
+    final keep = frame(1).path;
+    final shared = '${captures.path}/shared/private.jpg';
+    final remove = '${captures.path}/own/frame_1.jpg';
+    final outside = '${dir.path}/other/photo.jpg';
+    for (final path in [keep, shared, remove, outside]) {
+      await writeFrameFile(path);
+    }
+    await Link('${captures.path}/linked').create(File(outside).parent.path);
+    await store.writeAll('capture_sessions', [
+      {
+        'id': 'active',
+        'frames': [
+          for (final path in [
+            keep,
+            remove,
+            outside,
+            '${captures.path}/linked/photo.jpg',
+          ])
+            {'path': path},
+        ],
+      },
+      {'id': 'active_guided', 'sessionDir': File(shared).parent.path},
+      {
+        'id': 'active:other',
+        'ownerId': 'other',
+        'frames': [
+          {'path': shared},
+        ],
+      },
+    ]);
+    await store.upsert('assets', {
+      'id': 'a1',
+      'ownerId': 'other',
+      'framePaths': [keep],
+    });
+    expect(await sessionStore.hasOwnerless(), isTrue);
+    await sessionStore.removeOwnerless(captures);
+    expect(await sessionStore.hasOwnerless(), isFalse);
+    expect(
+      (await store.readAll('capture_sessions')).single['ownerId'],
+      'other',
+    );
+    expect(File(remove).existsSync(), isFalse);
+    for (final path in [keep, shared, outside]) {
+      expect(File(path).existsSync(), isTrue);
+    }
+  });
+
   test('persist -> load round-trip keeps every field', () async {
     final original = session(
       targetIndex: 7,

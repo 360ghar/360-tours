@@ -55,6 +55,7 @@ class CaptureLabController extends Notifier<CaptureLabState> {
   /// The facade of a started, not yet stopped session. Kept in a field
   /// because `onDispose` may not read `ref` or `state`.
   PanoCapture? _live;
+  String? _terminal;
 
   PanoCapture get _capture => ref.read(panoCaptureProvider);
 
@@ -69,13 +70,6 @@ class CaptureLabController extends Notifier<CaptureLabState> {
       final cap = await _capture.capability();
       if (!ref.mounted) return;
       state = state.copyWith(capability: cap);
-      // Default to a mode this device can run.
-      if (state.unavailableReason(state.mode) != null) {
-        final runnable = CaptureLabMode.values
-            .where((m) => state.unavailableReason(m) == null)
-            .firstOrNull;
-        if (runnable != null) state = state.copyWith(mode: runnable);
-      }
     } on Object catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(error: _message(e));
@@ -84,7 +78,9 @@ class CaptureLabController extends Notifier<CaptureLabState> {
 
   void selectMode(CaptureLabMode mode) {
     if (state.phase != CaptureLabPhase.idle) return;
-    state = state.copyWith(mode: mode, error: null);
+    if (state.unavailableReason(mode) == null) {
+      state = state.copyWith(mode: mode, error: null);
+    }
   }
 
   void setTripodReference(bool value) {
@@ -92,35 +88,49 @@ class CaptureLabController extends Notifier<CaptureLabState> {
     state = state.copyWith(tripodReference: value);
   }
 
-  Future<void> start() async {
-    if (state.phase != CaptureLabPhase.idle) return;
-    final reason = state.unavailableReason(state.mode);
+  Future<void> start({Future<bool> Function()? requestAndroidCamera}) async {
+    final mode = state.mode;
+    if (state.phase != CaptureLabPhase.idle || mode == null) return;
+    final reason = state.unavailableReason(mode);
     if (reason != null) {
       state = state.copyWith(error: reason);
       return;
     }
     state = state.copyWith(phase: CaptureLabPhase.starting, error: null);
     try {
+      final android = state.capability?.device.platform == 'android';
+      if (android && await requestAndroidCamera?.call() != true) {
+        throw const PanoCaptureException(PanoCaptureException.permissionDenied);
+      }
+      if (!ref.mounted) return;
       final root = await ref.read(captureLabRootProvider)();
       _sessionId = const Uuid().v4();
       _createdAt = DateTime.now().toUtc();
-      _sessionDir = await Directory(
-        '${root.path}/$_sessionId',
-      ).create(recursive: true);
+      _sessionDir = await Directory('${root.path}/$_sessionId')
+          .create(recursive: true);
       _frames.clear();
       _clockOriginS = null;
       _yawOriginDeg = null;
+      _terminal = null;
       _live = _capture;
       _poses = _live!.poses.listen(_onPose, onError: _onPoseError);
-      final arkit = state.mode == CaptureLabMode.arkitMain;
+      final arkit = mode == CaptureLabMode.arkitMain;
       final k = await _capture.start(
         SessionConfigMsg(
-          poseSource: arkit ? PoseSourceMsg.arkit : PoseSourceMsg.coremotion,
+          poseSource: android
+              ? PoseSourceMsg.gameRotationVector
+              : arkit
+              ? PoseSourceMsg.arkit
+              : PoseSourceMsg.coremotion,
           lens: arkit ? LensMsg.wide : LensMsg.ultraWide,
           outputDir: _sessionDir!.path,
         ),
       );
       if (!ref.mounted) return;
+      if (android &&
+          k.sensorOrientationDeg != state.capability?.sensorOrientationDeg) {
+        throw const PanoCaptureException(PanoCaptureException.unsupported);
+      }
       final plan = CaptureTargetPlanner().createPlan(
         labCameraProfile(k, arkit ? 'lab-a' : 'lab-b'),
       );
@@ -141,6 +151,8 @@ class CaptureLabController extends Notifier<CaptureLabState> {
       await _stopQuietly();
       if (!ref.mounted) return;
       state = state.copyWith(phase: CaptureLabPhase.idle, error: _message(e));
+    } finally {
+      await _finishIfLost();
     }
   }
 
@@ -161,6 +173,8 @@ class CaptureLabController extends Notifier<CaptureLabState> {
         phase: CaptureLabPhase.running,
         error: _message(e),
       );
+    } finally {
+      await _finishIfLost();
     }
   }
 
@@ -200,6 +214,8 @@ class CaptureLabController extends Notifier<CaptureLabState> {
         phase: CaptureLabPhase.running,
         error: _message(e),
       );
+    } finally {
+      await _finishIfLost();
     }
   }
 
@@ -300,7 +316,12 @@ class CaptureLabController extends Notifier<CaptureLabState> {
   void _onPose(PoseMsg pose) {
     if (!ref.mounted) return;
     _clockOriginS ??= pose.timestampS;
-    final yp = yawPitchFromLogPose(logQuatOf(pose));
+    final yp = yawPitchFromLogPose(
+      logQuatOf(
+        pose,
+        sensorOrientationDeg: state.capability?.sensorOrientationDeg,
+      ),
+    );
     // Yaw is ill-conditioned near the poles: take the origin from the first
     // pose that is not close to straight up or down.
     if (_yawOriginDeg == null && yp.pitchDeg.abs() < _kYawOriginMaxPitchDeg) {
@@ -316,7 +337,26 @@ class CaptureLabController extends Notifier<CaptureLabState> {
 
   void _onPoseError(Object error) {
     if (!ref.mounted) return;
+    if (error is PanoCaptureException &&
+        error.code == PanoCaptureException.captureFailed) {
+      _terminal = _message(error);
+      if (state.phase == CaptureLabPhase.running) unawaited(_finishIfLost());
+      return;
+    }
     state = state.copyWith(error: _message(error));
+  }
+
+  // An in-flight shutter, lock or start reaches its finally block first.
+  // The user can export the frames already written or start over.
+  Future<void> _finishIfLost() async {
+    if (!ref.mounted ||
+        _terminal == null ||
+        state.phase != CaptureLabPhase.running) {
+      return;
+    }
+    state = state.copyWith(phase: CaptureLabPhase.done, error: _terminal);
+    _terminal = null;
+    await _stopQuietly();
   }
 
   Future<void> _stopQuietly() async {

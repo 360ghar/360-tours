@@ -16,18 +16,24 @@ import 'pose_math.dart';
 /// Rules: the camera looks along −z; sensor pixel `u = cx + fx·x/(−z)`,
 /// `v = cy − fy·y/(−z)`. Back camera, portrait UI: screen right = camera +y,
 /// screen down = camera +x, so the portrait image is `k.height` wide and
-/// `k.width` tall, with portrait x = `k.height − v` and portrait y = `u`.
+/// `k.width` tall, with portrait x = `k.height − v` and portrait y = `u`
+/// at 90°. At 270° both screen axes are reversed.
 /// The native previews use aspect fill: the image is scaled to cover
 /// [viewSize] and centred, and the overflow is cropped.
 class PreviewProjector {
-  PreviewProjector({required this.k, required this.viewSize})
-    : _scale = math.max(viewSize.width / k.height, viewSize.height / k.width) {
+  PreviewProjector({
+    required this.k,
+    required this.viewSize,
+    this.sensorOrientationDeg = 90,
+  }) : assert(sensorOrientationDeg == 90 || sensorOrientationDeg == 270),
+       _scale = math.max(viewSize.width / k.height, viewSize.height / k.width) {
     _dx = (viewSize.width - k.height * _scale) / 2;
     _dy = (viewSize.height - k.width * _scale) / 2;
   }
 
   final CameraIntrinsics k;
   final Size viewSize;
+  final int sensorOrientationDeg;
 
   /// View pixels per portrait image pixel.
   final double _scale;
@@ -44,8 +50,8 @@ class PreviewProjector {
     if (depth <= 1e-9) return null;
     final u = k.cx + k.fx * c[0] / depth;
     final v = k.cy - k.fy * c[1] / depth;
-    final px = k.height - v;
-    final py = u;
+    final px = sensorOrientationDeg == 270 ? v : k.height - v;
+    final py = sensorOrientationDeg == 270 ? k.width - u : u;
     return Offset(_dx + px * _scale, _dy + py * _scale);
   }
 
@@ -66,6 +72,7 @@ class PreviewProjector {
     final n = math.sqrt(c[0] * c[0] + c[1] * c[1]);
     // The camera looks along −z: c[2] > 0 is behind it.
     if (n < 1e-9) return c[2] > 0 ? const Offset(1, 0) : null;
-    return Offset(c[1] / n, c[0] / n);
+    final norm = sensorOrientationDeg == 270 ? -n : n;
+    return Offset(c[1] / norm, c[0] / norm);
   }
 }
