@@ -293,6 +293,62 @@ void main() {
     expect(await h.sessions.loadGuided(), isNull);
   });
 
+  test('the room upload ends while the retry saves: the retry keeps the '
+      'scene and queues no second upload (review R6)', () async {
+    h = GuidedHarness();
+    final parent = ScanAsset(
+      id: 'tour-1',
+      ownerId: 'user-1',
+      name: 'Flat',
+      status: AssetStatus.ready,
+      createdAt: DateTime.utc(2026, 12, 1),
+      remoteTourId: 'remote-tour-1',
+    );
+    await h.assets.saveAsset(parent);
+    await h.start(intoAssetId: parent.id);
+    await captureToNaming(h);
+    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    expect(await h.c.save('Kitchen', 'user-1', defaultName: 'U'), isNull);
+    h.store.refuseDelete = null;
+    final queued = (await h.assets.getRooms(parent.id)).single;
+    // The upload step writes the room after the retry reads it.
+    h.store.beforeNextWrite['rooms'] = () => h.assets.saveRoom(
+      queued.copyWith(remoteSceneId: 'scene-1', status: 'ready'),
+    );
+
+    expect(await h.c.save('Kitchen', 'user-1', defaultName: 'U'), parent.id);
+    final room = (await h.assets.getRooms(parent.id)).single;
+    expect(room.remoteSceneId, 'scene-1');
+    expect(room.status, 'ready');
+    expect(h.queue.rooms.last.$2.remoteSceneId, 'scene-1');
+  });
+
+  test('the tour upload ends while the retry saves: the retry keeps the '
+      'remote ids (review R5)', () async {
+    h = GuidedHarness();
+    await h.start();
+    await captureToNaming(h);
+    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    expect(await h.c.save('Hall', 'user-1', defaultName: 'U'), isNull);
+    h.store.refuseDelete = null;
+    final queued = h.enqueued.single;
+    // The upload step writes the asset after the retry reads it.
+    h.store.beforeNextWrite['assets'] = () => h.assets.saveAsset(
+      queued.copyWith(
+        status: AssetStatus.ready,
+        remoteTourId: 'remote-tour-1',
+        remoteSceneId: 'scene-1',
+      ),
+    );
+
+    expect(await h.c.save('Hall', 'user-1', defaultName: 'U'), queued.id);
+    final asset = (await h.assets.getAsset(queued.id))!;
+    expect(asset.remoteTourId, 'remote-tour-1');
+    expect(asset.remoteSceneId, 'scene-1');
+    expect(asset.status, AssetStatus.ready);
+    expect(h.enqueued.last.remoteTourId, 'remote-tour-1');
+  });
+
   test('a failed save keeps the record; the retry writes one asset', () async {
     h = GuidedHarness();
     await h.start();

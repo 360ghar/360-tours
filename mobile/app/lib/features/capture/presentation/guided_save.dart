@@ -68,12 +68,18 @@ ScanAsset guidedAsset({
 /// second asset over the same session folder.
 ///
 /// - New tour ([GuidedSessionRecord.intoAssetId] null): [guidedAsset] →
-///   `saveAsset` → `enqueueUpload`. A retry keeps the saved asset (the
-///   screen retries with the same name and property).
-/// - Room: `Room(panoramaPath)` → `saveRoom` → `UploadQueue.enqueueRoom`.
-///   A parent asset that no longer exists throws [StateError] before
-///   anything is saved. A retry keeps the saved room's `remoteSceneId`,
-///   `status` and `lastError`, so a finished upload does not run again.
+///   `saveAssetMerged` → `enqueueUpload`. A retry keeps the saved asset and
+///   sets only the name (the screen retries with the same name and
+///   property).
+/// - Room: `Room(panoramaPath)` → `saveRoomMerged` →
+///   `UploadQueue.enqueueRoom`. A parent asset that no longer exists throws
+///   [StateError] before anything is saved. A retry keeps the saved room's
+///   `remoteSceneId`, `status` and `lastError`, so a finished upload does
+///   not run again.
+///
+/// The merge reads the stored record and writes in one locked step, so an
+/// upload step that writes the same record during the save is kept; the
+/// queue gets the merged record.
 ///
 /// The record is cleared last. A kill before the clear leaves a record
 /// whose folder an asset owns; C2 detects that case.
@@ -97,42 +103,39 @@ Future<String> saveGuidedCapture({
     if (parent == null) {
       throw StateError('guided save: asset $intoAssetId does not exist');
     }
-    // A retry keeps the upload fields of the room the first save wrote:
-    // its upload can have ended, and a room with no `remoteSceneId` uploads
-    // a second scene (review PR104-R4).
-    final saved = (await assets.getRooms(
-      intoAssetId,
-    )).where((r) => r.id == record.sessionId).firstOrNull;
-    final room =
-        saved?.copyWith(name: name, panoramaPath: stitch.panoramaPath) ??
-        Room(
-          id: record.sessionId,
-          assetId: intoAssetId,
-          name: name,
-          panoramaPath: stitch.panoramaPath,
-        );
-    await assets.saveRoom(room);
+    // A retry merges into the room the first save wrote, in one step: its
+    // upload can end before or during the retry, and a room with no
+    // `remoteSceneId` uploads a second scene (review PR104-R4, PR104-R6).
+    final room = await assets.saveRoomMerged(
+      Room(
+        id: record.sessionId,
+        assetId: intoAssetId,
+        name: name,
+        panoramaPath: stitch.panoramaPath,
+      ),
+      (saved) => saved.copyWith(name: name, panoramaPath: stitch.panoramaPath),
+    );
     await queue.enqueueRoom(parent, room);
     assetId = intoAssetId;
   } else {
-    // A retry keeps the asset the first save wrote, with its upload fields
-    // (`remoteTourId`, `remoteSceneId`, `status`): a finished job goes on
-    // at `publish`, which does not write them again (review PR104-R4).
-    final saved = await assets.getAsset(record.sessionId);
-    final asset =
-        saved?.copyWith(name: name) ??
-        guidedAsset(
-          id: record.sessionId,
-          ownerId: ownerId,
-          name: name,
-          createdAt: now ?? DateTime.now(),
-          record: record,
-          frames: frames,
-          stitch: stitch,
-          skippedTargets: skippedTargets,
-          propertyId: propertyId,
-        );
-    await assets.saveAsset(asset);
+    // A retry merges into the asset the first save wrote, in one step, and
+    // keeps its upload fields (`remoteTourId`, `remoteSceneId`, `status`):
+    // a finished job goes on at `publish`, which does not write them again
+    // (review PR104-R4, PR104-R5).
+    final asset = await assets.saveAssetMerged(
+      guidedAsset(
+        id: record.sessionId,
+        ownerId: ownerId,
+        name: name,
+        createdAt: now ?? DateTime.now(),
+        record: record,
+        frames: frames,
+        stitch: stitch,
+        skippedTargets: skippedTargets,
+        propertyId: propertyId,
+      ),
+      (saved) => saved.copyWith(name: name),
+    );
     await assets.enqueueUpload(asset);
     assetId = asset.id;
   }

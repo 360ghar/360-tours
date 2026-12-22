@@ -42,8 +42,19 @@ class InMemoryStore extends LocalStore {
   /// process kill before the write) would.
   bool Function(String collection, Map<String, dynamic> item)? refuseUpsert;
 
+  /// Runs once at the start of the next write of a collection, before that
+  /// write reads the stored items: the write of another task (an upload
+  /// step) that lands between a caller's read and its write.
+  final Map<String, Future<void> Function()> beforeNextWrite = {};
+
+  Future<void> _beforeWrite(String collection) async {
+    final hook = beforeNextWrite.remove(collection);
+    if (hook != null) await hook();
+  }
+
   @override
   Future<void> upsert(String collection, Map<String, dynamic> item) async {
+    await _beforeWrite(collection);
     if (refuseUpsert?.call(collection, item) ?? false) {
       throw const FileSystemException('write refused');
     }
@@ -56,6 +67,31 @@ class InMemoryStore extends LocalStore {
       items.add(item);
     }
     await writeAll(collection, items);
+  }
+
+  /// One step, as [LocalStore.update]: nothing runs between the read and
+  /// the write.
+  @override
+  Future<Map<String, dynamic>> update(
+    String collection,
+    String id,
+    Map<String, dynamic> Function(Map<String, dynamic>? current) change,
+  ) async {
+    await _beforeWrite(collection);
+    final items =
+        List<Map<String, dynamic>>.from(_data[collection] ?? const []);
+    final i = items.indexWhere((e) => e['id'] == id);
+    final written = change(i >= 0 ? items[i] : null);
+    if (refuseUpsert?.call(collection, written) ?? false) {
+      throw const FileSystemException('write refused');
+    }
+    if (i >= 0) {
+      items[i] = written;
+    } else {
+      items.add(written);
+    }
+    await writeAll(collection, items);
+    return written;
   }
 
   /// Deletes for which this returns true throw, as a failed write would.

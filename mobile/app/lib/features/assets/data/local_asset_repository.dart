@@ -124,6 +124,34 @@ class LocalAssetRepository implements AssetRepository {
   Future<void> saveAsset(ScanAsset asset) =>
       _store.upsert(_assets, asset.toJson());
 
+  /// One locked read and write ([LocalStore.update]). A stored record that
+  /// cannot be parsed is replaced, as [saveAsset] does.
+  @override
+  Future<ScanAsset> saveAssetMerged(
+    ScanAsset asset,
+    ScanAsset Function(ScanAsset stored) merge,
+  ) async {
+    late ScanAsset written;
+    await _store.update(_assets, asset.id, (raw) {
+      final stored = _parsedOrNull(raw, ScanAsset.fromJson);
+      written = stored == null ? asset : merge(stored);
+      return written.toJson();
+    });
+    return written;
+  }
+
+  static T? _parsedOrNull<T>(
+    Map<String, dynamic>? raw,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    if (raw == null) return null;
+    try {
+      return parse(raw);
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Future<void> deleteAsset(String id) async {
     final asset = await getAsset(id);
@@ -212,6 +240,21 @@ class LocalAssetRepository implements AssetRepository {
 
   @override
   Future<void> saveRoom(Room room) => _store.upsert(_rooms, room.toJson());
+
+  /// As [saveAssetMerged].
+  @override
+  Future<Room> saveRoomMerged(
+    Room room,
+    Room Function(Room stored) merge,
+  ) async {
+    late Room written;
+    await _store.update(_rooms, room.id, (raw) {
+      final stored = _parsedOrNull(raw, Room.fromJson);
+      written = stored == null ? room : merge(stored);
+      return written.toJson();
+    });
+    return written;
+  }
 
   /// Deletes the scene on the server first, then the local room. A failed
   /// remote delete throws (the room stays, so the user is not told it is gone

@@ -169,6 +169,21 @@ class _FakeAssets extends AssetRepository {
   Future<void> saveRoom(Room room) async {}
 
   @override
+  Future<Room> saveRoomMerged(Room room, Room Function(Room) merge) async =>
+      room;
+
+  @override
+  Future<ScanAsset> saveAssetMerged(
+    ScanAsset asset,
+    ScanAsset Function(ScanAsset) merge,
+  ) async {
+    final stored = _assets[asset.id];
+    final written = stored == null ? asset : merge(stored);
+    await saveAsset(written);
+    return written;
+  }
+
+  @override
   Future<void> deleteRoom(String assetId, String roomId) async {}
 
   @override
