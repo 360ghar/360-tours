@@ -38,6 +38,7 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
 
   /// Completes when the shot in flight is done (at once with none).
   @protected
+  @visibleForTesting
   Future<void> get shotDone => _shot?.future ?? Future.value();
 
   /// [guidedFirstShotSettleProvider], read once.
@@ -320,9 +321,8 @@ abstract class GuidedCaptureCore extends Notifier<GuidedCaptureState> {
   /// The phase after a shot: [GuidedPhase.shooting] goes back to aiming.
   /// Any other phase was set during the shot and stays: a suspend (a
   /// restart waits for the shot, see [shotDone]).
-  GuidedPhase get _afterShot => state.phase == GuidedPhase.shooting
-      ? GuidedPhase.aiming
-      : state.phase;
+  GuidedPhase get _afterShot =>
+      state.phase == GuidedPhase.shooting ? GuidedPhase.aiming : state.phase;
 
   /// After a shot or a skip: re-arm, and move to the next open target. An
   /// empty queue finishes (enough frames) or opens the skipped targets

@@ -567,7 +567,7 @@ void main() {
       await h.c.discard();
       // A rejected shot saves the record without a folder write.
       quality.complete(darkQuality);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await h.c.shotDone;
       expect(await h.sessions.loadGuided(), isNull);
       expect(File('$dir/session.json').existsSync(), isFalse);
       expect(h.s.phase, GuidedPhase.idle);
@@ -731,9 +731,7 @@ void main() {
       await h.c.lifecycleDone;
       await h.settle();
       // The shot writes its files after the check.
-      for (var i = 0; i < 200 && h.s.frames.isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
+      await h.c.shotDone;
 
       expect(h.s.frames, hasLength(1));
       expect(
@@ -822,7 +820,9 @@ void main() {
       expect(h.s.phase, GuidedPhase.suspended);
       expect(h.api.running, isFalse);
       quality.complete(goodQuality);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // The shot writes its files after the check: wait for its end, not
+      // for a fixed time.
+      await h.c.shotDone;
       expect(h.s.phase, GuidedPhase.suspended);
       expect(h.s.frames, hasLength(1));
 
@@ -836,8 +836,7 @@ void main() {
       var calls = 0;
       // The first shot passes at once; the second waits for [quality].
       h = GuidedHarness(
-        evaluate: (path) async =>
-            ++calls == 1 ? goodQuality : quality.future,
+        evaluate: (path) async => ++calls == 1 ? goodQuality : quality.future,
       );
       await startAndShoot(h, 1);
       await wobbleAt(h, a1);
@@ -854,9 +853,7 @@ void main() {
       await h.c.lifecycleDone;
       await h.settle();
       expect(h.api.started, hasLength(2));
-      for (var i = 0; i < 100 && h.s.frames.length < 2; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      await h.c.shotDone;
 
       expect(h.s.frames, hasLength(2));
       expect(
