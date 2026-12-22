@@ -20,7 +20,7 @@ Backend is the shared 360Ghar FastAPI monolith (`../../360ghar-backend`, i.e. a 
 - **Client state:** `zustand 5` (6 stores — see below)
 - **Styling:** Tailwind CSS v4 (CSS-based config via `@tailwindcss/vite`, **no `tailwind.config.ts`**) + Radix UI primitives, composed with `class-variance-authority` + `clsx` + `tailwind-merge` (`cn()`)
 - **Forms:** `react-hook-form 7` + `@hookform/resolvers` + `zod 4`
-- **360° rendering:** `@photo-sphere-viewer/core 5.14` + `markers-plugin`, `gyroscope-plugin`, `stereo-plugin` (no VirtualTourPlugin)
+- **360° rendering:** `@photo-sphere-viewer/core 5.15` + `markers-plugin`, `gyroscope-plugin`, `stereo-plugin` (no VirtualTourPlugin)
 - **HTTP:** `axios 1.18`
 - **Other runtime:** `@dnd-kit/*` (drag-and-drop), `react-dropzone`, `recharts`, `date-fns`, `react-day-picker`, `qrcode`, `lucide-react`
 - **Realtime:** in-app WebSocket hooks (`useWebSocket`, `useAIJobWebSocket`) for AI jobs + notifications
