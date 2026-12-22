@@ -4,7 +4,8 @@ Failure modes and recovery for the capture → publish pipeline.
 
 ## Upload queue
 
-`core/upload/upload_queue.dart` is a **persistent, sequential** pipeline:
+`core/upload/upload_queue.dart` runs a persistent, sequential queue.
+The legacy camera uses the following steps.
 
 ```text
 createTour → presign → putCloudinary → confirm → createScene → publish
@@ -34,8 +35,8 @@ is not already recorded, because the backoff retry path does not run
   is still in flight, is never rewound to `presign`.
 - `createTour` and `createScene` send an `Idempotency-Key` (`tour-{assetId}`,
   `scene-{assetId}`, `scene-room-{roomId}`), the same on every retry. The
-  backend ignores the header on these routes today, so after a lost scene
-  response the retry first looks for a scene on the tour with the same image.
+  backend honors tour creation keys. After a lost legacy scene response,
+  the retry first looks for a scene on the tour with the same image.
 - The server appends scenes in creation order (the client sends no
   `order_index`), so a room job waits until the main scene exists.
 
@@ -63,6 +64,57 @@ as "Paused — sign in to resume", and delete is always available.
 
 **Rule:** Do not bypass the queue with one-off multi-parallel uploads from UI for the main panorama path.
 
+## Private uploads
+
+`UploadQueue` checks the signed-in owner, asset, optional room and queue
+revision before advancing a private job. The API client scopes both an
+initial call and a refresh replay to that owner. Saving a result merges it
+into the latest record. A later rename survives. A deletion or cancellation
+invalidates old callbacks. A sign-out clears upload tickets and timers.
+Only the owner can resume. Authentication holds and transient retries use
+separate limits of eight. Backoff honors `Retry-After` up to five minutes.
+
+### Transfer receipts
+
+Persist the original key, byte count, multipart ID and each part's ETag.
+Signed URLs stay in memory. Stream from the private file with a bare
+client. A 401 or 403 from storage invalidates the ticket. Resume a
+multipart transfer at the next unacknowledged part with refreshed URLs.
+For a lost single PUT response, try completion by key before replacing
+the ticket. Check the returned key, kind, size and any returned content
+type. Keep confirmation and frame registration as separate checkpoints.
+Reconcile uncertain completion before aborting an unused upload.
+
+### Guided captures
+
+```text
+csCreate → csFrames → csComplete → csFollow → csVerify → [csPublish] → done
+```
+
+- Validate the saved session, sidecars, frame paths, owner, mode and
+  frame metadata. Create one session with an idempotency key per
+  attempt. Register each confirmed frame under its room, waypoint and
+  frame index. On an uncertain response, read the session and compare
+  keys before registering again.
+- Complete the session. A replacement must still have the expected
+  scene and image. Follow the stitch job and its `next_job_id`. Poll
+  from 5 to 60 seconds with a two-hour limit. Validate the job, tour,
+  scene and image result. Check the processed scene in current tour
+  details before sharing. A pending room can use its verified parent
+  scene ID while publication waits for that room's own receipt.
+- Only a newly created tour with saved link consent can be switched to
+  unlisted and published. Existing tours, rooms and replacements keep
+  their visibility. An unreadable log, a changed scene or a failed job
+  leaves the private preview available. The local asset stays `ready`.
+- An explicit retry first checks any outstanding job. Resume an open
+  chain. A new five-credit stitch attempt re-registers confirmed keys.
+  If stitching succeeded, `csRetryImage` starts free preprocessing from
+  the private original. It does not start another stitch.
+- The app never sends a guided preview to the legacy uploader. Older
+  previews without proof of consent remain at `awaitingCaptureSession`.
+  A mixed tour waits at `awaitingPrivacyProcessing` when a guided room
+  lacks proof. An older request may still complete remotely.
+
 ## Stitch ladder
 
 `features/capture/domain/stitching/stitcher_service.dart`:
@@ -73,7 +125,7 @@ as "Paused — sign in to resume", and delete is always available.
 
 Settings domain exposes processing preference (device vs cloud-first).
 
-The ladder serves the legacy capture flow only. A guided capture (iOS and Android) has its own preview stitch (`runPreviewStitch`, 4096×2048, in an isolate) before the save, and never enters the ladder or the cloud stitch (next section).
+The ladder serves the legacy capture flow only. A guided capture (iOS and Android) has its own preview stitch (`runPreviewStitch`, 4096×2048, in an isolate) before the save, and uses the private capture pipeline above.
 
 ## Guided capture recovery
 
@@ -102,9 +154,15 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 - `checking` and `results`: `paused` stops the plugin, and the phase does not change; a later re-shoot starts the stored mode and re-anchors first.
 - `idle`, `naming`, `saving`, `error`, `suspended`: no action. `inactive` and `hidden` never act (system alerts, Control Centre).
 
-**Save.** Merge the room or asset by session ID, enqueue the held job, then clear the guided record. Guard the owner and parent on every retry. A locked merge keeps fields written concurrently. A kill before the clear is handled by launch check step 3.
+**Save.** Merge the room or asset by session ID, enqueue the approved capture job, then clear the guided record. Guard the owner and parent on every retry. A locked merge keeps fields written concurrently. A kill before the clear is handled by launch check step 3.
 
-**Private previews.** The legacy queue holds any guided asset or room at `awaitingCaptureSession`. This includes recovered publish and confirmation steps. Keep identifiers of outstanding uploads and stitch jobs for later reconciliation. A request sent by an older build can still finish remotely. Drop saved signatures and raw URLs. A mixed tour with a guided room holds at `awaitingPrivacyProcessing` before an older publish can run. A share-link request cannot bypass the hold. The standard camera still uses its existing upload after consent. T6 and T7 must apply the new privacy processing before publication.
+**Private previews.** The legacy queue holds recovered guided assets
+and rooms at `awaitingCaptureSession`, including unfinished confirmation
+and publication steps. Keep existing upload and job IDs for reconciliation.
+Drop saved signatures and raw URLs. Older mixed-tour publication jobs
+remain at `awaitingPrivacyProcessing` when they include a guided room.
+A direct link request cannot bypass the hold. New private jobs use the
+separate image checks above.
 
 **Folder deletes.** Every recursive delete of a session folder needs, after normalisation, a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`). The other guards depend on the path:
 
@@ -116,7 +174,7 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 
 **Frame deletes.** `CaptureSessionStore.deleteFrameFiles` (legacy discard and the account purge) deletes a frame only when its path lies under the captures root (`isSafeCapturePath` checks for dot segments and symbolic links), and removes its folder only when that folder is a direct child of the root and empty.
 
-**Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. T6 will use these files for the capture-session pipeline.
+**Storage.** A guided asset keeps its full-resolution frames and `session.json` on the phone (about 100 MB for a Precise capture) until the asset is deleted. The capture-session pipeline uses the saved frames for resumable transfer.
 
 ## Gallery selection
 
@@ -129,8 +187,43 @@ copy can move from `NNN.part` to `NNN.ext` under
 `IntakeDraft` checks the private marker, owner ID, asset ID and file names
 before cleanup. Symlinks, other owners, unrecognised files and manifests
 make a folder ineligible. Normal recovery skips active routes. Account
-deletion also covers this owner's pending drafts. A future queue handoff
-must retire the draft marker before an upload owns a file.
+deletion also covers this owner’s pending drafts. Approved uploads use
+the separate handoff below.
+
+## Gallery upload
+
+An explicit Upload writes `.queue.json` before moving the selection to
+`<docs>/captures/intake-<assetId>/`. This marker identifies the owner,
+copies, asset and stable request IDs. The handoff retires `.draft.json`.
+After the asset and the `intake-<assetId>` job are durable, rename the
+pending marker to `.manifest.json`. A restart looks in both locations and
+can finish either write. Ordinary draft and orphan cleanup spare pending
+handoffs. Delete and account purge check owner and path before removal.
+
+```text
+createTour → inUpload → inDerive → inFollow → inVerify
+  → inAssemble → inAssembleFollow → publish → done
+```
+
+- Create the approved unlisted draft and confirm each private original.
+  The Stop action invalidates the current revision and runs `inCancel`.
+  Reconcile writes before aborting unused transfers. Stopping keeps
+  private copies until the scan is removed.
+- Send at most 50 confirmed originals per scene request. After a lost
+  response, compare original keys and replay the same batch to recover
+  its scene and job IDs. A rejected item keeps a safe error code while
+  the others continue. The progress card identifies each by number.
+- Follow each preprocess job. A ready result needs a privacy check,
+  a matching scene, the same original key and a processed web image.
+  A failed item that unexpectedly has a visible image blocks publication.
+  If no scene is ready, the asset fails. The startup sweep cannot treat
+  the first private copy as a legacy panorama.
+- Queue assembly with a stable idempotency key. Wait 30 seconds on
+  `SCENES_PROCESSING`. Check job IDs and tour ownership during the
+  bounded two-hour follow. A credit refusal, `SCENE_NOT_READY` or a
+  terminal assembly failure permits sharing verified scenes with a
+  warning. Verify the scenes and unlisted visibility again before
+  publishing. Store the first ready scene, web URL and short code.
 
 ## Local store
 
@@ -159,6 +252,14 @@ When changing queue or stitch:
 
 ```sh
 cd app && flutter test test/upload_queue_test.dart test/stitcher_test.dart test/orientation_engine_test.dart
+```
+
+For guided and gallery pipelines, run these focused suites from `app/`.
+
+```sh
+flutter test test/capture_upload_loader_test.dart test/capture_session_queue_test.dart test/cloud_cards_test.dart
+flutter test test/intake_manifest_test.dart test/intake_entry_test.dart test/intake_queue_test.dart
+flutter test test/contract/pipeline_test.dart test/contract/r2_transfer_test.dart test/share_owner_test.dart test/viewer_screen_test.dart
 ```
 
 When changing guided capture recovery, deletes or the purge:

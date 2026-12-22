@@ -1,13 +1,15 @@
-# Choose 360 photos
+# Upload 360 photos
 
 ## Entry and consent
 
-The signed-in `/upload` route is local-only in T4. It has no launcher yet.
-Choosing photos requires permission to use and share them. Explain upfront
+Choose **Upload 360 photos** on the asset list to open `/upload` while
+signed in. Choosing photos requires permission to use and share them. Explain upfront
 that uploading originals can make GPS and EXIF location public, that
 processing blurs faces and number plates by default, and that generating a
-tour costs 10 credits per attempt. The local check is free. Declining goes
-back without opening a picker. Upload stays disabled.
+tour costs 10 credits per assembly attempt. Anyone with the resulting
+unlisted link can view the tour. The local check is free. Declining
+returns to the list without opening a picker. Upload is enabled only
+when a complete private copy is ready.
 
 ## Selection
 
@@ -44,11 +46,35 @@ GPano crop dimensions must be positive. The canvas must be 2:1 within
 0.02. The export and crop aspects must agree within 1%. A crop may
 cross the horizontal seam. Its top and bottom must fit the canvas.
 
+## Starting and following an upload
+
+Tap **Upload** to save the accepted photos as one tour. The title starts
+as the localized “360° photo tour”. The screen returns to the asset list.
+Open the asset to see uploaded and ready counts, rejected photo numbers
+and reasons, assembly progress and publication. Unsupported originals
+can fail individually. A tour with no ready scene stays unpublished.
+
+While files are transferring, **Stop upload** cancels further work. Delete
+the scan to remove its local copies. **Retry upload** resumes eligible
+failures with saved receipts. A lack of assembly credits or a failed
+assembly job leaves the verified scenes available to share. Before
+publication, the app checks each processed image and the current tour
+visibility. The first verified scene opens in the viewer.
+
 ## Privacy
 
-The app streams accepted originals into an account-owned draft. Exiting
-or switching accounts discards that route's local copies. After a kill,
+The app streams accepted originals into an account-owned draft. Before
+upload, exiting or switching accounts discards the route’s local copies. After a kill,
 a new selection by the same account or account deletion can clear only
 folders with the expected private marker and files. See
-[reliability](../RELIABILITY.md). There is no network transfer, queue
-handoff or publication from this screen in T4.
+[reliability](../RELIABILITY.md). An approved upload moves the selected
+copies to protected capture storage, where they survive restart and
+sign-out. Private originals are never used as public fallback images.
+
+## Verification
+
+`intake_entry_test.dart` checks entry and consent. `intake_manifest_test.dart`
+checks interruption and cleanup. `intake_queue_test.dart` covers resumable
+transfers, partial rejection, assembly, publication and cancellation.
+`cloud_cards_test.dart` covers progress and actions in English and Hindi.
+Real device pickers, live R2 transfers and credits remain NOT-RUN.

@@ -60,7 +60,22 @@ the app yaw and a heading only on target 0. Follow `next_job_id` from
 against the resulting web image. The private original key belongs only
 in the owner workflow. Never use it as an image URL.
 
-## Uploads
+### Receipts and image checks
+
+`R2Transfer` streams a signed whole-file PUT or a part byte range.
+A single ETag is required per part. Persist each receipt and the object
+key. Signed URLs and ticket headers stay in memory. On restart or storage
+signature failure use `refresh` to request missing multipart URLs. Replay
+confirmation to check a single PUT with an uncertain outcome.
+
+For a new approved capture, the session creates the draft. For a gallery,
+`createUploadTour` sends `source_mode=upload` and requests unlisted
+visibility. Keep a stable request key for each create and assembly attempt.
+Check scene ownership and the processed web URL on the latest tour.
+A changed image, invalid privacy status or mismatched scene blocks the
+publish call. Replacements and rooms leave visibility unchanged.
+
+## Legacy uploads
 
 | Method | HTTP / behavior |
 |--------|-----------------|
@@ -72,7 +87,7 @@ in the owner workflow. Never use it as an image URL.
 
 | Method | HTTP |
 |--------|------|
-| `getAiJob` | `GET /ai/jobs/{jobId}` returns `job` and, when complete, the typed `result`. The cloud stitch outcome is read from here. |
+| `getAiJob` | `GET /ai/jobs/{jobId}` returns `job` and, when complete, the typed `result`. Follow `pano_stitch_v3`, `pano_preprocess` or `pano_derive` for captures and `generate_tour` for gallery assembly. |
 
 ## Auth helpers
 

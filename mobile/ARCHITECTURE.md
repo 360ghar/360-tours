@@ -19,7 +19,7 @@ mobile/                 # in the 360-tours monorepo — agent knowledge base liv
     ├── packages/
     │   ├── lidar_scanner/
     │   ├── insta360_capture/
-    │   └── pano_capture/       # Pigeon: ARKit / ultra-wide stills, preview view, lock
+    │   └── pano_capture/       # Pigeon, ARKit, CoreMotion, CameraX and map anchor
     └── test/
 ```
 
@@ -30,9 +30,9 @@ mobile/                 # in the 360-tours monorepo — agent knowledge base liv
 | core | `app/lib/core/` | API client, models, repository contracts, local store (`storage/`, also `capture_paths.dart`), upload queue, router, theme, env, DI providers; deep links (`deep_links.dart` parser, `deep_link_coordinator.dart` link rules, `app_deep_links.dart` wiring to the router's auth state); permissions (`permissions/permission_rationale.dart`: `PermissionGate`, the Android camera rationale) |
 | l10n | `app/lib/l10n/` | `app_en.arb` (template), `app_hi.arb`, generated `AppLocalizations` (`flutter gen-l10n`, config `app/l10n.yaml`). Not a feature: every layer above `domain/` may import it; `domain/` and controllers hold no user text |
 | auth | `app/lib/features/auth/` | Supabase sign-in (email, Google, Apple); JWT session for backend |
-| assets | `app/lib/features/assets/` | Local tour/scan assets, list/detail, enqueue upload |
+| assets | `app/lib/features/assets/` | Owner-scoped asset list, detail, private previews, refinement and gallery progress |
 | capture | `app/lib/features/capture/` | `/capture` entry; guided iOS and Android capture on `pano_capture` (mode choice with no default, auto-shutter, pivot check, preview stitch, re-shoot, session recovery); legacy capture (orientation engine, stitch ladder) for Android and as fallback; Capture lab (dev tool) |
-| intake | `app/lib/features/intake/` | Local picker, GPano and aspect checks, private drafts on `/upload` |
+| intake | `app/lib/features/intake/` | System picker, GPano and aspect checks, consent, private copies and handoff to `UploadQueue` from `/upload` |
 | lidar | `app/lib/features/lidar/` | RoomPlan scan + photogrammetry UI |
 | tours | `app/lib/features/tours/` | Rooms, hotspots, floor plans |
 | viewer | `app/lib/features/viewer/` | WebView host for the web viewer (`../web` in this monorepo; deployed separately, loaded by URL at runtime) |
@@ -76,15 +76,30 @@ main.dart
   ├─ Supabase.initialize (if Env.hasSupabase)
   ├─ LocalStore(docsDir)
   ├─ BackendApi(createApiClient())  // Dio + JWT interceptor
-  ├─ UploadQueue(store, api, asset hooks)
+  ├─ UploadQueue(store, api, asset hooks, captureUploadLoader, owner, capturesRoot)
   ├─ LocalAssetRepository(store, queue hooks, remote delete, capturesRoot: <docs>/captures)
   ├─ SupabaseAuthRepository(client, api)
-  ├─ ApiShareRepository(api, saveAsset)
+  ├─ ApiShareRepository(api, saveAsset, getRooms)
   └─ sweepOrphanedCaptures, sweepStuckUploads (start, sign-in)
        → ProviderScope overrides (also documentsDirProvider, localStoreProvider)
        → ToursApp → GoRouter (routerProvider)
             └─ AppDeepLinks(router, authNotifier) ← app_links (the only link owner)
 ```
+
+## Guided and gallery uploads
+
+The capture feature implements the `captureUploadLoader` passed by
+`main.dart`. Core owns the typed `CaptureUploadPlan` interface. This
+keeps capture log parsing and pose conversion in the feature and lets
+the persistent queue handle transfers, sessions and verification.
+The intake feature hands private copies to `IntakeManifest`, which
+records an approved selection before the app queues it. Both flows
+share `R2Transfer` and the owner's backend client.
+
+Asset detail reads `CloudState` and `GalleryState` from queue records.
+The in-app viewer opens an owned, published tour at its saved scene.
+Only approved new drafts can change visibility during this flow. See
+[recovery](docs/RELIABILITY.md) and [security](docs/SECURITY.md).
 
 ## Stitch ladder (capture domain)
 
@@ -102,7 +117,8 @@ The ladder serves the legacy capture flow. The guided flow makes its panorama wi
 |--------|------|
 | Supabase Auth | Identity; JWT |
 | `api.360ghar.com/api/v1` | Tours, scenes, hotspots, presigned uploads, AI jobs |
-| Cloudinary | Direct presigned image PUT (no app Authorization header) |
+| R2 | Private single or multipart PUT using a bare HTTP client |
+| Cloudinary | Legacy signed form upload without the app Authorization header |
 | `tours.360ghar.com` | Embed and view web app (`/embed`, `/view`); `/view3d` is a legacy route that opens the 360 viewer. Source lives at `../web` in this monorepo; coordinate route/embed-contract changes across both |
 | Apple RoomPlan / RealityKit | LiDAR plugin |
 | Insta360 camera WiFi | Optional capture path (SDK NDA-gated) |

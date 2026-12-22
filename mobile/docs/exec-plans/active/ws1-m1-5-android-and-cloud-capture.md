@@ -45,9 +45,14 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] T6 (2026-12-22) Private capture frames, stitch and image follow, verified publication and scoped retries.
 - [x] T7 (2026-12-22) Gallery handoff, resumable uploads, scene checks and automatic assembly.
 - [x] T8 (2026-12-22) Bilingual progress and retry cards, owner checks and the published scene viewer.
-- [ ] T9 Docs and full gates.
+- [x] T9 (2026-12-22) Updated the mobile references and completed locally available gates. Device and live checks remain open.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T9. Several earlier milestones still described the gallery
+  button as disabled, the guided upload as held and the embed as opening
+  only the main scene. Checked those statements against the current
+  launcher, transfer records, owner checks and viewer tests.
 
 - 2026-12-22, T8. The existing embed accepts a scene ID. The viewer test
   reproduced the missing non-main scene parameter and a request for an
@@ -144,6 +149,11 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T9. Track release validation and remaining platform gaps
+  in TD-028 to TD-030 and TD-035 to TD-037. Keep this plan active until
+  independent review. No device result or default-mode choice is inferred
+  from the APK build, synthetic poses or JVM tests.
 
 - 2026-12-22, T8. Convert queue rows to typed progress states. Display
   localized reasons, photo numbers and counts. Hide paths, signed URLs,
@@ -324,6 +334,33 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T9, 2026-12-22. The lockfile check, app and plugin analysis, docs
+  harness and architecture check passed. Architecture examined 152 files
+  with seven soft size warnings. The app ran 1,135 passing tests and
+  skipped three opt-in checks for preview and legacy stitch performance
+  and the seed fixture. The plugin passed 11 tests. Generated enums,
+  capture log v1 and the shared embed fixture retained parity. The mobile
+  docs now cover optional location, consent, storage, restart, retry
+  costs, owner checks and the scene URL. Relative links and referenced
+  tests were checked on the revised pages.
+- The debug Android APK built on Flutter 3.50.4. Signature verification
+  passed. The APK contains Flutter and OpenCV libraries for arm64-v8a,
+  armeabi-v7a and x86_64. A fresh offline execution passed
+  11 Kotlin JVM tests (8 camera math and 3 map anchor). Flutter warns of future minimums of AGP 9.3.1 and Kotlin 2.4.20.
+  The pinned AGP 9.2.1 and Kotlin 2.4.10 remain accepted by this SDK.
+  The current Linux environment has no Mac, Xcode or phone. Both iOS
+  builds, device and live-service checks and native Hindi review remain
+  NOT-RUN. No default mode has been selected.
+- Notes for the root documentation owner. Android offers Quick when
+  supported and always leaves mode selection to the user. Optional
+  capture location, private frame upload, scene verification and the
+  gallery assembly workflow are implemented in the app. The capture log
+  still has no main-lens gyro mode or distortion field (N1).
+  Document the capture, upload, image retry and assembly endpoints
+  listed in N2. Sync mobile enums from the backend OpenAPI file (N3).
+  The signed-in viewer opens the published scene with `scene=<id>`
+  as described in N4. The share snippet and both goldens are unchanged.
 
 - T8, 2026-12-22. Analysis and all 168 focused checks passed. Tests
   cover account changes, missing rows, a declined paid retry, free
@@ -585,7 +622,9 @@ On `index.lock`: wait 5 s and retry, up to 10 times; never delete the lock.
 
 ## NOT-RUN checks
 
-These cannot run here (no phone, no live backend). Record them as NOT-RUN in each task report:
+The following checks still require physical devices, macOS, a review
+or a separate live run. The local Android tests and dependency fetch
+are recorded in Outcomes.
 
 1. Android camera on a device: preview view, 4:3 still size, zoom < 1 switches to the ultra-wide, AE/AWB lock, 50 Hz antibanding result, EXIF orientation 1 with sensor-native pixels (T1, T2).
 2. Pose and shutter clock sync on a device (`SENSOR_INFO_TIMESTAMP_SOURCE`), pose drift of the game rotation vector during a capture (T1).
@@ -596,8 +635,11 @@ These cannot run here (no phone, no live backend). Record them as NOT-RUN in eac
 7. Live backend: R2 presigned PUT and multipart, capture-session complete, stitch v3 and preprocess jobs, from-uploads, assembly, credits (T5–T8). Tests use fakes and fixtures only.
 8. Hindi review by a native speaker (T4, T8; TD-029).
 9. The M5 comparative device gate and the default-mode decision (never run, never recorded).
-10. Kotlin JVM unit tests, if Gradle cannot resolve offline (T1, T3).
-11. `file_picker` fetch, if `flutter pub get` has no network (T4; fallback D22).
+10. Both iOS builds require macOS and Xcode. The Linux workspace cannot
+    compile the simulator or unsigned device target. Physical ARKit
+    interruption, camera recovery and the native picker remain untested.
+11. The live WebView, published link and QR flow need a real account and
+    hosted media. No live account, worker, billing or store action was run.
 
 ## Idempotence and Recovery
 
@@ -609,11 +651,16 @@ These cannot run here (no phone, no live backend). Record them as NOT-RUN in eac
 
 ## Artifacts and Notes
 
-### Docs notes for the root docs step (do not write root docs in this lane)
+### Notes for the root documentation owner
 
-- N1: capture log v1 has no gyro + main-lens mode and no distortion field. Android phones without an ultra-wide therefore have no guided capture (D1). A log v1.1 with `motion_main` and `distortion` would open them (needs backend golden parity).
-- N2: mobile now calls `/capture-sessions` (create, frames, complete, read), `/tours/{id}/uploads` (+ complete, abort), `/tours/{id}/scenes/from-uploads`, `/ai/tours/{id}/assemble`, `/ai/jobs/{id}`; `docs/FEATURES_AND_USER_FLOWS.md` needs the Android capture, cloud refinement, map anchor and gallery upload flows.
-- N3: `tool/gen_enums.py` reads the backend OpenAPI document directly (not `web/openapi/openapi.json`).
+- N1. Capture log v1 has no gyro + main-lens mode and no distortion field. Android phones without an ultra-wide therefore have no guided capture (D1). A log v1.1 with `motion_main` and `distortion` would open them (needs backend golden parity).
+- N2. Mobile now uses `/capture-sessions` for create, read, frames,
+  complete and cancel. It also calls `/tours/{id}/uploads` for tickets,
+  refresh, completion and abort, `/tours/{id}/scenes/from-uploads`,
+  `/scenes/{id}/preprocess`, `/ai/tours/{id}/assemble` and
+  `/ai/jobs/{id}`. Document Android capture, cloud refinement, map
+  anchors and gallery upload in the root feature guide.
+- N3. `tool/gen_enums.py` reads `360ghar-backend/docs/openapi.json` directly.
 - N4. The owner viewer opens the published embed with `scene=<id>` when
   a remote scene is saved. The web route already accepts that parameter.
   The public share snippet remains byte-identical.

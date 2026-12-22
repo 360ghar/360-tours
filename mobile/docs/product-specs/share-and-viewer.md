@@ -5,13 +5,20 @@
 - `ApiShareRepository` creates or returns short link via backend.
 - Public share URL form: `{API_ROOT}/v/{code}` (not under `/api/v1`).
 - Embed snippet from `features/share/domain/embed_code.dart` must stay compatible with the web viewer's `embedCode.ts` (byte-sensitive tests) — now a monorepo sibling at `../web/src/utils/embedCode.ts`.
-- Share screen: copy link, embed, system share, QR when available.
+- The share screen offers link copying, embed code, the system share
+  sheet and a QR code when available. Recheck the current owner after
+  loading the asset and before returning the link or QR bytes. A local
+  capture or gallery preview cannot mint a link before publication.
 
 ## Viewer
 
 - `ViewerScreen` loads the chromeless `/embed/:id` page in a WebView. It has no other mode (the '3d' mode was removed in 2026-12, plan `ws1-m1-1-capture-ux.md` E4). The web viewer's public page is `/view/:id`: a viewer deep link for a tour that this device does not own opens it in the browser (`deepLinkBrowserUrl`). The web app keeps `/view3d/:id` as a legacy route that redirects to `/view/:id`, and a legacy `view3d` deep link opens the in-app panorama viewer (`core/deep_links.dart`). This is a live cross-app contract with `../web` (routes defined in `web/src/constants/routes.ts` and `web/src/lib/router.tsx`).
 - Canonical viewer host: `Env.viewerBase` (default `https://tours.360ghar.com`, verified live 2026-08-10). The legacy `360viewer.360ghar.com` does NOT resolve in DNS and must never be used (mobile default, web `embedCode.ts` fallback, and both `.env.example`s updated).
-- Local file or remote tour id modes depend on asset state.
+- An owned, published tour opens at
+  `/embed/<tourId>?minimal=1&branding=0&scene=<id>` when a scene is
+  known. Omit the scene parameter for older records without a scene.
+  The public share snippet stays unchanged. Private files stay in the
+  signed-in app. A local path is never sent to the viewer.
 - The deployed viewer must rewrite the SPA routes (`/view/*`, `/embed/*`, and the legacy `/view3d/*`) to `/index.html` with status 200, or deep links 404 at the edge (Phase 4 finding). The Cloudflare Worker config `web/wrangler.jsonc` does this with `not_found_handling: single-page-application`.
 
 ## Deep links
@@ -33,6 +40,8 @@ Plan: `docs/exec-plans/active/ws7-store-readiness.md` (W1).
 - Verification needs backend files that this app does not own (TD-004): the AASA must list the tours app for `/tours/*`, and `assetlinks.json` must list `app.agentpilot.tours360` with the release SHA-256 fingerprint. The AASA must keep `/v/*` out of the tours app's paths, because the browser fallback for a share link is `${API_ROOT}/v/{code}`. Device checks of verified links are NOT-RUN.
 
 ## Acceptance
+
+- `share_owner_test.dart` covers sign-out during a read and foreign assets. `viewer_screen_test.dart` covers a non-main scene and an unpublished tour.
 
 - `flutter test test/embed_code_test.dart` green.
 - `flutter test test/deep_links_test.dart test/deep_link_coordinator_test.dart test/capture_route_test.dart test/platform_config_test.dart` green.

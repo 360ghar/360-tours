@@ -27,7 +27,12 @@
 
 ## Upload pipeline
 
-See `docs/RELIABILITY.md`. User-visible statuses on `ScanAsset` should reflect queue progress.
+See [reliability](../RELIABILITY.md). Each private upload follows the
+signed-in account. A failed token refresh parks it at `waiting-auth`.
+When the account changes, `accountChanged` clears signed tickets and
+timers. Sign in with the original account to resume. Guided captures
+can remain locally ready while cloud work continues. The detail card
+separates progress from publication.
 
 ## Acceptance
 

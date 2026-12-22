@@ -29,7 +29,7 @@ There are two capture flows behind one route:
 
 ## Guided flow
 
-Before starting the camera, the app asks once for optional foreground location. The app continues if the user declines, GPS times out or no compass is available. A tour can have coordinates without a heading. Only a recent attitude paired with the first stable camera poses can establish north. Resume never takes another reading. The app keeps this information private in the capture folder pending the capture-session upload feature.
+Before starting the camera, the app asks once for optional foreground location. The app continues if the user declines, GPS times out or no compass is available. A tour can have coordinates without a heading. Only a recent attitude paired with the first stable camera poses can establish north. Resume never takes another reading. The private `map_anchor.json` holds the result. Only a new tour can send coordinates and accuracy. When a heading is available, target 0 also gets `compass_heading_deg`. Camera startup and recovery never depend on a location fix.
 
 1. The plugin session starts in `<docs>/captures/<epochMs>/`. Precise uses ARKit + the main lens; Quick uses the ultra-wide lens with CoreMotion on iOS or the game rotation vector on Android. The camera profile comes from the returned intrinsics (K), not from a field-of-view guess. The guided plan (`GuidedPlan.forProfile`) puts the floor (nadir) photo last.
 2. The screen shows the live preview (`PanoCapturePreview`), target dots that stay fixed on the room (`WorldTargetOverlay`; the current target has a hold ring, or an edge arrow when it is off screen), a coverage sphere that fills as photos are accepted, the counter `k / N`, Skip, a manual shutter and Finish (from 4 photos). Precise also shows the pivot ring.
@@ -40,7 +40,7 @@ Before starting the camera, the app asks once for optional foreground location. 
 7. Each photo has a preview JPEG next to it. The quality gate reads only the preview. A rejected photo is deleted and the same target stays; after 3 rejections in a row the photo is accepted with a low-quality flag. `session.json` (capture log v1) is written after each accepted photo.
 8. Nadir: before the floor photo a "Floor photo" card asks the user to take one step back and to hold the phone over the capture point. "Ready" arms the shutter.
 9. Finish (all targets, or at least 4 photos): "Checking your photos…" runs the preview stitch (see below). The results show the covered percent, the number of weak photos (a gap or no overlap), the number of skipped photos, and "Re-shoot N photos" with "Use anyway" (or "Continue" when nothing needs a re-shoot). A photo that only the residual flags is advice: the text says it "may not line up exactly", "Continue" is the main action and "Re-shoot N photos" is optional. When a weak or skipped photo is also in the list, "Re-shoot" stays the main action and re-shoots the advice photos too. The report scrolls; the actions stay at the bottom. A re-shoot runs in the same plugin session and replaces the old files.
-10. Name the tour or room in the review sheet. A new tour can also name a property. Keep the local guided preview private. Enqueue a held job for capture-session upload. The legacy pipeline cannot send, publish or share that preview.
+10. Name the tour or room in the review sheet. A new tour can also name a property. Keep the local guided preview private. Enqueue the approved capture session and show the preview immediately. The legacy pipeline cannot send, publish or share that preview.
 11. All guided text is in English and Hindi (ARB files). The controllers hold enums only.
 
 ## On-device preview stitch (M1.2)
@@ -48,6 +48,27 @@ Before starting the camera, the app asks once for optional foreground location. 
 - `runPreviewStitch` (`domain/stitching/preview_stitcher.dart`) runs in an isolate. It blends the previews with their own K and the full log quaternion at 4096×2048 (`panorama_blending_k.dart`), with per-frame exposure gains. It writes `stitch/panorama.jpg` and `stitch/thumb.jpg` (at most 640 px wide).
 - `checkOverlaps` (`overlap_residual.dart`) makes a coverage map and a per-photo residual at 512×256. A target is weak when its residual is above `kResidualThreshold` (18), when it overlaps no other photo, or when an uncovered area near it is at least 0.2 % of the sphere. The controller also offers every skipped target. The residual is advice: it can miss one photo that is 4° off and can flag a good photo in a high-contrast room (TD-024). The results sheet shows a `residual` target as advice (`residualAdviceTargets`), never as a weak photo.
 - Time in the test VM: Precise 1.8 s (25 previews of 960×720), Quick 2.6 s (19 previews of 1669×1252). The "Metal only above 30 s" rule did not trip. On-device time and memory are NOT-RUN.
+
+## Cloud refinement
+
+Saving writes `cloud_meta.json` with the selected mode, pose source and
+yaw origin. `cloud_owner.json` binds the owner, session, optional parent
+and link approval to this save. These files leave capture log v1 unchanged.
+Read the accepted frames, rotate orientation and position into app yaw,
+and send intrinsics, exposure and the target with each private original.
+
+The asset card shows preparation, registered frame count, stitching and
+image checks. The local preview stays on this phone. For approved new
+tours, verify the processed scene and publish an unlisted link. Existing
+tours and replacement rooms retain their visibility. **View** opens the
+published scene, including a non-main scene.
+
+A failure keeps the local result. **Use current panorama** dismisses the
+failure without publishing. **Retry refinement** checks the existing job
+first. A new stitch costs five credits per attempt and requires confirmation.
+After a successful stitch, `csRetryImage` can retry privacy and delivery
+work for free. A changed remote image blocks replacement. The signed-in
+owner can still inspect the local preview.
 
 ## Recovery (guided)
 
@@ -75,6 +96,8 @@ The legacy screen text is in English and Hindi too.
 
 ## Acceptance
 
+- `capture_upload_loader_test.dart` checks pose conversion, owner and path guards, and optional map fields. `capture_session_queue_test.dart` checks restart, registration, replacement, image verification, retries and consent. `cloud_cards_test.dart` checks the actions and messages in English and Hindi.
+
 - Guided entry and screen: `capture_entry_screen_test.dart` (picker with no preselection, a tap saves the mode, the stored mode with "Change", the one-runnable case in en and hi, legacy fallbacks), `guided_capture_screen_test.dart` (dots follow the pose, pivot block, step-back card, results and re-shoot, review and save, lifecycle, Hindi), `guided_results_sheet_test.dart` (residual targets are advice; weak and skipped targets keep "Re-shoot" as the main action; large text scrolls; Hindi).
 - Guided controller with the fake plugin and pose replay: `guided_capture_controller_test.dart`, `guided_capture_save_test.dart`, `guided_capture_resume_test.dart` (resume and re-anchor, kill window, lifecycle groups).
 - Guided domain: `camera_intrinsics_test.dart`, `guided_plan_test.dart` (nadir last, once), `pose_math_test.dart`, `screen_projection_test.dart`, `aim_tracker_test.dart`, `pivot_monitor_test.dart`, `auto_shutter_test.dart`, `coverage_grid_test.dart`, `capture_mode_test.dart`, `capture_mode_store_test.dart` (null on first run), `guided_session_test.dart` (a missing or unknown mode reads as null, never a default).
@@ -84,7 +107,7 @@ The legacy screen text is in English and Hindi too.
 - Session persist → kill → resume keeps frames and resumes the correct target (`capture_session_test.dart`).
 - Stitching geometry/blend/quality are pure and deterministically tested (`panorama_geometry_test.dart`, `panorama_blending_test.dart`, `panorama_quality_test.dart`): roll-correct alignment (incl. the top-center-pixel invariant and the flipped-roll failure mode), coverage bands, seam agreement/clash, exposure gains, malformed-output rejection.
 - `stitcher_test.dart`: the 24-target Phase 1 layout blends to ≥98% coverage with the poles covered; legacy 16-frame captures still stitch (partial, honestly reported); custom profiles work; low-quality flags reduce weight without breaking coverage.
-- Cloud stitch polling is covered end to end (`upload_queue_test.dart`): metadata payload, completion → ready, failure → published + flagged, retry without frame re-upload; legacy assets keep the old contract; a guided asset never gets the cloud stitch.
+- `upload_queue_test.dart` exercises the legacy cloud stitch, polling, retry, completion and failure. Guided captures must never reach this uploader.
 - Capture UI fails clearly when camera unavailable (simulator message).
 - NOT-RUN on a device: live preview, dot alignment, pivot thresholds in real hands, auto-shutter feel, the lock and 50 Hz result, on-device stitch time and memory, re-anchor accuracy after a real kill.
 
@@ -92,9 +115,8 @@ The legacy screen text is in English and Hindi too.
 
 - **Metadata blend** (primary, always): roll-correct rays through the complete yaw/pitch/roll pose, bilinear sampling, coverage-aware weighted blending (`center × edge × quality`), per-frame exposure gains (median target, clamped 0.85–1.25). Output is a true 2:1 equirect; uncovered pixels stay black (honestly uncovered). Every stitch carries `PanoramaMetrics` (coverage %, horizontal/vertical coverage, seam, exposure, sharpness, overall, warnings). Blend performance: ~200ms/frame at production resolution in the test VM (see `stitcher_perf_test.dart`).
 - **OpenCV rung** (`preferDevice`): frames yaw-ordered and downscaled; its letterboxed result is only shipped when it measurably beats the blend on both coverage and sharpness — a successful OpenCV stitch is never trusted on status alone, and a non-full-sphere result is marked `partial`.
-- **Cloud refinement**: raw frames + per-frame metadata (yaw/pitch/roll/target_index/low_quality) + camera profile are uploaded; the backend blends with the same math, validates (2:1, coverage ≥ 60%, encodable), and only then replaces the scene image. The mobile queue polls the AI job (`requestStitch → pollStitch → done|stitchFailed`) — refinement failure keeps the local panorama published and surfaces "Panorama refinement failed … [Retry refinement] [Use current panorama]" instead of silently dropping the result.
-- Legacy captures (no orientation metadata) keep the old `frame_urls`-only contract end to end.
-- Guided assets do not use this ladder: their panorama is the preview stitch, and their full-resolution frames and `session.json` stay on the phone until the asset is deleted (M1.4 uploads them for the cloud stitch v3, M1.3).
+- **Legacy cloud stitch** uploads raw frames when the device blend needs refinement. The `/scenes/{id}/stitch` body carries `frame_urls`. The queue follows `requestStitch` with `awaitStitch` and reads the result from the AI job. The initial publication remains available if refinement fails.
+- Guided captures use the private session workflow above. Full-resolution frames and `session.json` stay on the phone until the asset is deleted (TD-030).
 
 ## Key files
 
