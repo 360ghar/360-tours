@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
@@ -9,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'core/api/api_client.dart';
 import 'core/api/backend_api.dart';
-import 'core/deep_links.dart';
+import 'core/app_deep_links.dart';
 import 'core/env.dart';
 import 'core/models/models.dart';
 import 'core/providers.dart';
@@ -23,7 +24,9 @@ import 'features/assets/data/local_asset_repository.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/capture/presentation/capture_controller.dart'
     show sweepOrphanedCaptures;
+import 'features/settings/domain/locale_preference.dart';
 import 'features/share/data/api_share_repository.dart';
+import 'l10n/app_localizations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,6 +69,7 @@ Future<void> main() async {
     enqueueRoom: queue.enqueueRoom,
     remoteDelete: (a) => api.deleteTour(a.remoteTourId!),
     remoteDeleteScene: api.deleteScene,
+    capturesRoot: Directory('${docs.path}/captures'),
   );
   auth = SupabaseAuthRepository(Supabase.instance.client, api);
   final share = ApiShareRepository(api, saveAsset: assets.saveAsset);
@@ -108,6 +112,8 @@ Future<void> main() async {
         shareRepositoryProvider.overrideWithValue(share),
         backendApiProvider.overrideWithValue(api),
         uploadQueueProvider.overrideWithValue(queue),
+        documentsDirProvider.overrideWithValue(docs),
+        localStoreProvider.overrideWithValue(store),
       ],
       child: const ToursApp(),
     ),
@@ -123,90 +129,47 @@ class ToursApp extends ConsumerStatefulWidget {
 
 class _ToursAppState extends ConsumerState<ToursApp> {
   StreamSubscription<Uri>? _links;
-  StreamSubscription<AppUser?>? _authSub;
 
-  /// Cold-start / signed-out deep link waiting for a session.
-  Uri? _pendingDeepLink;
+  /// Turns incoming links into navigation; keeps a link pending until the
+  /// router's auth state has a user.
+  late final AppDeepLinks _deepLinks;
 
   @override
   void initState() {
     super.initState();
-    // Deep links: share links (/v/{code}) and viewer links (/view/{id})
-    // open the matching local asset when this device owns it. Legacy
-    // /view3d/{id} links fall back to the same panorama viewer.
-    final appLinks = AppLinks();
-    _links = appLinks.uriLinkStream.listen(_onLink);
-    // Cold start: the URI that launched the app only arrives via
-    // getInitialLink, never through the stream — without this the link that
-    // opened the app is silently dropped.
-    appLinks
-        .getInitialLink()
-        .then((uri) {
-          if (uri != null) _onLink(uri);
-        })
-        .catchError((Object _) {
-          // No initial URI (normal cold start) — nothing to do.
-        });
-    // A deep link that arrives while signed out is stashed and re-runs once
-    // a session exists (the router parks on /splash until then).
-    _authSub = ref.read(authRepositoryProvider).authStateChanges().listen((
-      user,
-    ) {
-      final pending = _pendingDeepLink;
-      if (user != null && pending != null) {
-        _pendingDeepLink = null;
-        _onLink(pending);
-      }
-    });
+    // Build the router before the deep links: they must listen to the
+    // router's auth state after the router does (AppDeepLinks).
+    final router = ref.read(routerProvider);
+    _deepLinks = AppDeepLinks(
+      router: router,
+      auth: ref.read(authNotifierProvider),
+      assetsOf: (ownerId) =>
+          ref.read(assetRepositoryProvider).watchAssets(ownerId).first,
+      openBrowser: _openInBrowser,
+      isActive: () => mounted,
+    );
+    // Deep links (share, viewer, create): app_links is their only owner
+    // (FlutterDeepLinkingEnabled / flutter_deeplinking_enabled are false).
+    // The stream is the only source. On a cold start app_links 7.x sends
+    // the link that launched the app to the first listener (iOS replays its
+    // launch links, Android flushes the launch intent in onListen). Do not
+    // also call getInitialLink: it returns the same link, and the app would
+    // handle it twice (two /capture pages for one create link).
+    _links = AppLinks().uriLinkStream.listen(_deepLinks.handle);
   }
 
-  Future<void> _onLink(Uri uri) async {
-    final intent = parseDeepLink(uri);
-    if (intent == null) return;
-    final auth = ref.read(authRepositoryProvider);
-    final user = auth.currentUser;
-    if (user == null) {
-      // Signed out: keep the link and navigate after sign-in.
-      _pendingDeepLink = uri;
-      return;
-    }
-    final all = await ref
-        .read(assetRepositoryProvider)
-        .watchAssets(user.id)
-        .first;
-    if (!mounted) return;
-
-    ScanAsset? match;
-    if (intent.toViewer) {
-      match = all.where((a) => a.remoteTourId == intent.ref).firstOrNull;
-    } else {
-      match = all.where((a) => a.shareCode == intent.ref).firstOrNull;
-    }
-    if (match == null) {
-      // Not owned by this device: open the web viewer in the system browser
-      // instead of silently ignoring the link.
-      try {
-        await launchUrl(
-          deepLinkBrowserUrl(uri),
-          mode: LaunchMode.externalApplication,
-        );
-      } catch (e) {
-        debugPrint('Could not open deep link in browser: $e');
-      }
-      return;
-    }
-    final router = ref.read(routerProvider);
-    if (intent.toViewer) {
-      router.go('/asset/${match.id}/view');
-    } else {
-      router.go('/asset/${match.id}');
+  Future<void> _openInBrowser(Uri url) async {
+    try {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('Could not open deep link in browser: $e');
     }
   }
 
   @override
   void dispose() {
     _links?.cancel();
-    _authSub?.cancel();
+    _deepLinks.dispose();
     super.dispose();
   }
 
@@ -218,6 +181,10 @@ class _ToursAppState extends ConsumerState<ToursApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
       routerConfig: router,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      // Null (system, or while the setting loads) follows the phone.
+      locale: ref.watch(localePreferenceProvider).value?.locale,
     );
   }
 }

@@ -1,67 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { GuidedCapturePage } from '@/pages/tours/GuidedCapturePage';
-import { captureApi, toursApi, uploadApi } from '@/api';
-import { useAuthStore } from '@/stores/authStore';
-import { writeAccountItem } from '@/lib/accountStorage';
-import { makeScene, makeTour, makeUser } from '@/test/fixtures';
-import type { CaptureSession } from '@/types/capture';
+import { generateQRCodeDataURL } from '@/utils/qrCode';
 
-vi.mock('@/api', () => ({
-  captureApi: {
-    createSession: vi.fn(),
-    getSession: vi.fn(),
-    moveSession: vi.fn(),
-    failSession: vi.fn(),
-    registerFrame: vi.fn(),
-    completeSession: vi.fn(),
-    cancelSession: vi.fn(),
-  },
-  toursApi: { createTour: vi.fn(), createScene: vi.fn() },
-  uploadApi: { uploadFile: vi.fn() },
+vi.mock('@/utils/qrCode', () => ({
+  generateQRCodeDataURL: vi.fn(),
 }));
 
-const USER_ID = 7;
-const TIME = '2024-01-01T00:00:00Z';
+const QR_DATA_URL = 'data:image/png;base64,QRCODE';
+const NEW_LINK = 'https://api.360ghar.com/tours/create/new';
+const APP_STORE_URL = 'https://apps.apple.com/app/id123456789';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.example.tours';
 
-function session(status: CaptureSession['status'], id = 'sess-1'): CaptureSession {
-  return {
-    id,
-    user_id: USER_ID,
-    title: 'Property walkthrough',
-    description: null,
-    status,
-    progress: 0,
-    plan: null,
-    device_info: null,
-    tour_id: null,
-    error_message: null,
-    frame_count: 0,
-    created_at: TIME,
-    updated_at: TIME,
-  };
-}
-
-/** A frame as the page keeps it in session storage between a capture and the upload. */
-function storeFrame(sessionId: string) {
-  const frame = {
-    id: 'frame-1',
-    yawDeg: 0,
-    pitchDeg: null,
-    roomId: 'room-1',
-    roomLabel: 'Living Room',
-    waypointId: 'wp-center',
-    waypointIndex: 0,
-    frameIndex: 0,
-    width: 1280,
-    height: 720,
-    capturedAt: TIME,
-    dataUrl: 'data:image/jpeg;base64,AAAA',
-    uploadStatus: 'pending',
-  };
-  writeAccountItem('captureFrames', USER_ID, JSON.stringify([frame]), sessionId);
+/** Shows the current location so a test can see where the Back button went. */
+function LocationProbe() {
+  const location = useLocation();
+  return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
 }
 
 function renderAt(path: string) {
@@ -69,142 +25,161 @@ function renderAt(path: string) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/tours/capture" element={<GuidedCapturePage />} />
-        <Route path="/tours/capture/:sessionId" element={<GuidedCapturePage />} />
+        <Route path="/tours/create" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-describe('GuidedCapturePage capture state machine', () => {
+const openLink = () => screen.getByRole('link', { name: 'Open in the 360 Tours app' });
+
+let getUserMedia: ReturnType<typeof vi.fn>;
+const mediaDevicesDescriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+
+describe('GuidedCapturePage (Capture with the app)', () => {
   beforeEach(() => {
-    // jsdom has no object URLs: the page makes one per restored frame.
-    URL.createObjectURL = vi.fn(() => 'blob:frame');
-    URL.revokeObjectURL = vi.fn();
-    sessionStorage.clear();
-    useAuthStore.setState({ user: makeUser({ id: USER_ID }), isAuthenticated: true });
-    vi.mocked(captureApi.createSession).mockReset().mockResolvedValue(session('draft'));
-    vi.mocked(captureApi.getSession).mockReset();
-    vi.mocked(captureApi.moveSession)
-      .mockReset()
-      .mockImplementation(async (id, status) => session(status, id));
-    vi.mocked(captureApi.failSession)
-      .mockReset()
-      .mockImplementation(async id => session('failed', id));
-    vi.mocked(captureApi.registerFrame).mockReset().mockResolvedValue({} as never);
-    vi.mocked(captureApi.completeSession)
-      .mockReset()
-      .mockImplementation(async id => session('ready', id));
-    vi.mocked(uploadApi.uploadFile)
-      .mockReset()
-      .mockResolvedValue({
-        file_path: 'generic/f.jpg',
-        public_url: 'https://cdn.example.com/f.jpg',
-        file_type: 'image',
-        file_size: 4,
-        content_type: 'image/jpeg',
-      });
-    vi.mocked(toursApi.createTour).mockReset().mockResolvedValue(makeTour({ id: 'tour-9' }));
-    vi.mocked(toursApi.createScene)
-      .mockReset()
-      .mockResolvedValue(makeScene({ id: 'scene-9', tour_id: 'tour-9' }));
+    // Vitest loads the local web/.env: an empty string means "not set" here.
+    vi.stubEnv('VITE_TOURS_APP_STORE_URL', '');
+    vi.stubEnv('VITE_TOURS_PLAY_STORE_URL', '');
+    vi.mocked(generateQRCodeDataURL).mockReset().mockResolvedValue(QR_DATA_URL);
+    // jsdom has no camera API: install a spy so a camera call would show.
+    getUserMedia = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
+    });
   });
 
   afterEach(() => {
-    sessionStorage.clear();
-    useAuthStore.setState({ user: null, isAuthenticated: false });
+    vi.unstubAllEnvs();
+    if (mediaDevicesDescriptor) {
+      Object.defineProperty(navigator, 'mediaDevices', mediaDevicesDescriptor);
+    } else {
+      delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    }
   });
 
-  it('creates the session with platform web and moves draft to capturing', async () => {
+  it('shows the heading, the QR code and the app link for a new property', async () => {
     renderAt('/tours/capture');
 
-    await userEvent.click(screen.getByRole('button', { name: /start camera/i }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Capture with the app' })).toBeVisible();
+    expect(screen.getByText('Scan this code with your phone camera.')).toBeInTheDocument();
 
-    await waitFor(() => expect(captureApi.moveSession).toHaveBeenCalledWith('sess-1', 'capturing'));
-    const [body] = vi.mocked(captureApi.createSession).mock.calls[0];
-    expect(body.device_info).toMatchObject({ platform: 'web' });
-    expect(body.title).toBe('Property walkthrough');
+    const qr = await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+    expect(qr).toHaveAttribute('src', QR_DATA_URL);
+    expect(generateQRCodeDataURL).toHaveBeenCalledWith(NEW_LINK, { width: 240, margin: 1 });
+
+    expect(openLink()).toHaveAttribute('href', NEW_LINK);
+    expect(screen.getByText(NEW_LINK, { selector: 'code' })).toBeInTheDocument();
+    expect(screen.queryByText(/property #/)).not.toBeInTheDocument();
   });
 
-  it('uploads review > uploading > frames > complete, then creates a draft tour with no status', async () => {
-    vi.mocked(captureApi.getSession).mockResolvedValue({
-      ...session('review'),
-      frames: [],
-    } as Awaited<ReturnType<typeof captureApi.getSession>>);
-    storeFrame('sess-1');
+  it('carries a valid property id into the link and the QR code', async () => {
+    const link = 'https://api.360ghar.com/tours/create/42';
+    renderAt('/tours/capture?property_id=42');
 
-    renderAt('/tours/capture/sess-1');
-    await userEvent.click(await screen.findByRole('button', { name: /upload & create tour/i }));
-
-    await waitFor(() => expect(captureApi.completeSession).toHaveBeenCalledWith('sess-1'));
-    expect(await screen.findByText('Capture finished')).toBeInTheDocument();
-
-    // review -> uploading comes before any frame is registered, and complete comes last.
-    expect(captureApi.moveSession).toHaveBeenCalledWith('sess-1', 'uploading');
-    const order = (fn: { mock: { invocationCallOrder: number[] } }) =>
-      fn.mock.invocationCallOrder[0];
-    const uploading = vi
-      .mocked(captureApi.moveSession)
-      .mock.calls.findIndex(([, status]) => status === 'uploading');
     expect(
-      vi.mocked(captureApi.moveSession).mock.invocationCallOrder[uploading]
-    ).toBeLessThan(order(vi.mocked(captureApi.registerFrame)));
-    expect(order(vi.mocked(captureApi.registerFrame))).toBeLessThan(
-      order(vi.mocked(captureApi.completeSession))
-    );
-
-    // Every frame names the web platform and goes up as a generic upload (no tour yet).
-    const [sessionId, frame] = vi.mocked(captureApi.registerFrame).mock.calls[0];
-    expect(sessionId).toBe('sess-1');
-    expect(frame.metadata?.device).toMatchObject({ platform: 'web' });
-    expect(frame.image_url).toBe('https://cdn.example.com/f.jpg');
-    expect(vi.mocked(uploadApi.uploadFile).mock.calls[0][1]).toMatchObject({
-      folderType: 'generic',
-    });
-
-    // A new tour is a draft: `status` is not a writable field. A scene has no order_index.
-    const [tourBody] = vi.mocked(toursApi.createTour).mock.calls[0];
-    expect(tourBody).not.toHaveProperty('status');
-    const [, sceneBody] = vi.mocked(toursApi.createScene).mock.calls[0];
-    expect(sceneBody).not.toHaveProperty('order_index');
-    expect(captureApi.failSession).not.toHaveBeenCalled();
+      await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' })
+    ).toHaveAttribute('src', QR_DATA_URL);
+    expect(generateQRCodeDataURL).toHaveBeenCalledWith(link, { width: 240, margin: 1 });
+    expect(openLink()).toHaveAttribute('href', link);
+    expect(screen.getByText(link, { selector: 'code' })).toBeInTheDocument();
+    expect(screen.getByText('The app opens with property #42 selected.')).toBeInTheDocument();
   });
 
-  it('records a failed session when a frame upload fails, and returns to review', async () => {
-    vi.mocked(captureApi.getSession).mockResolvedValue({
-      ...session('review'),
-      frames: [],
-    } as Awaited<ReturnType<typeof captureApi.getSession>>);
-    vi.mocked(uploadApi.uploadFile).mockRejectedValue(new Error('Upload unavailable'));
-    storeFrame('sess-1');
+  it.each(['abc', 'new', '0', '-1', '4.2', '42abc'])(
+    'uses the new-property link for property_id=%s',
+    async raw => {
+      renderAt(`/tours/capture?property_id=${encodeURIComponent(raw)}`);
 
-    renderAt('/tours/capture/sess-1');
-    await userEvent.click(await screen.findByRole('button', { name: /upload & create tour/i }));
+      await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+      expect(generateQRCodeDataURL).toHaveBeenCalledWith(NEW_LINK, { width: 240, margin: 1 });
+      expect(generateQRCodeDataURL).toHaveBeenCalledTimes(1);
+      expect(openLink()).toHaveAttribute('href', NEW_LINK);
+      expect(screen.queryByText(/property #/)).not.toBeInTheDocument();
+    }
+  );
+
+  it('shows both store links when both URLs are set', async () => {
+    vi.stubEnv('VITE_TOURS_APP_STORE_URL', APP_STORE_URL);
+    vi.stubEnv('VITE_TOURS_PLAY_STORE_URL', PLAY_STORE_URL);
+    renderAt('/tours/capture');
+
+    const appStore = screen.getByRole('link', { name: 'Download on the App Store' });
+    expect(appStore).toHaveAttribute('href', APP_STORE_URL);
+    expect(appStore).toHaveAttribute('target', '_blank');
+    expect(appStore).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const playStore = screen.getByRole('link', { name: 'Get it on Google Play' });
+    expect(playStore).toHaveAttribute('href', PLAY_STORE_URL);
+    expect(playStore).toHaveAttribute('target', '_blank');
+    expect(playStore).toHaveAttribute('rel', 'noopener noreferrer');
+
+    await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+  });
+
+  it('hides the store links when the URLs are empty', async () => {
+    renderAt('/tours/capture');
+
+    await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+    expect(screen.queryByRole('link', { name: 'Download on the App Store' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Get it on Google Play' })).toBeNull();
+  });
+
+  it('hides a store link whose URL is not https, and keeps the other one', async () => {
+    vi.stubEnv('VITE_TOURS_APP_STORE_URL', APP_STORE_URL);
+    vi.stubEnv('VITE_TOURS_PLAY_STORE_URL', 'http://play.google.com/store/apps/details?id=x');
+    renderAt('/tours/capture');
+
+    await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+    expect(screen.getByRole('link', { name: 'Download on the App Store' })).toHaveAttribute(
+      'href',
+      APP_STORE_URL
+    );
+    expect(screen.queryByRole('link', { name: 'Get it on Google Play' })).toBeNull();
+  });
+
+  it('shows an error when the QR code fails, and keeps the link', async () => {
+    vi.mocked(generateQRCodeDataURL).mockRejectedValue(new Error('canvas unavailable'));
+    renderAt('/tours/capture?property_id=42');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The QR code could not be made. Open the link below on your phone instead.'
+    );
+    expect(screen.queryByRole('img', { name: 'QR code that opens the 360 Tours app' })).toBeNull();
+    expect(openLink()).toHaveAttribute('href', 'https://api.360ghar.com/tours/create/42');
+    expect(
+      screen.getByText('https://api.360ghar.com/tours/create/42', { selector: 'code' })
+    ).toBeInTheDocument();
+  });
+
+  it('never opens the camera and names no capture mode', async () => {
+    renderAt('/tours/capture?property_id=42');
+
+    await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/ARKit|ultra-wide|mode [AB]\b/i);
+  });
+
+  it('goes back to the create page', async () => {
+    renderAt('/tours/capture');
+    await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     await waitFor(() =>
-      expect(captureApi.failSession).toHaveBeenCalledWith('sess-1', 'Upload unavailable')
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/tours\/create$/)
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent('Upload unavailable');
-    expect(captureApi.completeSession).not.toHaveBeenCalled();
-    expect(toursApi.createTour).not.toHaveBeenCalled();
-    // The frame stays on the device: the review screen is back.
-    expect(screen.getByRole('button', { name: /upload & create tour/i })).toBeEnabled();
   });
 
-  it('opens a new session for the upload when the stored session already ended', async () => {
-    vi.mocked(captureApi.getSession).mockResolvedValue({
-      ...session('failed'),
-      frames: [],
-    } as Awaited<ReturnType<typeof captureApi.getSession>>);
-    vi.mocked(captureApi.createSession).mockResolvedValue(session('draft', 'sess-2'));
-    storeFrame('sess-1');
+  it('goes back to the create page with the same property id', async () => {
+    renderAt('/tours/capture?property_id=42');
+    await screen.findByRole('img', { name: 'QR code that opens the 360 Tours app' });
 
-    renderAt('/tours/capture/sess-1');
-    await userEvent.click(await screen.findByRole('button', { name: /upload & create tour/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
 
-    // A terminal session never changes: a new one walks draft > capturing > review > uploading.
-    await waitFor(() => expect(captureApi.completeSession).toHaveBeenCalledWith('sess-2'));
-    const moves = vi.mocked(captureApi.moveSession).mock.calls.map(([id, status]) => `${id}:${status}`);
-    expect(moves).toEqual(['sess-2:capturing', 'sess-2:review', 'sess-2:uploading']);
-    expect(vi.mocked(captureApi.registerFrame).mock.calls[0][0]).toBe('sess-2');
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/tours\/create\?property_id=42$/)
+    );
   });
 });

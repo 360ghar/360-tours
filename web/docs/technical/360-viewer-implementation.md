@@ -120,10 +120,29 @@ Incoming commands:
 
 VR is split into tiers:
 
-- **MVP**: device orientation (gyroscope) and stereo/cardboard mode.
-- **Optional**: WebXR immersive sessions for supported browsers/headsets.
+- **MVP**: device orientation (gyroscope) and stereo/cardboard mode, inside
+  `PanoramaViewer`.
+- **Enter VR (headset)**: a link to the separate `360-vr` WebXR app. The web
+  viewer starts no WebXR session itself.
 
 The viewer MUST gracefully degrade when a VR capability is unavailable.
+
+### Enter VR (headset)
+
+- Only on the public viewer (`/view/:id`, `PublicTourPage`), in the top bar
+  before the Share button. The embed, the editor, `TourViewPage` and
+  `LocalTourPage` do not show it.
+- The link "Enter VR" shows only when
+  `navigator.xr.isSessionSupported('immersive-vr')` resolves `true`
+  (`src/utils/webxr.ts`, hook `useImmersiveVrSupport`; it checks again on each
+  `navigator.xr` `devicechange` event), `VITE_VR_BASE_URL` is
+  a valid `http(s)` URL with no `?` or `#`, and `settings.enable_vr` is not
+  `false`.
+- It opens `${VITE_VR_BASE_URL}/t/{tourId}` in a new tab (trailing slashes of
+  the base are cut).
+- A click sends `vr_enter` with `event_data {mode: 'headset'}`. There is no
+  `vr_exit` for this mode.
+- Details: `../features/vr-webxr-support.md`.
 
 ## Performance budgets (targets)
 

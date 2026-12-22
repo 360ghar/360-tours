@@ -5,18 +5,21 @@ Top-level map of domains and dependency rules for the 360 Tours Flutter app. Age
 ## Repository shape
 
 ```text
-360-tours-app/          # git root — agent knowledge base lives here
+mobile/                 # in the 360-tours monorepo — agent knowledge base lives here
 ├── AGENTS.md           # short map
 ├── docs/               # system of record
 ├── scripts/            # harness checks
 └── app/                # Flutter package (tours360)
     ├── lib/
     │   ├── main.dart           # composition root: DI wiring
-    │   ├── core/               # shared infrastructure
+    │   ├── core/               # shared infrastructure (also permissions/, deep links)
+    │   ├── l10n/               # ARB files (en, hi) + generated AppLocalizations (committed)
     │   └── features/<domain>/  # feature slices
+    ├── l10n.yaml               # gen-l10n config (output in lib/l10n/)
     ├── packages/
     │   ├── lidar_scanner/
-    │   └── insta360_capture/
+    │   ├── insta360_capture/
+    │   └── pano_capture/       # Pigeon: ARKit / ultra-wide stills, preview view, lock
     └── test/
 ```
 
@@ -24,16 +27,17 @@ Top-level map of domains and dependency rules for the 360 Tours Flutter app. Age
 
 | Domain | Path | Responsibility |
 |--------|------|----------------|
-| core | `app/lib/core/` | API client, models, repository contracts, local store, upload queue, router, theme, env, DI providers |
+| core | `app/lib/core/` | API client, models, repository contracts, local store (`storage/`, also `capture_paths.dart`), upload queue, router, theme, env, DI providers; deep links (`deep_links.dart` parser, `deep_link_coordinator.dart` link rules, `app_deep_links.dart` wiring to the router's auth state); permissions (`permissions/permission_rationale.dart`: `PermissionGate`, the Android camera rationale) |
+| l10n | `app/lib/l10n/` | `app_en.arb` (template), `app_hi.arb`, generated `AppLocalizations` (`flutter gen-l10n`, config `app/l10n.yaml`). Not a feature: every layer above `domain/` may import it; `domain/` and controllers hold no user text |
 | auth | `app/lib/features/auth/` | Supabase sign-in (email, Google, Apple); JWT session for backend |
 | assets | `app/lib/features/assets/` | Local tour/scan assets, list/detail, enqueue upload |
-| capture | `app/lib/features/capture/` | Guided phone capture, orientation engine, stitch ladder |
+| capture | `app/lib/features/capture/` | `/capture` entry; guided iOS capture on `pano_capture` (mode choice with no default, auto-shutter, pivot check, preview stitch, re-shoot, session recovery); legacy capture (orientation engine, stitch ladder) for Android and as fallback; Capture lab (dev tool) |
 | lidar | `app/lib/features/lidar/` | RoomPlan scan + photogrammetry UI |
 | tours | `app/lib/features/tours/` | Rooms, hotspots, floor plans |
 | viewer | `app/lib/features/viewer/` | WebView host for the web viewer (`../web` in this monorepo; deployed separately, loaded by URL at runtime) |
 | share | `app/lib/features/share/` | Short links, embed code, system share sheet |
 | analytics | `app/lib/features/analytics/` | Tour view analytics |
-| settings | `app/lib/features/settings/` | Processing preference (device vs cloud stitch) |
+| settings | `app/lib/features/settings/` | Processing preference (device vs cloud stitch), app language (system, English, Hindi), account deletion (`DELETE /users/me`, local purge, sign-out) |
 
 ## Layers inside a feature
 
@@ -53,7 +57,7 @@ presentation → domain → data → core
 1. **No cross-feature `*_screen.dart` imports** (relative or `package:` URIs under `features/`). Shared UI state belongs in `*_providers.dart` or `core/`.
 2. **`domain/` must not import `presentation/`.**
 3. **`domain/` must not import `package:dio` or `package:supabase_flutter`.**
-4. **File length hard fail** above 600 lines per Dart file under `app/lib/` (soft warn above 400).
+4. **File length hard fail** above 600 lines per Dart file under `app/lib/` (soft warn above 400). The generated `app/lib/l10n/app_localizations*.dart` files skip this rule only.
 
 ### Conventions (documented; not all machine-checked yet)
 
@@ -72,10 +76,13 @@ main.dart
   ├─ LocalStore(docsDir)
   ├─ BackendApi(createApiClient())  // Dio + JWT interceptor
   ├─ UploadQueue(store, api, asset hooks)
-  ├─ LocalAssetRepository(store, queue hooks, remote delete)
+  ├─ LocalAssetRepository(store, queue hooks, remote delete, capturesRoot: <docs>/captures)
   ├─ SupabaseAuthRepository(client, api)
-  └─ ApiShareRepository(api, saveAsset)
-       → ProviderScope overrides → ToursApp → GoRouter
+  ├─ ApiShareRepository(api, saveAsset)
+  └─ sweepOrphanedCaptures, sweepStuckUploads (start, sign-in)
+       → ProviderScope overrides (also documentsDirProvider, localStoreProvider)
+       → ToursApp → GoRouter (routerProvider)
+            └─ AppDeepLinks(router, authNotifier) ← app_links (the only link owner)
 ```
 
 ## Stitch ladder (capture domain)
@@ -86,6 +93,8 @@ Documented in depth in `docs/RELIABILITY.md` and `docs/product-specs/capture-and
 2. Naive orientation compositing (always succeeds, seams OK)
 3. Cloud re-stitch `POST /scenes/{id}/stitch` from raw frames (upload/caller path)
 
+The ladder serves the legacy capture flow. The guided flow makes its panorama with the on-device preview stitch (`domain/stitching/preview_stitcher.dart`) and never gets the legacy cloud stitch (`ScanAsset.captureLogDir` set).
+
 ## External systems
 
 | System | Role |
@@ -93,7 +102,7 @@ Documented in depth in `docs/RELIABILITY.md` and `docs/product-specs/capture-and
 | Supabase Auth | Identity; JWT |
 | `api.360ghar.com/api/v1` | Tours, scenes, hotspots, presigned uploads, AI jobs |
 | Cloudinary | Direct presigned image PUT (no app Authorization header) |
-| `tours.360ghar.com` | Embed / view / view3d web app — source now lives at `../web` in this monorepo; coordinate route/embed-contract changes across both |
+| `tours.360ghar.com` | Embed and view web app (`/embed`, `/view`); `/view3d` is a legacy route that opens the 360 viewer. Source lives at `../web` in this monorepo; coordinate route/embed-contract changes across both |
 | Apple RoomPlan / RealityKit | LiDAR plugin |
 | Insta360 camera WiFi | Optional capture path (SDK NDA-gated) |
 

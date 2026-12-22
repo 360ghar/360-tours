@@ -61,6 +61,11 @@ class CaptureSession {
   final List<CapturedFrameRecord> frames;
   final List<int> skippedTargets;
 
+  /// The account that started the capture. The record is device-wide; the
+  /// account purge deletes it only for this owner. Null in a record of an
+  /// older build.
+  final String? ownerId;
+
   const CaptureSession({
     required this.id,
     required this.createdAt,
@@ -69,6 +74,7 @@ class CaptureSession {
     this.assetId,
     this.frames = const [],
     this.skippedTargets = const [],
+    this.ownerId,
   });
 
   int get frameCount => frames.length;
@@ -81,6 +87,7 @@ class CaptureSession {
     'targetIndex': targetIndex,
     'frames': frames.map((f) => f.toJson()).toList(),
     'skippedTargets': skippedTargets,
+    'ownerId': ownerId,
   };
 
   factory CaptureSession.fromJson(Map<String, dynamic> json) => CaptureSession(
@@ -100,5 +107,6 @@ class CaptureSession {
             .toList() ??
         const [],
     skippedTargets: (json['skippedTargets'] as List?)?.cast<int>() ?? const [],
+    ownerId: json['ownerId'] as String?,
   );
 }

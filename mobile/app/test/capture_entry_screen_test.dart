@@ -1,0 +1,338 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pano_capture/pano_capture.dart';
+import 'package:tours360/core/providers.dart';
+import 'package:tours360/features/capture/domain/capture_mode.dart';
+import 'package:tours360/features/capture/presentation/capture_entry_screen.dart';
+import 'package:tours360/features/capture/presentation/capture_screen.dart';
+import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
+import 'package:tours360/features/capture/presentation/guided_capture_screen.dart';
+import 'package:tours360/features/capture/presentation/widgets/mode_picker_sheet.dart';
+
+import 'fakes.dart';
+import 'support/capture_entry_overrides.dart';
+import 'support/fake_pano_capture.dart';
+import 'support/guided_capture_harness.dart';
+import 'support/l10n_app.dart';
+
+/// `/capture` entry (ExecPlan `ws1-m1-1-capture-ux.md`, Validation U1):
+/// kill switch, capability, resume offer and the mode rule (no default
+/// mode; only a tap saves the mode).
+
+Finder option(CaptureMode m) => find.byKey(Key('mode-option-${m.wire}'));
+
+bool enabled(WidgetTester tester, CaptureMode m) =>
+    tester.widget<InkWell>(option(m)).onTap != null;
+
+GuidedCaptureState guided(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(GuidedCaptureScreen)),
+).read(guidedCaptureControllerProvider);
+
+void main() {
+  late CaptureEntryFakes f;
+
+  tearDown(() => f.dispose());
+
+  Future<void> pumpEntry(
+    WidgetTester tester, {
+    Locale locale = const Locale('en'),
+    String? assetId,
+    int? propertyId,
+  }) async {
+    await tester.pumpWidget(
+      localizedApp(
+        locale: locale,
+        overrides: [
+          ...f.overrides,
+          // main.dart always provides the auth repository; the guided
+          // session records its owner.
+          authRepositoryProvider.overrideWithValue(
+            FakeAuthRepository(user: harnessUser),
+          ),
+        ],
+        home: CaptureEntryScreen(assetId: assetId, propertyId: propertyId),
+      ),
+    );
+    await tester.pump();
+  }
+
+  /// Pumps until the picker or the guided screen shows.
+  Future<void> pumpToStep(WidgetTester tester) => pumpUntil(
+    tester,
+    () =>
+        find.byType(ModePickerSheet).evaluate().isNotEmpty ||
+        find.byType(GuidedCaptureScreen).evaluate().isNotEmpty,
+  );
+
+  group('mode rule', () {
+    testWidgets('first run: the picker shows both modes, none chosen, and '
+        'nothing starts', (tester) async {
+      f = CaptureEntryFakes();
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+
+      expect(find.byType(ModePickerSheet), findsOneWidget);
+      expect(find.text('Choose a capture mode'), findsOneWidget);
+      expect(find.text('Precise'), findsOneWidget);
+      expect(find.text('Quick'), findsOneWidget);
+      expect(
+        find.textContaining('Main lens with ARKit tracking'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Ultra-wide lens'), findsOneWidget);
+      expect(enabled(tester, CaptureMode.precise), isTrue);
+      expect(enabled(tester, CaptureMode.quick), isTrue);
+      expect(
+        find.textContaining(RegExp('recommend', caseSensitive: false)),
+        findsNothing,
+      );
+      expect(find.byType(GuidedCaptureScreen), findsNothing);
+      expect(await f.storedModeWire(), isNull);
+      expect(f.api.started, isEmpty);
+    });
+
+    testWidgets('a tap saves the mode and starts that mode', (tester) async {
+      f = CaptureEntryFakes();
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+
+      await tester.tap(option(CaptureMode.quick));
+      await pumpUntil(tester, () => f.api.started.isNotEmpty);
+      await pumpUntil(tester, () => guided(tester).phase == GuidedPhase.aiming);
+
+      expect(await f.storedModeWire(), 'quick');
+      expect(f.api.started.single.lens, LensMsg.ultraWide);
+      expect(f.api.started.single.poseSource, PoseSourceMsg.coremotion);
+      expect(find.byType(ModePickerSheet), findsNothing);
+      // A mode picked now needs no "Change" chip.
+      expect(find.byKey(const Key('guided-mode-chip')), findsNothing);
+      expect(find.byKey(const Key('guided-preview-placeholder')), findsOne);
+    });
+
+    testWidgets('second run: the stored mode starts with a Change chip; '
+        'Change ends the session and asks again', (tester) async {
+      f = CaptureEntryFakes(storedMode: CaptureMode.precise);
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+      expect(find.byType(ModePickerSheet), findsNothing);
+      await pumpUntil(tester, () => guided(tester).phase == GuidedPhase.aiming);
+      expect(f.api.started.single.lens, LensMsg.wide);
+      final sessionDir = Directory(f.api.config!.outputDir);
+      expect(sessionDir.existsSync(), isTrue);
+
+      final chip = find.byKey(const Key('guided-mode-chip'));
+      expect(chip, findsOneWidget);
+      expect(find.text('Precise · Change'), findsOneWidget);
+      await tester.tap(chip);
+      await pumpUntil(
+        tester,
+        () => find.byType(ModePickerSheet).evaluate().isNotEmpty,
+      );
+      expect(f.api.running, isFalse, reason: 'the session is stopped');
+      await pumpUntil(tester, () => !sessionDir.existsSync());
+      // The picker asks again with nothing chosen; the store keeps the old
+      // value until a tap.
+      expect(enabled(tester, CaptureMode.precise), isTrue);
+      expect(await f.storedModeWire(), 'precise');
+
+      await tester.tap(option(CaptureMode.quick));
+      await pumpUntil(tester, () => f.api.started.length == 2);
+      expect(await f.storedModeWire(), 'quick');
+      expect(f.api.started.last.lens, LensMsg.ultraWide);
+    });
+
+    testWidgets('a stored mode that cannot run shows the picker and is not '
+        'replaced', (tester) async {
+      f = CaptureEntryFakes(
+        storedMode: CaptureMode.precise,
+        capability: fakeCapability(arkitHighRes: false),
+      );
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+
+      expect(find.byType(ModePickerSheet), findsOneWidget);
+      expect(enabled(tester, CaptureMode.precise), isFalse);
+      expect(
+        find.text('This iPhone cannot take high-resolution ARKit photos.'),
+        findsOneWidget,
+      );
+      expect(await f.storedModeWire(), 'precise');
+      expect(f.api.started, isEmpty);
+    });
+
+    for (final hindi in [false, true]) {
+      testWidgets('one mode runs and none is stored: the picker shows, the '
+          'other is disabled with its reason (${hindi ? 'hi' : 'en'}), '
+          'nothing is saved before a tap', (tester) async {
+        f = CaptureEntryFakes(
+          capability: fakeCapability(osVersion: '15.7', arkitHighRes: false),
+        );
+        await pumpEntry(tester, locale: Locale(hindi ? 'hi' : 'en'));
+        await pumpToStep(tester);
+
+        expect(find.byType(ModePickerSheet), findsOneWidget);
+        expect(find.byType(GuidedCaptureScreen), findsNothing);
+        expect(enabled(tester, CaptureMode.precise), isFalse);
+        expect(enabled(tester, CaptureMode.quick), isTrue);
+        expect(
+          find.text(
+            hindi
+                ? 'iOS 16 या उसके बाद का वर्शन चाहिए।'
+                : 'Needs iOS 16 or later.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(hindi ? 'सटीक' : 'Precise'), findsOneWidget);
+        expect(find.text(hindi ? 'तेज़' : 'Quick'), findsOneWidget);
+        expect(await f.storedModeWire(), isNull);
+        expect(f.api.started, isEmpty);
+
+        // A tap on the disabled option does nothing.
+        await tester.tap(option(CaptureMode.precise));
+        await tester.pump();
+        expect(await f.storedModeWire(), isNull);
+        expect(find.byType(ModePickerSheet), findsOneWidget);
+
+        await tester.tap(option(CaptureMode.quick));
+        await pumpUntil(tester, () => f.api.started.isNotEmpty);
+        expect(await f.storedModeWire(), 'quick');
+      });
+    }
+  });
+
+  group('legacy screen', () {
+    setUp(mockPermissionsDenied);
+
+    Future<void> expectLegacy(WidgetTester tester) async {
+      await pumpEntry(tester, assetId: 'a1', propertyId: 42);
+      await tester.pump();
+      final legacy = tester.widget<CaptureScreen>(find.byType(CaptureScreen));
+      expect(legacy.assetId, 'a1');
+      expect(legacy.propertyId, 42);
+      expect(find.byType(GuidedCaptureScreen), findsNothing);
+      expect(find.byType(ModePickerSheet), findsNothing);
+      expect(f.api.started, isEmpty);
+    }
+
+    testWidgets('no mode can run', (tester) async {
+      f = CaptureEntryFakes(
+        capability: fakeCapability(
+          arkitHighRes: false,
+          ultraWideAvailable: false,
+        ),
+      );
+      await expectLegacy(tester);
+    });
+
+    testWidgets('the kill switch is off', (tester) async {
+      f = CaptureEntryFakes(guidedEnabled: false);
+      await expectLegacy(tester);
+      expect(f.api.capabilityCalls, 0);
+    });
+
+    testWidgets('the capability is unknown (not iOS or failed)', (
+      tester,
+    ) async {
+      f = CaptureEntryFakes(capabilityKnown: false);
+      await expectLegacy(tester);
+    });
+  });
+
+  group('resume', () {
+    testWidgets('a stored session resumes in its own mode, with its room '
+        'parent; the mode store does not change', (tester) async {
+      late GuidedHarness h;
+      late int total;
+      await tester.runAsync(() async {
+        h = GuidedHarness(mode: CaptureMode.quick);
+        await h.start(intoAssetId: 'parent-1');
+        await h.holdOn(h.s.currentTarget!);
+        await h.wobble();
+        await h.holdOn(h.s.currentTarget!);
+        expect(h.s.frames, hasLength(2));
+        total = h.s.total;
+        // A process kill: the controller goes, the files stay.
+        h.container.dispose();
+        await Future<void>.delayed(Duration.zero);
+      });
+      addTearDown(() async {
+        await tester.runAsync(h.feed.close);
+        if (h.root.existsSync()) h.root.deleteSync(recursive: true);
+      });
+      f = CaptureEntryFakes(storedMode: CaptureMode.precise, harness: h);
+
+      await pumpEntry(tester);
+      await pumpUntil(
+        tester,
+        () => find.byType(AlertDialog).evaluate().isNotEmpty,
+      );
+      expect(
+        find.text(
+          'You captured 2 of $total shots. Continue where you left off?',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Resume previous capture?'), findsOneWidget);
+      await tester.tap(find.text('Resume'));
+      await pumpUntil(
+        tester,
+        () =>
+            find.byType(GuidedCaptureScreen).evaluate().isNotEmpty &&
+            guided(tester).phase == GuidedPhase.reanchor,
+      );
+
+      final screen = tester.widget<GuidedCaptureScreen>(
+        find.byType(GuidedCaptureScreen),
+      );
+      expect(screen.mode, CaptureMode.quick);
+      expect(screen.assetId, 'parent-1');
+      expect(screen.resumed, isTrue);
+      expect(find.text('Line up again'), findsOneWidget);
+      expect(find.byKey(const Key('guided-mode-chip')), findsNothing);
+      expect(h.api.started.last.lens, LensMsg.ultraWide);
+      expect(await f.storedModeWire(), 'precise');
+    });
+  });
+
+  testWidgets('the mode picker scrolls with large Hindi text on a short '
+      'screen (review F33)', (tester) async {
+    tester.view.physicalSize = const Size(640, 1136);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      localizedApp(
+        locale: const Locale('hi'),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ModePickerSheet(
+              blocks: const {
+                CaptureMode.precise: [
+                  ModeBlockReason.needsIos16,
+                  ModeBlockReason.arkitUnavailable,
+                ],
+                CaptureMode.quick: [
+                  ModeBlockReason.noUltraWideCamera,
+                  ModeBlockReason.noMotionSensors,
+                ],
+              },
+              onPick: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('mode-option-quick')),
+      100,
+    );
+    expect(find.byKey(const Key('mode-option-quick')), findsOneWidget);
+  });
+}

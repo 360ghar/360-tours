@@ -8,4 +8,9 @@ void main() {
     expect(Env.apiBase, 'https://api.360ghar.com/api/v1');
     expect(Env.apiRoot, 'https://api.360ghar.com');
   });
+
+  test('the guided capture is on by default (GUIDED_CAPTURE)', () {
+    // Run without dart-defines and without a bundled .env value.
+    expect(Env.guidedCapture, isTrue);
+  });
 }

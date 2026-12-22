@@ -6,4 +6,9 @@ describe('router legacy links', () => {
     await router.navigate('/view3d/abc 1');
     expect(router.state.location.pathname).toBe('/view/abc%201');
   });
+
+  it('sends an old capture session link to the "Capture with the app" page', async () => {
+    await router.navigate('/tours/capture/sess-1');
+    expect(router.state.location.pathname).toBe('/tours/capture');
+  });
 });

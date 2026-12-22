@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/api_dtos.dart';
+import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/models/wire_enums.dart';
 
 import 'support.dart';
@@ -363,6 +364,46 @@ void main() {
         (json['job'] as Map).remove(key);
         expectBroken(() => AiJobSnapshotDto.fromJson(json), key);
       }
+    });
+  });
+
+  group('local ScanAsset.captureLogDir (guided capture)', () {
+    ScanAsset guided({String? dir = '/docs/captures/1765900000000'}) =>
+        ScanAsset(
+          id: 'a1',
+          ownerId: 'u1',
+          name: 'Hall',
+          status: AssetStatus.stitching,
+          createdAt: DateTime.utc(2026, 12, 17),
+          captureLogDir: dir,
+        );
+
+    test('round trip keeps the session folder', () {
+      final json = guided().toJson();
+      expect(json['captureLogDir'], '/docs/captures/1765900000000');
+      expect(ScanAsset.fromJson(json).captureLogDir,
+          '/docs/captures/1765900000000');
+    });
+
+    test('a legacy record without the key reads null', () {
+      final json = guided().toJson()..remove('captureLogDir');
+      expect(ScanAsset.fromJson(json).captureLogDir, isNull);
+      expect(ScanAsset.fromJson(guided(dir: null).toJson()).captureLogDir,
+          isNull);
+    });
+
+    test('copyWith keeps it when omitted and null resets it', () {
+      final asset = guided();
+      expect(asset.copyWith(name: 'Hall 2').captureLogDir,
+          '/docs/captures/1765900000000');
+      expect(asset.copyWith(captureLogDir: null).captureLogDir, isNull);
+      expect(guided(dir: null).copyWith(captureLogDir: '/x').captureLogDir,
+          '/x');
+    });
+
+    test('a captureLogDir that is not a string throws (quarantined)', () {
+      final json = guided().toJson()..['captureLogDir'] = 7;
+      expect(() => ScanAsset.fromJson(json), throwsA(anything));
     });
   });
 

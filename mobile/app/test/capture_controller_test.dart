@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/models/models.dart';
@@ -8,8 +9,8 @@ import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 import 'package:tours360/features/capture/domain/capture_targets.dart';
-import 'package:tours360/features/capture/domain/stitcher_service.dart';
 import 'package:tours360/features/capture/domain/stitching/panorama_quality.dart';
+import 'package:tours360/features/capture/domain/stitching/stitcher_service.dart';
 import 'package:tours360/features/capture/presentation/capture_controller.dart';
 
 import 'fakes.dart';
@@ -19,6 +20,9 @@ class _FakeStitcher extends StitcherService {
 
   final String outDir;
   final bool fail;
+
+  /// Number of [stitch] calls.
+  int calls = 0;
 
   @override
   Future<StitchResult> stitch({
@@ -31,6 +35,7 @@ class _FakeStitcher extends StitcherService {
     int? blendWidth,
     int? blendHeight,
   }) async {
+    calls++;
     if (fail) throw StateError('stitch boom');
     final pano = '$outDir/panorama.jpg';
     await File(pano).writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
@@ -108,6 +113,72 @@ void main() {
     expect(state.needMoreShots, isFalse);
   });
 
+  test('a device with no camera is cameraUnavailable, not unexpected '
+      '(review F40)', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('plugins.flutter.io/camera');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'availableCameras' ? <Object>[] : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await controller.initialize();
+
+    final state = container.read(captureControllerProvider);
+    expect(state.phase, CapturePhase.error);
+    expect(state.errorKind, CaptureErrorKind.cameraUnavailable);
+  });
+
+  test('leaving the error phase clears the error kind and detail '
+      '(review F61)', () {
+    const failed = CaptureState(
+      phase: CapturePhase.error,
+      errorKind: CaptureErrorKind.cameraUnavailable,
+      errorDetail: 'busy',
+    );
+    final retried = failed.copyWith(phase: CapturePhase.aiming);
+    expect(retried.errorKind, isNull);
+    expect(retried.errorDetail, isNull);
+    // In the error phase the fields stay.
+    expect(failed.copyWith(dwellProgress: 0.5).errorKind, failed.errorKind);
+  });
+
+  group('resume failure flag (no user text in the controller)', () {
+    test('blocks skipTarget until dismissed, then aiming resumes', () {
+      controller.setStateForTest(
+        const CaptureState(
+          phase: CapturePhase.aiming,
+          targetIndex: 2,
+          resumeFailed: true,
+        ),
+      );
+      controller.skipTarget();
+      expect(container.read(captureControllerProvider).targetIndex, 2);
+
+      controller.dismissResumeError();
+      final state = container.read(captureControllerProvider);
+      expect(state.resumeFailed, isFalse);
+      expect(state.phase, CapturePhase.aiming);
+
+      controller.skipTarget();
+      expect(container.read(captureControllerProvider).targetIndex, 3);
+    });
+
+    test('dismissResumeError does nothing without a failure', () {
+      controller.setStateForTest(
+        const CaptureState(phase: CapturePhase.initializing),
+      );
+      controller.dismissResumeError();
+      expect(
+        container.read(captureControllerProvider).phase,
+        CapturePhase.initializing,
+      );
+    });
+  });
+
   group('retryStitch', () {
     late Directory dir;
     late LocalStore store;
@@ -175,6 +246,25 @@ void main() {
       expect((await repo.getAsset('a1'))!.status, AssetStatus.failed);
     });
 
+    test('refuses a guided asset: no stitch, no save, no upload', () async {
+      final guided = failedAsset().copyWith(
+        captureLogDir: '${dir.path}/captures/1',
+      );
+      await repo.saveAsset(guided);
+      final stitcher = _FakeStitcher(outDir: '${dir.path}/out');
+      final error = await retryStitch(
+        asset: guided,
+        assets: repo,
+        queue: queue,
+        outDir: '${dir.path}/out',
+        stitcher: stitcher,
+      );
+      expect(error, isNotNull);
+      expect(stitcher.calls, 0);
+      expect(await store.readAll('assets'), [guided.toJson()]);
+      expect(await store.readAll('upload_queue'), isEmpty);
+    });
+
     test('refuses an asset without captured frames', () async {
       await repo.saveAsset(failedAsset().copyWith(framePaths: []));
       final error = await retryStitch(
@@ -239,6 +329,50 @@ void main() {
         reason: 'frames referenced by an asset are kept for cloud re-stitch',
       );
     });
+  });
+
+  group('sweepOrphanedCaptures and guided sessions', () {
+    test(
+      'keeps a folder named by captureLogDir and the active_guided folder',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('sweep_g');
+        addTearDown(() => dir.delete(recursive: true));
+        Directory session(String name) {
+          final d = Directory('${dir.path}/captures/$name')
+            ..createSync(recursive: true);
+          File('${d.path}/frames/0000.jpg')
+            ..createSync(recursive: true)
+            ..writeAsBytesSync([1]);
+          return d;
+        }
+
+        final saved = session('7777');
+        final active = session('8888');
+        final orphan = session('9999');
+        final store = LocalStore(dir);
+        await store.upsert('assets', {
+          'id': 'a1',
+          'ownerId': 'u1',
+          'name': 'n',
+          'type': 'pano360',
+          'status': 'ready',
+          'createdAt': DateTime(2026, 7, 23).toIso8601String(),
+          'captureLogDir': saved.path,
+        });
+        // The guided record is read raw: an unreadable record (no mode)
+        // still keeps its folder.
+        await store.upsert('capture_sessions', {
+          'id': 'active_guided',
+          'sessionDir': active.path,
+        });
+
+        await sweepOrphanedCaptures(store: store, docsDir: dir);
+
+        expect(saved.existsSync(), isTrue);
+        expect(active.existsSync(), isTrue);
+        expect(orphan.existsSync(), isFalse);
+      },
+    );
   });
 
   group('sweepOrphanedCaptures and set-aside data', () {

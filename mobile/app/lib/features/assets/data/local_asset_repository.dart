@@ -3,6 +3,7 @@ import 'dart:io';
 import '../../../core/api/api_exception.dart';
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
+import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/local_store.dart';
 
 typedef EnqueueUpload = Future<void> Function(ScanAsset asset);
@@ -45,6 +46,12 @@ class RoomUploadJob {
 /// Local-first asset repository over [LocalStore]. Uploads are delegated to
 /// the upload queue; remote deletion of a tour is best-effort, remote deletion
 /// of a scene is not (see [deleteRoom]).
+///
+/// [capturesRoot] (`<docs>/captures`) lets [deleteAsset] delete capture
+/// session folders. A folder is deleted only when it is a direct child of
+/// that root ([isDirectChildOf]); without a root no folder is deleted and the
+/// orphan sweep removes it later (`ws1-m1-1-capture-ux.md`, Decision Log
+/// "folder deletes use an explicit root").
 class LocalAssetRepository implements AssetRepository {
   LocalAssetRepository(
     this._store, {
@@ -52,6 +59,7 @@ class LocalAssetRepository implements AssetRepository {
     this._enqueueRoom,
     this._remoteDelete,
     this._remoteDeleteScene,
+    this._capturesRoot,
   });
 
   static const _assets = 'assets';
@@ -65,6 +73,7 @@ class LocalAssetRepository implements AssetRepository {
   final EnqueueRoomUpload? _enqueueRoom;
   final RemoteDelete? _remoteDelete;
   final RemoteDeleteScene? _remoteDeleteScene;
+  final Directory? _capturesRoot;
 
   /// Assets of [ownerId] only. The owner is checked on the raw record before
   /// anything is parsed, so another account's data is never read. A record that
@@ -115,6 +124,34 @@ class LocalAssetRepository implements AssetRepository {
   Future<void> saveAsset(ScanAsset asset) =>
       _store.upsert(_assets, asset.toJson());
 
+  /// One locked read and write ([LocalStore.update]). A stored record that
+  /// cannot be parsed is replaced, as [saveAsset] does.
+  @override
+  Future<ScanAsset> saveAssetMerged(
+    ScanAsset asset,
+    ScanAsset Function(ScanAsset stored) merge,
+  ) async {
+    late ScanAsset written;
+    await _store.update(_assets, asset.id, (raw) {
+      final stored = _parsedOrNull(raw, ScanAsset.fromJson);
+      written = stored == null ? asset : merge(stored);
+      return written.toJson();
+    });
+    return written;
+  }
+
+  static T? _parsedOrNull<T>(
+    Map<String, dynamic>? raw,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    if (raw == null) return null;
+    try {
+      return parse(raw);
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Future<void> deleteAsset(String id) async {
     final asset = await getAsset(id);
@@ -127,32 +164,58 @@ class LocalAssetRepository implements AssetRepository {
     if (remaining.length != jobs.length) {
       await _store.writeAll(_uploadQueue, remaining);
     }
-    // Drop this asset's rooms too.
+    // Drop this asset's rooms too; keep their panorama paths for the file
+    // cleanup below.
     final rooms = await _store.readAll(_rooms);
+    final roomPanoramas = <String>[];
     for (final r in rooms.where((e) => e['assetId'] == id).toList()) {
+      final pano = r['panoramaPath'];
+      if (pano is String) roomPanoramas.add(pano);
       await _store.delete(_rooms, r['id'] as String);
     }
+    // Best-effort local file cleanup; never block the UI on it. A guided
+    // room's panorama is `<capturesRoot>/<session>/stitch/panorama.jpg`:
+    // its whole session folder goes.
+    for (final pano in roomPanoramas) {
+      await _deleteRoomFiles(pano);
+    }
     if (asset == null) return;
-    // Best-effort local file + remote cleanup; never block the UI on it.
     for (final path in [
       asset.panoramaPath,
       asset.thumbnailPath,
       ...asset.framePaths,
     ]) {
-      if (path != null) {
-        try {
-          await File(path).delete();
-        } on FileSystemException {
-          // already gone
-        }
-      }
+      if (path != null) await _deleteFile(path);
     }
+    // A guided asset's session folder (frames, previews, session.json).
+    final logDir = asset.captureLogDir;
+    if (logDir != null) await _deleteSessionFolder(logDir);
     if (asset.remoteTourId != null && _remoteDelete != null) {
       try {
         await _remoteDelete(asset);
       } catch (_) {
         // ponytail: best-effort — orphaned remote tours can be cleaned later.
       }
+    }
+  }
+
+  Future<void> _deleteFile(String path) async {
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // already gone
+    }
+  }
+
+  /// Deletes [path] recursively only when it is a direct child of the
+  /// captures root (never the root, never outside it).
+  Future<void> _deleteSessionFolder(String path) async {
+    final root = _capturesRoot;
+    if (root == null || !isDirectChildOf(path, root)) return;
+    try {
+      await Directory(path).delete(recursive: true);
+    } on FileSystemException {
+      // already gone; the orphan sweep retries later
     }
   }
 
@@ -178,6 +241,21 @@ class LocalAssetRepository implements AssetRepository {
   @override
   Future<void> saveRoom(Room room) => _store.upsert(_rooms, room.toJson());
 
+  /// As [saveAssetMerged].
+  @override
+  Future<Room> saveRoomMerged(
+    Room room,
+    Room Function(Room stored) merge,
+  ) async {
+    late Room written;
+    await _store.update(_rooms, room.id, (raw) {
+      final stored = _parsedOrNull(raw, Room.fromJson);
+      written = stored == null ? room : merge(stored);
+      return written.toJson();
+    });
+    return written;
+  }
+
   /// Deletes the scene on the server first, then the local room. A failed
   /// remote delete throws (the room stays, so the user is not told it is gone
   /// while the tour still shows it). A 404 means the scene is already gone.
@@ -197,12 +275,19 @@ class LocalAssetRepository implements AssetRepository {
       }
     }
     await _store.delete(_rooms, roomId);
-    if (room?.panoramaPath != null) {
-      try {
-        await File(room!.panoramaPath!).delete();
-      } catch (_) {
-        // best-effort local cleanup
-      }
+    final pano = room?.panoramaPath;
+    if (pano != null) await _deleteRoomFiles(pano);
+  }
+
+  /// Deletes a room panorama. A guided room's panorama is
+  /// `<capturesRoot>/<session>/stitch/panorama.jpg`: its whole session
+  /// folder (frames, previews, session.json) goes too.
+  Future<void> _deleteRoomFiles(String pano) async {
+    await _deleteFile(pano);
+    final stitchDir = File(pano).parent;
+    if (stitchDir.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ==
+        'stitch') {
+      await _deleteSessionFolder(stitchDir.parent.path);
     }
   }
 
