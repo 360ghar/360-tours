@@ -10,6 +10,7 @@ import UIKit
 /// the main thread.
 public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   private var source: CaptureSource?
+  private var anchor: MapAnchorReader?
   /// True after `source` started successfully; only then can it attach a
   /// preview.
   private var sourceStarted = false
@@ -49,6 +50,8 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
 
   /// Detaches the preview, then stops and drops the current source.
   private func endSource() {
+    anchor?.cancel()
+    anchor = nil
     guard let current = source else { return }
     current.detachPreview()
     current.stop()
@@ -57,6 +60,22 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   }
 
   // MARK: PanoCaptureHostApi
+
+  func readMapAnchor(
+    request: MapAnchorRequestMsg, completion: @escaping (Result<MapAnchorMsg, Error>) -> Void
+  ) {
+    anchor?.cancel()
+    guard source == nil else {
+      completion(.success(MapAnchorMsg()))
+      return
+    }
+    let reader = MapAnchorReader()
+    anchor = reader
+    reader.read(request) { [weak self, weak reader] result in
+      if self?.anchor === reader { self?.anchor = nil }
+      completion(.success(result))
+    }
+  }
 
   func checkCapability(completion: @escaping (Result<CapabilityMsg, Error>) -> Void) {
     var reasons: [String] = []

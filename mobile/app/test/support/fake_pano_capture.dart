@@ -92,6 +92,15 @@ PoseMsg fakeArkitPose(
 );
 
 class FakePanoHostApi extends PanoCaptureHostApi {
+  final anchorCalls = <MapAnchorRequestMsg>[];
+  Future<MapAnchorMsg> Function(MapAnchorRequestMsg)? onAnchor;
+
+  @override
+  Future<MapAnchorMsg> readMapAnchor(MapAnchorRequestMsg request) async {
+    anchorCalls.add(request);
+    return await onAnchor?.call(request) ?? MapAnchorMsg();
+  }
+
   FakePanoHostApi({
     CapabilityMsg? capability,
     IntrinsicsMsg? intrinsics,

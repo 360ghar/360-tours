@@ -37,7 +37,9 @@
 
 - Insta360 path uses local WiFi / `NEHotspotNetwork` / camera HTTP endpoints — local network usage strings are required in Info.plist.
 - LiDAR / camera permissions: request with system APIs; fail closed with user-visible errors.
-- Each iOS usage key in `Info.plist` (six: camera, motion, photo library read and add, location when in use, local network) has a Hindi text in `hi.lproj/InfoPlist.strings`. Android declares no permission in its own manifest (plugins merge `CAMERA`) and shows a rationale dialog before the camera prompt. Add a permission only with the feature that uses it.
+- Each iOS usage key in `Info.plist` (six: camera, motion, photo library read and add, location when in use, local network) has a Hindi text in `hi.lproj/InfoPlist.strings`. Android declares foreground coarse and fine location. The camera plugins merge `CAMERA`. A rationale precedes each Android permission prompt. Add a permission only with the feature that uses it.
+- Guided capture asks once for optional foreground location after media consent. A denial, timeout or missing sensor never blocks capture. Without permission the host is asked for no fix and Dart discards unexpected coordinates. A discarded or signed-out session rejects late results. No background location is requested.
+- The private session folder contains `map_anchor.json` with an optional fix and true bearing. The legacy upload queue never sends this file. The planned capture-session upload may send coordinates only for new tours, and target 0 heading when known. Public location is disclosed at consent. Do not log a fix or put it in a public preview.
 - **Do not vendor** NDA Insta360 SDK binaries into git.
 
 ## Dependency caution

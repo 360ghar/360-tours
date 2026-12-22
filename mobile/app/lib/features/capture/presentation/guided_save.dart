@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
 import '../../../core/upload/upload_queue.dart';
 import '../data/capture_session_store.dart';
+import '../data/map_anchor_store.dart';
 import '../domain/guided_session.dart';
 import '../domain/stitching/preview_stitcher.dart';
 import 'guided_frames.dart';
@@ -10,8 +13,8 @@ import 'guided_frames.dart';
 /// `ws1-m1-1-capture-ux.md`, C1).
 ///
 /// Status `stitching`: the status `StitchPipeline.stitchAndUpload` writes
-/// after a device stitch, so the upload publishes the panorama and
-/// `sweepStuckUploads` re-enqueues it after a kill. The frame lists are in
+/// after a device stitch. The queue holds guided previews privately and
+/// `sweepStuckUploads` recovers the job after a kill. The frame lists are in
 /// target order and parallel. [ScanAsset.captureLogDir] marks the asset as
 /// guided: it never gets the legacy cloud stitch.
 ScanAsset guidedAsset({
@@ -87,6 +90,7 @@ Future<String> saveGuidedCapture({
   required AssetRepository assets,
   required UploadQueue queue,
   required CaptureSessionStore sessions,
+  required Directory capturesRoot,
   required GuidedSessionRecord record,
   required GuidedFrames frames,
   required PreviewStitchResult stitch,
@@ -99,6 +103,10 @@ Future<String> saveGuidedCapture({
   if (ownerId.isEmpty || record.ownerId != ownerId) {
     throw StateError('Capture owner changed');
   }
+  CaptureSidecars(
+    capturesRoot,
+    record.sessionDir,
+  ).writeCloudMeta(record, frames.device.platform);
   final intoAssetId = record.intoAssetId;
   final String assetId;
   if (intoAssetId != null) {

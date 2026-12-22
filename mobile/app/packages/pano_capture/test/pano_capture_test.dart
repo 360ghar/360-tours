@@ -26,6 +26,20 @@ PoseMsg _pose(double t) => PoseMsg(
 );
 
 class _FakeApi extends PanoCaptureHostApi {
+  MapAnchorRequestMsg? anchorRequest;
+  @override
+  Future<MapAnchorMsg> readMapAnchor(MapAnchorRequestMsg request) async {
+    anchorRequest = request;
+    return MapAnchorMsg(
+      qw: 0.7,
+      qx: 0.7,
+      qy: 0,
+      qz: 0,
+      headingFrame: HeadingFrameMsg.trueNorthNwu,
+      attitudeTimestampS: 123.12,
+    );
+  }
+
   SessionConfigMsg? started;
   final List<int> captured = [];
   final List<int> previewLongSides = [];
@@ -97,6 +111,23 @@ class _FakeApi extends PanoCaptureHostApi {
 }
 
 void main() {
+  test('one optional map anchor crosses the codec without a fix', () async {
+    final api = _FakeApi();
+    final capture = PanoCapture(hostApi: api);
+    const codec = PanoCaptureHostApi.pigeonChannelCodec;
+    T roundTrip<T>(T value) =>
+        codec.decodeMessage(codec.encodeMessage(value)) as T;
+    final request = MapAnchorRequestMsg(timeoutMs: 2100, wantLocation: false);
+    final msg = roundTrip(await capture.readMapAnchor(roundTrip(request)));
+    expect(api.anchorRequest!.timeoutMs, 2100);
+    expect(api.anchorRequest!.wantLocation, isFalse);
+    expect(msg.headingFrame, HeadingFrameMsg.trueNorthNwu);
+    expect(msg.attitudeTimestampS, 123.12);
+    expect(msg.latitude, isNull);
+    expect(msg.qw, 0.7);
+    msg.headingFrame = HeadingFrameMsg.magneticEnu;
+    expect(roundTrip(msg).headingFrame, HeadingFrameMsg.magneticEnu);
+  });
   test('delegates the session lifecycle to the host API', () async {
     final api = _FakeApi();
     final capture = PanoCapture(hostApi: api, poseStream: const Stream.empty());

@@ -11,6 +11,6 @@ Pod::Spec.new do |s|
   s.dependency 'Flutter'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
-  s.frameworks       = 'ARKit', 'AVFoundation', 'CoreMotion', 'CoreImage', 'SceneKit', 'UIKit'
+  s.frameworks       = 'ARKit', 'AVFoundation', 'CoreMotion', 'CoreLocation', 'CoreImage', 'SceneKit', 'UIKit'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
 end

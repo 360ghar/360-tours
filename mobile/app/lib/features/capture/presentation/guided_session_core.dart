@@ -77,6 +77,13 @@ abstract class GuidedSessionCore extends Notifier<GuidedCaptureState> {
 
   /// The active screen owns the rationale dialog and its context.
   Future<bool> Function()? requestAndroidCamera;
+  Future<bool> Function()? requestLocation;
+  int _generation = 0;
+
+  @protected
+  void cancelOpening() {
+    _generation++;
+  }
 
   @protected
   Future<void> checkCamera(String platform) async {
@@ -106,6 +113,9 @@ abstract class GuidedSessionCore extends Notifier<GuidedCaptureState> {
     final capture = ref.read(panoCaptureProvider);
     final root = ref.read(capturesRootProvider);
     final ownerId = owner;
+    final generation = _generation;
+    bool current() =>
+        ref.mounted && generation == _generation && owner == ownerId;
     final store = ref.read(captureSessionStoreProvider).forOwner(ownerId);
     final cap = await ref.read(captureCapabilityProvider.future);
     if (!ref.mounted) return;
@@ -119,7 +129,7 @@ abstract class GuidedSessionCore extends Notifier<GuidedCaptureState> {
     try {
       await checkCamera(cap!.device.platform);
       if (!ref.mounted) return;
-      if (ownerId == null || ownerId != owner) {
+      if (ownerId == null || !current()) {
         throw StateError('Capture owner changed');
       }
       final opened = await GuidedRun.open(
@@ -129,6 +139,8 @@ abstract class GuidedSessionCore extends Notifier<GuidedCaptureState> {
         mode: mode,
         capability: cap,
         onLost: onCameraLost,
+        requestLocation: requestLocation,
+        current: current,
         onPose: onPose,
         intoAssetId: intoAssetId,
         propertyId: propertyId,
@@ -153,6 +165,10 @@ abstract class GuidedSessionCore extends Notifier<GuidedCaptureState> {
         onTargetChanged();
       }
     } on Object catch (e) {
+      if (!current()) {
+        if (ref.mounted) state = const GuidedCaptureState(resumeChecked: true);
+        return;
+      }
       debugPrint('guided capture: start failed: $e');
       if (!ref.mounted) return;
       state = state.copyWith(phase: GuidedPhase.error, error: guidedErrorOf(e));

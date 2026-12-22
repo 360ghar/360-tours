@@ -138,6 +138,11 @@ abstract class GuidedCaptureCore extends GuidedSessionCore {
       stepBackPending: state.stepBackPending,
       armed: phase == GuidedPhase.aiming && !_busy && settled,
     );
+    run.initialBearing?.observe(
+      pose,
+      run.k.sensorOrientationDeg,
+      run.aim.yawOriginRawDeg,
+    );
     state = state.copyWith(
       cameraPose: r.appPose,
       trackingQuality: r.tracking,

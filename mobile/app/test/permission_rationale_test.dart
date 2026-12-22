@@ -46,15 +46,20 @@ void main() {
   });
 
   /// A button that runs [requestCameraWithRationale] and stores the result.
-  Future<void> pumpAsk(WidgetTester tester, {Locale? locale}) async {
+  Future<void> pumpAsk(
+    WidgetTester tester, {
+    Locale? locale,
+    bool location = false,
+  }) async {
     await tester.pumpWidget(
       localizedApp(
         locale: locale ?? const Locale('en'),
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () async =>
-                  result = await requestCameraWithRationale(context, gate),
+              onPressed: () async => result = location
+                  ? await requestLocationWithRationale(context, gate)
+                  : await requestCameraWithRationale(context, gate),
               child: const Text('ask'),
             ),
           ),
@@ -63,6 +68,21 @@ void main() {
     );
     await tester.tap(find.text('ask'));
     await tester.pumpAndSettle();
+  }
+
+  for (final proceed in [true, false]) {
+    testWidgets('optional foreground location permission, proceed $proceed', (
+      tester,
+    ) async {
+      await pumpAsk(tester, location: true);
+      expect(find.text(en.permissionLocationRationale), findsOneWidget);
+      expect(gate.requests, isEmpty);
+      final action = proceed ? 'continue' : 'not-now';
+      await tester.tap(find.byKey(Key('permission-rationale-$action')));
+      await tester.pumpAndSettle();
+      expect(gate.requests, [if (proceed) Permission.locationWhenInUse]);
+      expect(result, proceed);
+    });
   }
 
   testWidgets('Android, not granted: the rationale, then Continue asks', (

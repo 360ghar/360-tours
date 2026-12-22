@@ -107,7 +107,6 @@ class GuidedCaptureController extends GuidedCaptureCore {
         run.record.ownerId != ownerId) {
       return null;
     }
-    // Read the providers before any await: the notifier is autoDispose.
     final assets = ref.read(assetRepositoryProvider);
     final queue = ref.read(uploadQueueProvider);
     state = state.copyWith(phase: GuidedPhase.saving, error: null);
@@ -116,6 +115,7 @@ class GuidedCaptureController extends GuidedCaptureCore {
         assets: assets,
         queue: queue,
         sessions: run.store,
+        capturesRoot: ref.read(capturesRootProvider),
         record: run.record,
         frames: run.frames,
         stitch: stitch,
@@ -242,6 +242,7 @@ class GuidedCaptureController extends GuidedCaptureCore {
   /// folder only when it is an unowned direct child of the captures root
   /// (ownership read again now), then clears the record.
   Future<void> discard() async {
+    cancelOpening();
     await _resumeCheck;
     return _serial(_discard);
   }

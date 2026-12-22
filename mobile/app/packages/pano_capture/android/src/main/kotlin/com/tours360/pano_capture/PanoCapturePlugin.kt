@@ -24,6 +24,7 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
         if (Build.VERSION.SDK_INT >= 30) camera?.attach(surface)
     }
     private var camera: CameraSession? = null
+    private var anchor: MapAnchorReader? = null
     private var attached = false
     private var generation = 0
 
@@ -62,10 +63,26 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
         onAttachedToActivity(binding)
 
     private fun endSession() {
+        anchor?.cancel()
+        anchor = null
         generation++
         val old = camera
         camera = null
         if (Build.VERSION.SDK_INT >= 30) old?.close()
+    }
+
+    override fun readMapAnchor(request: MapAnchorRequestMsg, callback: (Result<MapAnchorMsg>) -> Unit) {
+        anchor?.cancel()
+        if (!attached || camera != null) {
+            callback(Result.success(MapAnchorMsg()))
+            return
+        }
+        val reader = MapAnchorReader(context)
+        anchor = reader
+        reader.read(request) {
+            if (reader === anchor) anchor = null
+            callback(it)
+        }
     }
 
     override fun checkCapability(callback: (Result<CapabilityMsg>) -> Unit) {

@@ -39,7 +39,7 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] T2 (2026-12-22) Android Quick integration, permission and
   consent, private previews, recovery on camera interruption, owner-scoped
   capture records and AA error text.
-- [ ] T3 Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
+- [x] T3 (2026-12-22) Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
 - [ ] T4 Gallery pick and local panorama check (no upload yet).
 - [ ] T5 E3 sync, DTOs, `BackendApi` P1 calls, R2 transfer (needs backend).
 - [ ] T6 Capture-session upload pipeline and job follow (needs backend).
@@ -48,6 +48,14 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T3. The first full app gate passed 919 tests and skipped
+  three. Five failures were old assumptions about the Android manifest
+  and the camera opening without a location prompt. The permission tests
+  now exercise foreground-only declarations, optional GPS, and a refusal
+  in both languages. The rationale is shown over an animated spinner, so
+  tests advance the dialog animation and wait for the camera event. All
+  27 permission and entry tests passed on the corrected run.
 
 - 2026-12-22, T2. P0 could publish the local guided preview at several
   steps, including a retry after a completed upload. An old mixed tour can
@@ -183,6 +191,8 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 - Decision D13. Sample the north attitude before AR. Pair it with a simultaneous raw yaw or a stable initial pose. Heading is the camera bearing plus the signed change from that yaw to the yaw origin, wrapped to [0, 360). Discard a tilted, stale or uncertain measurement. Never pair a delayed GPS response with the latest yaw.
   Date/Author: 2026-12-22 / planner.
+- T3 implementation, 2026-12-22. The native read reserves 500 ms of a three-second timeout for the attitude. Pigeon adds `attitudeTimestampS` so Dart can compare camera and compass clocks without using GPS time. The first three stable poses pair a fresh heading. The fix is written at open and the paired heading is committed by atomic replacement on the first saved frame. A restart before that frame discards the pending heading. This avoids carrying a heading across an unrelated yaw origin. No coordinate is required for capture.
+
 - Decision D14. Ask once through PermissionGate before session start. Read GPS outside AR with a timeout. Keep the attitude timestamp independent. Continue without a fix on denial or timeout. Drop a late result after discard.
   Date/Author: 2026-12-22 / planner.
 - Decision D15. Persist an Idempotency-Key per owner and attempt before session create, tour create and assembly. Replay the same request after a lost response (F19). Use a fresh key only for a new, explicit attempt. Register by session, room, waypoint and index. Replay upload batches by original key and reconcile item results.
@@ -219,6 +229,15 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T3, 2026-12-22. Pigeon regeneration was byte-stable. Both analyzers
+  passed, the plugin passed 11 tests, and all 11 Kotlin tests passed.
+  The complete app rerun passed 924 tests with three performance skips.
+  A signed debug APK built with Flutter and OpenCV for all three ABIs.
+  The merged Android manifest has optional GPS and foreground coarse
+  and fine location, with no background location. Both iOS builds and
+  real sensor checks are NOT-RUN. The Linux Swift syntax preflight still
+  reports its baseline diagnostic on the unchanged void success reply.
 
 - T2, 2026-12-22. Android Quick at 90° and 270° reached the preview
   stitch in a synthetic replay and recorded `game_rotation_vector`.
@@ -472,6 +491,7 @@ These cannot run here (no phone, no live backend). Record them as NOT-RUN in eac
     class MapAnchorRequestMsg { int timeoutMs; bool wantLocation; }
     class MapAnchorMsg {
       double? qw; double? qx; double? qy; double? qz;      // device -> reference frame
+      double? attitudeTimestampS;   // platform time of the north attitude
       HeadingFrameMsg? headingFrame; double? declinationDeg; double? headingAccuracyDeg;
       double? latitude; double? longitude; double? altitudeM; double? accuracyM;
     }

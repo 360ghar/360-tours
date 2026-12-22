@@ -212,10 +212,52 @@ class LockResultMsg {
   String? note;
 }
 
+enum HeadingFrameMsg { trueNorthNwu, magneticEnu }
+
+class MapAnchorRequestMsg {
+  MapAnchorRequestMsg({required this.timeoutMs, required this.wantLocation});
+  int timeoutMs;
+  bool wantLocation;
+}
+
+/// One optional GPS fix and a device-to-north attitude, taken before AR.
+/// The monotonic timestamp belongs to the attitude, not to the GPS callback.
+class MapAnchorMsg {
+  MapAnchorMsg({
+    this.qw,
+    this.qx,
+    this.qy,
+    this.qz,
+    this.attitudeTimestampS,
+    this.headingFrame,
+    this.declinationDeg,
+    this.headingAccuracyDeg,
+    this.latitude,
+    this.longitude,
+    this.altitudeM,
+    this.accuracyM,
+  });
+  double? qw;
+  double? qx;
+  double? qy;
+  double? qz;
+  double? attitudeTimestampS;
+  HeadingFrameMsg? headingFrame;
+  double? declinationDeg;
+  double? headingAccuracyDeg;
+  double? latitude;
+  double? longitude;
+  double? altitudeM;
+  double? accuracyM;
+}
+
 @HostApi()
 abstract class PanoCaptureHostApi {
   @async
   CapabilityMsg checkCapability();
+
+  @async
+  MapAnchorMsg readMapAnchor(MapAnchorRequestMsg request);
 
   /// Returns the intrinsics of the frames [captureFrame] will write.
   @async

@@ -28,10 +28,13 @@ export 'src/messages.g.dart'
         CapabilityMsg,
         DeviceMsg,
         FrameMsg,
+        HeadingFrameMsg,
         IntrinsicsMsg,
         LensMsg,
         LockConfigMsg,
         LockResultMsg,
+        MapAnchorMsg,
+        MapAnchorRequestMsg,
         PanoCaptureHostApi,
         PoseFrameMsg,
         PoseMsg,
@@ -82,6 +85,10 @@ class PanoCapture {
   );
 
   Future<CapabilityMsg> capability() => _guard(_api.checkCapability);
+
+  /// Read once, before any AR or camera session is opened.
+  Future<MapAnchorMsg> readMapAnchor(MapAnchorRequestMsg request) =>
+      _guard(() => _api.readMapAnchor(request));
 
   /// Starts a session; returns the intrinsics of the frames [capture] writes.
   Future<IntrinsicsMsg> start(SessionConfigMsg config) =>

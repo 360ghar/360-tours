@@ -232,6 +232,17 @@ enum class LensMsg(val raw: Int) {
   }
 }
 
+enum class HeadingFrameMsg(val raw: Int) {
+  TRUE_NORTH_NWU(0),
+  MAGNETIC_ENU(1);
+
+  companion object {
+    fun ofRaw(raw: Int): HeadingFrameMsg? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 /**
  * Device fields of capture log v1 (`device`).
  *
@@ -724,6 +735,127 @@ data class LockResultMsg (
     return result
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class MapAnchorRequestMsg (
+  val timeoutMs: Long,
+  val wantLocation: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): MapAnchorRequestMsg {
+      val timeoutMs = pigeonVar_list[0] as Long
+      val wantLocation = pigeonVar_list[1] as Boolean
+      return MapAnchorRequestMsg(timeoutMs, wantLocation)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      timeoutMs,
+      wantLocation,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as MapAnchorRequestMsg
+    return MessagesPigeonUtils.deepEquals(this.timeoutMs, other.timeoutMs) && MessagesPigeonUtils.deepEquals(this.wantLocation, other.wantLocation)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.timeoutMs)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.wantLocation)
+    return result
+  }
+}
+
+/**
+ * One optional GPS fix and a device-to-north attitude, taken before AR.
+ * The monotonic timestamp belongs to the attitude, not to the GPS callback.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class MapAnchorMsg (
+  val qw: Double? = null,
+  val qx: Double? = null,
+  val qy: Double? = null,
+  val qz: Double? = null,
+  val attitudeTimestampS: Double? = null,
+  val headingFrame: HeadingFrameMsg? = null,
+  val declinationDeg: Double? = null,
+  val headingAccuracyDeg: Double? = null,
+  val latitude: Double? = null,
+  val longitude: Double? = null,
+  val altitudeM: Double? = null,
+  val accuracyM: Double? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): MapAnchorMsg {
+      val qw = pigeonVar_list[0] as Double?
+      val qx = pigeonVar_list[1] as Double?
+      val qy = pigeonVar_list[2] as Double?
+      val qz = pigeonVar_list[3] as Double?
+      val attitudeTimestampS = pigeonVar_list[4] as Double?
+      val headingFrame = pigeonVar_list[5] as HeadingFrameMsg?
+      val declinationDeg = pigeonVar_list[6] as Double?
+      val headingAccuracyDeg = pigeonVar_list[7] as Double?
+      val latitude = pigeonVar_list[8] as Double?
+      val longitude = pigeonVar_list[9] as Double?
+      val altitudeM = pigeonVar_list[10] as Double?
+      val accuracyM = pigeonVar_list[11] as Double?
+      return MapAnchorMsg(qw, qx, qy, qz, attitudeTimestampS, headingFrame, declinationDeg, headingAccuracyDeg, latitude, longitude, altitudeM, accuracyM)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      qw,
+      qx,
+      qy,
+      qz,
+      attitudeTimestampS,
+      headingFrame,
+      declinationDeg,
+      headingAccuracyDeg,
+      latitude,
+      longitude,
+      altitudeM,
+      accuracyM,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as MapAnchorMsg
+    return MessagesPigeonUtils.deepEquals(this.qw, other.qw) && MessagesPigeonUtils.deepEquals(this.qx, other.qx) && MessagesPigeonUtils.deepEquals(this.qy, other.qy) && MessagesPigeonUtils.deepEquals(this.qz, other.qz) && MessagesPigeonUtils.deepEquals(this.attitudeTimestampS, other.attitudeTimestampS) && MessagesPigeonUtils.deepEquals(this.headingFrame, other.headingFrame) && MessagesPigeonUtils.deepEquals(this.declinationDeg, other.declinationDeg) && MessagesPigeonUtils.deepEquals(this.headingAccuracyDeg, other.headingAccuracyDeg) && MessagesPigeonUtils.deepEquals(this.latitude, other.latitude) && MessagesPigeonUtils.deepEquals(this.longitude, other.longitude) && MessagesPigeonUtils.deepEquals(this.altitudeM, other.altitudeM) && MessagesPigeonUtils.deepEquals(this.accuracyM, other.accuracyM)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.qw)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.qx)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.qy)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.qz)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.attitudeTimestampS)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.headingFrame)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.declinationDeg)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.headingAccuracyDeg)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.latitude)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.longitude)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.altitudeM)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.accuracyM)
+    return result
+  }
+}
 private open class MessagesPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -743,43 +875,58 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         }
       }
       132.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          DeviceMsg.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          HeadingFrameMsg.ofRaw(it.toInt())
         }
       }
       133.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CapabilityMsg.fromList(it)
+          DeviceMsg.fromList(it)
         }
       }
       134.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          SessionConfigMsg.fromList(it)
+          CapabilityMsg.fromList(it)
         }
       }
       135.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          IntrinsicsMsg.fromList(it)
+          SessionConfigMsg.fromList(it)
         }
       }
       136.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PoseMsg.fromList(it)
+          IntrinsicsMsg.fromList(it)
         }
       }
       137.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          FrameMsg.fromList(it)
+          PoseMsg.fromList(it)
         }
       }
       138.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          LockConfigMsg.fromList(it)
+          FrameMsg.fromList(it)
         }
       }
       139.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
+          LockConfigMsg.fromList(it)
+        }
+      }
+      140.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
           LockResultMsg.fromList(it)
+        }
+      }
+      141.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          MapAnchorRequestMsg.fromList(it)
+        }
+      }
+      142.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          MapAnchorMsg.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -799,36 +946,48 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.raw.toLong())
       }
-      is DeviceMsg -> {
+      is HeadingFrameMsg -> {
         stream.write(132)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CapabilityMsg -> {
+      is DeviceMsg -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is SessionConfigMsg -> {
+      is CapabilityMsg -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is IntrinsicsMsg -> {
+      is SessionConfigMsg -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is PoseMsg -> {
+      is IntrinsicsMsg -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is FrameMsg -> {
+      is PoseMsg -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is LockConfigMsg -> {
+      is FrameMsg -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is LockResultMsg -> {
+      is LockConfigMsg -> {
         stream.write(139)
+        writeValue(stream, value.toList())
+      }
+      is LockResultMsg -> {
+        stream.write(140)
+        writeValue(stream, value.toList())
+      }
+      is MapAnchorRequestMsg -> {
+        stream.write(141)
+        writeValue(stream, value.toList())
+      }
+      is MapAnchorMsg -> {
+        stream.write(142)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -842,6 +1001,7 @@ val MessagesPigeonMethodCodec = StandardMethodCodec(MessagesPigeonCodec())
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface PanoCaptureHostApi {
   fun checkCapability(callback: (Result<CapabilityMsg>) -> Unit)
+  fun readMapAnchor(request: MapAnchorRequestMsg, callback: (Result<MapAnchorMsg>) -> Unit)
   /** Returns the intrinsics of the frames [captureFrame] will write. */
   fun startSession(config: SessionConfigMsg, callback: (Result<IntrinsicsMsg>) -> Unit)
   /**
@@ -871,6 +1031,26 @@ interface PanoCaptureHostApi {
         if (api != null) {
           channel.setMessageHandler { _, reply ->
             api.checkCapability{ result: Result<CapabilityMsg> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.readMapAnchor$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as MapAnchorRequestMsg
+            api.readMapAnchor(requestArg) { result: Result<MapAnchorMsg> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))

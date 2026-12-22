@@ -219,6 +219,13 @@ void main() {
   });
 
   group('mode rule', () {
+    setUp(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('flutter.baseflow.com/permissions/methods'),
+            (call) async => 1,
+          );
+    });
     testWidgets('first run: the picker shows both modes, none chosen, and '
         'nothing starts', (tester) async {
       f = CaptureEntryFakes();
@@ -349,8 +356,17 @@ void main() {
         expect(await f.storedModeWire(), isNull);
         expect(find.byType(ModePickerSheet), findsOneWidget);
 
+        mockPermissionsDenied();
         await tester.tap(option(CaptureMode.quick));
+        final decline = find.byKey(const Key('permission-rationale-not-now'));
+        await pumpUntil(tester, () => decline.evaluate().isNotEmpty);
+        // The camera spinner remains animated while permission is pending.
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(f.api.anchorCalls, isEmpty);
+        await tester.tap(decline);
+        await tester.pump(const Duration(milliseconds: 350));
         await pumpUntil(tester, () => f.api.started.isNotEmpty);
+        expect(f.api.anchorCalls.single.wantLocation, isFalse);
         expect(await f.storedModeWire(), 'quick');
       });
     }

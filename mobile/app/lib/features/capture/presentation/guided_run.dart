@@ -10,6 +10,7 @@ import '../../../core/storage/capture_paths.dart';
 import '../data/capture_providers.dart';
 import '../data/capture_session_store.dart';
 import '../data/guided_camera.dart';
+import '../data/map_anchor_store.dart';
 import '../data/pano_frame_mapping.dart';
 import '../domain/camera_intrinsics.dart';
 import '../domain/capture_log.dart';
@@ -62,6 +63,7 @@ class GuidedRun {
   final CaptureSessionStore store;
   final GuidedAim aim;
   final GuidedFrames frames;
+  InitialBearing? initialBearing;
 
   /// K of the stored frames (`startSession`).
   final CameraIntrinsics k;
@@ -105,6 +107,8 @@ class GuidedRun {
     required CapabilityMsg capability,
     required void Function(PoseMsg) onPose,
     required VoidCallback onLost,
+    required Future<bool> Function()? requestLocation,
+    required bool Function() current,
     String? intoAssetId,
     int? propertyId,
     String? ownerId,
@@ -112,6 +116,12 @@ class GuidedRun {
     final dir = createCaptureDirectory(root);
     StreamSubscription<PoseMsg>? poses;
     try {
+      final bearing = await CaptureSidecars(root, dir.path).readOnce(
+        capture: capture,
+        requestLocation: requestLocation,
+        current: current,
+      );
+      if (!current()) throw StateError('Capture ended');
       poses = watchCameraPoses(capture, onPose, onLost);
       final k = await openGuidedCamera(
         capture,
@@ -120,6 +130,7 @@ class GuidedRun {
         capability.device.platform,
         expectedRotation: capability.sensorOrientationDeg,
       );
+      if (!current()) throw StateError('Capture ended');
       final record = GuidedSessionRecord(
         sessionId: const Uuid().v4(),
         sessionDir: dir.path,
@@ -133,28 +144,31 @@ class GuidedRun {
         ownerId: ownerId,
       );
       await store.saveGuided(record);
-      final run = GuidedRun._(
-        capture: capture,
-        store: store,
-        aim: GuidedAim(
-          hasPosition: mode.hasPosition,
-          sensorOrientationDeg: k.sensorOrientationDeg,
-        ),
-        frames: GuidedFrames(
-          sessionDir: dir.path,
-          sessionId: record.sessionId,
-          createdAt: record.createdAt,
-          mode: mode,
-          device: deviceFromMsg(capability.device),
-        ),
-        k: k,
-        record: record,
-      ).._poses = poses;
+      final run =
+          GuidedRun._(
+              capture: capture,
+              store: store,
+              aim: GuidedAim(
+                hasPosition: mode.hasPosition,
+                sensorOrientationDeg: k.sensorOrientationDeg,
+              ),
+              frames: GuidedFrames(
+                sessionDir: dir.path,
+                sessionId: record.sessionId,
+                createdAt: record.createdAt,
+                mode: mode,
+                device: deviceFromMsg(capability.device),
+              ),
+              k: k,
+              record: record,
+            )
+            .._poses = poses
+            ..initialBearing = bearing;
       run.queue.addAll([for (final t in record.plan.targets) t.index]);
       return run;
     } on Object {
       await poses?.cancel();
-      await _stopQuietly(capture);
+      if (poses != null) await _stopQuietly(capture);
       try {
         if (dir.existsSync()) dir.deleteSync(recursive: true);
       } on FileSystemException {
@@ -279,6 +293,8 @@ class GuidedRun {
     }
     if (!_closed) {
       await frames.writeLog();
+      initialBearing?.commit();
+      initialBearing = null;
       await _saveRecord();
     }
     // Only after `session.json` and the record stop naming them: a failed
@@ -346,6 +362,7 @@ class GuidedRun {
 
   /// Stops the pose stream and the plugin session (errors are logged).
   Future<void> stop() async {
+    initialBearing = null;
     await _poses?.cancel();
     _poses = null;
     if (!_live) return;

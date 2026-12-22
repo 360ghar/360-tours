@@ -29,7 +29,9 @@ There are two capture flows behind one route:
 
 ## Guided flow
 
-1. The plugin session starts in `<docs>/captures/<epochMs>/`. Precise uses ARKit + the main lens; Quick uses CoreMotion + the ultra-wide lens. The camera profile comes from the returned intrinsics (K), not from a field-of-view guess. The guided plan (`GuidedPlan.forProfile`) puts the floor (nadir) photo last.
+Before starting the camera, the app asks once for optional foreground location. The app continues if the user declines, GPS times out or no compass is available. A tour can have coordinates without a heading. Only a recent attitude paired with the first stable camera poses can establish north. Resume never takes another reading. The app keeps this information private in the capture folder pending the capture-session upload feature.
+
+1. The plugin session starts in `<docs>/captures/<epochMs>/`. Precise uses ARKit + the main lens; Quick uses the ultra-wide lens with CoreMotion on iOS or the game rotation vector on Android. The camera profile comes from the returned intrinsics (K), not from a field-of-view guess. The guided plan (`GuidedPlan.forProfile`) puts the floor (nadir) photo last.
 2. The screen shows the live preview (`PanoCapturePreview`), target dots that stay fixed on the room (`WorldTargetOverlay`; the current target has a hold ring, or an edge arrow when it is off screen), a coverage sphere that fills as photos are accepted, the counter `k / N`, Skip, a manual shutter and Finish (from 4 photos). Precise also shows the pivot ring.
 3. Target 0 is where the phone first faces (the first pose with a pitch below 60°).
 4. Auto-shutter: a photo is taken when the aim error is at most 3° and the phone turns slower than 0.1 rad/s on two pose updates in a row, with no shot in flight, no step-back card open, tracking available and no pivot block. The first photo of a session waits 1.5 s after the first pose (`kFirstShotSettleS`), so auto-exposure settles and the "Change" chip can be tapped.

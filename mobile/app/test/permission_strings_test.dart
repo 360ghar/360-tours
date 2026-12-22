@@ -54,17 +54,18 @@ void main() {
       final list = RegExp(
         r'<key>CFBundleLocalizations</key>\s*<array>([\s\S]*?)</array>',
       ).firstMatch(plist)!.group(1)!;
-      final values = RegExp(
-        r'<string>([^<]*)</string>',
-      ).allMatches(list).map((m) => m.group(1)).toList();
+      final values = RegExp(r'<string>([^<]*)</string>')
+          .allMatches(list)
+          .map((m) => m.group(1))
+          .toList();
       expect(values, ['en', 'hi']);
     });
 
     test('the Xcode project ships hi.lproj/InfoPlist.strings', () {
       final pbx = read('ios/Runner.xcodeproj/project.pbxproj');
-      final regions = RegExp(
-        r'knownRegions = \(([^)]*)\);',
-      ).firstMatch(pbx)!.group(1)!;
+      final regions = RegExp(r'knownRegions = \(([^)]*)\);')
+          .firstMatch(pbx)!
+          .group(1)!;
       expect(
         regions.split(',').map((r) => r.trim()).where((r) => r.isNotEmpty),
         containsAll(['en', 'Base', 'hi']),
@@ -140,10 +141,29 @@ void main() {
       }
     });
 
-    test('the manifest declares no permission (plugins merge CAMERA)', () {
+    test('the app declares foreground location only, with optional GPS', () {
+      final xml = read('android/app/src/main/AndroidManifest.xml');
+      final uses = RegExp(r'<uses-permission[^>]*android:name="([^"]+)"')
+          .allMatches(xml)
+          .map((m) => m[1]);
       expect(
-        read('android/app/src/main/AndroidManifest.xml'),
-        isNot(contains('<uses-permission')),
+        uses,
+        unorderedEquals([
+          'android.permission.ACCESS_FINE_LOCATION',
+          'android.permission.ACCESS_COARSE_LOCATION',
+        ]),
+      );
+      expect(
+        xml,
+        contains('android.hardware.location.gps" android:required="false"'),
+      );
+      final plugin = read(
+        'packages/pano_capture/android/src/main/AndroidManifest.xml',
+      );
+      expect(plugin, contains('android.permission.CAMERA'));
+      expect(
+        plugin,
+        contains('android.hardware.camera" android:required="false"'),
       );
     });
   });

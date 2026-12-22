@@ -94,12 +94,12 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final gate = ref.read(permissionGateProvider);
       _c.requestAndroidCamera = () async =>
+          mounted && await requestCameraWithRationale(context, gate) && mounted;
+      _c.requestLocation = () async =>
           mounted &&
-          await requestCameraWithRationale(
-            context,
-            ref.read(permissionGateProvider),
-          ) &&
+          await requestLocationWithRationale(context, gate) &&
           mounted;
       if (widget.resumed) {
         unawaited(_c.resume());

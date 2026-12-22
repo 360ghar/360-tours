@@ -41,9 +41,20 @@ final permissionGateProvider = Provider<PermissionGate>(
 Future<bool> requestCameraWithRationale(
   BuildContext context,
   PermissionGate gate,
+) => _request(context, gate, Permission.camera);
+
+Future<bool> requestLocationWithRationale(
+  BuildContext context,
+  PermissionGate gate,
+) => _request(context, gate, Permission.locationWhenInUse);
+
+Future<bool> _request(
+  BuildContext context,
+  PermissionGate gate,
+  Permission permission,
 ) async {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    final status = await gate.status(Permission.camera);
+    final status = await gate.status(permission);
     if (status.isGranted || status.isLimited) return true;
     if (status.isRestricted) return false;
     if (!context.mounted) return false;
@@ -53,12 +64,14 @@ Future<bool> requestCameraWithRationale(
       barrierDismissible: false,
       builder: (_) => PermissionRationaleDialog(
         title: l.permissionRationaleTitle,
-        message: l.permissionCameraRationale,
+        message: permission == Permission.camera
+            ? l.permissionCameraRationale
+            : l.permissionLocationRationale,
       ),
     );
-    if (proceed != true) return false;
+    if (proceed != true || !context.mounted) return false;
   }
-  final result = await gate.request(Permission.camera);
+  final result = await gate.request(permission);
   return result.isGranted || result.isLimited;
 }
 
