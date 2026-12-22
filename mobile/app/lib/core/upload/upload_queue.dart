@@ -347,6 +347,9 @@ class UploadQueue {
     return _inFlight = _drain().whenComplete(() => _inFlight = null);
   }
 
+  /// Wait for the last network reply. Do not start a new job.
+  Future<void> waitForUpload() => _inFlight ?? Future<void>.value();
+
   Future<void> _drain() async {
     do {
       _rerun = false;
@@ -430,6 +433,7 @@ class UploadQueue {
     if (job['ownerId'] != null && asset.ownerId != job['ownerId']) {
       return _Step.idle;
     }
+    if (asset.deletePending) return _Step.idle;
     return forApiOwner(asset.ownerId, () => _advanceOwned(job, asset));
   }
 

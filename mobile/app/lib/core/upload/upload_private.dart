@@ -40,14 +40,16 @@ extension _PrivateUpload on UploadQueue {
 
   /// Recheck the identity after disk or network awaits. A later delete or
   /// cancel wins over a callback that began before it.
-  Future<void> _active(WireObject job) async {
+  Future<void> _active(WireObject job, {bool checkpoint = false}) async {
     if (!_jobOwner(job)) throw const _Stopped();
     final current = (await _store.readAll(UploadQueue._collection))
         .where((row) => row['id'] == job['id'])
         .firstOrNull;
     if (!_matches(current, job)) throw const _Stopped();
     final asset = await _getAsset(job['assetId']);
-    if (asset == null || asset.ownerId != job['ownerId']) {
+    if (asset == null ||
+        asset.ownerId != job['ownerId'] ||
+        (asset.deletePending && !checkpoint)) {
       throw const _Stopped();
     }
     if (job['roomId'] != null) {
@@ -63,7 +65,7 @@ extension _PrivateUpload on UploadQueue {
   }
 
   Future<void> _checkpoint(WireObject job) async {
-    await _active(job);
+    await _active(job, checkpoint: true);
     final written = await _store.update(
       UploadQueue._collection,
       job.identifier('id'),

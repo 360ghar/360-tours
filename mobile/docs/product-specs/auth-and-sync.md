@@ -23,7 +23,12 @@
 
 - `LocalStore` persists JSON collections under app documents.
 - `LocalAssetRepository` is local-first; upload is asynchronous via `UploadQueue`.
-- Delete attempts remote tour/scene cleanup best-effort.
+- When an owner deletes an uploaded tour, keep the local record until
+  the server confirms deletion or reports that the tour is gone.
+  A pending deletion blocks uploads and sharing. On a connection error,
+  show a retry button and explain that the link can still work. Retry
+  only for the same owner on sign-in. Apply the same server confirmation
+  rule to an uploaded room before removing the local room.
 
 ## Upload pipeline
 

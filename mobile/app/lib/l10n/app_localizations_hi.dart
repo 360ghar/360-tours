@@ -861,6 +861,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get intakeRetry => 'फिर से अपलोड करें';
 
   @override
+  String get cloudDeletePending =>
+      'टूर हटने की पुष्टि नहीं हुई है। लिंक अब भी काम कर सकता है। कनेक्शन जाँचें और फिर कोशिश करें।';
+
+  @override
+  String get cloudDeleteRetry => 'फिर से हटाएँ';
+
+  @override
   String get cloudRemoveTitle => 'यह स्कैन हटाएँ?';
 
   @override

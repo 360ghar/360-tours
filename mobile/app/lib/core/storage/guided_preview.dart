@@ -16,6 +16,7 @@ extension GuidedPreview on ScanAsset {
       captureLogDir != null || isGuidedPreviewPath(panoramaPath);
 
   bool get hasPrivatePreview =>
+      deletePending ||
       (isGuidedCapture || galleryUpload || isIntakePath(panoramaPath ?? '')) &&
       !published;
 }

@@ -84,6 +84,7 @@ Future<void> sweepStuckUploads({
   final byId = <String, ScanAsset>{};
 
   for (var asset in assets) {
+    if (asset.deletePending) continue;
     final job = jobs
         .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .firstOrNull;

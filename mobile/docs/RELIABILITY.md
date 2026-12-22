@@ -242,7 +242,22 @@ createTour → inUpload → inDerive → inFollow → inVerify
 
 ## Remote deletes
 
-Tour delete is best-effort. A room delete removes the scene on the server first; a failed delete throws and the room stays (404 counts as gone). Then the room record and its panorama go; for a guided room (`<session>/stitch/panorama.jpg`) its whole session folder goes too, as on an asset delete. The server removes hotspots that pointed at the deleted scene.
+Mark a tour as `deletePending` before sending its DELETE request. A
+pending scan cannot start a new upload or open the share controls.
+Let a create operation that already started save its server ID. Use
+the asset or its matching owner and job record to identify the tour.
+Conflicting IDs stop deletion.
+
+A successful DELETE or a 404 permits local cleanup. Otherwise the
+detail page keeps the scan and warns that the link may still work.
+Retry from the detail page or on the next sign-in by the same owner.
+The local purge after an account deletion sends no further requests.
+
+For an uploaded room, remove the scene on the server first. A 404 also
+means the scene is gone. Keep the room after other failures. Remove
+the room record and its panorama after success. For a guided room under
+`<session>/stitch/panorama.jpg`, remove its session folder subject to
+the path checks above. The server removes links to the deleted scene.
 
 ## Auth / env
 

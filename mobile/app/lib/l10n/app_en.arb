@@ -549,6 +549,8 @@
   "intakeStop": "Stop upload",
   "intakeStopping": "Stopping upload",
   "intakeRetry": "Retry upload",
+  "cloudDeletePending": "Deletion is not confirmed. The link can still work. Check your connection and try again.",
+  "cloudDeleteRetry": "Retry deletion",
   "cloudRemoveTitle": "Delete this scan?",
   "cloudRemoveBody": "This removes the local copies and requests removal of the tour and share link.",
   "cloudRemoveAction": "Delete",

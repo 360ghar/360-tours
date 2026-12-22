@@ -227,6 +227,8 @@
   "intakeStop": "अपलोड रोकें",
   "intakeStopping": "अपलोड रोका जा रहा है",
   "intakeRetry": "फिर से अपलोड करें",
+  "cloudDeletePending": "टूर हटने की पुष्टि नहीं हुई है। लिंक अब भी काम कर सकता है। कनेक्शन जाँचें और फिर कोशिश करें।",
+  "cloudDeleteRetry": "फिर से हटाएँ",
   "cloudRemoveTitle": "यह स्कैन हटाएँ?",
   "cloudRemoveBody": "इससे फ़ोन की प्रतियाँ हट जाएँगी और टूर व शेयर लिंक हटाने का अनुरोध भेजा जाएगा।",
   "cloudRemoveAction": "हटाएँ",

@@ -18,6 +18,18 @@ class AssetDetailActions extends ConsumerWidget {
     final l =
         Localizations.of<AppLocalizations>(context, AppLocalizations) ??
         lookupAppLocalizations(const Locale('en'));
+    if (asset.deletePending) {
+      return Column(
+        children: [
+          Text(l.cloudDeletePending),
+          TextButton.icon(
+            onPressed: () => _delete(context, ref, l),
+            icon: const Icon(Icons.refresh),
+            label: Text(l.cloudDeleteRetry),
+          ),
+        ],
+      );
+    }
     final viewable = asset.canViewTour;
     final editable =
         asset.remoteTourId != null && (!asset.galleryUpload || asset.published);
@@ -115,7 +127,27 @@ class AssetDetailActions extends ConsumerWidget {
         ref.read(authRepositoryProvider).currentUser?.id != asset.ownerId) {
       return;
     }
-    await ref.read(assetRepositoryProvider).deleteAsset(asset.id);
-    if (context.mounted) context.go('/');
+    await _delete(context, ref, l);
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l,
+  ) async {
+    if (ref.read(authRepositoryProvider).currentUser?.id != asset.ownerId) {
+      return;
+    }
+    final router = GoRouter.of(context);
+    final route = ModalRoute.of(context);
+    try {
+      await ref.read(assetRepositoryProvider).deleteAsset(asset.id);
+      if (route?.isCurrent == true) router.go('/');
+    } on Object {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l.cloudDeletePending)));
+      }
+    }
   }
 }

@@ -7,6 +7,9 @@ import '../../../core/repositories/repositories.dart';
 import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/intake_manifest.dart';
 import '../../../core/storage/local_store.dart';
+import '../../../core/upload/upload_step_rules.dart';
+
+part 'pending_delete.dart';
 
 typedef EnqueueUpload = Future<void> Function(ScanAsset asset);
 typedef RemoteDelete = Future<void> Function(ScanAsset asset);
@@ -46,8 +49,7 @@ class RoomUploadJob {
 }
 
 /// Local-first asset repository over [LocalStore]. Uploads are delegated to
-/// the upload queue; remote deletion of a tour is best-effort, remote deletion
-/// of a scene is not (see [deleteRoom]).
+/// the upload queue. Keep the record until the server confirms deletion.
 ///
 /// [capturesRoot] (`<docs>/captures`) lets [deleteAsset] delete capture
 /// session folders. A folder is deleted only when it is a direct child of
@@ -59,6 +61,8 @@ class LocalAssetRepository implements AssetRepository {
     this._store, {
     this._enqueue,
     this._enqueueRoom,
+    this._currentOwnerId,
+    this._waitForUpload,
     this._remoteDelete,
     this._remoteDeleteScene,
     this._cancelRoomCapture,
@@ -75,6 +79,9 @@ class LocalAssetRepository implements AssetRepository {
   final LocalStore _store;
   final EnqueueUpload? _enqueue;
   final EnqueueRoomUpload? _enqueueRoom;
+  final String? Function()? _currentOwnerId;
+  final Future<void> Function()? _waitForUpload;
+  final _deleting = <(String, String?), Future<void>>{};
   final RemoteDelete? _remoteDelete;
   final RemoteDeleteScene? _remoteDeleteScene;
   final Future<String?> Function(String, String)? _cancelRoomCapture;
@@ -128,8 +135,9 @@ class LocalAssetRepository implements AssetRepository {
   }
 
   @override
-  Future<void> saveAsset(ScanAsset asset) =>
-      _store.upsert(_assets, asset.toJson());
+  Future<void> saveAsset(ScanAsset asset) async {
+    await saveAssetMerged(asset, (_) => asset);
+  }
 
   /// One locked read and write ([LocalStore.update]). A stored record that
   /// cannot be parsed is replaced, as [saveAsset] does.
@@ -147,6 +155,15 @@ class LocalAssetRepository implements AssetRepository {
         throw StateError('Capture removed');
       }
       written = stored == null ? asset : merge(stored);
+      // A late upload callback cannot release a delete or lose its tour ID.
+      if (stored != null && stored.deletePending) {
+        if (written.ownerId != stored.ownerId) {
+          throw StateError('Capture removed');
+        }
+        written = stored.copyWith(
+          remoteTourId: stored.remoteTourId ?? written.remoteTourId,
+        );
+      }
       return written.toJson();
     });
     return written;
@@ -165,8 +182,9 @@ class LocalAssetRepository implements AssetRepository {
   }
 
   @override
-  Future<void> deleteAsset(String id) async {
-    final asset = await getAsset(id);
+  Future<void> deleteAsset(String id) => _remove(id, _currentOwnerId?.call());
+
+  Future<void> _deleteLocal(String id, ScanAsset? asset) async {
     await _store.delete(_assets, id);
     // Drop this asset's upload jobs BEFORE deleting local files, so the queue
     // stops reading them. A job mid-read may already be in flight, but no
@@ -204,13 +222,6 @@ class LocalAssetRepository implements AssetRepository {
       }
       final logDir = asset.captureLogDir;
       if (logDir != null) await _deleteSessionFolder(logDir);
-    }
-    if (asset.remoteTourId != null && _remoteDelete != null) {
-      try {
-        await _remoteDelete(asset);
-      } catch (_) {
-        // ponytail: best-effort — orphaned remote tours can be cleaned later.
-      }
     }
   }
 

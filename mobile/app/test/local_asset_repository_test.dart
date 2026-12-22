@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/models.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 
@@ -46,6 +47,124 @@ void main() {
     thumbnailPath: '$logDir/stitch/thumb.jpg',
     framePaths: ['$logDir/frames/0000.jpg'],
     captureLogDir: logDir,
+  );
+
+  test('delete waits for a create and shares the pending request', () async {
+    final calls = <String>[];
+    late LocalAssetRepository repository;
+    repository = LocalAssetRepository(
+      store,
+      currentOwnerId: () => 'u1',
+      waitForUpload: () async {
+        expect((await repository.getAsset('a1'))?.deletePending, isTrue);
+        await store.upsert('upload_queue', {
+          'id': 'intake-a1',
+          'kind': 'intake',
+          'ownerId': 'u1',
+          'assetId': 'a1',
+          'tourId': 'created',
+        });
+      },
+      remoteDelete: (asset) async => calls.add(asset.remoteTourId!),
+    );
+    await repository.saveAsset(guidedAsset(session('124').path));
+    await Future.wait([
+      repository.deleteAsset('a1'),
+      repository.deleteAsset('a1'),
+    ]);
+    expect(calls, ['created']);
+    expect(await repository.getAsset('a1'), isNull);
+    expect(await store.readAll('upload_queue'), isEmpty);
+  });
+
+  for (final fromQueue in [true, false]) {
+    for (final gone in [true, false]) {
+      test(
+        'an offline delete survives restart, queued=$fromQueue gone=$gone',
+        () async {
+          var owner = 'u1';
+          final calls = <String>[];
+          final dir = session('2000');
+          final asset = guidedAsset(dir.path).copyWith(
+            remoteTourId: fromQueue ? null : 'remote',
+            published: true,
+          );
+          final first = LocalAssetRepository(
+            store,
+            capturesRoot: captures,
+            currentOwnerId: () => owner,
+            remoteDelete: (asset) async {
+              calls.add(asset.remoteTourId!);
+              throw const ApiException(statusCode: 503, message: 'Unavailable');
+            },
+          );
+          await first.saveAsset(asset);
+          await store.upsert('upload_queue', {
+            'id': 'a1',
+            'ownerId': 'u1',
+            'assetId': 'a1',
+            'kind': 'asset',
+            'step': 'csFollow',
+            'tourId': 'remote',
+          });
+          await expectLater(
+            first.deleteAsset('a1'),
+            throwsA(isA<ApiException>()),
+          );
+          await first.saveAsset(asset.copyWith(name: 'Late upload'));
+          final saved = await first.getAsset('a1');
+          expect(saved?.deletePending, isTrue);
+          expect(saved?.canViewTour, isFalse);
+          expect(dir.existsSync(), isTrue);
+          expect(await store.readAll('upload_queue'), hasLength(1));
+          final next = LocalAssetRepository(
+            store,
+            capturesRoot: captures,
+            currentOwnerId: () => owner,
+            remoteDelete: (asset) async {
+              calls.add(asset.remoteTourId!);
+              if (gone) {
+                throw const ApiException(statusCode: 404, message: 'Gone');
+              }
+            },
+          );
+          owner = 'other';
+          await next.retryPendingDeletes(owner);
+          await next.retryPendingDeletes('u1');
+          expect(calls, ['remote']);
+          expect(await next.getAsset('a1'), isNotNull);
+          owner = 'u1';
+          await next.retryPendingDeletes(owner);
+          expect(calls, ['remote', 'remote']);
+          expect(await next.getAsset('a1'), isNull);
+          expect(dir.existsSync(), isFalse);
+          expect(await store.readAll('upload_queue'), isEmpty);
+        },
+      );
+    }
+  }
+
+  test(
+    'a stale receipt for a different account cannot select a remote tour',
+    () async {
+      final removed = <String>[];
+      final repository = LocalAssetRepository(
+        store,
+        currentOwnerId: () => 'u1',
+        remoteDelete: (asset) async => removed.add(asset.remoteTourId!),
+      );
+      await repository.saveAsset(guidedAsset(session('123').path));
+      await store.upsert('upload_queue', {
+        'id': 'a1',
+        'kind': 'asset',
+        'ownerId': 'u2',
+        'assetId': 'a1',
+        'step': 'done',
+        'tourId': 'foreign',
+      });
+      await repository.deleteAsset('a1');
+      expect(removed, isEmpty);
+    },
   );
 
   /// Saves [asset], a guided room (its own session folder) and a legacy
@@ -118,9 +237,8 @@ void main() {
   test('a captureLogDir with .. that points at the root stays', () async {
     final repo = LocalAssetRepository(store, capturesRoot: captures);
     final logDir = session('1000');
-    final asset = guidedAsset(
-      logDir.path,
-    ).copyWith(captureLogDir: '${captures.path}/1000/..');
+    final asset = guidedAsset(logDir.path)
+        .copyWith(captureLogDir: '${captures.path}/1000/..');
     await repo.saveAsset(asset);
 
     await repo.deleteAsset('a1');

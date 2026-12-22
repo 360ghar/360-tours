@@ -50,6 +50,15 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] 2026-12-22. Reproduce a republish after an owner unpublishes on
   another device and a failed image retry without a polling timestamp.
   The two queue suites passed 66 tests after the fixes.
+- [x] 2026-12-22. Keep a pending deletion through a network failure.
+  Reconcile the owner’s tour ID from the queue before local cleanup.
+  Added tests for restart, account changes, a late create and a server 404.
+  The focused run passed 212 tests including concurrent deletion requests.
+- [x] 2026-12-22. Move the room model to a part of the same Dart library
+  after the 602-line file exceeded the 600-line limit. The rerun passed
+  the architecture and docs checks, both analysis runs, 1,146 app tests
+  with three skips, 11 plugin tests, the debug APK and 11 Kotlin tests.
+  Swift syntax passed on 14 files. The iOS builds still require Xcode.
 - [ ] Finish the open mobile review items in the Phase 1 handoff. Keep
   this plan active until the fixes and full checks are complete.
 

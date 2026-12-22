@@ -1457,6 +1457,18 @@ abstract class AppLocalizations {
   /// **'Retry upload'**
   String get intakeRetry;
 
+  /// No description provided for @cloudDeletePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletion is not confirmed. The link can still work. Check your connection and try again.'**
+  String get cloudDeletePending;
+
+  /// No description provided for @cloudDeleteRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry deletion'**
+  String get cloudDeleteRetry;
+
   /// No description provided for @cloudRemoveTitle.
   ///
   /// In en, this message translates to:

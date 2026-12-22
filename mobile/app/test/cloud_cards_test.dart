@@ -165,6 +165,28 @@ void main() {
 
   for (final locale in [const Locale('en'), const Locale('hi')]) {
     final l = lookupAppLocalizations(locale);
+    testWidgets('$locale pending deletion hides sharing and offers a retry', (
+      tester,
+    ) async {
+      final deleted = <String>[];
+      repo = LocalAssetRepository(
+        store,
+        currentOwnerId: () => 'owner',
+        remoteDelete: (a) async => deleted.add(a.remoteTourId!),
+      );
+      asset = asset.copyWith(
+        deletePending: true,
+        published: true,
+        panoramaUrl: 'https://cdn.test/web',
+      );
+      await show(tester, locale, {'step': 'done'});
+      expect(find.text(l.cloudDeletePending), findsOneWidget);
+      expect(find.text(l.cloudShareLink), findsNothing);
+      await tester.tap(find.text(l.cloudDeleteRetry));
+      await tester.pumpAndSettle();
+      expect(deleted, ['tour']);
+      expect(await repo.getAsset(asset.id), isNull);
+    });
     for (final stage in [
       'csCreate',
       'csFrames',

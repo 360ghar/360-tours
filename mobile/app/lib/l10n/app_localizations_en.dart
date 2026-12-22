@@ -872,6 +872,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get intakeRetry => 'Retry upload';
 
   @override
+  String get cloudDeletePending =>
+      'Deletion is not confirmed. The link can still work. Check your connection and try again.';
+
+  @override
+  String get cloudDeleteRetry => 'Retry deletion';
+
+  @override
   String get cloudRemoveTitle => 'Delete this scan?';
 
   @override

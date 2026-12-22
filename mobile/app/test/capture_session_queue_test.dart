@@ -267,29 +267,34 @@ void main() {
     expect((await current()).published, isTrue);
   });
 
-  test('a rejected image retry can resume polling without a new stitch', () async {
-    api.imageFailure = 'PRIVACY_UNAVAILABLE';
-    await run();
-    api.after = (name) {
-      if (name == 'preprocessScene') {
-        throw const ApiException(
-          statusCode: 503, code: 'R2_NOT_CONFIGURED', message: 'offline',
-        );
-      }
-    };
-    await retry();
-    expect((await job())['lastStep'], 'csRetryImage');
-    expect((await current()).published, isFalse);
-    api.after = (name) {
-      if (name == 'preprocessScene') api.imageFailure = null;
-    };
-    await retry();
-    expect(api.sent('preprocessScene'), hasLength(2));
-    expect(api.receipts, hasLength(1));
-    expect(api.calls, contains('job:retry-image'));
-    expect((await current()).published, isTrue);
-    expect((await job())['step'], 'done');
-  });
+  test(
+    'a rejected image retry can resume polling without a new stitch',
+    () async {
+      api.imageFailure = 'PRIVACY_UNAVAILABLE';
+      await run();
+      api.after = (name) {
+        if (name == 'preprocessScene') {
+          throw const ApiException(
+            statusCode: 503,
+            code: 'R2_NOT_CONFIGURED',
+            message: 'offline',
+          );
+        }
+      };
+      await retry();
+      expect((await job())['lastStep'], 'csRetryImage');
+      expect((await current()).published, isFalse);
+      api.after = (name) {
+        if (name == 'preprocessScene') api.imageFailure = null;
+      };
+      await retry();
+      expect(api.sent('preprocessScene'), hasLength(2));
+      expect(api.receipts, hasLength(1));
+      expect(api.calls, contains('job:retry-image'));
+      expect((await current()).published, isTrue);
+      expect((await job())['step'], 'done');
+    },
+  );
 
   for (final stale in ['result', 'server', 'unchecked']) {
     test('$stale image cannot publish or trigger another charge', () async {
@@ -348,6 +353,23 @@ void main() {
     expect((await job())['csErrorCode'], 'LOG_UNREADABLE');
     expect((await current()).status, AssetStatus.ready);
   });
+  test('a pending removal blocks fresh capture work across restarts', () async {
+    await repo.saveAsset(asset.copyWith(deletePending: true));
+    await queue.enqueue(asset);
+    await queue.pump();
+    await queue.dispose();
+    queue = makeQueue();
+    await sweepStuckUploads(
+      store: store,
+      ownerId: 'owner',
+      queue: queue,
+      api: api,
+    );
+    await queue.pump();
+    expect(api.calls, isEmpty);
+    expect((await current()).deletePending, isTrue);
+  });
+
   test('a deleted asset is not recreated by a late upload', () async {
     api.after = (method) async {
       if (method == 'completeUpload') await repo.deleteAsset(asset.id);

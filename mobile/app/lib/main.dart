@@ -76,6 +76,8 @@ Future<void> main() async {
     store,
     enqueue: queue.enqueue,
     enqueueRoom: queue.enqueueRoom,
+    currentOwnerId: () => auth.currentUser?.id,
+    waitForUpload: queue.waitForUpload,
     remoteDelete: (a) =>
         forApiOwner(a.ownerId, () => api.deleteTour(a.remoteTourId!)),
     remoteDeleteScene: api.deleteScene,
@@ -98,9 +100,16 @@ Future<void> main() async {
   // signed in runs nothing, so the sweep waits for a user.
   void resumeUploads(AppUser? user) {
     if (user == null) return;
-    unawaited(
-      sweepStuckUploads(store: store, ownerId: user.id, queue: queue, api: api),
-    );
+    unawaited(() async {
+      await assets.retryPendingDeletes(user.id);
+      if (auth.currentUser?.id != user.id) return;
+      await sweepStuckUploads(
+        store: store,
+        ownerId: user.id,
+        queue: queue,
+        api: api,
+      );
+    }());
   }
 
   // Reclaim capture folders of sessions that were never saved.

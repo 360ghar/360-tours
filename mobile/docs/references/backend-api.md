@@ -23,7 +23,7 @@ Source of truth for the wire contract: the backend's `docs/openapi.json` and `co
 | `getMyProperties` | `GET /properties/me` (all pages) | `List<PropertySummaryDto>` (`id`, `title`) |
 | `getTour` | `GET /tours/{id}` | `TourDetailDto` (`main_scene_id`, `scenes`, `floor_plans`, `property_id`) |
 | `publishTour` | `POST /tours/{id}/publish` | `TourDto` (`short_code`) |
-| `deleteTour` | `DELETE /tours/{id}` | none |
+| `deleteTour` | `DELETE /tours/{id}` | Success or 404 permits local removal. On other errors keep the owner’s retry record. |
 | `getAnalytics` | `GET /tours/{id}/analytics` | `TourAnalyticsDto` |
 | `getQrCode` | `GET /tours/{id}/qr-code` | PNG bytes |
 | `getFloorPlans` | `GET /tours/{id}/floor-plans` (all pages) | `List<FloorPlanDto>` |

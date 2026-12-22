@@ -53,6 +53,16 @@ class _Body extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (asset.deletePending) {
+      return ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(asset.name, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 16),
+          AssetDetailActions(asset: asset),
+        ],
+      );
+    }
     final queued = ref.watch(uploadJobProvider(asset.id));
     final job = queued.value;
     final gallery = asset.galleryUpload || job?['kind'] == 'intake';
