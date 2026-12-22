@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Light, warm real-estate UI. One accent (brass), used sparingly and tonally.
 /// The capture overlay is the exception: it stays dark-on-camera by design.

@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/features/capture/data/pano_capture_provider.dart';
 import 'package:tours360/features/capture/presentation/capture_lab_controller.dart';

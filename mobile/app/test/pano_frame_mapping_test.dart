@@ -57,6 +57,30 @@ PoseMsg _coremotion(Quat q, {double t = 10}) => PoseMsg(
 );
 
 void main() {
+  for (final angle in [90, 270]) {
+    test('Android upright at $angle degrees keeps a sensor-native pose', () {
+      final raw = _coremotion(Quat.axisAngle([1, 0, 0], 90))
+        ..frame = PoseFrameMsg.androidDevice;
+      final msg = _frame(pose: raw);
+      msg.intrinsics.sensorOrientationDeg = angle;
+      final pose = frameFromMsg(
+        msg,
+        index: 0,
+        target: null,
+        clockOriginS: 10,
+      ).pose;
+      final m = pose.orientation.toMatrix();
+      expect(m[2], closeTo(0, 1e-6));
+      expect(m[5], closeTo(0, 1e-6));
+      expect(m[8], closeTo(1, 1e-6));
+      expect(m[1], closeTo(angle == 90 ? 1 : -1, 1e-6));
+      expect(pose.trackingBackend, TrackingBackend.gameRotationVector);
+    });
+  }
+  test('Android cannot silently use a guessed orientation', () {
+    final raw = _coremotion(Quat.identity)..frame = PoseFrameMsg.androidDevice;
+    expect(() => logQuatOf(raw), throwsFormatException);
+  });
   test('ARKit frame keeps the pose, position and intrinsics', () {
     final f = frameFromMsg(
       _frame(pose: _arkit(t: 12.5)),

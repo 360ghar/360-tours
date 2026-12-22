@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/core/models/models.dart';
@@ -20,6 +21,7 @@ import 'package:tours360/features/capture/domain/pose_math.dart';
 import 'package:tours360/features/capture/domain/stitching/overlap_residual.dart';
 import 'package:tours360/features/capture/domain/stitching/preview_stitcher.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
+import 'package:tours360/features/capture/presentation/widgets/guided_preview.dart';
 import 'package:tours360/features/capture/presentation/widgets/property_picker.dart';
 
 import '../fakes.dart';
@@ -190,6 +192,9 @@ class GuidedHarness {
   ProviderContainer _newContainer() {
     final container = ProviderContainer(
       overrides: [
+        guidedPreviewBuilderProvider.overrideWithValue(
+          (_) => const SizedBox.expand(),
+        ),
         panoCaptureProvider.overrideWithValue(fakePanoCapture(api, feed)),
         captureCapabilityProvider.overrideWith(
           (ref) async => _capability ?? api.capability,

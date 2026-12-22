@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -435,8 +436,7 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other:
           '$count photos may not line up exactly with the photos next to them. You can re-shoot them while you are still in the room, or continue.',
-      one:
-          '1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.',
+      one: '1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.',
     );
     return '$_temp0';
   }

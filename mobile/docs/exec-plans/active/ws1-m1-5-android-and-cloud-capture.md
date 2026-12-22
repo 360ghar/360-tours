@@ -34,7 +34,9 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   Keep the current deep-link parser (F49).
 
 - [x] (2026-12-21) Plan written (this file).
-- [ ] T1 `pano_capture` Android (Kotlin, CameraX, game rotation vector, preview view) + Pigeon delta.
+- [x] T1 (2026-12-22) Android CameraX plugin, pose source, preview,
+  Pigeon update and Flutter 3.50.4 migration. The full APK needs another
+  run after the machine has room. See Outcomes.
 - [ ] T2 Dart Android integration (pose conversion, capability, mode blocks, Android picker, projector, camera permission).
 - [ ] T3 Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
 - [ ] T4 Gallery pick and local panorama check (no upload yet).
@@ -45,6 +47,21 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T1. The Flutter 3.50.4 analyzer reported 48 deprecated
+  Material imports and a deprecated generated delegate. The new plugin tests
+  also reported the missing Android enum values. The first Gradle check
+  stopped at the Flutter version check. Gradle 9.1.0, AGP 9.0.1 and Kotlin
+  2.3.20 were below the new minimums. The Flutter 3.47.4 baseline used
+  these older versions. CameraX `camera-view` 1.6.2 resolved here.
+- 2026-12-22, T1. Adding the Android platform view exposed nine widget
+  tests that tried to create a real camera on the test platform. Inject a
+  preview through the existing provider in those tests. Keep the native view
+  type and channel tests in the plugin. The 168 focused tests now pass.
+- 2026-12-22, T1. The Linux Swift parser still reports a missing `!`
+  at the unchanged `completion(.success(()))` in the iOS host. The
+  previous checkout has the same diagnostic. Leave that valid line intact
+  and run both iOS builds on macOS with Xcode.
 
 - Observation: iOS plugins build through Swift Package Manager (`FlutterGeneratedPluginSwiftPackage` in `project.pbxproj`; `permission_handler` is not in `Podfile.lock`). `permission_handler_apple` 9.5.0 turns on its `PERMISSION_*` macros from the Info.plist keys, so camera and location requests work with no Podfile change. `pano_capture` itself still builds from its podspec.
   Evidence: `app/ios/Runner.xcodeproj/project.pbxproj`; `~/.pub-cache/hosted/pub.dev/permission_handler_apple-9.5.0/ios/permission_handler_apple/Package.swift`.
@@ -62,6 +79,19 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T1. Use Flutter 3.50.4 and the official `material_ui`
+  1.14.0. Regenerate the localizations and the three Pigeon outputs.
+  CI checks the lockfiles and binding parity. Use Gradle 9.5.0-bin with
+  its published SHA-256, AGP 9.2.1 and Kotlin 2.4.10. The installed SDK
+  supports these versions. Keep the application ID and signing unchanged.
+- 2026-12-22, T1. Android checks the camera in a worker. Quick needs
+  API 30 for Camera2 zoom results. Start and each shot verify the physical
+  lens and zoom. Require a REALTIME timestamp source. Reject a shutter
+  without a matching result or motion readings within a 60 ms interval.
+  A temporary surface lets CameraX report K before Flutter shows the
+  preview. Dart converts the Android axes at the Pigeon boundary. T2
+  carries the same orientation into aim, restart and re-anchor.
 
 ### Review changes on 2026-12-22
 
@@ -169,7 +199,15 @@ These changes apply to the task list and tests below.
 
 ## Outcomes & Retrospective
 
-(Fill in at milestones and at the end.)
+- T1, 2026-12-22. Both analyzers, lockfile checks, binding regeneration,
+  docs and architecture passed. The architecture check still has eight
+  existing size warnings. App tests passed 858 with three performance
+  skips. Plugin tests passed 10. The JVM ran eight CameraMath tests with
+  no failures or skips. The full gate failed at `:app:mergeDebugNativeLibs`
+  when the shared disk filled and Gradle could no longer make transform
+  directories. Keep the APK check open and rerun it with more space.
+  Flutter also warns about future minimums for AGP and Kotlin. The two
+  iOS builds and device checks are NOT-RUN. No Mac or phone here.
 
 ## Context and Orientation
 

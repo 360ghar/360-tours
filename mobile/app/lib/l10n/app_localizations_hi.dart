@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -434,8 +435,7 @@ class AppLocalizationsHi extends AppLocalizations {
       locale: localeName,
       other:
           '$count फ़ोटो शायद पास की फ़ोटो से ठीक से न मिलें। कमरे में रहते हुए इन्हें फिर से ले सकते हैं, या जारी रखें।',
-      one:
-          '1 फ़ोटो शायद पास की फ़ोटो से ठीक से न मिले। कमरे में रहते हुए इसे फिर से ले सकते हैं, या जारी रखें।',
+      one: '1 फ़ोटो शायद पास की फ़ोटो से ठीक से न मिले। कमरे में रहते हुए इसे फिर से ले सकते हैं, या जारी रखें।',
     );
     return '$_temp0';
   }

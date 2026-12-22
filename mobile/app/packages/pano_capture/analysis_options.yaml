@@ -5,6 +5,7 @@ analyzer:
     - lib/src/messages.g.dart
     - build/**
     - ios/**
+    - android/**
 
 linter:
   rules:

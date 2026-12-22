@@ -4,7 +4,7 @@ Flutter UI and state conventions for this app.
 
 ## Stack
 
-- Flutter + Material
+- Flutter 3.50.4 with the official `material_ui` package. Import `package:material_ui/material_ui.dart` for widgets. Run `flutter gen-l10n` after an ARB change.
 - Riverpod (`flutter_riverpod`) for DI and async UI state
 - `go_router` with auth redirect (`core/router.dart`)
 - Feature-first folders under `lib/features/<domain>/{presentation,domain,data}`

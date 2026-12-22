@@ -1,6 +1,6 @@
 // Pigeon definitions for pano_capture. Regenerate after any change:
 //   cd app/packages/pano_capture && dart run pigeon --input pigeons/messages.dart
-// and commit both generated files.
+// and commit all generated files.
 import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(
@@ -9,15 +9,18 @@ import 'package:pigeon/pigeon.dart';
     dartOptions: DartOptions(),
     swiftOut: 'ios/Classes/Messages.g.swift',
     swiftOptions: SwiftOptions(),
+    kotlinOut:
+        'android/src/main/kotlin/com/tours360/pano_capture/Messages.g.kt',
+    kotlinOptions: KotlinOptions(package: 'com.tours360.pano_capture'),
     dartPackageName: 'pano_capture',
   ),
 )
 /// Frame of a [PoseMsg] quaternion. `arkitCamera` is already in the capture
 /// log convention; `coremotionDevice` is a raw `CMAttitude` quaternion that
 /// Dart converts (`pose_conversion.dart`).
-enum PoseFrameMsg { arkitCamera, coremotionDevice }
+enum PoseFrameMsg { arkitCamera, coremotionDevice, androidDevice }
 
-enum PoseSourceMsg { arkit, coremotion }
+enum PoseSourceMsg { arkit, coremotion, gameRotationVector }
 
 enum LensMsg { wide, ultraWide }
 
@@ -48,6 +51,8 @@ class CapabilityMsg {
     required this.motionAvailable,
     this.reason,
     required this.device,
+    this.sensorOrientationDeg,
+    this.minZoomRatio,
   });
 
   /// ARKit world tracking and `captureHighResolutionFrame` (iOS 16+).
@@ -59,6 +64,10 @@ class CapabilityMsg {
   /// the app builds a localized reason per mode from the booleans.
   String? reason;
   DeviceMsg device;
+
+  /// Android back sensor orientation and minimum zoom. Null on iOS.
+  int? sensorOrientationDeg;
+  double? minZoomRatio;
 }
 
 class SessionConfigMsg {
@@ -84,6 +93,7 @@ class IntrinsicsMsg {
     required this.cy,
     required this.width,
     required this.height,
+    this.sensorOrientationDeg,
   });
 
   double fx;
@@ -92,6 +102,9 @@ class IntrinsicsMsg {
   double cy;
   int width;
   int height;
+
+  /// 90 or 270 on Android. Null on iOS.
+  int? sensorOrientationDeg;
 }
 
 class PoseMsg {
@@ -201,6 +214,7 @@ class LockResultMsg {
 
 @HostApi()
 abstract class PanoCaptureHostApi {
+  @async
   CapabilityMsg checkCapability();
 
   /// Returns the intrinsics of the frames [captureFrame] will write.

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:pano_capture/pano_capture.dart';
 
+import '../domain/android_pose.dart';
 import '../domain/camera_intrinsics.dart';
 import '../domain/capture_log.dart';
 import '../domain/capture_targets.dart';
@@ -10,11 +11,16 @@ import '../domain/pose_conversion.dart';
 /// Boundary mapping from `pano_capture` plugin messages to capture log v1.
 
 /// Log-convention orientation of a plugin pose (CoreMotion is converted).
-Quat logQuatOf(PoseMsg pose) {
+Quat logQuatOf(PoseMsg pose, {int? sensorOrientationDeg}) {
   final q = Quat(w: pose.qw, x: pose.qx, y: pose.qy, z: pose.qz).normalized;
   return switch (pose.frame) {
     PoseFrameMsg.arkitCamera => logPoseFromArkit(q),
     PoseFrameMsg.coremotionDevice => logPoseFromCoreMotion(q),
+    PoseFrameMsg.androidDevice => logQuatFromAndroid(
+      q,
+      sensorOrientationDeg ??
+          (throw const FormatException('Missing Android sensor orientation')),
+    ),
   };
 }
 
@@ -72,14 +78,19 @@ CaptureLogFrame frameFromMsg(
       cy: msg.intrinsics.cy,
     ),
     pose: CaptureLogPose(
-      orientation: logQuatOf(pose),
+      orientation: logQuatOf(
+        pose,
+        sensorOrientationDeg: msg.intrinsics.sensorOrientationDeg,
+      ),
       position: hasPosition
           ? CaptureLogPosition(x: pose.px!, y: pose.py!, z: pose.pz!)
           : null,
       trackingQuality: _quality(pose.trackingQuality),
-      trackingBackend: pose.frame == PoseFrameMsg.arkitCamera
-          ? TrackingBackend.arkit
-          : TrackingBackend.coremotion,
+      trackingBackend: switch (pose.frame) {
+        PoseFrameMsg.arkitCamera => TrackingBackend.arkit,
+        PoseFrameMsg.coremotionDevice => TrackingBackend.coremotion,
+        PoseFrameMsg.androidDevice => TrackingBackend.gameRotationVector,
+      },
     ),
     // The contract needs both values and both > 0; otherwise write null.
     exposure: duration != null && duration > 0 && iso != null && iso > 0

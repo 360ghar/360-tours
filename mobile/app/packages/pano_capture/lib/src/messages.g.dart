@@ -103,11 +103,13 @@ int _deepHash(Object? value) {
 enum PoseFrameMsg {
   arkitCamera,
   coremotionDevice,
+  androidDevice,
 }
 
 enum PoseSourceMsg {
   arkit,
   coremotion,
+  gameRotationVector,
 }
 
 enum LensMsg {
@@ -181,6 +183,8 @@ class CapabilityMsg {
     required this.motionAvailable,
     this.reason,
     required this.device,
+    this.sensorOrientationDeg,
+    this.minZoomRatio,
   });
 
   /// ARKit world tracking and `captureHighResolutionFrame` (iOS 16+).
@@ -196,6 +200,11 @@ class CapabilityMsg {
 
   DeviceMsg device;
 
+  /// Android back sensor orientation and minimum zoom. Null on iOS.
+  int? sensorOrientationDeg;
+
+  double? minZoomRatio;
+
   List<Object?> _toList() {
     return <Object?>[
       arkitHighRes,
@@ -203,6 +212,8 @@ class CapabilityMsg {
       motionAvailable,
       reason,
       device,
+      sensorOrientationDeg,
+      minZoomRatio,
     ];
   }
 
@@ -217,6 +228,8 @@ class CapabilityMsg {
       motionAvailable: result[2]! as bool,
       reason: result[3] as String?,
       device: result[4]! as DeviceMsg,
+      sensorOrientationDeg: result[5] as int?,
+      minZoomRatio: result[6] as double?,
     );
   }
 
@@ -229,7 +242,7 @@ class CapabilityMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(arkitHighRes, other.arkitHighRes) && _deepEquals(ultraWideAvailable, other.ultraWideAvailable) && _deepEquals(motionAvailable, other.motionAvailable) && _deepEquals(reason, other.reason) && _deepEquals(device, other.device);
+    return _deepEquals(arkitHighRes, other.arkitHighRes) && _deepEquals(ultraWideAvailable, other.ultraWideAvailable) && _deepEquals(motionAvailable, other.motionAvailable) && _deepEquals(reason, other.reason) && _deepEquals(device, other.device) && _deepEquals(sensorOrientationDeg, other.sensorOrientationDeg) && _deepEquals(minZoomRatio, other.minZoomRatio);
   }
 
   @override
@@ -297,6 +310,7 @@ class IntrinsicsMsg {
     required this.cy,
     required this.width,
     required this.height,
+    this.sensorOrientationDeg,
   });
 
   double fx;
@@ -311,6 +325,9 @@ class IntrinsicsMsg {
 
   int height;
 
+  /// 90 or 270 on Android. Null on iOS.
+  int? sensorOrientationDeg;
+
   List<Object?> _toList() {
     return <Object?>[
       fx,
@@ -319,6 +336,7 @@ class IntrinsicsMsg {
       cy,
       width,
       height,
+      sensorOrientationDeg,
     ];
   }
 
@@ -334,6 +352,7 @@ class IntrinsicsMsg {
       cy: result[3]! as double,
       width: result[4]! as int,
       height: result[5]! as int,
+      sensorOrientationDeg: result[6] as int?,
     );
   }
 
@@ -346,7 +365,7 @@ class IntrinsicsMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(fx, other.fx) && _deepEquals(fy, other.fy) && _deepEquals(cx, other.cx) && _deepEquals(cy, other.cy) && _deepEquals(width, other.width) && _deepEquals(height, other.height);
+    return _deepEquals(fx, other.fx) && _deepEquals(fy, other.fy) && _deepEquals(cx, other.cx) && _deepEquals(cy, other.cy) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(sensorOrientationDeg, other.sensorOrientationDeg);
   }
 
   @override

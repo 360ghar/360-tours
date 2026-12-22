@@ -63,7 +63,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 |---------|------|
 | lidar_scanner | `app/packages/lidar_scanner/` |
 | insta360_capture | `app/packages/insta360_capture/` |
-| pano_capture | `app/packages/pano_capture/` (Pigeon; ARKit / ultra-wide + CoreMotion stills, preview JPEGs, lock with 50 Hz snap, live preview view `pano_capture/preview`) |
+| pano_capture | `app/packages/pano_capture/` (Pigeon 26.3.4, iOS ARKit and CoreMotion, Android CameraX and game rotation vector, JPEG previews, lock with 50 Hz antibanding, live preview `pano_capture/preview`) |
 
 ## tests (`app/test/`)
 

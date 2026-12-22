@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/features/capture/domain/capture_mode.dart';
 import 'package:tours360/features/capture/domain/pivot_monitor.dart';

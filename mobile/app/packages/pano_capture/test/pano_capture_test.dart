@@ -192,8 +192,54 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('PanoCapturePreview is a black box off iOS', (tester) async {
+  testWidgets('Android uses the same native preview channel', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (call) async => call.method == 'create' ? 1 : null,
+    );
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: PanoCapturePreview(),
+      ),
+    );
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect(view.viewType, kPanoCapturePreviewViewType);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('Android Quick config and native orientation cross the codec', () async {
+    final api = _FakeApi();
+    final stream = Stream.value(_pose(3)..frame = PoseFrameMsg.androidDevice);
+    final capture = PanoCapture(hostApi: api, poseStream: stream);
+    final config = SessionConfigMsg(
+      poseSource: PoseSourceMsg.gameRotationVector,
+      lens: LensMsg.ultraWide,
+      outputDir: '/tmp/s',
+    );
+    const codec = PanoCaptureHostApi.pigeonChannelCodec;
+    T roundTrip<T>(T value) =>
+        codec.decodeMessage(codec.encodeMessage(value)) as T;
+    await capture.start(roundTrip(config));
+    expect(api.started!.poseSource, PoseSourceMsg.gameRotationVector);
+    final cap = await capture.capability()
+      ..sensorOrientationDeg = 270
+      ..minZoomRatio = 0.5;
+    expect(roundTrip(cap).minZoomRatio, 0.5);
+    expect(roundTrip(cap).sensorOrientationDeg, 270);
+    expect(
+      roundTrip(_intrinsics()..sensorOrientationDeg = 90).sensorOrientationDeg,
+      90,
+    );
+    expect(
+      roundTrip(await capture.poses.single).frame,
+      PoseFrameMsg.androidDevice,
+    );
+  });
+
+  testWidgets('PanoCapturePreview is a black box on desktop', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await tester.pumpWidget(const PanoCapturePreview());
     expect(find.byType(UiKitView), findsNothing);
     final box = tester.widget<ColoredBox>(find.byType(ColoredBox));

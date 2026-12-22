@@ -58,7 +58,7 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
 
   // MARK: PanoCaptureHostApi
 
-  func checkCapability() throws -> CapabilityMsg {
+  func checkCapability(completion: @escaping (Result<CapabilityMsg, Error>) -> Void) {
     var reasons: [String] = []
     var arkit = false
     if #available(iOS 16, *) {
@@ -74,9 +74,9 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
     if !ultraWide { reasons.append("no rear ultra-wide camera") }
     let motion = SharedMotion.manager.isDeviceMotionAvailable
     if !motion { reasons.append("device motion is not available") }
-    return CapabilityMsg(
+    completion(.success(CapabilityMsg(
       arkitHighRes: arkit, ultraWideAvailable: ultraWide, motionAvailable: motion,
-      reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "), device: Self.deviceInfo())
+      reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "), device: Self.deviceInfo())))
   }
 
   func startSession(
@@ -178,6 +178,8 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       return MotionUltraWideCaptureSource(writer: writer)
     case (.arkit, .ultraWide):
       throw CaptureErrors.unsupported("ARKit cannot use the ultra-wide camera")
+    case (.gameRotationVector, _):
+      throw CaptureErrors.unsupported("Game rotation vector requires Android")
     case (.coremotion, .wide):
       throw CaptureErrors.unsupported("CoreMotion with the main lens is not a capture mode")
     }
