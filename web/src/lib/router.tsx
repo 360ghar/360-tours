@@ -192,14 +192,6 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: ROUTES.TOUR_CAPTURE_SESSION,
-        element: (
-          <LazyPage>
-            <GuidedCapturePage />
-          </LazyPage>
-        ),
-      },
-      {
         path: ROUTES.TOUR_EDIT,
         element: (
           <LazyPage>
@@ -277,6 +269,12 @@ export const router = createBrowserRouter([
   {
     path: '/view3d/:id',
     loader: ({ params }) => redirect(`/view/${encodeURIComponent(params.id ?? '')}`),
+  },
+
+  // Legacy capture session link (web capture was removed; the phone app captures now).
+  {
+    path: ROUTES.TOUR_CAPTURE_SESSION,
+    loader: () => redirect(ROUTES.TOUR_CAPTURE),
   },
 
   // Embedded tour (no chrome, just viewer)

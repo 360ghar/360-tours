@@ -9,8 +9,13 @@ interface ViewerActions {
   clearCurrentSceneScope: (scopeId: string) => void;
 }
 
-export function getViewerSceneScope(route: 'public' | 'embed', tourId: string): string {
-  return `${route}:${tourId}`;
+export function getViewerSceneScope(
+  route: 'public' | 'embed',
+  tourId: string,
+  start?: string | null
+): string {
+  const scope = `${route}:${tourId}`;
+  return start ? `${scope}?scene=${encodeURIComponent(start)}` : scope;
 }
 
 /**

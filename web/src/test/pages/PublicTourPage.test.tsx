@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -56,8 +56,10 @@ vi.mock('@/components/features/FloorPlanOverlay', () => ({
     <div data-testid="floor-plan-overlay">{floorPlans.map(fp => fp.name).join(',')}</div>
   ),
 }));
+// One spy for every render, so a test can read the events that the page sends.
+const { trackEventSpy } = vi.hoisted(() => ({ trackEventSpy: vi.fn() }));
 vi.mock('@/hooks/usePublicTourTracking', () => ({
-  usePublicTourTracking: () => ({ trackEvent: vi.fn(), sessionId: 'test-session' }),
+  usePublicTourTracking: () => ({ trackEvent: trackEventSpy, sessionId: 'test-session' }),
 }));
 
 vi.mock('@/api', () => ({
@@ -127,14 +129,14 @@ const makeTour = (overrides: Partial<PublicTour> = {}): PublicTour =>
     ...overrides,
   });
 
-function renderPage() {
+function renderPage(url = '/view/tour-1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/view/tour-1']}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/view/:id" element={<PublicTourPage />} />
         </Routes>
@@ -152,6 +154,7 @@ describe('PublicTourPage states', () => {
     vi.mocked(toursApi.trackEvent).mockReset().mockResolvedValue(undefined);
     vi.mocked(toursApi.likePublicTour).mockClear();
     vi.mocked(toursApi.unlikePublicTour).mockClear();
+    trackEventSpy.mockClear();
   });
 
   it('renders an error state with retry for a non-404 fetch failure, then recovers', async () => {
@@ -199,6 +202,15 @@ describe('PublicTourPage states', () => {
     // The count comes from the `{like_count}` answer of POST /like.
     await waitFor(() => expect(withinLikeButtonCount('Unlike this tour')).toBe('8'));
     expect(toursApi.likePublicTour).toHaveBeenCalledWith('tour-1');
+  });
+
+  it('opens the linked room and lets the visitor leave it', async () => {
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour());
+    renderPage('/view/tour-1?scene=scene-b');
+    expect(await screen.findByTestId('hotspot-hs-bedroom')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Living Room' }));
+    expect(screen.getByTestId('hotspot-hs-nav')).toBeInTheDocument();
+    expect(screen.queryByTestId('hotspot-hs-bedroom')).not.toBeInTheDocument();
   });
 
   it('opens the info card and navigates when hotspot markers are clicked', async () => {
@@ -259,6 +271,139 @@ describe('PublicTourPage states', () => {
 
     expect(await screen.findByRole('heading', { name: 'Tour Not Found' })).toBeInTheDocument();
     expect(screen.queryByTestId('panorama-viewer')).not.toBeInTheDocument();
+  });
+});
+
+type NavigatorWithXr = Navigator & { xr?: unknown };
+
+// The fetched tour id differs from the route param, so the link must use tour.id.
+const VR_TOUR_ID = '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b';
+const VR_BASE_URL = 'https://vr.example.com/';
+
+function setXr(isSessionSupported: (mode: string) => Promise<boolean>) {
+  Object.defineProperty(navigator, 'xr', {
+    configurable: true,
+    value: { isSessionSupported },
+  });
+}
+
+// Lets a settled XR promise and its state update finish before a "hidden" check.
+async function flushMacrotask() {
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+}
+
+function expectNoEnterVrLink() {
+  // Exact names: the stereo toggle in the viewer is "Enter VR mode".
+  expect(screen.queryByRole('link', { name: 'Enter VR' })).toBeNull();
+  // An <a> without href has no link role, so also check the text.
+  expect(screen.queryByText('Enter VR')).toBeNull();
+}
+
+describe('PublicTourPage Enter VR link', () => {
+  beforeEach(() => {
+    vi.mocked(toursApi.getPublicTour).mockReset();
+    trackEventSpy.mockClear();
+  });
+
+  afterEach(() => {
+    delete (navigator as NavigatorWithXr).xr;
+    vi.unstubAllEnvs();
+  });
+
+  it('shows Enter VR with the 360-vr link of the fetched tour when immersive-vr is supported', async () => {
+    const isSessionSupported = vi.fn().mockResolvedValue(true);
+    setXr(isSessionSupported);
+    vi.stubEnv('VITE_VR_BASE_URL', VR_BASE_URL);
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour({ id: VR_TOUR_ID }));
+
+    renderPage('/view/tour-1');
+
+    const link = await screen.findByRole('link', { name: 'Enter VR' });
+    expect(link).toHaveAttribute('href', `https://vr.example.com/t/${VR_TOUR_ID}`);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(isSessionSupported).toHaveBeenCalledWith('immersive-vr');
+    expect(trackEventSpy).not.toHaveBeenCalled();
+
+    // jsdom cannot navigate; stop the default action. React still gets the click.
+    link.addEventListener('click', event => event.preventDefault());
+    await userEvent.click(link);
+
+    expect(trackEventSpy).toHaveBeenCalledTimes(1);
+    expect(trackEventSpy).toHaveBeenCalledWith('vr_enter', undefined, undefined, {
+      mode: 'headset',
+    });
+  });
+
+  it('hides Enter VR when immersive-vr is not supported', async () => {
+    const isSessionSupported = vi.fn().mockResolvedValue(false);
+    setXr(isSessionSupported);
+    vi.stubEnv('VITE_VR_BASE_URL', VR_BASE_URL);
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour({ id: VR_TOUR_ID }));
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Lakeside Villa' })).toBeInTheDocument();
+    await waitFor(() => expect(isSessionSupported).toHaveBeenCalledWith('immersive-vr'));
+    await flushMacrotask();
+    expectNoEnterVrLink();
+  });
+
+  it('hides Enter VR when the browser has no navigator.xr', async () => {
+    vi.stubEnv('VITE_VR_BASE_URL', VR_BASE_URL);
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour({ id: VR_TOUR_ID }));
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Lakeside Villa' })).toBeInTheDocument();
+    await flushMacrotask();
+    expectNoEnterVrLink();
+  });
+
+  it('hides Enter VR when the immersive-vr check rejects', async () => {
+    const isSessionSupported = vi.fn().mockRejectedValue(new Error('SecurityError'));
+    setXr(isSessionSupported);
+    vi.stubEnv('VITE_VR_BASE_URL', VR_BASE_URL);
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour({ id: VR_TOUR_ID }));
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Lakeside Villa' })).toBeInTheDocument();
+    await waitFor(() => expect(isSessionSupported).toHaveBeenCalledWith('immersive-vr'));
+    await flushMacrotask();
+    expectNoEnterVrLink();
+  });
+
+  it('hides Enter VR when VITE_VR_BASE_URL is empty, even with immersive-vr support', async () => {
+    const isSessionSupported = vi.fn().mockResolvedValue(true);
+    setXr(isSessionSupported);
+    vi.stubEnv('VITE_VR_BASE_URL', '');
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour({ id: VR_TOUR_ID }));
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Lakeside Villa' })).toBeInTheDocument();
+    await waitFor(() => expect(isSessionSupported).toHaveBeenCalledWith('immersive-vr'));
+    await flushMacrotask();
+    expectNoEnterVrLink();
+  });
+
+  it('hides Enter VR when the tour settings turn VR off, even with immersive-vr support', async () => {
+    const isSessionSupported = vi.fn().mockResolvedValue(true);
+    setXr(isSessionSupported);
+    vi.stubEnv('VITE_VR_BASE_URL', VR_BASE_URL);
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(
+      makeTour({ id: VR_TOUR_ID, settings: { ...DEFAULT_TOUR_SETTINGS, enable_vr: false } })
+    );
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Lakeside Villa' })).toBeInTheDocument();
+    await waitFor(() => expect(isSessionSupported).toHaveBeenCalledWith('immersive-vr'));
+    await flushMacrotask();
+    expectNoEnterVrLink();
   });
 });
 

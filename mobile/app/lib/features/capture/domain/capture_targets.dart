@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import '../../../core/models/models.dart';
+import 'camera_intrinsics.dart';
 import 'orientation_engine.dart';
 
 /// One capture target on the sphere (degrees, yaw relative to capture start).
@@ -77,6 +78,16 @@ class CameraProfile {
     this.overlap = 0.30,
     this.name = 'custom',
   });
+
+  /// Profile of a portrait hold of the sensor-native (landscape) frame
+  /// with intrinsics [k]: the short image side is horizontal on screen.
+  /// Use it whenever K is known; [fallbackWide] is only for cameras that do
+  /// not report K.
+  factory CameraProfile.fromIntrinsics(
+    CameraIntrinsics k, {
+    required String name,
+  }) =>
+      CameraProfile(hFovDeg: k.shortFovDeg, vFovDeg: k.longFovDeg, name: name);
 
   /// Documented fallback profile (see [kHFovDeg]).
   static const CameraProfile fallbackWide = CameraProfile(

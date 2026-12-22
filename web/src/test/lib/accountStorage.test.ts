@@ -12,7 +12,7 @@ describe('account storage', () => {
 
   it('keys carry the store name, the schema version and the account id', () => {
     expect(accountKey('aiPendingJob', 7)).toBe('360viewer:acct:aiPendingJob:v1:7');
-    expect(accountKey('captureFrames', 7, 'sess-1')).toBe('360viewer:acct:captureFrames:v1:7:sess-1');
+    expect(accountKey('aiPendingJob', 7, 'tab-1')).toBe('360viewer:acct:aiPendingJob:v1:7:tab-1');
   });
 
   it('reads back what one account wrote and nothing for another account', () => {
@@ -41,7 +41,8 @@ describe('account storage', () => {
 
   it('purge removes every account key and the unscoped keys of earlier builds, and keeps the rest', () => {
     writeAccountItem('aiPendingJob', 7, 'job-1');
-    writeAccountItem('captureFrames', 7, '[]', 'sess-1');
+    // A key of a removed store (the old web capture page) still goes on purge.
+    sessionStorage.setItem('360viewer:acct:captureFrames:v1:7:sess-1', '[]');
     sessionStorage.setItem('360viewer_ai_pending_job', 'legacy');
     sessionStorage.setItem('360viewer_capture_frames_sess-1', 'legacy');
     sessionStorage.setItem('other', 'keep');

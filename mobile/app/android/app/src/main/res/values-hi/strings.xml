@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi permission rationale texts. Each text equals its ARB key in
+     lib/l10n/app_hi.arb; test/permission_strings_test.dart checks it. -->
+<resources>
+    <string name="permission_camera_rationale">360 Tours वर्चुअल टूर के लिए कमरों की 360° फ़ोटो लेने के लिए कैमरे का इस्तेमाल करता है।</string>
+    <string name="permission_photos_rationale">360 Tours आपकी 360° फ़ोटो को टूर में जोड़ने और पैनोरमा सेव करने के लिए आपकी फ़ोटो लाइब्रेरी का इस्तेमाल करता है।</string>
+    <string name="permission_location_rationale">360 Tours कैप्चर की शुरुआत में आपकी लोकेशन का इस्तेमाल करता है, ताकि टूर को प्रॉपर्टी के नक्शे पर दिखाया जा सके।</string>
+</resources>

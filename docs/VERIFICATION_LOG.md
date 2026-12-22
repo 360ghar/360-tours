@@ -1251,3 +1251,901 @@ and every failure has one root cause — the local test database's `visit_status
 member rename in `app/models/enums.py` are uncommitted work in progress on the visits/engagement
 surfaces, untouched by this change; applying the migration to the local test database is left to
 its author.
+
+# Verification Log — Capture stitch replay (tours v2 WS1 M1.0)
+
+Dates: 2026-12-15 and 2026-12-16. Code: `360ghar-backend/app/services/capture_stitch/` (commits `1dc3a36`..`5141732` and later on `refactor/untangle-2026-12-15`). Plan: `360ghar-backend/docs/superpowers/plans/2026-12-15-capture-replay-harness.md`. Contract: `docs/capture-log-v1.md`.
+
+**Tests:** `uv run python -m pytest -q tests/unit/services/capture_stitch/` — 54 passed (with and without the repo conftest). `uv run ruff check app/`, `uv run mypy app/services/capture_stitch/` and `uv run python scripts/validate_docs_contracts.py` pass.
+
+**Seed-set evaluation** (2026-12-16, deterministic alignment). Synthetic captures from the first 20 seed panoramas (`360ghar-backend/seed_data/hardcoded/properties/`, sorted, 1774×887 WebP, git-ignored), seed noise ±1° jitter + 2° drift, replay at 2048 px wide. Command (in `360ghar-backend`): `uv run python scripts/eval_capture_stitch.py --limit 20 --camera <main|ultrawide> --out <dir>`. Targets from the plan: median truth error < 0.3°, median coverage ≥ 0.98.
+
+| Camera | Frames | Failed | Truth error mean (median / max) | max_main (median / worst) | Main-component fraction (median) | Coverage (median / min) | Overlap diff, grey (median / max) | Seam residual mean / worst p95 at 8192 | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| main (480×640, f = 470) | 25 | 0 | 0.122° / 0.320° | 0.063° / 0.206° | 0.82 | 1.0 / 0.9993 | 3.28 / 5.47 | 0.60 px / 2.53 px | PASS |
+| ultrawide (480×640, f = 250) | 19 | 0 | 0.050° / 0.067° | 0.071° / 0.189° | 1.0 | 1.0 / 0.9997 | 2.35 / 3.41 | 1.64 px / 6.52 px | PASS |
+
+Worst 3 by mean truth error — main: 00102 bathroom 0.320° (components 10 + 8), 00102 master bedroom 0.267° (13 + 5), 00104 bathroom 0.223° (16 + 5). Ultrawide: 00102 living room 0.067°, 00102 bathroom 0.065°, 00101 bathroom 0.057° (one component each). Seed error before alignment: mean 0.77°.
+
+**Full-size mode-A smoke** (2026-12-16, local, not in CI): 25 frames of 4032×3024 with the contract golden's intrinsics, 90° roll (portrait hold), from an 8192 px procedural panorama, replayed at 8192 px: 14.5 s, peak RSS 4.5 GB, one component, coverage 0.9999, truth mean 0.005°, seam residual 0.31 px — PASS. CI runs a reduced version (`test_replay_mode_a_shape`).
+
+**Errors found and fixed:**
+
+| # | Error | Evidence | Fix |
+|---|---|---|---|
+| 1 | A pair with confidence > 1 and no homography skipped the pose-prior gate and entered the bundle adjustment | 00103 entrance: pair (0, 10), `H` = None; the 22-frame adjustment stayed at the seed poses (pose correction 0.0°, seam residual 22.6 px, truth 0.769°). 00101 bathroom: one frame moved 12.2° | `align._gate_pairs` rejects a pair without a 3×3 homography and decides both directions together (`69056e7`) |
+| 2 | `BundleAdjusterRay` refined focal length despite a zero refinement mask, but the composer uses the logged intrinsics | focal 468.7–471.1 after adjustment, logged 470. In the main-component gauge: median max_main 0.102° (Ray) vs 0.078° (Reproj) | `BundleAdjusterReproj` with a zero mask (`69056e7`) |
+| 3 | Truth error fitted the global rotation on all frames, so isolated seed poses skewed main-component frames up to 1.5° | 00101 kids bedroom: max 1.54° with an all-frame fit, 0.18° with a main-component fit | Fit on the largest component; report `max_main` and `components` (`d73ce28`) |
+| 4 | Alignment was not repeatable: OpenCV's matcher draws from the global RNG | 00103 living room, 16 RNG seeds: 8 runs attached a weakly constrained frame to the main component (max_main 0.91° vs 0.05°) | `align_frames` seeds the RNG; `test_alignment_is_repeatable` (`8cac65b`) |
+| 5 | Block gains were estimated on full-resolution placements | 25 × 12 MP frames: 50 s and +3.3 GB at 4096 px; killed (exit 137) at 8192 px | Gains estimated on the 1024 px seam copy, applied at full resolution (`5141732`) |
+| 6 | Seam residual cannot see frames outside the match graph | 00102 bathroom (components 10 + 8): seam residual < 1 px | New `overlap_diff_gray` (true / aligned / seed poses: 1.35 / 2.06 / 4.29 on 00102 bathroom) and `main_component_fraction` (`5141732`) |
+
+**Limits.** Synthetic frames come from one centre of projection, so they show no parallax, and the seed panoramas are low resolution. A frame attached by one edge whose inliers cluster in a small area keeps part of its seed error inside the main component; a per-frame constraint check is M1.3 work. Real captures (mode A, mode B, tripod reference) are the M5 device gate in `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`. NOT-RUN(b): no device capture yet.
+
+## Mobile capture lab and `pano_capture` (WS1 M1.0, M0–M3)
+
+Date: 2026-12-16. Commits on `refactor/untangle-2026-12-15` in `360-tours`: `79a58db` (capture log model), `546f3ef` (pose conversion), `de34b31` (Pigeon API), `e1051f3` (Swift modes A and B), `1d297f4` (Capture lab), then review fixes (photo size after the preset applies, interrupted-session guard, landscape check, quaternion normalisation, clock and yaw origin, share again). Plan: `mobile/docs/exec-plans/active/ws1-m1-0-capture-spike.md`.
+
+| Check | Command (from `mobile/app` unless stated) | Result |
+|---|---|---|
+| App tests | `flutter test` | 434 passed, 1 skipped (existing) — PASS |
+| Plugin tests | `cd packages/pano_capture && flutter test` | 3 passed — PASS |
+| Analyzer | `flutter analyze` (app and plugin) | no issues — PASS |
+| Harness | `./scripts/check_docs_harness.sh`, `dart run scripts/check_architecture.dart` (from `mobile/`) | pass (9 existing size warnings) — PASS |
+| Swift compiles | `flutter build ios --simulator --debug` | built in 444 s (first), 15–34 s (incremental) — PASS |
+| Device slice links | `flutter build ios --debug --no-codesign` | built `build/ios/iphoneos/Runner.app` in 199 s; no signing material used — PASS |
+| Golden parity | `test/capture_log_test.dart` | Dart encoder equals `docs/capture-log-v1.example.json` byte for byte — PASS |
+
+**End-to-end contract check** (local, not in CI). A synthetic capture (`00101` kids bedroom, main camera, portrait, 33 frames of 640×480) was fed through the Capture lab controller with a fake plugin that returns the synthetic frames and poses. The lab's zip and the original synthetic folder were both replayed with `uv run python scripts/replay_capture.py <input> --out <dir> --width 2048` in `360ghar-backend`:
+
+| Field | Synthetic folder | Lab zip |
+|---|---|---|
+| mode | `synthetic` | `arkit_main` |
+| frames / components | 33 / [29, 1, 1, 1, 1] | 33 / [29, 1, 1, 1, 1] |
+| pairs kept / rejected | 75 / 37 | 75 / 37 |
+| pose correction mean / max | 0.7456° / 1.5853° | 0.7456° / 1.5853° |
+| seam residual mean / p95 at 8192 | 0.7197 / 2.2927 px | 0.7197 / 2.2927 px |
+| overlap diff (grey) | 2.943 | 2.943 |
+| capture duration | 48.0 s | 48.0 s |
+
+All fields other than `mode` are equal — PASS. The Dart log, the boundary mapping, the zip layout and the backend loader agree.
+
+**Not verified here:** the Swift capture paths on a physical iPhone (ARKit high-resolution frames, ultra-wide photos, exposure/white-balance/focus lock, CoreMotion sign conventions). NOT-RUN(b): needs a device. These are M5.
+
+### M5 device gate (human run, to fill)
+
+Per room: mode A handheld, mode B handheld, mode A on a tripod with a nodal slider. Replay each zip at 8192 px (`uv run python scripts/replay_capture.py <zip> --out <dir>`). Targets: pose correction mean < 1°; tracking good ≥ 95 % (A); median time ≤ 90 s (A) / ≤ 50 s (B); `main_component_fraction` ≥ 0.9. Compare `overlap_diff_gray` only within a room.
+
+| Room | Mode | Phone (model) | Frames | Time (s) | Tracking good | Pose correction mean / max | Main-comp fraction | Overlap diff | Seam mean / p95 | Isolated | Coverage | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Small bedroom | A handheld | | | | | | | | | | | NOT-RUN(b) |
+| Small bedroom | B handheld | | | | | | | | | | | NOT-RUN(b) |
+| Small bedroom | A tripod | | | | | | | | | | | NOT-RUN(b) |
+| Living room | A handheld | | | | | | | | | | | NOT-RUN(b) |
+| Living room | B handheld | | | | | | | | | | | NOT-RUN(b) |
+| Living room | A tripod | | | | | | | | | | | NOT-RUN(b) |
+| Bathroom | A handheld | | | | | | | | | | | NOT-RUN(b) |
+| Bathroom | B handheld | | | | | | | | | | | NOT-RUN(b) |
+| Bathroom | A tripod | | | | | | | | | | | NOT-RUN(b) |
+
+## Tours v2 P0: WS0 foundations, WS1 M1.1-M1.2 capture UX and preview, WS7 store readiness, E4 housekeeping, early WS3 links
+
+**Date:** 2026-12-16 to 2026-12-21 (commit dates from `git log` of the lane ranges below).
+
+**Sources:** this section copies the recorded results only. Rows marked "(seed)" are the done tasks of `p0_seed.json` (work done before the continuation run). Rows marked T1 to T10 are the tasks of the continuation run, and rows marked "Fix" are its review-fix pass. The docs step ran no check. No result is changed or upgraded.
+
+**How to read the results:**
+
+- PASS, FAIL and NOT-RUN are the values that each lane recorded.
+- Backend `types` gate (`mypy app/`): every run exits 1 with the same 13 errors in 7 files that were there at the lane start `21079e5` (plan S2). The lane recorded this gate as FAIL in T1, T2, T4, T9, T10 and the fix pass, and as PASS (no new error) in T3, T5, T6, T7 and T8. Both values are kept as recorded.
+- Expected red steps (tests written before the code) are kept as recorded: backend T9 Step 2 (FAIL, expected), tours-web T3 red run (PASS: the expected red was seen), tours-web T4 red step (FAIL, expected).
+- `flutter build apk --debug` (tours-mobile T8, T9, T10) is FAIL (TD-026: `permission_handler_android` needs compileSdk 37). The later commit `eb2f129` changes the SDK; this log has no check result for it.
+- Paths: `<tours-v2>` is the orchestration folder of this build, `<old-scratchpad>` is an earlier scratch folder, and `<fvm-3.44.6>` is the local Flutter 3.44.6 install.
+
+**What did not run in P0 (all lanes):** no device run (iPhone, Android phone, VR headset), so the M5 device gate above stays unfilled and no default capture mode is chosen. No deploy and no hosted write (Railway worker, Cloudflare R2, Modal GPU, Cloudinary, Supabase migrations, Cloudflare Workers, store consoles). A read-only live call is recorded in the web-ui T6 row: `pnpm build` prerenders `/faq` and sends `GET /api/v1/faqs/public` to `https://api.360ghar.com`. The web-ui fix-pass `pnpm build` row does not say whether it made the same call. No push and no CI run.
+
+| Lane | Repo | Commit range | Commits | Check rows | PASS | FAIL | NOT-RUN |
+|---|---|---|---|---|---|---|---|
+| backend | 360ghar-backend | `21079e5..d7258b4` | 25 | 94 | 87 | 7 | 0 |
+| tours-mobile | 360-tours (`mobile/`) | `2bab39d..d414f47` | 38 | 88 | 84 | 3 | 1 |
+| tours-web | 360-tours (`web/`, `README.md`, `.claude/`) | `2bab39d..8026398` | 22 | 80 | 79 | 1 | 0 |
+| vr | 360-vr | `702b255..dd8b74a` | 17 | 37 | 36 | 0 | 1 |
+| ghar-app | 360-ghar-app | `20214db..468dcb0` | 15 | 39 | 38 | 1 | 0 |
+| web-ui | 360ghar-web-ui | `f90475d..8eb5519` | 13 | 32 | 29 | 0 | 3 |
+| admin | 360ghar-admin-dashboard | `ec69c6c..54ff5df` | 23 | 45 | 45 | 0 | 0 |
+
+### Lane: backend (360ghar-backend)
+
+- **Plan:** `360ghar-backend/docs/superpowers/plans/2026-12-16-tours-v2-ws0-foundations.md`
+- **Commit range:** `21079e5..d7258b4` (25 commits, 2026-12-16 to 2026-12-18).
+- Lane start `21079e5`: full-suite baseline 5395 passed, 2 skipped.
+- **Commits after the recorded gates:** None.
+- **Run tasks** (this run): T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G tests tests/unit/models/test_tour_v2_models.py tests/unit/schemas/test_tour_v2_schemas.py tests/api/test_tour_v2_fields.py tests/unit/services/test_hotspot_auto_source.py tests/unit/schemas/test_tour_contract.py tests/contract/test_enum_parity.py tests/api/test_tour_round1_api.py tests/api/test_tour_round2_api.py` | PASS | 122 passed, 1 skipped (the PG enum parity case skips without CONTRACT_DRIFT_DATABASE_URL; it passed in the contract run below) |
+| T1 | `$G lint` | PASS | ruff: All checks passed |
+| T1 | `$G types` | FAIL | Exit 1, but none of the errors comes from T1. The repo run gives 13 errors in 7 files that T1 does not touch: redis.py, jwt_verification.py, openapi.py, mcp/apps_sdk.py, mcp/auth_provider.py, tour_ai/panorama.py, tour_ai/stitch.py. In a like-for-like run (a copy of app/ outside the repo, same venv), HEAD and the working tree give the same 14 errors, all in capture_stitch/. Recorded as S2 in the plan. |
+| T1 | `$G drift` | PASS | OK: models match the database. The 1 allowlisted difference is pre-existing; T1 adds no allowlist line. |
+| T1 | `CONTRACT_DRIFT_DATABASE_URL=postgresql://test_user:test_password@localhost:55432/drift_db_lane uv run python -m pytest -q tests/contract/test_enum_parity.py tests/contract/test_schema_drift.py` | PASS | 5 passed |
+| T1 | `uv run python scripts/generate_openapi.py && git diff --exit-code docs/openapi.json (after commit)` | PASS | 303 paths; no diff after the commit |
+| T1 | `uv run python scripts/validate_docs_contracts.py` | PASS |  |
+| T1 | `uv run ruff format --check <7 new files>` | PASS | 3 new T1 files were reformatted before the commit |
+| T1 | `GATES_DB=test_db_lane $G tests (full suite)` | PASS | 5445 passed, 2 skipped. This is the baseline 5395 at 21079e5 plus 50 new tests, with no new failure. |
+| T2 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane "$G" tests tests/integration/tour_queue tests/unit/worker tests/unit/core/test_database_pooler_config.py tests/unit/services/test_tour_ai_job_cancel.py` | PASS | 65 passed (run again after the last change) |
+| T2 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane "$G" lint` | PASS | ruff: All checks passed |
+| T2 | `MYPY_CACHE_DIR=<new dir under lanes/backend> GATES_DB=test_db_lane DRIFT_DB=drift_db_lane "$G" types` | FAIL | Exit 1. Same 13 errors in 7 files as the baseline list in S2, so T2 adds no error. A run with the repo .mypy_cache shows 14: the extra app/utils/validators.py:5 'unused type: ignore' comes from the stale cache. Fresh-cache copies of HEAD and of the working tree give the same 13 errors. |
+| T2 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane "$G" drift` | PASS | Ran because the AIJob.payload model changed. 'models match', 1 allowlisted difference, as before. |
+| T2 | `"$G" tests (with no paths: a zsh glob error left the file list empty, so the full suite ran)` | PASS | 5496 passed, 2 skipped, 0 failed (baseline at 21079e5: 5395 passed, 2 skipped). Ran after the last code change. |
+| T2 | `"$G" tests tests/unit/models/test_tour_v2_models.py tests/api/test_tour_v2_fields.py tests/unit/schemas/test_tour_contract.py` | PASS | 78 passed (T1 tests, after the payload model change) |
+| T2 | `uv run python scripts/validate_docs_contracts.py` | PASS |  |
+| T2 | `uv run python scripts/generate_openapi.py && git diff --exit-code docs/openapi.json` | PASS | OpenAPI unchanged |
+| T2 | `uv run ruff format --check <files written in T2>` | PASS | 15 files formatted. app/core/config.py and database.py were not format-clean at HEAD; those diffs are in old lines, so I left them. |
+| T2 | `.venv/bin/python -m app.worker against local drift_db_lane (gate env), SIGTERM after 6 s` | PASS | Exit 0. 'starting' and 'stopped' log lines, no traceback, no warnings. Schema check, recovery and claim ran on the migrated schema; no rows written. |
+| T2 | `Mutation checks: remove skip_locked=True; remove the payload IS NOT NULL filter` | PASS | Each change made its tests fail (lock timeout; 2 payload tests). jobs.py restored and compared byte for byte. |
+| T3 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane "$G" tests tests/integration/tour_queue tests/unit/services/{tour_ai,test_tour_stitch.py,test_tour_ai_completion.py,test_tour_round2_services.py,test_tour_ai_job_cancel.py} tests/api/{test_scene_stitch_endpoint,test_ai_spatial_connect_api,test_ai_tour_upload}.py tests/unit/core/test_{websocket_channels,websocket_job_polling,websocket,websocket_auth_frames,pr47_review_fixes}.py tests/unit/worker` | PASS | 198 passed on the final tree (83e7cd2). The T3 list alone gave 164 passed; tests/unit/worker gave 40 passed. |
+| T3 | `"$G" lint` | PASS | ruff check app/: All checks passed. |
+| T3 | `MYPY_CACHE_DIR=<new dir under lanes/backend> "$G" types` | PASS | Exits 1 with 13 errors in 7 files. The messages are the same as the S2 baseline (compared without line numbers). Task 3 adds no error. |
+| T3 | `"$G" tests tests/unit/core tests/unit/services tests/unit/worker tests/integration/tour_queue tests/unit/api/test_websocket_token_in_first_frame.py tests/api/{stitch,spatial_connect,ai_tour_upload}` | PASS | Wider check: 1873 passed. This ran before the stitch refresh change; the stitch tests were run again after it (49 passed). |
+| T3 | `"$G" tests tests (rest of suite: --ignore unit/core, unit/services, unit/worker, integration/tour_queue)` | PASS | 3702 passed, 2 skipped. An earlier attempt failed with one setup error because a second pytest run on the same database started at the same time (S10). |
+| T3 | `uv run python scripts/validate_docs_contracts.py` | PASS | Docs contract validation passed (tour_ai/handlers.py added to docs/repo-contract.json). |
+| T3 | `uv run ruff format --check <files written>` | PASS | Advisory. 17 files are formatted. 4 files were already unformatted at HEAD and were left as they are: helpers.py, stitch.py, test_scene_stitch_endpoint.py, test_tour_stitch.py. |
+| T3 | `new process: import app.worker.runner; load_default_handlers() twice` | PASS | 11 job types registered, no duplicate-registration error. |
+| T4 | `$E "$G" tests tests/integration/tour_queue tests/unit/services/test_tour_credits_costs.py tests/api/test_tour_ai_limits_and_credits.py tests/contract tests/unit/app/test_app_composition.py + every test that reaches enqueue_job (tests/unit/services/tour_ai, tests/unit/worker, test_tour_ai_job_cancel, test_tour_round2_services, test_ai_tour_upload, test_scene_stitch_endpoint, test_ai_spatial_connect_api, test_tour_stitch, test_tour_ai_completion, test_tour_contract, websocket polling/channels, tour round1/round2/v2 API, exception handlers, test_ai_phase4)` | PASS | 792 passed, 2 skipped (log lanes/backend/t4_wide2.log) |
+| T4 | `$E "$G" tests tests -x -q (full suite)` | PASS | 5598 passed, 2 skipped, rc=0 (baseline 5395/2 plus the new tests). It ran without TOURS_S3_TEST_ENDPOINT. It started before a docstring-only edit to jobs.py. Log: lanes/backend/t4_full.log |
+| T4 | `$E "$G" lint` | PASS | ruff check app/: All checks passed |
+| T4 | `MYPY_CACHE_DIR=<new dir under lanes/backend> $E "$G" types` | FAIL | rc=1: 13 errors in 7 files, the same list as S2 (redis.py, jwt_verification.py, openapi.py, apps_sdk.py, auth_provider.py, tour_ai/panorama.py, tour_ai/stitch.py). None in T4 files. |
+| T4 | `uv run ruff format --check <7 new files>` | PASS | 7 files already formatted (after ruff format and an import-order fix) |
+| T4 | `uv run python scripts/validate_docs_contracts.py` | PASS |  |
+| T4 | `uv run python scripts/generate_openapi.py (run twice; output unchanged)` | PASS | Adds /api/v1/ai/credits, TourCreditSummary, TourTier, and the 402/429 responses on 6 job routes. Path baseline updated. |
+| T4 | `Mutation check: remove FOR UPDATE on the entitlement, run test_parallel_reserves_respect_balance 3 times; restore and run 3 times` | PASS | Fails 3 of 3 without the lock, passes 3 of 3 with it (S11) |
+| T4 | `docker exec tours-test-postgres psql -d drift_db_lane: EXPLAIN on the three INSERT ... ON CONFLICT statements` | PASS | The arbiter indexes are uq_ai_credit_ledger_monthly_grant, uq_ai_credit_ledger_job_reason and tour_entitlements_pkey on the migrated schema |
+| T5 | `TOURS_S3_TEST_ENDPOINT=http://127.0.0.1:59000 GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G tests -rs tests/unit/services/{r2,tour_media,test_tour_round2_services.py} tests/integration/r2 tests/api/{test_tour_uploads,test_tour_round2_api}.py tests/unit/app/test_app_composition.py` | PASS | 155 passed, 0 skipped. The moto tests ran against 127.0.0.1:59000. |
+| T5 | `$G tests (related suites: tour_queue incl. new worker test, unit/core, unit/worker, unit/services/tour_ai, unit/schemas, contract, tour API suites, job cancel, ws polling, cloudinary)` | PASS | 1305 passed, 2 skipped. The 2 skips are the drift contract tests: CONTRACT_DRIFT_DATABASE_URL is not set, and T5 has no model or migration change. After the second commit: tour_queue + tour_media + uploads gave 115 passed. |
+| T5 | `$G lint` | PASS | All checks passed |
+| T5 | `MYPY_CACHE_DIR=<new lanes/backend dir> $G types` | PASS | 13 errors in the same 7 files as the S2 baseline. T5 adds no error. |
+| T5 | `uv run python scripts/generate_openapi.py + tests/fixtures/openapi_path_baseline.json` | PASS | Added 3 paths: /api/v1/tours/{tour_id}/uploads, /uploads/complete and /uploads/abort. 307 paths. |
+| T5 | `uv run python scripts/validate_docs_contracts.py` | PASS | Passed. repo-contract.json lists r2/{keys,memory,service}.py, tour_media/{purge,uploads}.py and the endpoint module tour_uploads. |
+| T5 | `uv run ruff format --check <files written>` | PASS | Advisory gate. The new files are formatted. app/core/config.py and app/schemas/tour.py were already unformatted before T5, in lines that T5 did not change. |
+| T5 | `fresh-interpreter imports (app.services.tour, tour_ai, tour_media, worker.runner, factory)` | PASS | No import cycle. boto3 is not loaded at import time. |
+| T6 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G tests tests/unit/services/{tour_media,storage,tour_ai,test_storage_service.py,test_storage_contract.py} tests/api/{test_scene_from_upload,test_ai_tour_upload,test_upload_endpoints,test_tour_property_link,test_tour_round1_api}.py tests/unit/app/test_app_composition.py` | PASS | 180 passed. Rerun after the final derive.py edit, with test_pano_derive_worker.py, test_tour_ai_limits_and_credits.py and test_tour_round2_services.py added: 198 passed. |
+| T6 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G tests tests (full suite)` | PASS | 5780 passed, 10 skipped in 12:53. It ran before the ruff format pass on the new files and before a one-line message change in derive.py. The T6 gate was run again after those edits (198 passed). |
+| T6 | `$G lint` | PASS | All checks passed (run on the final tree). |
+| T6 | `MYPY_CACHE_DIR=lanes/backend/mypy_cache_t6 $G types` | PASS | 13 errors in 7 files. This is the same as the S2/S4 baseline (redis.py 5, jwt_verification, openapi, apps_sdk 2, auth_provider 2, panorama, stitch). No errors are in T6 files. Run on the final tree. |
+| T6 | `uv run python scripts/validate_docs_contracts.py` | PASS | Docs contract validation passed (final tree). |
+| T6 | `uv run python scripts/generate_openapi.py` | PASS | 308 paths. On the final tree, git status is empty after the run, so docs/openapi.json is current. The baseline gained /api/v1/tours/{tour_id}/scenes/from-upload. |
+| T6 | `uv run ruff format --check <files written>` | PASS | 24 files are formatted. 4 written files are excluded: app/api/share.py, app/core/exceptions.py, app/schemas/tour.py and app/services/tour_ai/helpers.py. They already fail the check at HEAD (S18), so they were not reformatted. |
+| T7 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane backend_gates.sh tests tests/unit/services/compute tests/unit/services/tour_ai tests/api/test_gpu_webhook.py tests/integration/tour_queue tests/contract tests/unit/app/test_app_composition.py tests/unit/worker tests/api/test_auth_webhook.py tests/unit/core/test_docs_contracts.py` | PASS | 629 passed, 2 skipped, on the final tree (a superset of the plan gate plus the advisor's extra gates) |
+| T7 | `backend_gates.sh tests tests/unit tests/integration + 9 tour API test files` | PASS | 4057 passed, 8 skipped (wider regression run, before the sweep follow-up) |
+| T7 | `backend_gates.sh lint` | PASS | All checks passed |
+| T7 | `MYPY_CACHE_DIR=lanes/backend/mypy-t7 backend_gates.sh types` | PASS | 13 errors in 7 files, equal to the S2 baseline (redis, jwt_verification, openapi, apps_sdk, auth_provider, panorama, stitch) |
+| T7 | `cd workers/gpu && uv run --python 3.13 python -m pytest -q && uv run ruff check src tests modal_app.py && ruff format --check` | PASS | 64 passed; lint and format clean |
+| T7 | `docker build workers/gpu + docker run golden job --no-callback` | PASS | Image 892 MB (python 3.13.18, ffmpeg 7.1.6); golden job gives not_implemented, exit 1; test image removed |
+| T7 | `uv run python scripts/generate_openapi.py + tests/fixtures/openapi_path_baseline.json` | PASS | 309 paths; /api/v1/webhooks/gpu/events added; GpuWebhookSignature scheme and GpuEvent body schema |
+| T7 | `uv run python scripts/validate_docs_contracts.py` | PASS | Docs contract validation passed |
+| T7 | `uv run ruff format --check <new and changed .py files>` | PASS | 21 files formatted; config.py and schemas/tour.py already drift at HEAD (S18) and the format diff touches none of the new lines |
+| T7 | `mutation checks (worker and API)` | PASS | Every mutation failed at least one test, and the files were restored byte-identical (S21) |
+| T8 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane "$G" tests <4 new files> tests/api/test_tour_{round1_api,round2_api,pass_b_api,share_links,property_link,contract_api}.py tests/unit/app/test_app_composition.py tests/contract/test_response_models.py` | PASS | 140 passed at final HEAD f09de2d. 2 SAWarnings from GC after test_property_tour_link_skips_flagged_tour (S30, cause not found). |
+| T8 | `"$G" tests tests/unit/services/test_tour* + tour schema contract tests, regression first-request, openapi contract, tour_media, tour_ai, integration/tour_queue, gpu_webhook, ai_jobs_list, tour_ai_limits_and_credits` | PASS | 391 passed at final HEAD. Earlier run: 325 passed across AI job, credit, public and property API tests. |
+| T8 | `"$G" lint` | PASS | All checks passed at final HEAD. |
+| T8 | `MYPY_CACHE_DIR=tours-v2/lanes/backend/mypy_cache_t8 "$G" types` | PASS | mypy exits 1 at the S2 baseline: 13 errors in the same 7 files. No new error. |
+| T8 | `uv run python scripts/validate_docs_contracts.py` | PASS | Docs contract validation passed. |
+| T8 | `uv run python scripts/generate_openapi.py` | PASS | 319 paths. 10 new paths also added to tests/fixtures/openapi_path_baseline.json. |
+| T8 | `uv run ruff format --check <new files>` | PASS | Files I wrote are formatted. S18 files not reformatted. |
+| T9 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G tests tests/unit/test_deeplinks.py tests/unit/test_deeplinks_tours.py tests/unit/test_wiki_splat_lab.py (Step 2, before code)` | FAIL | Expected FAIL, seen: import error (no build_tours_app), 6 failures in test_deeplinks.py and the wiki test failed on 2 lines. Log: tours-v2/lanes/backend/t9_step2.log (S32). |
+| T9 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G tests tests/unit/test_deeplinks.py tests/unit/test_deeplinks_tours.py tests/unit/test_wiki_splat_lab.py tests/unit/app/test_mcp_lifespan.py tests/contract/test_postman_docs.py tests/unit/app/test_app_composition.py` | PASS | 357 passed. A rerun with tests/unit/core/test_config.py added gave 383 passed. |
+| T9 | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G lint` | PASS | ruff check app/: All checks passed. |
+| T9 | `MYPY_CACHE_DIR=<new dir> GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G types` | FAIL | Exit 1: 13 errors in 7 files, the same list as plan S2. These errors were there before this task. No error in a file that this task changed. |
+| T9 | `uv run ruff format --check registry.py service.py test_deeplinks.py test_deeplinks_tours.py test_wiki_splat_lab.py` | PASS | 5 files already formatted. app/core/config.py already fails the format check at HEAD (S35). Its new lines are format-clean, and the file was not reformatted. |
+| T9 | `uv run python scripts/validate_docs_contracts.py` | PASS | Docs contract validation passed. |
+| T9 | `uv run python scripts/generate_openapi.py && git diff --exit-code docs/openapi.json` | PASS | No diff. The fallback routes are include_in_schema=False. |
+| T9 | `node t9_js_harness.js (fake DOM, Android user agent) on the old and new fallback scripts` | PASS | Old script with no store button: TypeError: Cannot set properties of null (setting 'href'), so no app launch. New tours page goes to tours360://create/42. The estate page still sets its store link and goes to estate360://property/42 (S33). |
+| T10 | `uv run python scripts/generate_openapi.py (at HEAD 1b2a7ee, and again after commit e33e15e) then git diff --exit-code docs/openapi.json` | PASS | 319 paths. No diff before or after the commit (exit 0). Task 10 changes no route or schema. |
+| T10 | `uv run python scripts/validate_docs_contracts.py` | PASS | Docs contract validation passed with docs/tours-v2.md in required_docs (its local links resolve). Run again at HEAD d069733. |
+| T10 | `MYPY_CACHE_DIR=<new dir> TOURS_S3_TEST_ENDPOINT=http://127.0.0.1:59000 GATES_DB=test_db_lane DRIFT_DB=drift_db_lane $G all -rs -> lint (ruff check app/)` | PASS | All checks passed. |
+| T10 | `... $G all -> types (mypy app/)` | FAIL | 13 errors in 7 files, the same as the S2 baseline (redis.py 5, auth_provider.py 2, apps_sdk.py 2, jwt_verification.py, openapi.py, panorama.py, stitch.py). No new error. This makes the script exit 1, as at the baseline. |
+| T10 | `... $G all -> drift (all migrations into fresh drift_db_lane + verify_schema_drift.py)` | PASS | OK: models match the database (allowlisted differences: 1), the same allowlist as S3. |
+| T10 | `... $G all -> tests (full pytest suite, -rs)` | PASS | 5925 passed, 2 skipped, 0 failed, 31 warnings, in 780 s. Baseline at 21079e5: 5395 passed, 2 skipped, 29 warnings (+530 lane tests). The skips are the same 2 contract tests as at the baseline (no CONTRACT_DRIFT_DATABASE_URL). The 2 new warnings are the known S30 SAWarning in test_public_tour_moderation.py. The moto R2 tests ran (8 passed). The run was on the tree before the commit; the later edits were markdown only (a state diagram, the plan, one cancel line). An earlier HEAD run was stopped when Docker Desktop stopped mid-run (S37); it is not counted. |
+| T10 | `CONTRACT_DRIFT_DATABASE_URL=postgresql://test_user:test_password@localhost:55432/drift_db_lane GATES_DB=test_db_lane $G tests -rs tests/contract` | PASS | 446 passed, 0 skipped. Run through the gate script, not the bare command. The bare command gets no TEST_DATABASE_URL, so conftest falls back to localhost:5432 and the settings can read .env (D90). |
+| T10 | `cd workers/gpu && uv run --python 3.13 python -m pytest -q; uv run ruff check src tests` | PASS | 64 passed; ruff: All checks passed. |
+| T10 | `$G tests tests/unit/core/test_docs_contracts.py tests/unit/test_wiki_splat_lab.py tests/unit/core/test_config.py` | PASS | 30 passed, on the final docs tree. |
+| Fix | `GATES_DB=test_db_lane DRIFT_DB=drift_db_lane backend_gates.sh tests tests/unit/services/tour_media/test_purge.py tests/unit/services/tour_ai/test_world_providers.py tests/api/test_tour_v2_fields.py` | PASS | 62 passed. Log: tours-v2/lanes/backend/fix2_targeted.log |
+| Fix | `backend_gates.sh all -rs -> lint (ruff check app/)` | PASS | All checks passed. Log: tours-v2/lanes/backend/fix2_all.log |
+| Fix | `MYPY_CACHE_DIR=<new dir under tours-v2/lanes/backend/> backend_gates.sh all -> types (mypy app/)` | FAIL | Found 13 errors in 7 files. These are pre-existing: the plan records the same 13 errors at baseline 21079e5 (S2), and they match the S39 log (fix_all.log) line for line. The lane changed 2 of the 7 files, openapi.py and stitch.py, but the errors are on unchanged code that moved: openapi.py:261 was line 235 at 21079e5 (`for method in route.methods`), and stitch.py:134 was line 111 (`return image`). The fixes add no mypy errors. This gate makes the script exit 1, as it did at the baseline. |
+| Fix | `backend_gates.sh all -> drift (fresh drift_db_lane + verify_schema_drift.py)` | PASS | OK: models match the database (allowlisted differences: 1). |
+| Fix | `TOURS_S3_TEST_ENDPOINT=http://127.0.0.1:59000 GATES_DB=test_db_lane DRIFT_DB=drift_db_lane backend_gates.sh all -rs -> full pytest` | PASS | 5936 passed, 2 skipped, 31 warnings in 652 s. Baseline at 21079e5: 5395 passed, 2 skipped. The 2 skips are the same as at the baseline (test_enum_parity.py and test_schema_drift.py skip when CONTRACT_DRIFT_DATABASE_URL is not set). The moto R2 tests in tests/integration/r2/ ran (8 passed). |
+| Fix | `CONTRACT_DRIFT_DATABASE_URL=postgresql://test_user:test_password@localhost:55432/drift_db_lane backend_gates.sh tests tests/contract -rs` | PASS | 446 passed, 0 skipped. This covers the 2 tests that the full run skips. |
+| Fix | `cd workers/gpu && uv run python -m pytest -q; uv run ruff check src tests` | PASS | 64 passed (exit 0). ruff: All checks passed. |
+| Fix | `uv run python scripts/generate_openapi.py && git diff --exit-code docs/openapi.json` | PASS | Wrote 319 paths. No diff (exit 0). |
+
+**Pre-existing failures (fix pass):**
+
+- types gate (mypy app/): 13 errors in 7 files, the same as the 21079e5 baseline (plan S2). The files are core/cache/backends/redis.py (5), core/jwt_verification.py, infrastructure/openapi.py, mcp/apps_sdk.py (2), mcp/auth_provider.py (2), services/tour_ai/panorama.py and services/tour_ai/stitch.py. None comes from the lane's changes.
+
+**NOT-RUN:**
+
+- T2: Railway worker service creation and deploy: NOT-RUN. Deploys are prohibited, and Railway does not read Config as Code for a new service. Task 10 writes the manual setup steps.
+- T2: Pooler budget under production load: NOT-RUN, no production access.
+- T2: Hosted Supabase migrations: NOT-RUN, the brief prohibits them.
+- T2: Plan Step 2 ('expect FAIL') was not seen for most T2 tests, because the queue code was written first. The mutation checks above stand in for it (S6 in the plan).
+- T3: drift gate: Task 3 has no migration or model change, so it was not part of the T3 gate list
+- T4: $E "$G" drift and CONTRACT_DRIFT_DATABASE_URL tests/contract/test_schema_drift.py: not run, because T4 changes no model or migration.
+- T4: Moto R2 tests (TOURS_S3_TEST_ENDPOINT): not run, because they are not part of T4 and do not exist yet (T5).
+- T4: No live external checks: T4 calls no external service.
+- T5: Live Cloudflare R2. No account is used. The S3 tests run against the local moto server.
+- T5: Live Cloudinary delete_by_prefix and delete_folder. Tests mock the SDK.
+- T5: Drift contract tests (test_enum_parity, test_schema_drift): CONTRACT_DRIFT_DATABASE_URL is not set. T5 has no model or migration change.
+- T5: Bucket CORS setup. It goes into docs/tours-v2.md in Task 10.
+- T6: Live Cloudinary upload and delete in pano_derive: the tests mock the SDK, and the brief prohibits live calls.
+- T6: Real Cloudflare R2 get and put of originals, VR textures and tiles: no buckets or keys exist. InMemoryObjectStore was used. S3ObjectStore runs boto3 in asyncio.to_thread (checked in the code).
+- T6: A derive of a real-photo 16384x8192 original with real uploads. Only a synthetic-image compute timing ran (4.5 s, 1.14 GB peak RSS, S20). Real photo encode time and upload time are not measured.
+- T6: Browser rendering of the generated tiles with the PSV EquirectangularTilesAdapter: this is web lane (WS3) work. The level shape was compared against the PSV source types only.
+- T7: Modal live checks: deploy, submit, status, cancel, and the callback from Modal over the internet (no account; live calls are not allowed)
+- T7: GPU image on a real GPU (CUDA runtime); only the local CPU docker build and the golden-job run were done
+- T8: Browser or client check of the new routes (API tests only)
+- T8: A real GPU world build: no route enqueues one yet, and the world status change was tested with fake job rows
+- T8: Full repo test suite: only the task gates and related suites ran
+- T9: On-device App Link / Universal Link check for https://api.360ghar.com/tours/create/{id}: needs real iOS and Android devices with the store build. The Play signing SHA-256 is not known.
+- T9: The AASA and assetlinks files on https://api.360ghar.com with the real Apple team ID and the tours fingerprint: deploys and hosted access are prohibited.
+- T9: The fallback page in a real browser: only the Node fake-DOM run and pytest ran.
+- T9: drift: models and migrations did not change.
+- T9: Full suite and fullGates: these run at the end of the lane (Task 10).
+- T10: Modal live checks (deploy, submit, status, cancel, webhook over the internet): there is no GPU provider account, and the brief prohibits live calls.
+- T10: GPU image on a real GPU (CUDA runtime): there is no GPU here. Task 7 ran the local docker build and a CPU run (S26); Task 10 did not build it again.
+- T10: Real Cloudflare R2: presigned PUT and multipart, applying the bucket CORS JSON from docs/tours-v2.md (dashboard or wrangler), and the custom domain media.360ghar.com. There are no R2 buckets or keys. Moto covers only the S3 API.
+- T10: Live Cloudinary upload and delete (derive variants, delete_by_prefix): tests mock the SDK, and the brief prohibits live calls.
+- T10: Railway: creating the worker service (start python -m app.worker, restart ALWAYS, no health check, no pre-deploy, env) and its deploy; applying the .railway/railway.ts snippet (documentation only); the pooler budget under load; and the move of the API from Config as Code to IaC before 2027-01-01. These need project access, and the brief prohibits deploys.
+- T10: Hosted Supabase migrations: the brief prohibits them. Migrations ran only on the local drift_db_lane and test_db_lane.
+- T10: Deep-link checks on devices (AASA and assetlinks on api.360ghar.com with the real team ID and the tours signing fingerprint): they need production config and devices.
+- T10: Live Agnes calls in the moved handlers: tests mock the provider, and the brief prohibits live calls.
+- T10: Browser render of the generated tiles with the PSV EquirectangularTilesAdapter: this is web lane (WS3) work.
+
+### Lane: tours-mobile (360-tours (`mobile/`))
+
+- **Plan:** `360-tours/mobile/docs/exec-plans/active/ws1-m1-1-capture-ux.md`
+- **Commit range:** `2bab39d..d414f47` for paths under `mobile/` (38 commits, 2026-12-16 to 2026-12-17).
+- **Commits after the recorded gates:** `eb2f129` (2026-12-18, `build(mobile): compile against SDK 37 so the debug APK builds (TD-026)`). This log has no check result for it. The `flutter build apk --debug` rows below stay FAIL as recorded.
+- **Run tasks** (this run): T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 | `cd mobile/app && flutter analyze` | PASS | No issues found (final tree) |
+| T1 | `cd mobile/app && flutter test test/l10n_test.dart test/locale_preference_test.dart test/settings_language_test.dart test/capture_review_sheet_test.dart test/capture_error_text_test.dart test/capture_controller_test.dart test/asset_detail_screen_test.dart test/viewer_screen_test.dart test/deep_links_test.dart` | PASS | All changed and new test files pass. The E4 test failed first on 'View 3D world', and the Riverpod retry test failed first on Save disabled. |
+| T1 | `cd mobile/app && flutter test` | PASS | 473 passed, 1 skipped (baseline 434 passed, 1 skipped; minus 1 removed '3d mode' test, plus 40 new cases) |
+| T1 | `cd mobile/app && flutter gen-l10n && git status --porcelain lib/l10n` | PASS | empty output after the commits |
+| T1 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | Docs harness checks passed |
+| T1 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 68 files, 8 warnings, 0 errors; capture_screen.dart 395 lines, capture_controller.dart 577 lines |
+| T2 | `cd app/packages/pano_capture && dart run pigeon --input pigeons/messages.dart` | PASS | Pigeon v26.3.4 header kept; only messages.g.dart and Messages.g.swift changed; committed unformatted |
+| T2 | `cd app/packages/pano_capture && flutter analyze && flutter test` | PASS | No issues; 8 tests passed (lock default and explicit antibanding, previewLongSide default 0 and 960, lock error -> PanoCaptureException, PanoCapturePreview UiKitView on iOS / black box elsewhere) |
+| T2 | `cd app && flutter analyze` | PASS | No issues found |
+| T2 | `cd app && flutter test test/capture_lab_test.dart test/capture_capability_provider_test.dart test/fake_pano_capture_test.dart test/pano_frame_mapping_test.dart` | PASS | 26 passed; the lab test keeps all old assertions (timestamps [2,4,6]) and also checks the lock call and previewLongSide 0 |
+| T2 | `cd app && flutter test` | PASS | 481 passed, 1 skipped (stitcher_perf_test.dart, runs only with --dart-define=PERF=true; predates T2) |
+| T2 | `./scripts/check_docs_harness.sh` | PASS | Run again after the follow-up commit |
+| T2 | `dart run scripts/check_architecture.dart` | PASS | 69 files, 8 warnings, all from before T2; new and changed files are under 400 lines |
+| T2 | `cd app && flutter build ios --simulator --debug` | PASS | The first run failed with 'Cannot find type PreviewHostView in scope' because the new Swift file was not in the Pods project. It passed after pod install in app/ios (Podfile.lock checksum committed). Run again on the final code after 7c6018f: pass |
+| T2 | `cd app && flutter build ios --debug --no-codesign` | PASS | Passed on 08be2ee and again after 7c6018f |
+| T2 | `podspec platform check` | PASS | pano_capture.podspec still says :ios, '15.0'; ARKit code stays @available(iOS 16) |
+| T3 | `cd mobile/app && flutter analyze` | PASS | No issues found. |
+| T3 | `cd mobile/app && flutter test <the 14 changed or new D1 test files>` | PASS | The changed and new test files: pose_math, pose_replay, camera_intrinsics, guided_plan, screen_projection, coverage_grid, aim_tracker, pivot_monitor, auto_shutter, capture_mode, capture_mode_store, guided_session, capture_log. All pass. |
+| T3 | `cd mobile/app && flutter test` | PASS | 579 passed, 1 skipped (the PERF-gated test). |
+| T3 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS |  |
+| T3 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | Passed with 8 soft-limit warnings. All 8 were there before; none is from a new file. capture_log.dart has 372 lines after the enums moved to their own file. |
+| T3 | `dart format --output=none --set-exit-if-changed <own files>` | PASS | 29 files, 0 changed. |
+| T4 | `cd mobile/app && flutter analyze` | PASS | No issues found (final state) |
+| T4 | `cd mobile/app && flutter test <changed: overlap_residual, preview_stitch, log_basis, panorama_blending_k, preview_stitch_perf, preview_stitch_seed_eval, panorama_blending, panorama_geometry, panorama_quality, stitcher>` | PASS | +69 ~2 (2 PERF-only tests skipped without the define) |
+| T4 | `cd mobile/app && flutter test` | PASS | +611 ~3: All tests passed (final state) |
+| T4 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | Docs harness checks passed |
+| T4 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 84 files; 8 soft-limit warnings, all on files that this task did not change (overlap_residual.dart is 392 lines) |
+| T4 | `dart format --set-exit-if-changed <11 own files>` | PASS | 0 changed |
+| T4 | `flutter test --dart-define=PERF=true test/preview_stitch_perf_test.dart` | PASS | Precise 2001 ms, Quick 2499 ms (earlier 1803/2566); Metal rule not tripped; calibration at 512 and 1024 |
+| T4 | `flutter test --dart-define=PERF=true --dart-define=CAPTURE_FIXTURE_DIR=<lane>/seed_eval/{true,noise,outlier,jitter2} test/preview_stitch_seed_eval_test.dart` | PASS | true weak {}, noise weak {}, outlier {5: residual}, jitter2 {1: residual}; backend status unchanged by the seed commands |
+| T5 | `cd mobile/app && flutter analyze` | PASS | No issues found (after the last code edit). |
+| T5 | `cd mobile/app && flutter test test/guided_capture_controller_test.dart` | PASS | 12 passed. Before the fix, 5 failed. All 5 were test or harness errors: a 1e-6 yaw tolerance against the 6-decimal fixture, a hold helper that missed rejected and failed shots, a skip before the yaw origin, and a pivot scenario that drifted while it aimed at the target. The fixes are in the tests only. |
+| T5 | `cd mobile/app && flutter test test/guided_capture_save_test.dart` | PASS | 5 passed: re-shoot in the same session then tour save, skipped re-shoot keeps the old frame, room save, save retry, room for a missing tour. |
+| T5 | `cd mobile/app && flutter test test/contract/models_test.dart test/local_store_schema_test.dart` | PASS | 67 passed (captureLogDir round trip, legacy null, copyWith reset, wrong type throws). |
+| T5 | `cd mobile/app && flutter test` | PASS | 632 passed, 3 skipped, 0 failed. Log: tours-v2/lanes/tours-mobile/t5_full_test.log |
+| T5 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | Ran again after the last docs commit. |
+| T5 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 91 files, 8 soft-limit warnings. None of the warnings is in a new file. models.dart has 586 lines (574 before); the limit is 600, so Room stays in it. |
+| T6 | `cd mobile/app && flutter analyze` | PASS | No issues found |
+| T6 | `cd mobile/app && flutter test test/guided_capture_resume_test.dart test/guided_capture_controller_test.dart test/guided_capture_save_test.dart test/capture_controller_test.dart test/upload_queue_test.dart test/local_asset_repository_test.dart test/capture_paths_test.dart` | PASS | +103, all passed; the new resume test file has 24 tests |
+| T6 | `cd mobile/app && flutter test` | PASS | +669 ~3 skipped, all passed |
+| T6 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | Docs harness checks passed |
+| T6 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 97 files, 8 soft warnings. upload_queue.dart is 559 lines (limit 600). upload_pipelines.dart is 500 lines, net 0 lines from C2 |
+| T6 | `dart format --set-exit-if-changed <own files>` | PASS | 0 changed. Files that were not format-clean were edited by hand |
+| T7 | `cd mobile/app && flutter analyze` | PASS | No issues found (final code) |
+| T7 | `cd mobile/app && flutter test test/capture_entry_screen_test.dart test/guided_capture_screen_test.dart test/guided_capture_controller_test.dart test/guided_capture_resume_test.dart test/guided_capture_save_test.dart test/env_test.dart` | PASS | entry 10/10, screen 10/10, controller+resume+save+env 44/44. Mutation check: an auto-pick of the only runnable mode fails 3 entry tests; no lifecycle forwarding fails the lifecycle test |
+| T7 | `cd mobile/app && flutter test` | PASS | 691 passed, 3 skipped (PERF/seed-eval need dart-defines), 0 failed |
+| T7 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | re-run at 733a1c1 |
+| T7 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 108 files, 8 soft warnings, all in files from before this task; new screen 357 lines, entry 262, core 385 |
+| T7 | `flutter build ios --simulator --debug` | NOT-RUN | not required: no Swift, Pigeon or native config changed |
+| T8 | `app/: flutter analyze` | PASS | No issues found (final state) |
+| T8 | `app/: flutter test test/deep_links_test.dart test/deep_link_coordinator_test.dart test/capture_route_test.dart test/platform_config_test.dart` | PASS | 54 passed; capture_route_test re-run after the follow-up commit: 6 passed |
+| T8 | `app/: flutter test` | PASS | 735 passed, 3 skipped, 0 failed (final state) |
+| T8 | `mobile/: ./scripts/check_docs_harness.sh` | PASS |  |
+| T8 | `mobile/: dart run scripts/check_architecture.dart` | PASS | 110 files; 8 size warnings, all on files this task did not touch |
+| T8 | `plutil -lint ios/Runner/Info.plist` | PASS | OK |
+| T8 | `app/: flutter build ios --simulator --debug` | PASS | Built build/ios/iphonesimulator/Runner.app |
+| T8 | `app/: flutter build apk --debug` | FAIL | Not caused by T8. Fails at :app:checkDebugAarMetadata: permission_handler_android needs compileSdk 37; the app compiles against 36 (flutter.compileSdkVersion, AGP 9.0.1). T8 changed no dependency and no Gradle file. Logged as TD-026. Log: lanes/tours-mobile/t8_build_apk.log |
+| T8 | `app/android: ./gradlew :app:processDebugMainManifest` | PASS | The merged manifest has the autoVerify https filter (api.360ghar.com, /tours/), the tours360 filter and flutter_deeplinking_enabled=false |
+| T8 | `dart format --set-exit-if-changed (the 9 Dart files this task wrote or changed; test/fakes.dart edited by hand)` | PASS |  |
+| T8 | `mutation run: AppDeepLinks currentUser = auth.currentUser instead of auth.settledUser` | PASS | As expected, the restore case fails (the stack ends [/]). With the same mutation and no frame between the link and the first auth event, the case passes. Source restored. |
+| T9 | `cd mobile/app && flutter analyze` | PASS | No issues found |
+| T9 | `cd mobile/app && flutter test test/account_deletion_test.dart test/account_deletion_screen_test.dart test/permission_strings_test.dart test/permission_rationale_test.dart test/contract/backend_api_test.dart test/settings_language_test.dart test/l10n_test.dart test/capture_entry_screen_test.dart test/capture_route_test.dart test/platform_config_test.dart` | PASS | All passed. Mutation runs: removing the owner check, the legacy-frame check or the set-aside check, adding a return on !ref.mounted after the DELETE, skipping the confirm, calling Permission.camera.request() directly in the legacy screen, or removing a Hindi key each makes a case fail |
+| T9 | `cd mobile/app && flutter test` | PASS | 773 passed, 3 skipped (log: lanes/tours-mobile/t9_full_test.log) |
+| T9 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS |  |
+| T9 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 8 soft-limit warnings, all in files T9 did not change; capture_screen.dart is 397 lines |
+| T9 | `plutil -lint ios/Runner/Info.plist ios/Runner/hi.lproj/InfoPlist.strings ios/Runner.xcodeproj/project.pbxproj` | PASS |  |
+| T9 | `cd mobile/app && flutter build ios --simulator --debug` | PASS | Runner.app/hi.lproj/InfoPlist.strings exists with 6 keys; the built Info.plist has CFBundleLocalizations [en, hi] and 6 usage keys; no tracked file changed (log: t9_build_ios_sim.log) |
+| T9 | `git diff project.pbxproj \| grep PRODUCT_BUNDLE_IDENTIFIER\|DEVELOPMENT_TEAM\|IPHONEOS_DEPLOYMENT_TARGET` | PASS | 13 added lines, no removed lines, no id/team/target change |
+| T9 | `cd mobile/app && flutter build apk --debug` | FAIL | Fails at :app:checkDebugAarMetadata (permission_handler_android needs compileSdk 37), the same failure as before T9 (TD-026). ./gradlew :app:mergeDebugResources passed and merged values/ and values-hi/ (logs: t9_build_apk.log, t9_merge_resources.log) |
+| T10 | `cd mobile/app && flutter pub get` | PASS | exit 0; pubspec.lock unchanged |
+| T10 | `cd mobile/app && flutter analyze` | PASS | No issues found! |
+| T10 | `cd mobile/app && flutter test` | PASS | 773 passed, 3 skipped (preview_stitch_perf_test, preview_stitch_seed_eval_test, stitcher_perf_test: PERF define only) |
+| T10 | `cd mobile/app/packages/pano_capture && flutter analyze` | PASS | No issues found! |
+| T10 | `cd mobile/app/packages/pano_capture && flutter test` | PASS | 8 passed |
+| T10 | `cd mobile/app && flutter gen-l10n && git status --porcelain lib/l10n` | PASS | porcelain output empty |
+| T10 | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | Docs harness checks passed (run again after both commits) |
+| T10 | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 114 files, 8 soft-limit warnings (all files above 400 lines at lane start 2bab39d; all below 600) |
+| T10 | `cd mobile/app && flutter build ios --simulator --debug` | PASS | Built Runner.app; Runner.app/hi.lproj/InfoPlist.strings present |
+| T10 | `cd mobile/app && flutter build ios --debug --no-codesign` | PASS | Built build/ios/iphoneos/Runner.app |
+| T10 | `cd mobile/app && flutter build apk --debug` | FAIL | Execution failed for task ':app:checkDebugAarMetadata': ':permission_handler_android' requires compileSdk 37; ':app is currently compiled against android-36' (AGP 9.0.1). Same as T8/T9; TD-026, not caused by this lane |
+| Fix | `cd mobile/app && flutter analyze` | PASS | No issues found! (after all fix commits) |
+| Fix | `cd mobile/app && flutter test` | PASS | 798 passed, 3 skipped (PERF-only tests: preview_stitch_perf_test, preview_stitch_seed_eval_test, stitcher_perf_test). Log: lanes/tours-mobile/fix_full_test.log |
+| Fix | `cd mobile/app/packages/pano_capture && flutter analyze && flutter test` | PASS | No issues found; 8 passed |
+| Fix | `cd mobile && ./scripts/check_docs_harness.sh` | PASS | Docs harness checks passed (also re-run after the last docs commit d414f47) |
+| Fix | `cd mobile && dart run scripts/check_architecture.dart` | PASS | 114 files, the same 8 soft-limit warnings as before (all pre-existing files above 400 lines); guided_results_sheet.dart is 233 lines |
+| Fix | `cd mobile/app && flutter build ios --simulator --debug` | PASS | exit 0, built build/ios/iphonesimulator/Runner.app. Log: lanes/tours-mobile/fix_build_ios_sim.log |
+| Fix | `cd mobile/app && flutter build ios --debug --no-codesign` | PASS | exit 0, built build/ios/iphoneos/Runner.app. Log: lanes/tours-mobile/fix_build_ios_device.log |
+| Fix | `cd mobile/app && flutter gen-l10n` | PASS | Regenerated after the ARB change; generated files committed unformatted; a second run leaves lib/l10n clean |
+
+**NOT-RUN:**
+
+- T1: flutter build ios --simulator --debug and flutter build ios --debug --no-codesign: not required for T1, because no Swift, Pigeon or native config changed
+- T1: Plugin flutter analyze/test (pano_capture): the plugin did not change
+- T1: Hindi copy review by a native speaker: no reviewer (Hindi text is agent-drafted)
+- T1: System-default Hindi on a real iPhone: needs CFBundleLocalizations (T9) and a device
+- T1: Live camera error and resume dialogs on a device: device only; covered by unit and widget tests
+- T2: Live preview in mode A (ARSCNView on the source's ARSession): no device; ARKit and the camera do not run in the simulator
+- T2: Live preview in mode B (AVCaptureVideoPreviewLayer, portrait preview connection): no device
+- T2: That the ARSCNView leaves the ARSession delegate and its queue unchanged: no device
+- T2: Platform-view create and dispose order (attach and detach) on a real engine and device: no device
+- T2: Lock and 50 Hz snap result (LockResultMsg, custom exposure applied within 0.5 s) and banding under 50 Hz light: no device
+- T2: Mode B stills with .speed prioritization after the lock (exposure kept, full photo size): no device
+- T2: Preview JPEG write from a real ARKit or ultra-wide frame: no device. writePreview and the snap rule were checked only by scratch macOS scripts in the lane folder, not by repo tests
+- T2: iOS 27 flicker exposure-signal note on hardware: no device
+- T2: M5 default-mode gate: still open; not decided, not touched
+- T3: Device behaviour (ARKit pivot jitter and thresholds in real hands, auto-shutter feel, dot alignment against the live preview, coverage on a real phone): NOT-RUN. No device is attached, and ARKit and the camera do not run in the simulator.
+- T3: Plugin flutter test and the iOS builds: not needed. No plugin, Swift, Pigeon or native config file changed.
+- T4: On-device stitch time and peak memory (device only; VM figures and an estimate are recorded)
+- T4: Metal decision on device (the VM total is below 30 s, so the rule did not trip)
+- T4: M5 device gate (not filled, by rule)
+- T5: flutter build ios --simulator --debug and --no-codesign: T5 changed no Swift, Pigeon or native config.
+- T5: pano_capture plugin flutter analyze/test: the plugin did not change.
+- T5: Device behaviour: live lock and 50 Hz antibanding result, auto-shutter feel, pivot-window lag in real hands, first-shot timing (about 0.15 s after start), preview stitch time on the phone. ARKit and the camera do not run in the simulator, and no device is attached.
+- T6: Resume re-anchor accuracy after a real kill on a device: device only, no device attached
+- T6: Live camera, ARKit or CoreMotion behaviour across app background and foreground: device only
+- T6: iOS simulator run (iPhone 18 Pro): the camera and ARKit do not run in the simulator, and C2 changes no native code
+- T6: iOS build: no native or podspec change in C2
+- T7: Device behaviour of U1 (live preview, dot alignment, sphere, pivot ring, auto-shutter, lock line, lifecycle on a phone): no device; ARKit and the camera do not run in the simulator
+- T7: Device check of the 1.5 s first-shot settle (Change chip reachable, AE settled before the lock)
+- T7: Rebuild cost per pose (entry and screen rebuild at 30 Hz; the sphere recomputes its cells on each repaint): device only
+- T7: Hindi copy review by a native speaker: no reviewer
+- T7: iOS builds: not required (no native change)
+- T8: Verified Android app links (adb shell pm get-app-links) and iOS universal links: these need the backend AASA and assetlinks.json entries, the release SHA-256, a deployed backend and a device.
+- T8: Opening a create link from the main 360ghar app on a device: needs a device and the 360ghar-app lane.
+- T8: flutter build ios --debug --no-codesign: not a T8 gate; it is in the lane fullGates (T10).
+- T9: Live DELETE /users/me with a test account: no hosted writes in this lane
+- T9: Hindi iOS permission prompts and the Android rationale dialog on a device: no device
+- T9: Native-speaker review of the Hindi texts
+- T9: flutter build ios --debug --no-codesign and the pano_capture plugin tests: T9 changes no plugin or device-only code; they belong to the end-of-lane gates (Z)
+- T10: Live camera, ARKit, CoreMotion and preview behaviour: no device attached; the simulator has no ARKit or camera
+- T10: Dot alignment against the live preview, coverage sphere and pivot ring on a phone: device only
+- T10: ARKit pivot thresholds and jitter in real hands, pivot window lag, auto-shutter feel, 1.5 s first-shot settle: device only
+- T10: AE/AWB/focus lock and the 50 Hz snap result (LockResultMsg), banding under 50 Hz light: device only
+- T10: On-device preview stitch time and memory (Metal decision): device only; S1 recorded VM time (Precise 1.8 s, Quick 2.6 s)
+- T10: Resume re-anchor accuracy after a real process kill: device only
+- T10: Native-speaker review of the Hindi text (ARB, hi.lproj/InfoPlist.strings, values-hi/strings.xml): no reviewer
+- T10: M5 default capture mode gate: open in ws1-m1-0-capture-spike.md; never filled in this lane
+- T10: Verified Android app links and iOS universal links: need backend AASA and assetlinks.json (release SHA-256), a deployed backend and a device
+- T10: Create 360 tour link opened from the main 360ghar app on a device: device and the 360ghar-app lane
+- T10: Live DELETE /users/me with a test account: no hosted writes allowed
+- T10: Hindi permission prompts on a device: device only
+- T10: App Store and Play review results: no store consoles
+- Fix: A cold-start create link on a real iPhone and on a real Android phone (no devices). The F1 fix rests on the app_links 7.2.2 native sources (AppLinksIosPlugin.swift, AppLinksPlugin.java) and on unit and router tests with fakes.
+- Fix: A create link that arrives while guided capture runs on a device (no device; ARKit and the camera do not run in the simulator). It is covered by the coordinator test and the real-router test.
+- Fix: A process kill during a session.json write on a device (no device). It is covered by the file-level tests (an inode check that the file is replaced, not rewritten; a stale temporary file) and by the resume test.
+- Fix: The results sheet on a device (no device). It is covered by widget tests at phone size, with large text and in Hindi.
+- Fix: A native-speaker review of the new Hindi strings guidedResultsAdvice and guidedResultsHint (no reviewer; the strings are drafted by an agent, see TD-029).
+- Fix: flutter build apk --debug: not in fullGates and not run in this fix pass (known TD-026).
+
+### Lane: tours-web (360-tours (`web/`, `README.md`, `.claude/`))
+
+- **Plan:** `360-tours/web/docs/plans/2026-12-16-tours-v2-p0-web.md`
+- **Commit range:** `2bab39d..8026398` for paths `web/`, `README.md`, `.claude/` (22 commits, 2026-12-16 to 2026-12-17).
+- The range includes `454a7ec` (`web/vite.config.ts`), an owner commit from a separate session, not a lane commit.
+- **Commits after the recorded gates:** `99107d8` (2026-12-21, `chore(api): sync the backend OpenAPI after tours v2 P0; label the new job types`). This log has no check result for it.
+- **Seed tasks** (done before the continuation run, from `p0_seed.json`): T1, T2.
+  - T1: `f20f756` docs(tours): drop Splat Lab text, fix the spatial tour skill, `2a0678c` docs(web): record T1 in the P0 plan
+  - T2: `4ae2d1b` feat(web): add app link and WebXR helpers, `f227ee2` docs(web): record T2 in the P0 plan
+- **Run tasks** (this run): T3, T4, T5, T6, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 (seed) | `pre-flight: git log --oneline -20; git status --short (360-tours)` | PASS | Status empty. No earlier T1 commits. HEAD eadc07d. user.email = saksham1991999@gmail.com. |
+| T1 (seed) | `pre-flight: npm run type-check (web/)` | PASS | Second run exit 0. The first run printed an empty exit code (zsh PIPESTATUS); it was not a failure. No foreign error. |
+| T1 (seed) | `grep -n 'Splat Lab' README.md` | PASS | Prints nothing (exit 1). Rerun at HEAD 2a0678c. |
+| T1 (seed) | `grep -rn seed_properties .claude/skills/spatial-360-tour` | PASS | One line only: SKILL.md:231, the ln -s harness symlink line. |
+| T1 (seed) | `grep -n 'that folder\\|tour.json there' .claude/skills/spatial-360-tour/evals/evals.json` | PASS | Prints nothing. |
+| T1 (seed) | `grep -n position_m SKILL.md references/tour-schema.md` | PASS | estimated shows in both files (SKILL.md:244,246; tour-schema.md:63,69,71). |
+| T1 (seed) | `python3 -m json.tool .claude/skills/spatial-360-tour/evals/evals.json` | PASS | exit 0 |
+| T1 (seed) | `python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py` | PASS | exit 0. git diff shows that all hunks are in the docstring (lines 2-26). |
+| T1 (seed) | `git check-ignore --no-index -v web/seed_properties` | PASS | web/.gitignore:28:seed_properties. A scratch repo showed that the new rule ignores a symlink and the old rule does not. |
+| T1 (seed) | `python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py ../360ghar-backend/seed_data/hardcoded/properties/00173-aurelia-sky-residence --out <old-scratchpad>/overlay-00173` | PASS | Exit 0: 8 overlays, 0 errors, 0 warnings. Before and after: same seed-folder file list and mtimes, no _overlay/, same backend git status. The --tour draft form on a scratch copy also gave exit 0. |
+| T1 (seed) | `ls on every path written (README, skill, SOP)` | PASS | All exist, including ../360ghar-backend/.env.example, .gitignore, app/services/tour_ai/spatial.py, and the seed properties path from web/. |
+| T1 (seed) | `npm run type-check (web/)` | PASS | exit 0 |
+| T1 (seed) | `npm run lint (web/)` | PASS | exit 0 |
+| T1 (seed) | `npm run test:run (web/)` | PASS | 75 files, 724 tests passed |
+| T1 (seed) | `git status --short -- web README.md .claude/skills/spatial-360-tour .agents; git diff --quiet HEAD -- embed parity files + web/vite.config.ts` | PASS | Lane clean. Embed parity files and vite.config.ts are unchanged. |
+| T2 (seed) | `npm run type-check (pre-flight, web/)` | PASS | exit 0 at HEAD 2a0678c before any edit; no foreign failure |
+| T2 (seed) | `npm run type-check` | PASS | exit 0 after the change |
+| T2 (seed) | `npm run lint` | PASS | exit 0 |
+| T2 (seed) | `npx vitest run src/test/utils/appLinks.test.ts src/test/utils/webxr.test.ts src/test/hooks/useImmersiveVrSupport.test.ts` | PASS | exit 0; 3 files, 78 tests passed (red run before the implementation failed on missing modules, as expected) |
+| T2 (seed) | `npm run test:run` | PASS | exit 0; 78 files, 802 tests passed (baseline 75 files, 724 tests) |
+| T2 (seed) | `npx prettier --check <the 7 T2 source and test files>` | PASS | exit 0 after prettier --write on src/test/utils/appLinks.test.ts only |
+| T2 (seed) | `git status --short -- web README.md .claude/skills/spatial-360-tour` | PASS | prints nothing after the commits |
+| T3 | `pre-flight: git log --oneline -20; git status --short (360-tours)` | PASS | No earlier T3 commits or files. HEAD f227ee2. Only foreign mobile/ changes (later committed by the mobile lane as f8febfa); not touched. user.email = saksham1991999@gmail.com. |
+| T3 | `pre-flight: npm run type-check (web/)` | PASS | exit 0 before any edit; no foreign failure |
+| T3 | `red run: npx vitest run src/test/pages/GuidedCapturePage.test.tsx src/test/lib/router.test.ts` | PASS | Expected red before the implementation: 16 failed, 1 passed (/view3d case). |
+| T3 | `npm run type-check` | PASS | exit 0 at HEAD 10ed9f5 |
+| T3 | `npm run lint` | PASS | exit 0 at HEAD 10ed9f5 |
+| T3 | `npx vitest run src/test/pages/GuidedCapturePage.test.tsx src/test/lib/router.test.ts src/test/api/uploadMedia.test.ts src/test/lib/accountStorage.test.ts src/test/api/routesExist.test.ts` | PASS | exit 0; 5 files, 84 tests passed (page 15, router 2, upload 4, accountStorage 7, routesExist 56 = 54 call cases + 2 fixed cases) |
+| T3 | `npm run test:run` | PASS | exit 0; 78 files, 803 tests passed (baseline 78/802). Net +1: page +11, router +1, captureApi tests -4, routesExist cases -7. |
+| T3 | `E2E_PORT=3197 VITE_API_BASE_URL=http://127.0.0.1:3600/api/v1 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=e2e-placeholder npx playwright test e2e/capture-handoff.spec.ts --project=chromium --reporter=list` | PASS | exit 0; 4 passed (setup + 3). lsof on port 3197 printed nothing first. |
+| T3 | `acceptance 7: grep -rn "captureApi\|@/types/capture\|@/api/capture\|registerFrame\|YAW_TARGETS_DEG\|WEB_DEVICE" src e2e (ts/tsx, minus schema.gen.ts); grep -n CAPTURE_SESSION src/constants/queryKeys.ts; grep -rn captureFrames src` | PASS | The first run of grep 1 failed on a zsh glob (unquoted --include=*.ts). The rerun with quoted globs printed nothing. grep 2 printed nothing. grep 3 printed exactly one line: src/test/lib/accountStorage.test.ts:45 (the raw setItem of the old key). |
+| T3 | `acceptance 8: git diff --quiet HEAD -- web/src/utils/embedCode.ts docs/embed-parity-golden.html mobile/app/lib/features/share/domain/embed_code.dart web/src/pages/EmbedTourPage.tsx; git diff --quiet HEAD -- web/vite.config.ts` | PASS | both exit 0 |
+| T3 | `git diff --numstat -- web/src/constants/queryKeys.ts (before commit)` | PASS | 0 2: only the two CAPTURE_* lines removed (sed line delete; masked keys untouched) |
+| T3 | `npx prettier --check on the 9 T3 files other than router.tsx and uploadMedia.test.ts` | PASS | exit 0 after prettier --write on GuidedCapturePage.tsx and its test only. router.tsx (blank line) and uploadMedia.test.ts (3 long lines) keep Prettier drift that was at HEAD f227ee2 before T3; T3 did not format those lines. |
+| T3 | `git status --short -- web README.md .claude/skills/spatial-360-tour (after the last commit)` | PASS | prints nothing; full git status also empty |
+| T4 | `pre-flight: git log --oneline -20; git status --short (360-tours)` | PASS | HEAD e3b4fa6. No earlier T4 commits or files. Foreign uncommitted: mobile/app/pubspec.yaml, mobile/app/l10n.yaml (not touched). user.email = saksham1991999@gmail.com. |
+| T4 | `pre-flight: npm run type-check (web/)` | PASS | exit 0, no foreign error. Log: lanes/tours-web/t4-pre-typecheck.log |
+| T4 | `npx vitest run src/test/pages/TourCreatePage.test.tsx (before the page change)` | FAIL | Expected red step: the 3 new cases failed (no button 'Capture with the app'), 6 passed. After the page change: 9 passed. |
+| T4 | `npm run type-check` | PASS | exit 0 |
+| T4 | `npm run lint` | PASS | exit 0 |
+| T4 | `npx vitest run src/test/pages/TourCreatePage.test.tsx src/test/content/bestPages.test.ts src/test/pages/BestPage.test.tsx src/test/scripts/prerenderSeoPages.test.ts` | PASS | 4 files, 71 tests passed |
+| T4 | `npm run test:run` | PASS | 78 files, 806 tests passed (803 + 3 new) |
+| T4 | `E2E_PORT=3197 VITE_API_BASE_URL=http://127.0.0.1:3600/api/v1 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=e2e-placeholder npx playwright test e2e/tour-create.spec.ts --project=chromium --reporter=list` | PASS | 9 passed (setup + 8; baseline 7). Port 3197 free before and after. |
+| T4 | `grep -rn -i 'in the browser' src public scripts (web/)` | PASS | Prints nothing (exit 1). |
+| T4 | `git diff --quiet HEAD -- web/src/utils/embedCode.ts docs/embed-parity-golden.html mobile/app/lib/features/share/domain/embed_code.dart web/src/pages/EmbedTourPage.tsx web/vite.config.ts` | PASS | exit 0. Embed parity files and vite.config.ts unchanged. |
+| T4 | `git status --short -- web README.md .claude/skills/spatial-360-tour` | PASS | Prints nothing after commit 653e31e. Lane clean. |
+| T4 | `Prettier drift check: git show e3b4fa6:<file> \| npx prettier --stdin-filepath <file> vs working file` | PASS | T4 adds no drift. TourCreatePage.tsx, its test and bestPages.ts had the same drift at HEAD; e2e/tour-create.spec.ts is clean. |
+| T5 | `pre-flight: git log --oneline -20; git status --short (360-tours)` | PASS | No T5 commits or files existed. HEAD 653e31e. Only foreign uncommitted mobile/ changes (not touched). user.email = saksham1991999@gmail.com. |
+| T5 | `pre-flight: npm run type-check (web/)` | PASS | exit 0, no foreign error (log t5-pre-typecheck.log) |
+| T5 | `pre-edit: PW npx playwright test e2e/public-viewer.spec.ts --project=chromium --reporter=list` | PASS | 12 passed (setup + 11), same as the planner baseline |
+| T5 | `red run: npx vitest run src/test/pages/PublicTourPage.test.tsx (tests before the page change)` | PASS | Expected red: 5 failed, 9 passed. The 'no navigator.xr' case has no spy, so it passes before the change. |
+| T5 | `npm run type-check` | PASS | exit 0 |
+| T5 | `npm run lint` | PASS | exit 0 |
+| T5 | `npx vitest run src/test/pages/PublicTourPage.test.tsx src/test/components/PanoramaViewer.test.tsx src/test/pages/EmbedTourPage.test.tsx src/test/pages/TourViewPage.test.tsx src/test/utils/webxr.test.ts src/test/hooks/useImmersiveVrSupport.test.ts` | PASS | 6 files, 54 tests passed (PublicTourPage 14) |
+| T5 | `npm run test:run` | PASS | 78 files, 812 tests passed (was 806) |
+| T5 | `mutation check: remove each showEnterVr condition in turn, run PublicTourPage.test.tsx` | PASS | No vrSupported: the 3 XR hidden cases fail. No vrTourUrl guard: the empty-base case fails. No enable_vr guard: the settings case fails. File restored. |
+| T5 | `post-edit: PW npx playwright test e2e/public-viewer.spec.ts --project=chromium --reporter=list` | PASS | 12 passed, same as before the edits |
+| T5 | `grep -n 'webxr\\|isSessionSupported' web/src/components/features/PanoramaViewer.tsx` | PASS | prints nothing (exit 1) |
+| T5 | `acceptance 8: git diff --quiet HEAD -- web/src/utils/embedCode.ts docs/embed-parity-golden.html mobile/app/lib/features/share/domain/embed_code.dart web/src/pages/EmbedTourPage.tsx` | PASS | exit 0. web/vite.config.ts and TourViewPage.tsx are also unchanged. |
+| T5 | `npx prettier --check on the 3 T5 files` | PASS | Clean at HEAD and after the change |
+| T5 | `git status --short -- web README.md .claude` | PASS | Lane clean after commit 846bb45 |
+| T6 | `pre-flight: git log --oneline -20; git status --short (360-tours)` | PASS | HEAD 21527f5. The six T6 paths had uncommitted edits from the interrupted first T6 attempt. Each one was checked against the code. Two 'Live' status lines, one splat observation and the unlogged gate claims were corrected. Five foreign mobile/app/packages/pano_capture files are modified and were not touched. user.email = saksham1991999@gmail.com. |
+| T6 | `npm run type-check (web/; pre-flight and gate, one run)` | PASS | exit 0 at 2026-12-17 00:09 on HEAD 21527f5 plus the uncommitted T6 Markdown edits. No foreign error. Log: lanes/tours-web/t6b-typecheck.log |
+| T6 | `npm run lint (web/)` | PASS | exit 0; t6b-lint.log |
+| T6 | `npm run test:run (web/)` | PASS | exit 0; 78 files, 812 tests passed; t6b-test-run.log |
+| T6 | `npm run build (web/)` | PASS | exit 0, no warnings, prerendered the 4 best-pages; t6b-build.log |
+| T6 | `E2E_PORT=3197 VITE_API_BASE_URL=http://127.0.0.1:3600/api/v1 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=e2e-placeholder npx playwright test e2e/capture-handoff.spec.ts e2e/tour-create.spec.ts e2e/public-viewer.spec.ts --project=chromium --reporter=list` | PASS | exit 0: 23 passed (setup 1, capture-handoff 3, tour-create 8, public-viewer 11). Port 3197 was free first. t6b-e2e.log. The gates ran from 00:09 to 00:13. Later edits and both commits changed only Markdown. |
+| T6 | `acceptance 7 (web/): dead-code grep with quoted '--include=*.ts' '--include=*.tsx'; grep CAPTURE_SESSION queryKeys.ts; grep -rn captureFrames src` | PASS | The grep ran (exit 1) and printed nothing. CAPTURE_SESSION gave no hit (exit 1). captureFrames gave 1 line, src/test/lib/accountStorage.test.ts:45. The first, unquoted run did not run grep (zsh 'no matches found'); it does not count. t6b-acceptance.log |
+| T6 | `acceptance 8: git diff --quiet HEAD -- <embed parity files + EmbedTourPage.tsx>; same against 2bab39d` | PASS | exit 0 against HEAD, and exit 0 against lane start 2bab39d after both commits |
+| T6 | `git diff --quiet 454a7ec HEAD -- web/vite.config.ts; git diff --quiet HEAD -- web/vite.config.ts` | PASS | Both exit 0. The owner file was not touched. |
+| T6 | `acceptance 9 (360-tours/): Splat Lab grep, seed_properties grep, json.tool evals, evals wording grep, position_m+estimated per file, git check-ignore web/seed_properties` | PASS | Splat Lab: none (exit 1). seed_properties: only SKILL.md:231 (ln -s line). json.tool: exit 0. Wording grep: exit 1. estimated: in both SKILL.md and tour-schema.md. check-ignore: web/.gitignore:28. diff -rq against the .agents copy: 4 files differ (open note; not mirrored). |
+| T6 | `git status --short -- web README.md .claude/skills/spatial-360-tour (after the commits)` | PASS | No output (exit 0). Lane clean. Only foreign mobile/ files are modified. |
+| Fix | `cd web && npm run type-check` | PASS | exit 0 at 00:33. Tree: HEAD 73cfcb2 plus the uncommitted fixer docs and evals.json edits (later committed as 1e57fd5). Log: tours-v2/lanes/tours-web/fixer-typecheck.log |
+| Fix | `cd web && npm run lint` | PASS | exit 0. Log: tours-v2/lanes/tours-web/fixer-lint.log |
+| Fix | `cd web && npm run test:run` | PASS | 78 files, 821 tests passed. The baseline after T6 was 78 files, 812 tests; this run adds 9 new tests. Log: tours-v2/lanes/tours-web/fixer-tests.log |
+| Fix | `cd web && npm run build` | PASS | exit 0. 0 warnings. It prerenders the 4 best-pages. Log: tours-v2/lanes/tours-web/fixer-build.log |
+| Fix | `cd web && E2E_PORT=3197 VITE_API_BASE_URL=http://127.0.0.1:3600/api/v1 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=e2e-placeholder npx playwright test e2e/capture-handoff.spec.ts e2e/tour-create.spec.ts e2e/public-viewer.spec.ts --project=chromium --reporter=list` | PASS | 23 passed (setup + 3 lane specs). Port 3197 was free (lsof exit 1). Log: tours-v2/lanes/tours-web/fixer-e2e.log |
+| Fix | `npx vitest run src/test/hooks/useImmersiveVrSupport.test.ts src/test/utils/webxr.test.ts src/test/pages/PublicTourPage.test.tsx` | PASS | 3 files, 53 tests passed (targeted, before the commit of 73cfcb2) |
+| Fix | `python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py ../360ghar-backend/seed_data/hardcoded/properties/00173-aurelia-sky-residence --tour <lane scratch>/fixer-00173/tour.json --out <lane scratch>/fixer-00173/_overlay` | PASS | exit 0, 'OK: 0 errors, 0 warning(s)', 8 overlays. The draft has provenance ai_generated on all 8 scenes. Seed folder unchanged (same listing, tour.json shasum OK, no _overlay/). Log: tours-v2/lanes/tours-web/fixer-overlay.log |
+| Fix | `E4 acceptance 9 greps (from 360-tours/)` | PASS | grep 'Splat Lab' README.md prints nothing. grep -rn seed_properties in the skill shows only the SKILL.md harness lines. The evals 'that folder\|tour.json there' grep prints nothing. position_m with estimated is in both files. json.tool on evals.json exits 0. The ast.parse of the script exits 0. git check-ignore --no-index -v web/seed_properties and web/seed_properties/<id>/tour.json both print web/.gitignore:28. |
+
+**NOT-RUN:**
+
+- T1 (seed): npm run build: this is an end-of-lane gate (T6). T1 changed only docs and .gitignore.
+- T1 (seed): Playwright: T1 added or touched no spec.
+- T1 (seed): diff -r .claude/skills/spatial-360-tour .agents/skills/spatial-360-tour: .agents is not in the lane scope, so T1 did not mirror it.
+- T1 (seed): /local/<id> harness in a browser: the task forbids creating the seed_properties symlink.
+- T2 (seed): npm run build: not a T2 gate; T6 runs it with the full lane gates.
+- T2 (seed): Playwright: T2 adds and touches no spec.
+- T2 (seed): navigator.xr.isSessionSupported('immersive-vr') on a real headset (Quest 3, Vision Pro, Android XR): no device.
+- T2 (seed): Store buttons with real store URLs: the store pages do not exist yet; values are unset.
+- T2 (seed): 360-vr route /t/:tourId opened from the built link: 360-vr is not deployed (hosted writes prohibited).
+- T3: npm run build: an end-of-lane gate (T6), not a T3 gate.
+- T3: QR scan with a physical phone, and the universal link opening the tours app: no device, and the association files for the tours app on api.360ghar.com are not deployed.
+- T3: Store buttons with real store URLs: the store pages do not exist yet and the values are unset. Unit tests cover the shown and hidden states.
+- T3: Backend fallback link https://tours.360ghar.com/tours/create?property_id={id} end to end: the backend deep-link change is not deployed (hosted writes are prohibited).
+- T3: Playwright projects firefox, webkit, Mobile Chrome and Mobile Safari: browsers not installed. chromium-authenticated: needs real credentials.
+- T3: e2e/tour-create.spec.ts: T3 did not touch it (T4 updates it).
+- T4: npm run build: end-of-lane gate (T6).
+- T4: Playwright projects firefox, webkit, Mobile Chrome, Mobile Safari: browsers not installed; chromium-authenticated needs real credentials.
+- T4: Signed-out fallback link /tours/create?property_id=42 through sign-in end to end: checked by code reading only (LoginPage password, OTP and Google stash keep the query); RegisterPage not checked.
+- T4: Backend fallback page https://tours.360ghar.com/tours/create?property_id={id} live: backend change not deployed (hosted writes prohibited).
+- T4: Live universal link opening the tours app: needs a device and the association files.
+- T5: Enter VR on a real headset (Quest, Vision Pro, Android XR): no device.
+- T5: 360-vr route /t/:tourId opened from the link: 360-vr is built by another lane and is not deployed (no hosted writes).
+- T5: npm run build: this is an end-of-lane gate (T6).
+- T5: Playwright projects other than chromium: browsers not installed; chromium-authenticated needs real credentials.
+- T6: QR scan with a physical phone and the universal link opening the tours app: needs a device and the tours-app association files on api.360ghar.com (backend lane, WS7 identity).
+- T6: Backend fallback page link https://tours.360ghar.com/tours/create?property_id={id} end to end: the backend tours deep-link entry is not in backend code yet and nothing is deployed (hosted writes prohibited).
+- T6: Store buttons with real store URLs: the store pages do not exist; the values are unset.
+- T6: Enter VR on a real headset (Quest 3, Vision Pro, Android XR): no device.
+- T6: 360-vr route /t/:tourId opened from the web link: 360-vr is not deployed (hosted writes prohibited).
+- T6: Playwright projects firefox, webkit, Mobile Chrome, Mobile Safari: browsers not installed. chromium-authenticated: needs real credentials.
+- T6: Workers Builds variables VITE_TOURS_APP_STORE_URL, VITE_TOURS_PLAY_STORE_URL, VITE_VR_BASE_URL on the hosted Worker, and any deploy: hosted writes prohibited.
+- T6: /local/:propertyId harness in a browser through the seed_properties symlink: the plan does not create the symlink; the ignore rule was checked instead.
+- Fix: The 'Enter VR' link showing or hiding on a real devicechange (a headset that connects or disconnects): no device. The hook tests use an EventTarget fake XR system.
+- Fix: The /local/:propertyId harness in a browser with a copied seed folder: no task creates web/seed_properties inside the repo. A cp -R run into the lane scratch folder showed the correct layout (seed_properties/<id>/tour.json). It also showed that a trailing slash on the source copies only the contents; the docs now warn about this (8026398).
+- Fix: The spatial-360-tour skill evals, including the new provenance assertion: no eval run in this task. The overlay run proves only that the script accepts the provenance key.
+- Fix: Sync of .agents/skills/spatial-360-tour/ with the .claude copy: outside the lane scope (see rejected F2).
+- Fix: Playwright projects firefox, webkit, Mobile Chrome, Mobile Safari and chromium-authenticated: browsers not installed, and no real credentials.
+
+### Lane: vr (360-vr)
+
+- **Plan:** `360-vr/docs/plans/2026-12-16-tours-v2-p0-vr.md`
+- **Commit range:** `702b255..dd8b74a` (17 commits, 2026-12-16 to 2026-12-17).
+- The range includes `5a60059` (`build(vr): raise chunk warning threshold`), an owner commit from a separate session.
+- **Commits after the recorded gates:** `f85604d` (2026-12-21, `chore(api): sync the backend OpenAPI after tours v2 P0`). This log has no check result for it.
+- **Seed tasks** (done before the continuation run, from `p0_seed.json`): T1, T2, T3, T4, T5, T6.
+  - T1: `bca4d4c` feat(vr): load 8192 px vr_url textures with a 6144 px fallback
+  - T2: `6d8ee6e` refactor(vr): open a tour from a listing or a direct source
+  - T3: `1f26e31` feat(vr): parse /t/:tourId and load a public tour by id
+  - T4: `c103e73` feat(vr): open a published tour directly at /t/:tourId
+  - T5: `ed2fa1d` fix(vr): send view yaw and pitch with scene_view events
+  - T6: `e4eea53` feat(vr): call the API host directly in production builds, `8ad0998` docs(plans): record the T6 bundle checks and a NOT-RUN item
+- **Run tasks** (this run): T7, T8, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 (seed) | `npm run type-check` | PASS | exit 0 at HEAD 5a60059 (T1 files are unchanged since bca4d4c) |
+| T1 (seed) | `npm test` | PASS | exit 0; 3 test files, 32 tests (tourModel 6, sceneTexture 18, logic 8) |
+| T1 (seed) | `npm run build` | NOT-RUN | End-of-lane gate (T8), not a T1 gate |
+| T2 (seed) | `npm run type-check` | PASS | tsc -p tsconfig.json --noEmit, exit 0, run on the final code |
+| T2 (seed) | `npm test` | PASS | 4 test files, 44 tests passed (before T2: 3 files, 32 tests) |
+| T2 (seed) | `npm run build` | PASS | Extra check, not a T2 gate. tsc -b && vite build exit 0, 'built in 453ms' |
+| T3 (seed) | `npm run type-check` | PASS | exit 0 |
+| T3 (seed) | `npm test` | PASS | 6 files, 67 tests passed (new: src/route.test.ts 8, src/tour/directTour.test.ts 15) |
+| T3 (seed) | `npm run build` | PASS | extra check, exit 0; dist/ is ignored, tree clean |
+| T4 (seed) | `npm run type-check` | PASS | exit 0 |
+| T4 (seed) | `npm test` | PASS | 6 files, 80 tests (store.test.ts 22, 12 new for loadDirect/finishExit) |
+| T4 (seed) | `npm run build` | PASS | extra check; built in 368ms |
+| T4 (seed) | `browser smoke (PLAN Concrete Steps, headless Chromium via 360-tours/web Playwright, no live API)` | PASS | /t/<uuid>?mocktour: enters mock tour (direct, DIRECT_ORIGIN), 0 tour GETs; Esc -> terrace, URL '/', direct null. /t/not-a-uuid: not-found copy, 'Go to the rooftop' link to '/', 0 GETs. /t/<uuid> without mock: exactly 1 GET under StrictMode, error copy (502 from unreachable proxy). |
+| T5 (seed) | `npm run type-check` | PASS | exit 0 |
+| T5 (seed) | `npm test` | PASS | 7 files, 90 tests passed (new src/tour/viewDirection.test.ts: 10 tests) |
+| T5 (seed) | `npm run build` | PASS | exit 0; not a per-task gate, ran as an extra check |
+| T6 (seed) | `npm run type-check` | PASS | exit 0, before and after the commit |
+| T6 (seed) | `npm test` | PASS | 9 files, 100 tests (baseline was 7 files, 90). Before the guard was added, the 2 HTML-200 tests failed with a SyntaxError. |
+| T6 (seed) | `VITE_API_BASE_URL= npm run build` | PASS | Not a T6 gate. The bundle has {VITE_API_BASE_URL:'',PROD:true} and PROD_API_BASE. A scratchpad Vite build with an empty envDir (variable unset) gave {VITE_API_BASE_URL:undefined,PROD:true} and inlined no env object. |
+| T7 | `npm run type-check` | PASS | exit 0. Ran on the final code and config. Later README and PLAN text edits do not affect it. |
+| T7 | `npm test` | PASS | 9 files, 100 tests passed (same as the T6 baseline) |
+| T7 | `npm run build` | PASS | tsc -b && vite build, built in 991ms. Used .env.local (relative /api/v1 base), as expected. |
+| T7 | `test -f dist/_headers` | PASS | headers-ok; dist/_headers is the same as public/_headers |
+| T7 | `WRANGLER_SEND_METRICS=false npm run deploy:check` | PASS | wrangler 4.156.1: 'Read 46 files from the assets directory ... No bindings found. --dry-run: exiting now.' exit 0. No login. Logs: tours-v2/lanes/vr/t7-gates-1.log and t7-gates-2.log |
+| T7 | `WRANGLER_SEND_METRICS=false npx wrangler dev --local --ip 127.0.0.1 --port 8799 + curl -sI (extra check, not a gate)` | PASS | Local workerd, not the Cloudflare edge. 'Parsed 3 valid header rules.' /t/<uuid> gave 200 index.html. /assets/index-*.js gave immutable 1y. /sw.js and /manifest.webmanifest gave no-cache. /_headers and /api/v1/... gave index.html 200. Log: tours-v2/lanes/vr/t7-wrangler-dev.log. The process stopped. |
+| T8 | `npm run type-check` | PASS | exit 0 at ce9f7c9 (before the T8 edits), at 3a62c7d and at the final HEAD a28e44d |
+| T8 | `npm test` | PASS | 9 files, 100 tests at a28e44d: route 8, apiBase 6, api 4, tourModel 9, directTour 15, viewDirection 10, sceneTexture 18, store 22, logic 8 |
+| T8 | `npm run build` | PASS | tsc -b && vite build, exit 0 at a28e44d (built in 360ms). dist/_headers exists (headers-ok) |
+| T8 | `WRANGLER_SEND_METRICS=false npm run deploy:check` | PASS | wrangler 4.156.1 dry run, exit 0 at a28e44d: 'Read 46 files from the assets directory ... No bindings found. --dry-run: exiting now.' Nothing deployed |
+| T8 | `npx wrangler preview --help / rollback --help / deployments list --help (pinned 4.156.1)` | PASS | All three commands that README Deploy names exist. Help output only; no login |
+| T8 | `browser smoke (old-scratchpad/vr-t4-smoke/smoke.cjs copied to lanes/vr/t8-smoke, Vite dev on port 5199, unreachable proxy, no live API)` | PASS | Ran at ce9f7c9, after the T5-T7 changes. /t/<uuid>?mocktour enters the direct mock tour (0 tour GETs, 0 page errors); Esc goes to the terrace with URL '/'. /t/not-a-uuid shows the not-found copy and a rooftop link, with 0 GETs. /t/<uuid> with no mock sends 1 GET and shows the error copy (502). Dev server stopped |
+| T8 | `git status --short` | PASS | Empty after the final commit. vite.config.ts is not modified: the owner committed it as 5a60059 (D32) |
+| Fix | `npm run type-check (360-vr)` | PASS | exit 0 at dd8b74a |
+| Fix | `npm test (360-vr)` | PASS | 9 files, 112 tests passed at dd8b74a (src/state/store.test.ts 30, tourModel 11, apiBase 8) |
+| Fix | `npm run build (360-vr)` | PASS | exit 0, built in 456ms at dd8b74a. Log: tours-v2/lanes/vr/fixer-fullgates-head.log |
+| Fix | `WRANGLER_SEND_METRICS=false npm run deploy:check (extra, dry run only)` | PASS | exit 0: 'Read 46 files from the assets directory ... No bindings found. --dry-run: exiting now.' Nothing was deployed. |
+| Fix | `grep dist/assets/index-*.js for the API base (extra, VR-2 check)` | PASS | The bundle has VITE_API_BASE_URL:`/api/v1`,PROD:!0 and /^https?:\/\//i.test(t)?t:yF, where yF is PROD_API_BASE https://api.360ghar.com/api/v1 |
+
+**NOT-RUN:**
+
+- T1 (seed): TourView runtime path: the loadFirst(hiCandidates(...)) call with the real TextureLoader and gl.capabilities.maxTextureSize has no automated test. No browser smoke ran. Only the pure functions have tests (D14: node tests only).
+- T1 (seed): Real 8192 px vr_url load and the fallback when R2 CORS fails: no R2, no headset, and live calls are prohibited.
+- T1 (seed): npm run build: end-of-lane gate, owned by T8.
+- T2 (seed): Browser smoke of the listing tour (enter, doormat, exit): no browser check ran. TourView, Doormat and App have only type-check cover. The listing path is unchanged by design, but no run confirmed it.
+- T4 (seed): Real Quest 3 / Quest Browser entry on /t/:tourId: no device
+- T4 (seed): /t/:tourId with a real published tour on a reachable backend: live API calls are prohibited; the smoke used ?mocktour and an unreachable proxy
+- T5 (seed): Live POST /public/tours/{id}/events with yaw and pitch (the backend accepts the VR scene_view body): live API calls are prohibited, and the DEV ?mocktour tour has id: null, so the T4 smoke sends no events. The JSON body is checked against the backend ranges in viewDirection.test.ts. The TourView scene_view line has no automated test. Recorded in PLAN NOT-RUN.
+- T6 (seed): Production build in a browser on a static host: a direct call to api.360ghar.com with CORS, and the guard message on the SPA fallback page. Reason: no deploy and no live API calls in this phase. A fetch stub covers the guard. Recorded in the PLAN NOT-RUN list.
+- T7: npx wrangler login, npx wrangler deploy, npx wrangler rollback, npx wrangler preview: deploys and hosted writes are prohibited in this phase. The owner runs them.
+- T7: Custom Domain vr.360ghar.com (DNS record and certificate): the host is a placeholder and needs the owner's Cloudflare account.
+- T7: curl -sI https://vr.360ghar.com/t/<uuid> on the real host: nothing is deployed.
+- T7: _headers rules and the SPA fallback on the Cloudflare edge: no deploy. Only the local workerd run (wrangler dev --local) checked them.
+- T7: Backend CORS for https://vr.360ghar.com: backend repo, outside this lane. Owner prerequisite.
+- T7: R2 media CORS for the VR host (vr_url 8192 px textures): R2 is not available here.
+- T7: Workers Builds (CI) setup: Cloudflare dashboard, owner only.
+- T7: Horizon Store PWA packaging (ovr-platform-util): needs a Meta developer account.
+- T7: npm ci: not run. npm install -D --save-exact wrangler@4.156.1 ran again and did not change package-lock.json.
+- T8: npx wrangler deploy to Cloudflare: deploys are prohibited in this phase; the owner runs it.
+- T8: Custom domain vr.360ghar.com (DNS record, certificate, route): the hostname is a placeholder and needs the owner's Cloudflare account.
+- T8: Backend CORS for https://vr.360ghar.com: this is in the backend repo, not this lane.
+- T8: R2 media CORS for the VR host (vr_url textures): this is WS0 infrastructure, and R2 is not available here.
+- T8: ?emulate Quest 3 emulator on /t/:tourId with a real published tour: no published tour on a reachable backend, and live API calls are prohibited.
+- T8: TourView sharp-texture path with the real TextureLoader (T1): the vr_url load and the 6144 px fallback never ran in a browser. The mock tour has vr: null, and there is no test tour with vr_url and no R2. Only the unit tests cover it.
+- T8: Browser smoke of a listing tour (T2): listings need the live API, which is prohibited. The smoke proxy is unreachable, so the rooftop has no listings.
+- T8: Doormat on a direct tour in a browser: the doormat shows only when the camera looks down, and the smoke does not look down. The text is WebGL, so a check needs a screenshot review. tourListing has unit tests.
+- T8: Live POST /public/tours/{id}/events with yaw and pitch (T5): live API calls are prohibited, and the mock tour has id: null, so it sends no events. The body is checked only by a unit test.
+- T8: A production build on a static host (T6): no deploy and no live API calls, so there is no direct call with CORS and no browser check of the guard message. A fetch stub covers the guard.
+- T8: Real Quest 3: 8192 px texture memory and frame rate, and Quest Browser entry from the tours web Enter VR button. No device.
+- T8: Vision Pro Safari and Android XR Chrome: no device.
+- T8: npm run api:sync && npm run api:types: deferred to phase end (D11).
+- T8: Horizon Store PWA packaging (ovr-platform-util): needs a Meta developer account.
+- T8: Workers Builds (CI) setup: Cloudflare dashboard, owner only.
+- T8: _headers rules and the SPA fallback on the Cloudflare edge: no deploy. Only the T7 local wrangler dev --local run checked them.
+- T8: npm ci (README Deploy): not run, because it deletes and reinstalls node_modules. T7's npm install did not change the lock file.
+- T8: npx wrangler login, preview, rollback and deployments list: they need the owner's Cloudflare login. T8 ran only --help for the last three.
+- T8: curl -sI https://vr.360ghar.com/t/<uuid> (README Deploy check): there is no deploy to check.
+- Fix: Browser smoke of the VR-3 race on /t/<uuid> (a slow GET, then open an orb, exit, and see the direct tour open): it needs a real or delayed backend and a WebGL browser. The store tests cover the logic. The App, TourView and Landing wiring has no automated test (D14: node tests only).
+- Fix: advisor review: the advisor tool was rate-limited in this run.
+- Fix: All earlier lane NOT-RUN items stay as they are: wrangler deploy, the vr.360ghar.com custom domain, backend CORS, R2 CORS, Quest, Vision Pro and Android XR devices, api:sync and api:types (phase-end E3), the Horizon Store PWA, and Workers Builds CI.
+
+### Lane: ghar-app (360-ghar-app)
+
+- **Plan:** `360-ghar-app/docs/plans/2026-12-16-tours-v2-create-tour-link.md`
+- **Commit range:** `20214db..468dcb0` (15 commits, 2026-12-16).
+- Full-suite baseline at `0a2df3f`: 3794 passed, 0 failed in 243 suites (seed T1).
+- **Commits after the recorded gates:** None.
+- **Seed tasks** (done before the continuation run, from `p0_seed.json`): T1, T2, T3.
+  - T1: `0bcc333` docs(plans): record the test baseline for the tours v2 app lane, `429e371` feat(tour): play tours.360ghar.com tours in the tour WebView
+  - T2: `5a453c0` feat(config): add 360 Tours store URLs and the create tour link, `abb681a` docs(plans): record the T2 payload check count defect
+  - T3: `04e04df` feat(property): add the owner create 360 tour card, `2044e5c` docs(plans): record the create tour card details found in T3, `20f0cb4` docs(plans): correct the Riverpod version and AppConfig notes in D14
+- **Run tasks** (this run): T4, T5, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 (seed) | `flutter test --file-reporter "json:<old-scratchpad>/ghar-app-baseline.json" (full suite, unchanged tree at 0a2df3f)` | PASS | Exit 0, 'All tests passed!'. The JSON ends with a done event (success true). 243 suites = 243 test files. Counts: passed=3794 failed=0 skipped=0. No FAIL lines. |
+| T1 (seed) | `git status --short -- test/visual/failures/ (after the baseline run)` | PASS | Printed nothing. The 8 tracked PNGs did not change. No untracked PNG was added. Nothing restored. |
+| T1 (seed) | `flutter analyze (after the Part B change)` | PASS | No issues found! (ran in 3.2s) |
+| T1 (seed) | `flutter test --file-reporter json:.../ghar-app-t1-gate.json test/core/utils/tour_url_test.dart test/core/widgets/common/tour_webview_test.dart test/core/routes test/features/tour test/features/discover test/features/property_details/presentation/widgets/property_media_hub_test.dart` | PASS | Exit 0, passed=241 failed=0 skipped=0. All 7 new tests ran and passed. Before the change (red run): tour_url_test.dart did not compile (toursHost missing), and the 2 new tours-host widget tests failed. |
+| T1 (seed) | `git status --short -- test/visual/failures/ (after the gate run)` | PASS | Printed nothing. No tracked PNG rewritten and no untracked PNG. |
+| T1 (seed) | `<fvm-3.44.6>/dart format <4 changed Dart files>` | PASS | Formatted 4 files (0 changed). |
+| T2 (seed) | `<fvm-3.44.6>/flutter analyze` | PASS | Printed "No issues found! (ran in 3.1s)". |
+| T2 (seed) | `<fvm-3.44.6>/flutter test test/core/config/app_config_test.dart test/core/utils/tours_app_link_test.dart` | PASS | "+26: All tests passed!" The run had no failures, and the baseline has none either. Before the code existed, both files failed to load (test-first). |
+| T2 (seed) | `bash -n netlify-build.sh` | PASS | exit 0 |
+| T2 (seed) | `Plan "T2 payload check" script, copied exactly` | FAIL | It printed five lines that end in "2 2", not "1 1", and exited 0 (all five blocks compile). On the unchanged tree it printed "0 0". This is a defect in the script: the required line "TOURS_APP_STORE_URL": env("TOURS_APP_STORE_URL") holds the quoted key twice. Recorded as plan D13. |
+| T2 (seed) | `Payload key check: count of '"KEY":' (with colon) and an ast parse of each payload dict` | PASS | Both printed five lines that end in "1 1" (build.yml, release-ios.yml, maestro-e2e.yml x2, netlify-build.sh). The env() argument equals the key. |
+| T2 (seed) | `grep -c secrets.TOURS_APP_STORE_URL / secrets.TOURS_PLAY_STORE_URL on the three workflows` | PASS | build.yml 1/1, release-ios.yml 1/1, maestro-e2e.yml 2/2. The diff only adds lines. The required list, the secrets-check job and the netlify :? lines did not change. |
+| T2 (seed) | `actionlint .github/workflows/build.yml .github/workflows/release-ios.yml .github/workflows/maestro-e2e.yml 2>&1 \| grep -cE '^\.github/workflows/[^:]+:[0-9]+:[0-9]+: '` | PASS | Count 12, the same as the baseline. actionlint exits 1 before and after this task. The findings (without line numbers) are the same as before. |
+| T2 (seed) | `git status --short -- test/visual/failures/` | PASS | Empty after the test runs: no tracked PNG was rewritten and no untracked PNG was added. |
+| T2 (seed) | `dart format --set-exit-if-changed (the 4 changed Dart files, fvm 3.44.6 dart)` | PASS | 0 changed |
+| T3 (seed) | `<fvm-3.44.6>/flutter analyze` | PASS | No issues found! (run on the final tree before the commit) |
+| T3 (seed) | `<fvm-3.44.6>/flutter test test/core/controllers/signed_in_user_id_provider_test.dart test/core/data/models/property_model_owner_test.dart test/features/property_details/presentation/widgets/create_tour_card_test.dart test/core/translations test/core/controllers/auth_controller_test.dart --file-reporter json:<old-scratchpad>/ghar-app-t3-gate.json` | PASS | exit 0, passed=80 failed=0 skipped=0 in 6 suites. No FAIL lines. The baseline has no failures, so there are no pre-existing failures to report. |
+| T3 (seed) | `git status --short -- test/visual/failures/` | PASS | No output after the gate run. No golden image was rewritten or added. |
+| T3 (seed) | `<fvm-3.44.6>/dart format --output=none --set-exit-if-changed <the 7 changed Dart files>` | PASS | 0 files changed |
+| T3 (seed) | `<fvm-3.44.6>/flutter test test/features/property_details test/core/data/models test/core/utils/tours_app_link_test.dart test/core/config/app_config_test.dart` | PASS | Extra check: 427 tests passed |
+| T3 (seed) | `mutation check: remove the context.mounted guard in CreateTourCard._open, run the 'a card removed' tests, then restore the file` | PASS | Both tests failed with 'Looking up a deactivated widget's ancestor is unsafe'. The file was restored byte for byte (cmp). |
+| T4 | `<fvm-3.44.6>/flutter analyze` | PASS | No issues found! (ran in 4.2s) |
+| T4 | `<fvm-3.44.6>/dart format --output=none --set-exit-if-changed <7 changed Dart files>` | PASS | Formatted 7 files (0 changed), exit 0. |
+| T4 | `flutter test --file-reporter json:.../tours-v2/lanes/ghar-app/ghar-app-t4-targeted.json test/features/property_details test/features/likes test/features/explore test/features/visits test/visual/property_details_golden_test.dart` | PASS | exit 0, 'All tests passed!'. passed=449 failed=0 skipped=0. Goldens give the same result as the baseline (all pass; no --update-goldens). Failures-folder check after the run: git status --short -- test/visual/failures/ printed nothing. |
+| T4 | `flutter test --file-reporter json:.../tours-v2/lanes/ghar-app/ghar-app-t4.json (full suite)` | PASS | exit 0, 'All tests passed!', done event success true. Counts line: passed=3850 failed=0 skipped=0 in 247 suites (baseline 3794/0/0 in 243 suites; T2 and T3 added 4 test files). Pre-existing failures: none (the baseline has none). New failures: none. Failures-folder check after the run: printed nothing (no tracked PNG rewritten, no untracked PNG). |
+| T4 | `Mutation check 1: make the Consumer slot always return SizedBox.shrink, run property_details_view_test.dart --plain-name 'create 360 tour card', restore` | PASS | The 4 owner tests failed and the 2 non-owner tests passed (+2 -4). The file was restored byte for byte (cmp); git diff --stat unchanged. |
+| T4 | `Mutation check 2: remove the guest override from likes_two_pane_test.dart, run that file, restore` | PASS | The 1280x800 test failed with "You must initialize the supabase instance" (+1 -1). This confirms the override is needed. The file was restored byte for byte (cmp); git status clean. |
+| T4 | `git status --short (after both commits)` | PASS | Empty. No lane change left and no file under test/visual/failures/. |
+| T5 | `<fvm-3.44.6>/flutter analyze` | PASS | Ran on the final tree at beffdbc and before the commit: "No issues found!". |
+| T5 | `<fvm-3.44.6>/flutter test --coverage --file-reporter "json:<tours-v2>/lanes/ghar-app/ghar-app-t5.json"` | PASS | Ran at 9d00bc7 on a clean tree. Exit 0, "All tests passed!". The JSON ends with a done event (success true). Plan summary script: passed=3850 failed=0 skipped=0 in 247 suites, no FAIL line. Baseline: 3794/0/0 in 243 suites. No pre-existing failures and no new failures. beffdbc changes docs only, and no test, tool or workflow reads those docs (grep checked). |
+| T5 | `python3 sum(LH)/sum(LF) over coverage/lcov.info (rule in .github/workflows/lint.yaml)` | PASS | 18065 / 19456 = 92.85 % line coverage. CI gate 85 %. coverage/ is gitignored and not committed. |
+| T5 | `python3 -c "import csv; r=list(csv.reader(open('docs/feature_tracker.csv', newline=''))); print(len(r), {len(x) for x in r}, r[-1][0], r[-1][6])"` | PASS | Printed "104 {10} PD-008 automated_verified". Also wc -l = 104, and the last line equals the plan line byte for byte. |
+| T5 | `git status --short -- test/visual/failures/ (after the full run)` | PASS | Printed nothing. No tracked PNG was rewritten and no untracked PNG was added. Nothing restored. |
+| T5 | `git status --short (after the commit)` | PASS | Printed nothing. No lane change is left. |
+| Fix | `<fvm-3.44.6>/flutter analyze (from 360-ghar-app, HEAD 468dcb0)` | PASS | No issues found! (ran in 3.5s) |
+| Fix | `<fvm-3.44.6>/flutter test --file-reporter json:<tours-v2>/lanes/ghar-app/ghar-app-fixer-full.json (full suite)` | PASS | Exit 0, 'All tests passed!'. JSON summary: passed=3856 failed=0 skipped=0 in 247 suites, with no FAIL line. This matches the F1-fix record in the plan (3856 passed, 247 suites). The baseline at 0a2df3f was 3794 passed and 0 failed in 243 suites. Log: .../tours-v2/lanes/ghar-app/ghar-app-fixer-full.log |
+| Fix | `git status --short -- test/visual/failures/ (after the full run)` | PASS | Printed nothing. No tracked PNG was rewritten and no untracked PNG appeared. |
+| Fix | `git status --short (360-ghar-app, end of task)` | PASS | Printed nothing. The lane is clean. |
+| Fix | `git grep -n -i 'iframe shell\|same path as Kuula' -- docs AGENTS.md lib test docs/feature_tracker.csv` | PASS | No stale wording found. Every hit says that Kuula uses the iframe shell and that tours.360ghar.com loads top-level (usesIframeShell). The PD-008 row in the CSV is still identical to the plan line. |
+
+**NOT-RUN:**
+
+- T1 (seed): A real tours.360ghar.com tour plays in a native WKWebView or Android WebView (iframe shell, gyroscope, network). Reason: this lane runs no iOS or Android builds, and the widget tests use the fake WebView platform.
+- T2 (seed): GitHub workflows (build.yml, release-ios.yml, maestro-e2e.yml) with the two new keys: not run (no push). Only static checks ran.
+- T2 (seed): Netlify web build with the two new keys: not run (no deploy). Only bash -n and the payload checks ran.
+- T2 (seed): Full flutter test suite: not part of the T2 gates (T4 and T5 run it).
+- T3 (seed): Universal link into the 360 Tours app on a real device. Reason: the tours app is not in the stores, and there are no device builds in this lane.
+- T3 (seed): Store buttons against real store pages. Reason: the store URLs stay empty until the 360 Tours app is released (WS7).
+- T3 (seed): CreateTourCard in a web build (kIsWeb true). Reason: VM tests always have kIsWeb false. Only the T2 pure tests of storeLinksFor cover the web branch.
+- T4: The universal link https://api.360ghar.com/tours/create/{id} opens the 360 Tours app on a real device. Reason: the tours app is not released, its bundle ID is not decided, the association files are not served, and this lane makes no device builds.
+- T4: The full-suite coverage run (flutter test --coverage). Reason: it is a T5 gate, not a T4 gate.
+- T5: The universal link opens the installed 360 Tours app on a real iPhone or Android phone. Reason: the tours app is not released, its bundle ID is not decided, the association files are not served, and this lane runs no device builds.
+- T5: The backend fallback page at https://api.360ghar.com/tours/create/{id}. Reason: it is backend lane work and is not deployed.
+- T5: A real tours.360ghar.com tour plays in a native WKWebView or Android WebView. Reason: this lane runs no iOS or Android builds; widget tests use the fake WebView platform.
+- T5: Store buttons against real store pages. Reason: the store URLs stay empty until the 360 Tours app is released (WS7).
+- T5: The GitHub Actions workflows and the Netlify build with TOURS_APP_STORE_URL and TOURS_PLAY_STORE_URL. Reason: no push and no deploy; only the T2 static checks ran.
+- Fix: Pause that stops hotspot audio and video for a real tours.360ghar.com tour in a native WKWebView or Android WebView, on a hidden tab and in the background. Reason: this lane makes no iOS or Android builds. The fake WebView platform in the widget tests has no DOM, so the tests prove the load path and that the pause script goes to the top-level document. They do not prove that the media stops.
+- Fix: Real tours.360ghar.com top-level playback in a native WebView (gyroscope, network). Reason: no device builds in this lane.
+
+### Lane: web-ui (360ghar-web-ui)
+
+- **Plan:** `360ghar-web-ui/docs/plans/2026-12-16-tours-v2-create-tour-link.md`
+- **Commit range:** `f90475d..8eb5519` (13 commits, 2026-12-16).
+- **Commits after the recorded gates:** `54b6d1d` (2026-12-21, `chore(api): sync the backend OpenAPI after tours v2 P0`). This log has no check result for it.
+- **Seed tasks** (done before the continuation run, from `p0_seed.json`): T1, T2, T3, T4, T5.
+  - T1: `70de1b5` feat(property): add the tour frame contract and headers module
+  - T2: `d9945a5` feat(property): render tours.360ghar.com embeds with the tours frame contract
+  - T3: `1946a38` feat(tours-app): add the Create 360 tour link and store env config
+  - T4: `2bb2427` feat(tours-app): add the Create 360 tour call to action
+  - T5: `e3550a2` feat(account): link owners to Create 360 tour
+- **Run tasks** (this run): T6, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 (seed) | `pnpm lint` | PASS | exit 0, no problems |
+| T1 (seed) | `pnpm typecheck` | PASS | astro check 0 errors (884 files) and tsc --noEmit exit 0 |
+| T1 (seed) | `pnpm test` | PASS | 172 files, 1235 passed, 1 skipped. The 2 new files have 78 tests. |
+| T2 (seed) | `pnpm lint (360ghar-web-ui)` | PASS | exit 0, no problems |
+| T2 (seed) | `pnpm typecheck (360ghar-web-ui)` | PASS | exit 0; astro check 0 errors, 0 warnings (884 files); tsc clean |
+| T2 (seed) | `pnpm test (360ghar-web-ui)` | PASS | 172 files, 1240 passed, 1 skipped. The 5 new scan tests failed before the code change and pass after it. |
+| T2 (seed) | `pnpm exec playwright test tests/e2e/property.spec.ts` | NOT-RUN | Needs live listing 182 through API_ORIGIN (production in .env). The brief forbids live API calls. |
+| T3 (seed) | `pnpm lint` | PASS | eslint exit 0, no problems printed. |
+| T3 (seed) | `pnpm typecheck` | PASS | astro check: 886 files, 0 errors, 0 warnings, 5 hints (hints in files not touched, e.g. tests/e2e/chat-parity.spec.ts); tsc --noEmit exit 0. |
+| T3 (seed) | `pnpm test` | PASS | 173 files passed; 1262 passed, 1 skipped. 22 new tests in src/features/tours-app/links.test.ts. |
+| T4 (seed) | `pnpm lint` | PASS | eslint . exit 0, 0 problems |
+| T4 (seed) | `pnpm typecheck` | PASS | astro check + tsc: 889 files, 0 errors, 0 warnings, 5 hints (all 5 hints were there before this task) |
+| T4 (seed) | `pnpm test` | PASS | 174 files, 1279 passed, 1 skipped. clientImports.test.ts green. src/features/tours-app: 39 tests (22 T3 + 17 new) |
+| T5 (seed) | `pnpm lint` | PASS | exit 0, 0 problems |
+| T5 (seed) | `pnpm typecheck` | PASS | exit 0; astro check 889 files, 0 errors, 0 warnings, 5 hints; tsc --noEmit exit 0 |
+| T5 (seed) | `pnpm test` | PASS | 174 files passed; 1279 passed, 1 skipped |
+| T5 (seed) | `API_ORIGIN=http://127.0.0.1:9 PUBLIC_GOOGLE_MAPS_API_KEY= pnpm dev; curl .../dev-api/api/v1/properties?limit=1` | PASS | Printed 502, not 200. Server bound 127.0.0.1:4321. .env has PUBLIC_API_BASE=/dev-api. No PUBLIC_TOURS_* vars set. |
+| T5 (seed) | `pnpm exec playwright test tests/e2e/account.spec.ts tests/e2e/post-property.spec.ts --project=desktop --project=phone -g "listings show status\|an empty account\|posts the payload"` | PASS | Red before the change: 6 failed, each at a new assertion. Green after the change: 6 passed. A temporary Maps route counter in 'posts the payload' counted 0 maps.googleapis.com requests. The counter was removed before the commit, and the committed file was not run again. |
+| T5 (seed) | `pnpm exec playwright test ... -g "the overview shows\|edit mode: loads\|listings show status\|an empty account\|posts the payload"` | PASS | 10 passed (desktop and phone), including the 2 D20 guard assertions. Same safe env. Maps counter only in 'posts the payload' (0 requests). |
+| T5 (seed) | `pnpm build` | NOT-RUN | Not a T5 gate. It is the T6 full lane gate. |
+| T6 | `pnpm lint` | PASS | Exit 0, 0 problems. Ran on e3550a2, then again on the final tree after the docs edits. |
+| T6 | `pnpm typecheck` | PASS | astro check: 889 files, 0 errors, 0 warnings, 5 hints. The hints are in AppDownload.tsx, cap.ts, share.ts and chat-parity.spec.ts, none of them lane files. tsc exit 0. Ran before and after the docs edits. |
+| T6 | `pnpm test` | PASS | 174 files, 1279 passed, 1 skipped. Ran before and after the docs edits. The 4 lane test files hold 122 tests, and all pass. |
+| T6 | `API_ORIGIN=http://127.0.0.1:9 pnpm build` | PASS | Exit 0. It ran once on e3550a2 with no dev server running, before the docs-only commits. The /virtual-tour page script bundle calls applyTourFrame. The CreateTour chunk inlines PUBLIC_TOURS_* as undefined, so no badges show. LIVE CALL: the build prerenders /faq, which sends GET /api/v1/faqs/public to https://api.360ghar.com. The .env value is inlined and the shell override does not change it. The call is read-only, with no writes. /faq has 14 questions (773 ms). |
+| T6 | `API_ORIGIN=http://127.0.0.1:9 PUBLIC_GOOGLE_MAPS_API_KEY= pnpm dev; curl /dev-api/api/v1/properties?limit=1; pnpm exec playwright test tests/e2e/account.spec.ts tests/e2e/post-property.spec.ts --project=desktop --project=phone -g "the overview shows\|edit mode: loads\|listings show status\|an empty account\|posts the payload"` | PASS | The proxy check printed 502. 10 passed (desktop and phone) on the committed T5 spec files. The dev server was then stopped with astro dev stop, and port 4321 is free. |
+| Fix | `pnpm lint (360ghar-web-ui, HEAD 8eb5519)` | PASS | eslint . exit 0, no problems |
+| Fix | `pnpm typecheck` | PASS | exit 0. astro check: 889 files, 0 errors, 0 warnings, 5 hints (the same 5 hints as before the lane). tsc clean. |
+| Fix | `pnpm test` | PASS | 174 test files passed. 1307 passed, 1 skipped. Same counts as the earlier fix run. |
+| Fix | `pnpm build` | PASS | exit 0, no dev server running. git status --short was empty after the build. |
+| Fix | `API_ORIGIN=http://127.0.0.1:9 PUBLIC_GOOGLE_MAPS_API_KEY= pnpm dev; curl http://localhost:4321/dev-api/api/v1/properties?limit=1` | PASS | The proxy check printed 502, so no live API was reachable. Afterwards the dev server was stopped with pnpm exec astro dev stop, and port 4321 was free. |
+| Fix | `pnpm exec playwright test tests/e2e/account.spec.ts tests/e2e/post-property.spec.ts --project=desktop --project=phone -g "the overview shows\|an empty account\|listings show status\|tour rule of the property pages\|posts the payload\|edit mode"` | PASS | 14 passed (desktop and phone). This includes the two F2/F3 tests: 'account: listings use the tour rule of the property pages for Create 360 tour' and 'edit mode: a listing with a linked 360 tour gets no Create 360 tour link'. |
+| Fix | `pnpm exec playwright test tests/e2e/property.spec.ts` | NOT-RUN | The pages load live listing 182 on the server through API_ORIGIN (production in .env). The brief forbids live API calls. |
+
+**NOT-RUN:**
+
+- T1 (seed): pnpm build: this is a T6 full-lane gate. The task gates do not include it.
+- T2 (seed): tests/e2e/property.spec.ts (whole file: the new tours embed test and the two edited Kuula tests): the pages load listing 182 on the server through API_ORIGIN. API_ORIGIN is production in .env, no local backend serves that listing, and the brief forbids live calls. Lint, typecheck and the T1 applyTourFrame/TourFrame unit tests cover the logic.
+- T3 (seed): Plan NOT-RUN item 7: real store URLs. The 360 Tours store pages do not exist yet (WS7). Unit tests cover set, unset and invalid values.
+- T3 (seed): Plan NOT-RUN item 5: the universal link https://api.360ghar.com/tours/create/{id} opens the 360 Tours app. Needs the backend registry entry (backend lane), a deploy and a device.
+- T3 (seed): pnpm build: not a T3 gate; T6 runs it. No file imports links.ts yet, so no build has bundled the two import.meta.env reads.
+- T4 (seed): Real store URLs: the store pages do not exist yet (plan NOT-RUN item 7). Unit tests cover set and unset links.
+- T4 (seed): Screenshots and any browser render of the CTA at 360/768/1440 px (plan NOT-RUN item 8). Nobody checked the badge focus ring or hover in a browser.
+- T4 (seed): pnpm build: it is the end-of-lane gate (T6).
+- T5 (seed): Plan item 5: the universal link https://api.360ghar.com/tours/create/{id} opens the 360 Tours app. Needs the backend registry entry, a deploy and a device.
+- T5 (seed): Plan item 6: the backend fallback page at /tours/create/* when the app is not installed. Backend lane, needs the live host.
+- T5 (seed): Plan item 7: real store URLs. The store pages do not exist yet (WS7). The badges did not render in the e2e run, because the env vars are unset.
+- T5 (seed): Plan item 8: screenshots at 360, 768 and 1440 px checked by eye. This lane has no visual review step.
+- T5 (seed): The committed spec files were not run again after the removal of the temporary Maps counter. Only the counter lines changed. Lint and typecheck passed after the removal.
+- T6: tests/e2e/property.spec.ts (tours embed test and Kuula no-sandbox checks): pages load listing 182 server-side through API_ORIGIN (production in .env); live API calls in tests are forbidden. Unit tests of applyTourFrame/TourFrame and source scans cover the logic.
+- T6: Deployed tours Worker lets 360ghar.com frame https://tours.360ghar.com/embed/{tourId}: needs the live host.
+- T6: Published tour linked to a test property shows on 360ghar.com end to end: needs the backend fill rule (R28) and a deploy.
+- T6: Gyroscope on a real phone and WebXR on a Quest inside the frame: needs devices.
+- T6: Universal link https://api.360ghar.com/tours/create/{id} opens the 360 Tours app and association files cover it: needs the backend registry entry (R28; not in registry.py on 2026-12-16), a deploy and a device.
+- T6: Backend fallback page at /tours/create/* when the app is not installed: backend lane, live host.
+- T6: Real store URLs and a browser render of the store badges: store pages do not exist yet (WS7). Unit tests cover set, unset and invalid values.
+- T6: Screenshots at 360, 768 and 1440 px checked by eye: no visual review step in this lane run.
+- T6: pnpm build on the final tree d4b2303/bca8def: not rerun, because those commits change docs only and a rerun would call the production FAQ endpoint again.
+- Fix: tests/e2e/property.spec.ts (the tours embed test and the Kuula checks that now expect OTHER_TOUR_SANDBOX): it needs live listing 182 through API_ORIGIN (production), and the brief forbids live calls. The unit tests for tourFrameAttrs, applyTourFrame and TourFrame cover the logic.
+- Fix: A real Kuula tour (listing 75) under OTHER_TOUR_SANDBOX, including gyroscope and VR orientation lock on a phone: this needs the live host and devices.
+- Fix: The plan's NOT-RUN items 1 to 8 are unchanged: tours Worker framing, end-to-end publish to the site, devices, the universal link, the backend fallback page, real store URLs, and screenshots.
+
+### Lane: admin (360ghar-admin-dashboard)
+
+- **Plan:** `360ghar-admin-dashboard/docs/plans/2026-12-16-tours-v2-admin.md`
+- **Commit range:** `ec69c6c..54ff5df` (23 commits, 2026-12-16 to 2026-12-21).
+- The range includes `1b84ffa` (`build(admin): remove config and chunk warnings`), an owner commit from a separate session.
+- The fix-pass gates ran at `4b39daa`. `54ff5df` is the docs commit that records them.
+- **Commits after the recorded gates:** None.
+- **Run tasks** (this run): T1, T2, T3, T4, T5, T6, T7, then the review-fix pass.
+
+| Task | Command | Result | Detail |
+|---|---|---|---|
+| T1 | `npm run api:sync && npm run api:types` | PASS | openapi/openapi.json is byte-identical to 360ghar-backend/docs/openapi.json (ce183a2, clean). schema.gen.ts has "/api/v1/admin/tours/jobs" (line 4765) and AdminAIJob (line 7234). |
+| T1 | `npm run typecheck` | PASS | Before the fix: 2 errors (NOTIFICATION_TYPE_LABELS and TYPE_CATEGORY in src/hooks/useNotifications.ts). After: 0. |
+| T1 | `npm run typecheck:tests` | PASS |  |
+| T1 | `npm run lint` | PASS |  |
+| T1 | `npm test` | PASS | 495 tests in 100 files (equal to baseline; no test changed). |
+| T2 | `npm run typecheck` | PASS | Log: tours-v2/lanes/admin/t2_typecheck.log |
+| T2 | `npm run typecheck:tests` | PASS | Log: tours-v2/lanes/admin/t2_typecheck_tests.log |
+| T2 | `npm run lint` | PASS | 0 warnings. Log: tours-v2/lanes/admin/t2_lint.log |
+| T2 | `npm test` | PASS | 586 tests in 104 files (baseline 495 in 100). Log: tours-v2/lanes/admin/t2_test.log. With the invalidation tags removed, both refetch tests failed, so they detect a missing tag. |
+| T3 | `npm run typecheck` | PASS | HEAD 0db1794. Log: tours-v2/lanes/admin/t3_rerun_typecheck.log |
+| T3 | `npm run typecheck:tests` | PASS | HEAD 0db1794. Log: tours-v2/lanes/admin/t3_rerun_typecheck_tests.log |
+| T3 | `npm run lint` | PASS | HEAD 0db1794. Log: tours-v2/lanes/admin/t3_rerun_lint.log |
+| T3 | `npm test` | PASS | HEAD 0db1794: 650 tests in 111 files pass (the plan's T3 count was 598 in 106). The 3 T3 test files in verbose mode: 20 of 20 pass. Logs: t3_rerun_test.log, t3_rerun_t3_files.log |
+| T4 | `npm run typecheck` | PASS | Ran at HEAD 0db1794, not at 3654e18. Log: tours-v2/lanes/admin/t4_recheck_typecheck.log |
+| T4 | `npm run typecheck:tests` | PASS | Ran at HEAD 0db1794. Log: tours-v2/lanes/admin/t4_recheck_typecheck_tests.log |
+| T4 | `npm run lint` | PASS | Ran at HEAD 0db1794 (eslint --max-warnings=0). Log: tours-v2/lanes/admin/t4_recheck_lint.log |
+| T4 | `npm test` | PASS | Ran at HEAD 0db1794 at load average 20: 650 tests in 111 files pass. TourCreditsPage.test.tsx and credits.test.ts alone: 19 tests in 2 files pass. Logs: tours-v2/lanes/admin/t4_recheck_test.log, t4_recheck_credits_tests.log |
+| T5 | `npx vitest run TourModerationPage.test.tsx constants.test.ts validations.test.ts` | PASS | 59 tests in 3 files. Log: tours-v2/lanes/admin/t5r_targeted.log |
+| T5 | `npm run typecheck` | PASS | HEAD 0db1794. Log: t5r_typecheck.log |
+| T5 | `npm run typecheck:tests` | PASS | Log: t5r_typecheck_tests.log |
+| T5 | `npm run lint` | PASS | 0 warnings (--max-warnings=0). Log: t5r_lint.log |
+| T5 | `npm test` | PASS | 650 tests in 111 files. Log: t5r_test.log |
+| T6 | `npm run typecheck` | PASS | exit 0 at 0db1794; log lanes/admin/t6v_typecheck.log |
+| T6 | `npm run typecheck:tests` | PASS | exit 0; log t6v_typecheck_tests.log |
+| T6 | `npm run lint` | PASS | 0 warnings (--max-warnings=0); log t6v_lint.log |
+| T6 | `npm test` | PASS | 650 tests in 111 files; navConfig.test.ts 5, TourCreditsPage.test.tsx 16, CountUpUpdate.test.tsx 1 also pass in a verbose run; logs t6v_test.log, t6v_t6_files.log |
+| T6 | `npx playwright test tests/browser/tours.spec.ts` | PASS | 7 passed (dark and light at 1280 and 390 px, link flow, motion-on, agent access denied); log t6v_tours_spec.log |
+| T6 | `npm run test:browser` | PASS | 35 passed (28 baseline + 7). Only known console messages: 'script tag' React error and 2 'fetchUserProfile failed: 403' lines from portal.spec.ts; log t6v_test_browser.log |
+| T7 | `npm run api:sync && npm run api:types` | PASS | HEAD 0db1794. Backend 360ghar-backend d7258b4; docs/openapi.json is unchanged since ce183a2. Log: tours-v2/lanes/admin/t7r_api_sync_types.log |
+| T7 | `git diff --exit-code -- openapi/openapi.json src/lib/api/schema.gen.ts` | PASS | Clean (t7r_api_diff.log prints CLEAN). No regenerate commit was necessary. |
+| T7 | `npm run typecheck` | PASS | t7r_typecheck.log |
+| T7 | `npm run typecheck:tests` | PASS | t7r_typecheck_tests.log |
+| T7 | `npm run lint` | PASS | eslint --max-warnings=0, 0 warnings. t7r_lint.log |
+| T7 | `npm test` | PASS | 650 tests in 111 files pass (baseline 495 in 100). t7r_test.log |
+| T7 | `npm run build` | PASS | t7r_build.log |
+| T7 | `npx playwright test tests/browser/tours.spec.ts` | PASS | 7 pass. The log has only the known 'Encountered a script tag' React console error. t7r_tours_spec.log |
+| T7 | `npm run test:browser` | PASS | 35 pass (baseline 28 + 7). The log has only the known script-tag error and 2 '[auth] fetchUserProfile failed: 403' lines from portal.spec.ts. t7r_test_browser.log; order and times in t7r_summary.log |
+| Fix | `npm run api:sync && npm run api:types` | PASS | At HEAD 4b39daa. git diff --stat on openapi/openapi.json and src/lib/api/schema.gen.ts is clean. Backend 360ghar-backend HEAD is d7258b4, and its docs/openapi.json is unchanged since ce183a2. |
+| Fix | `npm run typecheck` | PASS | At HEAD 4b39daa. |
+| Fix | `npm run lint` | PASS | At HEAD 4b39daa, 0 warnings (--max-warnings=0). |
+| Fix | `npm test` | PASS | At HEAD 4b39daa: 683 tests in 111 files. Before these fixes: 650 tests. |
+| Fix | `npm run build` | PASS | At HEAD 4b39daa. |
+| Fix | `npm run typecheck:tests (extra; pre-commit hook check, D12)` | PASS | At HEAD 4b39daa. |
+| Fix | `npx playwright test tests/browser/tours.spec.ts (extra)` | PASS | At HEAD 4b39daa: 7 tests. The spec now also checks that the by-id form shows on the moderation page. |
+| Fix | `npm run test:browser (extra)` | PASS | At HEAD 4b39daa: 35 tests. Only the known console messages were logged: the React script-tag error, the THREE.Clock warning and the portal.spec fetchUserProfile 403 lines. |
+
+**NOT-RUN:**
+
+- T1: npm run build: end-of-lane gate (T7)
+- T1: npm run test:browser: end-of-lane gate (T7)
+- T2: npm run build and the browser spec: these are end-of-lane gates (T6, T7).
+- T2: Calls to a live backend: hosted calls are not allowed. The tests use a stubbed fetch.
+- T3: Live check of the jobs page against a running backend admin API. Not run because the unit tests mock the RTK Query hooks and no backend runs for this lane.
+- T3: Route and browser check of /tours/jobs. Not run because T6 owns it (tests/browser/tours.spec.ts).
+- T4: npm run api:sync && npm run api:types: these are end-of-lane fullGates, not T4 gates. api:sync can change generated files.
+- T4: npm run build: this is an end-of-lane fullGate, not a T4 gate.
+- T4: Live check against a real backend with an admin account: no live backend in this task.
+- T5: npm run build, npm run api:sync && npm run api:types, and the Playwright specs: these are end-of-lane gates (fullGates), not T5 gates. They were not run again in this task.
+- T5: Moderation pages against a live backend with a real admin account: no local backend with admin data in this lane, and hosted calls are not allowed.
+- T5: Preview of a flagged or rejected tour: the backend has no admin read path (gap G3).
+- T6: Pages against a live backend with a real admin account: no local backend with admin data and Supabase auth in this lane; hosted calls are not allowed.
+- T6: Review of the screenshots by a person: artifacts/screenshots/tours-*.png are written (git-ignored), but no person has looked at them.
+- T7: Pages against a live backend with a real admin account: there is no local backend with admin data and Supabase auth, and hosted calls are not allowed. Request-shape tests and the mocked browser spec cover the pages.
+- T7: Visual review of the dark and light theme screenshots by a person (artifacts/screenshots/tours-*.png, git-ignored).
+- T7: Preview of a flagged or rejected tour: the backend has no admin read path (G3). The card shows a disabled control with the reason.
+- T7: Real GPU seconds and GPU cost values: GPU jobs fail with not_implemented in P0. The tests use fixture numbers and null.
+- T7: Full credit ledger history: there is no list endpoint (G1).
+- T7: GitHub CI run: this build has no push.
+- Fix: The pages and the new by-id moderation form against a live backend with a real admin account. Reason: this lane has no local backend with admin data and Supabase auth, and hosted calls are not allowed. Covered by mocked unit tests and the mocked Playwright spec.
+- Fix: The 500 on GET /admin/tours/jobs?user_id=9876543210. Reason: this lane did not run a backend. The reviewer reproduced the DataError with a SQLAlchemy probe. This lane confirmed the cause from source: ai_jobs.user_id and tour_entitlements.user_id are INTEGER.
+- Fix: Review of the screenshots in artifacts/screenshots/ by a person. I looked at the moderation screenshots at 1280 px and 390 px (dark): no overflow, and the form stacks on mobile. A person must still approve the design.
+- Fix: GitHub CI. Reason: no push in this build.
+
+### Tours v2 P0: orchestrator reruns (2026-12-18 to 2026-12-21)
+
+The orchestrator ran these checks itself after the lanes finished. They are newer than the lane tables above. Where a lane table shows FAIL for `flutter build apk --debug`, this table supersedes it: `eb2f129` fixed TD-026.
+
+| Repo | At commit | Command | Result | Detail |
+|---|---|---|---|---|
+| 360ghar-backend | `d7258b4` | `backend_gates.sh lint` | PASS | ruff: all checks passed |
+| 360ghar-backend | `d7258b4` | `backend_gates.sh types` (fresh mypy cache) | FAIL (pre-existing) | 13 errors in 7 files: redis.py 5, jwt_verification.py 1, openapi.py 1, mcp/apps_sdk.py 2, mcp/auth_provider.py 2, tour_ai/panorama.py 1, tour_ai/stitch.py 1. Same list as the P0 baseline (S2 in the WS0 plan). P0 adds no mypy error. |
+| 360ghar-backend | `d7258b4` | `backend_gates.sh drift` | PASS | models match the database (1 allowlisted difference, pre-existing) |
+| 360ghar-backend | `d7258b4` | `backend_gates.sh tests` (full suite, `test_db_review`) | PASS | 5928 passed, 10 skipped (baseline at `21079e5`: 5395 passed, 2 skipped) |
+| 360ghar-backend | `d7258b4` | `TOURS_S3_TEST_ENDPOINT=http://127.0.0.1:59000 … tests tests/integration/r2 -m integration` | PASS | 8 passed against local moto. These are 8 of the 10 skips in the full run. |
+| 360ghar-backend | `d7258b4` | `workers/gpu`: `uv run --frozen python -m pytest` | PASS | 64 passed |
+| 360ghar-backend | `d7258b4` | `generate_openapi.py` then `git diff --exit-code docs/openapi.json` | PASS | no diff |
+| 360ghar-backend | `d7258b4` | `validate_docs_contracts.py` | PASS | |
+| 360-tours `mobile/` | `eb2f129` | `flutter build apk --debug` | PASS | TD-026 fixed: `compileSdk = maxOf(flutter.compileSdkVersion, 37)`; targetSdk not changed |
+| 360-tours `mobile/` | `eb2f129` | `flutter analyze`; `flutter test` | PASS | no issues; 798 passed, 3 skipped (PERF-only) |
+| 360-tours `mobile/` | `eb2f129` | `pano_capture`: `flutter analyze`; `flutter test` | PASS | no issues; 8 passed |
+| 360-tours `mobile/` | `eb2f129` | `check_docs_harness.sh`; `check_architecture.dart` | PASS | pre-existing soft-limit warnings only |
+| 360-tours `mobile/` | `eb2f129` | `flutter build ios --simulator --debug`; `flutter build ios --debug --no-codesign` | PASS | |
+| 360-tours `web/` | `99107d8` | `npm run api:sync && npm run api:types`, then `type-check`, `lint`, `test:run`, `build` | PASS | 821 tests. The sync added 10 AI job types; `JOB_TYPE_LABELS` in `AIJobStatus.tsx` now names them. |
+| 360-vr | `f85604d` | `api:sync && api:types`, then `type-check`, `npm test`, `build` | PASS | 112 tests |
+| 360ghar-web-ui | `54b6d1d` | `pnpm api:sync && pnpm api:types`, then `lint`, `typecheck`, `test`, `build` | PASS | 1307 passed, 1 skipped |
+| 360-ghar-app | `468dcb0` | `flutter analyze`; `flutter test` (fvm 3.44.6) | PASS | no issues; 3856 passed |
+| 360ghar-admin-dashboard | `54ff5df` | `typecheck`, `lint`, `test`, `build` | PASS | 683 tests in 111 files; OpenAPI copy equals the backend copy |
+
+Open item found in P0 and moved to P1 (backend): `GET /admin/tours/jobs?user_id=9876543210` returns 500 (DataError: `ai_jobs.user_id` and `tour_entitlements.user_id` are INTEGER). The admin form now limits the input; the backend must answer 422.

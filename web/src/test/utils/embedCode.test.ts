@@ -8,10 +8,10 @@ import {
   generateResponsiveCode,
   generateShareUrl,
   generateSocialShareLinks,
-  copyToClipboard,
   EMBED_IFRAME_REFERRER_POLICY,
   EMBED_IFRAME_SANDBOX,
 } from '@/utils/embedCode';
+import { copyToClipboard } from '@/utils/copyToClipboard';
 import type { EmbedOptions } from '@/utils/embedCode';
 
 // Mock the constants module so API_BASE_URL is predictable
@@ -29,8 +29,6 @@ describe('embedCode utilities', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ─── generateEmbedUrl ───────────────────────────────────────────────
 
   describe('generateEmbedUrl', () => {
     it('generates a basic embed URL with no options', () => {
@@ -88,8 +86,6 @@ describe('embedCode utilities', () => {
       expect(url).toBe(`${BASE_ORIGIN}/embed/tour-xyz-999`);
     });
   });
-
-  // ─── generateIframeCode ─────────────────────────────────────────────
 
   describe('generateIframeCode', () => {
     it('generates an iframe with default options', () => {
@@ -158,8 +154,6 @@ describe('embedCode utilities', () => {
       expect(code).toContain(`referrerpolicy="${EMBED_IFRAME_REFERRER_POLICY}"`);
     });
   });
-
-  // ─── generateJsCode ────────────────────────────────────────────────
 
   describe('generateJsCode', () => {
     it('generates JS embed code with default options', () => {
@@ -237,8 +231,6 @@ describe('embedCode utilities', () => {
     });
   });
 
-  // ─── generateResponsiveCode ─────────────────────────────────────────
-
   describe('generateResponsiveCode', () => {
     it('generates a responsive wrapper div with iframe', () => {
       const code = generateResponsiveCode(TEST_TOUR_ID);
@@ -273,8 +265,6 @@ describe('embedCode utilities', () => {
       expect(code).toContain(`referrerpolicy="${EMBED_IFRAME_REFERRER_POLICY}"`);
     });
   });
-
-  // ─── generateShareUrl ──────────────────────────────────────────────
 
   describe('generateShareUrl', () => {
     it('generates a share URL that routes through the backend', () => {
@@ -313,8 +303,6 @@ describe('embedCode utilities', () => {
       expect(redirect).not.toContain('/embed/');
     });
   });
-
-  // ─── generateSocialShareLinks ──────────────────────────────────────
 
   describe('generateSocialShareLinks', () => {
     const TITLE = 'My Amazing Tour';
@@ -379,14 +367,11 @@ describe('embedCode utilities', () => {
     });
   });
 
-  // ─── copyToClipboard ───────────────────────────────────────────────
-
   describe('copyToClipboard', () => {
     let originalIsSecureContext: boolean;
 
     beforeEach(() => {
       originalIsSecureContext = window.isSecureContext;
-      // Make isSecureContext true so the clipboard API path is taken
       Object.defineProperty(window, 'isSecureContext', {
         value: true,
         writable: true,
@@ -413,14 +398,14 @@ describe('embedCode utilities', () => {
     it('returns false when clipboard API throws', async () => {
       vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('fail'));
 
+      const before = document.querySelectorAll('textarea').length;
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const result = await copyToClipboard('hello');
       expect(result).toBe(false);
       consoleSpy.mockRestore();
+      expect(document.querySelectorAll('textarea')).toHaveLength(before);
     });
   });
-
-  // ─── Edge cases ────────────────────────────────────────────────────
 
   describe('edge cases', () => {
     it('handles empty tour ID', () => {

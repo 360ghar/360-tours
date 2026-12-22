@@ -3,10 +3,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../domain/capture_targets.dart';
-import '../../domain/frame_quality.dart';
 import '../../domain/orientation_engine.dart';
 import '../capture_controller.dart';
+import 'capture_error_text.dart';
 
 /// Camera overlay: the active target dot, dwell ring, center reticle,
 /// off-screen edge arrow and ghost dots for upcoming targets. Roll is not
@@ -118,49 +119,38 @@ class TargetOverlayPainter extends CustomPainter {
   bool shouldRepaint(TargetOverlayPainter oldDelegate) => true;
 }
 
-/// Human instruction for the current aim state. Reasons are phrased for a
-/// user ("Image unclear") — never raw thresholds.
-String instructionFor(CaptureState state) {
+/// Human instruction for the current aim state, in the app language.
+/// Reasons are phrased for a user ("Image unclear") — never raw thresholds.
+String instructionFor(AppLocalizations l, CaptureState state) {
   if (state.captureComplete && !state.done) {
     final missing = state.effectivePlan.missingTargets(
       state.capturedTargets.toSet(),
     );
-    final n = missing.length;
-    final angles = n == 1 ? '1 angle' : '$n angles';
-    return 'Capture incomplete. $angles need to be retaken.';
+    return l.captureInstructionIncomplete(missing.length);
   }
   if (state.needMoreShots) {
     final remaining = 4 - state.framePaths.length;
-    if (remaining <= 0) return 'A few more angles are needed';
-    return 'A few more angles are needed — keep rotating';
+    if (remaining <= 0) return l.captureInstructionMoreAngles;
+    return l.captureInstructionMoreAnglesRotate;
   }
-  if (state.phase == CapturePhase.shooting) return 'Hold still…';
+  if (state.phase == CapturePhase.shooting) {
+    return l.captureInstructionHoldStill;
+  }
   final reason = state.rejectionReason;
-  if (reason != null) {
-    return switch (reason) {
-      FrameRejectionReason.tooBlurry =>
-        'Image unclear — hold the phone still and try again',
-      FrameRejectionReason.tooDark =>
-        'Too dark — turn on a light, then try again',
-      FrameRejectionReason.tooBright =>
-        'Too bright — point away from the window or light, then try again',
-      FrameRejectionReason.unstable => 'Hold steady and try again',
-      FrameRejectionReason.wrongOrientation => 'Follow the guide and try again',
-      FrameRejectionReason.duplicate =>
-        'That angle is already captured — follow the guide',
-    };
-  }
-  if (state.movementWarning) return 'Keep the phone in the same spot';
+  if (reason != null) return frameRejectionText(l, reason);
+  if (state.movementWarning) return l.captureInstructionKeepSpot;
   final d = projectionDelta(state);
   final dYaw = d.$1, dPitch = d.$2;
   if (dYaw.abs() < kAlignToleranceDeg && dPitch.abs() < kAlignToleranceDeg) {
-    return 'Hold…';
+    return l.captureInstructionHold;
   }
-  if (state.orientation.roll.abs() > 15) return 'Hold the phone upright';
+  if (state.orientation.roll.abs() > 15) return l.captureInstructionUpright;
   if (dYaw.abs() >= dPitch.abs()) {
-    return dYaw > 0 ? 'Turn right' : 'Turn left';
+    return dYaw > 0
+        ? l.captureInstructionTurnRight
+        : l.captureInstructionTurnLeft;
   }
-  return dPitch > 0 ? 'Tilt up' : 'Tilt down';
+  return dPitch > 0 ? l.captureInstructionTiltUp : l.captureInstructionTiltDown;
 }
 
 (double, double) projectionDelta(CaptureState state) {

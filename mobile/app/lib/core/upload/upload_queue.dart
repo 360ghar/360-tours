@@ -29,7 +29,6 @@ Duration _defaultPollInterval(int _) => UploadQueue.stitchPollInterval;
 /// offline period resumes mid-pipeline without duplicating tours or scenes.
 /// The bracketed steps run only when the on-device stitch was the naive
 /// fallback: the raw frames go up and the backend re-stitches them.
-/// ponytail: single-flight sequential queue — plenty for one-panorama jobs.
 class UploadQueue {
   UploadQueue(
     this._store,
@@ -130,16 +129,10 @@ class UploadQueue {
         .firstOrNull;
     if (existing != null && existing['step'] != 'done') {
       if (existing['step'] == 'failed') {
-        existing['step'] = resumeStep(existing);
-        existing['attempts'] = 0;
-        existing['lastError'] = null;
-        existing
-          ..remove('authHolds')
-          ..remove('nextRetryAt');
-        await _store.upsert(_collection, existing);
+        await _resumeJob(existing);
       }
       pump();
-      return; // already queued (or just reset from failed)
+      return;
     }
     final sceneId = asset.remoteSceneId ?? existing?['sceneId'] as String?;
     if (existing != null && sceneId != null) {
@@ -147,7 +140,7 @@ class UploadQueue {
       // failed). The tour and its main scene exist: reuse them. Never rewind
       // to presign, which uploaded the panorama and created a second scene.
       existing['sceneId'] = sceneId;
-      existing['step'] = _stepAfterDone(existing);
+      existing['step'] = _stepAfterDone(existing, asset);
       if (existing['step'] == 'uploadFrames') {
         existing['frameIndex'] = 0;
         existing['frameUrls'] = <String>[];
@@ -179,9 +172,7 @@ class UploadQueue {
       'sceneId': sceneId,
       // Remembered on the job: a retry flips the asset status, which used to
       // make the queue skip the cloud stitch.
-      'cloudStitch':
-          asset.status == AssetStatus.pendingCloudStitch &&
-          asset.framePaths.isNotEmpty,
+      'cloudStitch': _legacyCloudStitch(asset),
       'attempts': 0,
     });
     pump();
@@ -189,13 +180,24 @@ class UploadQueue {
 
   /// Where a finished job resumes on a retry. A job that needed the cloud
   /// stitch goes back to it: to `requestStitch` when every frame is already
-  /// uploaded, else to `uploadFrames`. Anything else only re-publishes.
-  String _stepAfterDone(Map<String, dynamic> done) {
+  /// uploaded, else to `uploadFrames`. Anything else only re-publishes. A
+  /// guided asset ([ScanAsset.captureLogDir]) always re-publishes, and its
+  /// job forgets the cloud stitch.
+  String _stepAfterDone(Map<String, dynamic> done, ScanAsset asset) {
+    if (asset.captureLogDir != null) done['cloudStitch'] = false;
     if (done['cloudStitch'] != true) return 'publish';
     final uploaded = (done['frameUrls'] as List?)?.length ?? 0;
     final missing = done['missingFrames'] as int? ?? 0;
     return uploaded >= 2 && missing == 0 ? 'requestStitch' : 'uploadFrames';
   }
+
+  /// The legacy cloud stitch (raw frames, no poses) runs for a naive device
+  /// stitch with frames. Never for a guided asset: its frames are
+  /// sensor-native and need their poses (`ws1-m1-1-capture-ux.md`).
+  static bool _legacyCloudStitch(ScanAsset asset) =>
+      asset.captureLogDir == null &&
+      asset.status == AssetStatus.pendingCloudStitch &&
+      asset.framePaths.isNotEmpty;
 
   /// Queue an additional room (scene) for an asset that already has a tour.
   /// Idempotent, like [enqueue]: a room whose scene already exists, or whose
@@ -219,16 +221,8 @@ class UploadQueue {
     }
 
     if (existing != null && existing['step'] != 'done') {
-      // In flight (or held): only a stalled job is reset, and it resumes from
-      // its last step rather than restarting the pipeline.
       if (existing['step'] == 'failed' || existing['step'] == 'waiting-auth') {
-        existing['step'] = resumeStep(existing);
-        existing['attempts'] = 0;
-        existing['lastError'] = null;
-        existing
-          ..remove('authHolds')
-          ..remove('nextRetryAt');
-        await _store.upsert(_collection, existing);
+        await _resumeJob(existing);
       }
       pump();
       return;
@@ -417,20 +411,15 @@ class UploadQueue {
                 job['nextPollAt'] = DateTime.now()
                     .add(delay)
                     .millisecondsSinceEpoch;
-                await _store.upsert(_collection, job);
-                Timer(delay, pump);
-                return _Step.errored;
+                return await _pollLater(job, delay);
               }
           }
         default:
           throw StateError('unknown spatial upload step: ${job['step']}');
       }
-      job['attempts'] = 0;
-      job.remove('nextRetryAt');
-      await _store.upsert(_collection, job);
-      return _Step.progressed;
+      return await _saveProgress(job);
     } catch (e) {
-      final gaveUp = await _failWithBackoff(
+      return _failWithBackoff(
         job,
         e,
         onGiveUp: () async {
@@ -440,7 +429,6 @@ class UploadQueue {
           await _store.upsert(_collection, job);
         },
       );
-      return gaveUp ? _Step.progressed : _Step.errored;
     }
   }
 
@@ -493,74 +481,66 @@ class UploadQueue {
     }
   }
 
-  /// Shared failure handler for both pipelines. [failureAction] decides:
-  ///
-  /// - expired session: park the job, burn no attempt;
-  /// - a 4xx other than 408 and 429: fail now, a retry cannot change the answer;
-  /// - Cloudinary rejected the signature: sign again, then retry;
-  /// - anything else: bump attempts and retry with exponential backoff (the
-  ///   server's `Retry-After` is honoured), or fail after [_maxAttempts].
-  ///
-  /// A failed job runs [onGiveUp]. Returns true when the job gave up or was
-  /// parked (the caller moves on) and false when a retry was queued.
-  Future<bool> _failWithBackoff(
+  Future<_Step> _failWithBackoff(
     Map<String, dynamic> job,
     Object e, {
-    Future<void> Function()? onGiveUp,
+    required Future<void> Function() onGiveUp,
   }) async {
     final action = failureAction(e);
+    var waitForAuth = false;
     if (action == FailureAction.holdForAuth) {
       final holds = (job['authHolds'] as int? ?? 0) + 1;
       job['authHolds'] = holds;
-      job['lastStep'] = job['step'];
       job['lastError'] = 'Session expired — please sign in again';
-      job.remove('nextRetryAt');
-      // Bounded: a session that never comes back must still reach a terminal
-      // state so the asset/room surfaces as failed with retry + delete.
-      job['step'] = holds >= _maxAuthHolds ? 'failed' : 'waiting-auth';
-      await _store.upsert(_collection, job);
-      if (job['step'] == 'failed') await onGiveUp?.call();
-      return true; // move on to other jobs
+      waitForAuth = holds < _maxAuthHolds;
+    } else {
+      job['lastError'] = describeError(e);
+      if (action == FailureAction.retryFromPresign) {
+        job['step'] = 'presign';
+        job.remove('presigned');
+        job.remove('presignedAt');
+      }
+      if (action != FailureAction.fail) {
+        final attempts = (job['attempts'] as int? ?? 0) + 1;
+        job['attempts'] = attempts;
+        if (attempts < _maxAttempts) {
+          return _retryLater(job, attempts, serverRetryAfter(e));
+        }
+      }
     }
-    job['lastError'] = describeError(e);
-    if (action == FailureAction.fail) {
-      job['lastStep'] = job['step'];
-      job['step'] = 'failed';
-      job.remove('nextRetryAt');
-      await _store.upsert(_collection, job);
-      await onGiveUp?.call();
-      return true;
-    }
-    if (action == FailureAction.retryFromPresign) {
-      job['step'] = 'presign';
-      job.remove('presigned');
-      job.remove('presignedAt');
-    }
-    final attempts = (job['attempts'] as int? ?? 0) + 1;
-    job['attempts'] = attempts;
-    if (attempts >= _maxAttempts) {
-      job['lastStep'] = job['step'];
-      job['step'] = 'failed';
-      job.remove(
-        'nextRetryAt',
-      ); // terminal: no countdown, the Retry action shows
-      await _store.upsert(_collection, job);
-      await onGiveUp?.call();
-      return true; // move on to other jobs
-    }
-    // Exponential backoff capped at 5 minutes, then re-pump. Persist when
-    // the next retry fires so the UI can show a live countdown (focus c).
-    var delay = Duration(seconds: min(300, pow(2, attempts).toInt() * 5));
-    final serverWait = serverRetryAfter(e);
+
+    job['lastStep'] = job['step'];
+    job['step'] = waitForAuth ? 'waiting-auth' : 'failed';
+    job.remove('nextRetryAt');
+    await _store.upsert(_collection, job);
+    if (!waitForAuth) await onGiveUp();
+    return _Step.progressed;
+  }
+
+  Future<_Step> _retryLater(
+    Map<String, dynamic> job,
+    int attempts,
+    Duration? serverWait,
+  ) async {
+    var delay = const Duration(seconds: 5) * pow(2, attempts);
     if (serverWait != null && serverWait > delay) delay = serverWait;
     if (delay > _maxDelay) delay = _maxDelay;
     job['nextRetryAt'] = DateTime.now().add(delay).millisecondsSinceEpoch;
     await _store.upsert(_collection, job);
     Timer(delay, pump);
-    return false;
+    return _Step.errored;
   }
 
-  /// Manual retry for a failed job.
+  Future<void> _resumeJob(Map<String, dynamic> job) async {
+    job['step'] = resumeStep(job);
+    job['attempts'] = 0;
+    job['lastError'] = null;
+    job
+      ..remove('authHolds')
+      ..remove('nextRetryAt');
+    await _store.upsert(_collection, job);
+  }
+
   Future<void> retry(String assetId) async {
     final jobs = await _store.readAll(_collection);
     final failed = jobs
@@ -572,13 +552,7 @@ class UploadQueue {
         .map(Map<String, dynamic>.from)
         .toList();
     for (final fresh in failed) {
-      fresh['step'] = resumeStep(fresh);
-      fresh['attempts'] = 0;
-      fresh['lastError'] = null;
-      fresh
-        ..remove('authHolds')
-        ..remove('nextRetryAt');
-      await _store.upsert(_collection, fresh);
+      await _resumeJob(fresh);
     }
     pump();
   }
