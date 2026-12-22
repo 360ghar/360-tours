@@ -8,22 +8,30 @@ Previous plan: `ws1-m1-1-capture-ux.md` (guided iOS capture and on-device previe
 Contract (do not change): `../../../../docs/capture-log-v1.md` (golden byte parity with the backend).
 Backend contract of this phase: `360ghar-backend/docs/openapi.json` and `360ghar-backend/docs/tours-v2.md` (the truth files, written by the backend lane). The backend plan is `360ghar-backend/docs/superpowers/plans/2026-12-17-tours-v2-p1-stitch-upload-assembly.md`. "Wire contract" in Interfaces is a summary; when it and the OpenAPI document differ, the OpenAPI document wins and the task records the difference in Surprises.
 
-Scope: `360-tours/mobile/**` only. Never `web/`, never the root `docs/` of 360-tours (the end-of-phase docs step writes those; see "Docs notes for the root docs step").
+Scope includes `360-tours/mobile/**` and the Flutter pin in `.github/workflows/harness.yml`. Never `web/`, never the root `docs/` of 360-tours (the end-of-phase docs step writes those; see "Docs notes for the root docs step").
 
 ## Purpose / Big Picture
 
 After this change:
 
 - **Android guided capture (M1.5).** An Android phone with an ultra-wide lens (CameraX zoom ratio < 1) and a game rotation vector sensor gets the guided capture of `ws1-m1-1`: native preview, target dots, coverage sphere, auto-shutter, AE/AWB lock with 50 Hz antibanding, full 4:3 stills, runtime K, and the on-device preview stitch. Only Quick (mode B) runs on Android. The mode picker shows only the modes that can run. Other Android phones keep the current capture screen.
-- **Cloud stitch upload (M1.4).** After the on-device preview is published (the instant result, as today), the upload queue creates a backend capture session on the same tour, uploads each full-resolution frame to R2 with its pose, K and exposure, completes the session with `replace` = the preview scene, and follows the `pano_stitch_v3` → `pano_preprocess` job chain. When the chain ends, the scene has the refined image and the asset card says so, with a "View" action. A failure keeps the preview and offers "Retry refinement". Every step survives a process kill.
+- **Cloud stitch upload (M1.4).** Show the local preview at once. Upload frames to a private capture session. Follow stitch and privacy processing to the resulting scene. Offer a retry after failure. Persist each step.
 - **Map anchor (WS5b-1).** At capture start, once, the app reads GPS and the compass heading (outside the AR session). It sends them as the session `location` (new tours) and as `compass_heading_deg` on the frame of target 0. A denied permission never blocks capture.
 - **360 photo upload (WS2).** "Upload 360 photos" picks photos from the gallery or Files, checks 2:1 and GPano XMP on the phone, explains rejects (Insta360 `.insp`/`.insv`: "Export as 360 photo from the Insta360 app first"), uploads accepted photos to R2 (single PUT or multipart), creates scenes, and starts the AI tour v2 assembly job. All new UI text is in English and Hindi.
 
 How to see it: `cd app && flutter test` runs domain, queue and widget tests with fakes (fake plugin, pose replay, fake backend API, fixtures). `flutter build apk --debug` and the two iOS builds compile the Kotlin and Swift. Device and live-backend behaviour is NOT-RUN (see "NOT-RUN checks").
 
-Out of scope: the default-mode decision; ARCore (Phase 5); the tour location editor, north arrow, property link and scene positions (web lane); video intake; deleting local frames after upload (TD-030 follow-up); a scene deep link in the embed (web reads no scene parameter).
+Out of scope: the default-mode decision; ARCore (Phase 5); the tour location editor, north arrow, property link and scene positions (web lane); video intake; deleting local frames after upload (TD-030 follow-up).
 
 ## Progress
+
+- [x] 2026-12-22. An independent critic reviewed the plan. The planner
+  revised the native clock, privacy, E3, recovery and retry rules below.
+  The Phase 1 start in this checkout is `652bda2`. Baseline on Flutter
+  3.47.4. Per owner instruction, migrate the Tours code and the harness
+  workflow to Flutter 3.50.4 at T1. Check Material imports, dependencies,
+  generated bindings and plugin tests. Leave the main app on 3.44.6.
+  Keep the current deep-link parser (F49).
 
 - [x] (2026-12-21) Plan written (this file).
 - [ ] T1 `pano_capture` Android (Kotlin, CameraX, game rotation vector, preview view) + Pigeon delta.
@@ -55,6 +63,48 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 
 ## Decision Log
 
+### Review changes on 2026-12-22
+
+These changes apply to the task list and tests below.
+
+- T1 to T3. Resolve camera capability without blocking the Android main
+  thread. Check zoom and the active physical lens at the time of exposure.
+  Reject an unverified camera clock or missing samples. Test timestamp
+  matching, shutter interpolation, EXIF, and orientation 90 and 270 through
+  aim, lab, restart and re-anchor. Keep a short, bounded sample interval.
+- T2. Handle a terminal `capture_failed` on each pose subscription, including
+  restart and re-anchor (PR 104 R7). Serialize suspension with an in-flight
+  shutter. Test the recovery screen and resumption with a fake stream.
+  Device confirmation on iPhone stays NOT-RUN until the owner tests it.
+- T2 and T3. Keep guided capture available in release builds (TD-028).
+  Block ownerless legacy records. Offer explicit local removal (TD-032).
+  Preserve other users' records. Use `dangerStrong` for danger text on light
+  backgrounds where AA requires it (TD-033). Test both themes.
+- T2, T4 and T8. Ask for consent before capture and upload. Explain rights,
+  frame upload, blur, credit use and the public location from GPS or EXIF.
+  Test denial in English and Hindi. Never publish a local preview or use an
+  unprocessed upload as public fallback. Keep the local preview on failure.
+- T5. Wait for the backend review. Sync models with the actual spec. Test
+  empty `image_url`, nullable `assets`, `vr_url`, `processing_error`,
+  `is_processed`, owner `assets.original.key`, `source_mode` and job results.
+  Follow `next_job_id` to either preprocess or derive, then read the scene.
+  A stale derive or a replaced image must not start a new paid attempt.
+- T5 to T7. Send ticket headers. Disable redirects and redact signed URLs.
+  Test recreation after each stage, 401 and 403 from storage, missing ETag,
+  URL renewal, lost completion, 51 files with one failure and concurrent
+  retries. Reconcile uncertain completion before any abort.
+- T6. Make `InMemoryStore.update` call `readAll` (R8). Test a read error in
+  both merged saves. Use `saveRoomMerged` after network calls. Cover a rename
+  or delete during upload. An existing remote scene ID alone cannot complete
+  a pending job. Deduplicate a repeated guided save. Validate every local
+  file path against the session root using the resume checks.
+- T7. Store a manifest below the protected captures directory before queueing
+  intake. Cover process death, the orphan sweep, cancel, local removal,
+  delete and account purge. Restrict cleanup to this owner and this asset.
+- T8. Coordinate `?scene=<id>` with the web viewer. Verify a non-main scene.
+  Keep the embed code generators and their golden file unchanged.
+
+
 - Decision D1: Android runs Quick (mode B) only: game rotation vector + the ultra-wide lens at the minimum CameraX zoom ratio (< 1). A phone with no zoom ratio < 1 or no `TYPE_GAME_ROTATION_VECTOR` has no runnable guided mode and keeps `CaptureScreen`.
   Rationale: capture log v1 has `motion_ultrawide` but no gyro + main-lens mode, and the log contract is out of scope. A main-lens mode needs a log mode first (docs note N1; TD row).
   Date/Author: 2026-12-21 / planner.
@@ -62,14 +112,14 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   Date/Author: 2026-12-21 / planner.
 - Decision D3: The plugin sends the raw game rotation vector quaternion (`PoseFrameMsg.androidDevice`) and the camera `SENSOR_ORIENTATION`. Dart converts it to the log convention (formula in Interfaces), because Dart has unit tests for the axis maths.
   Date/Author: 2026-12-21 / planner.
-- Decision D4: Kotlin keeps a ring buffer of rotation-vector samples (≥ 2 s). The shutter pose is the slerp at the image timestamp when `SENSOR_INFO_TIMESTAMP_SOURCE` is `REALTIME` (same clock as `SensorEvent.timestamp`); otherwise the latest sample. `PoseMsg.timestampS` = elapsedRealtimeNanos / 1e9 on both the pose stream and frames.
-  Date/Author: 2026-12-21 / planner.
+- Decision D4. Buffer native game rotation samples for at least two seconds. Interpolate at the shutter timestamp from the matched Camera2 result. Use REALTIME or verify a clock mapping. Mark capture unavailable when the clocks cannot be matched.
+  Date/Author: 2026-12-22 / planner.
 - Decision D5: K comes from Kotlin per frame, in pixels of the stored JPEG grid (sensor-native landscape, EXIF orientation rewritten to 1). Preferred source: `LENS_INTRINSIC_CALIBRATION` of the active physical camera, rescaled from its active array to the output crop. Fallback: `fx = fy = f_mm / (physW_mm / pixelArrayW) · (outW / cropW)`, centre principal point. Distortion correction is set to `HIGH_QUALITY` when listed; `distortion` is always null in P1 because capture log v1 has no distortion field (TD row). The Camera2 `LENS_DISTORTION [k1..k5]` → OpenCV `[k1,k2,k4,k5,k3]` mapping is noted for later.
   Date/Author: 2026-12-21 / planner.
 - Decision D6: The preview platform view is CameraX `PreviewView` (`camera-view`) when Gradle can fetch it; otherwise a `TextureView` with a `Preview.SurfaceProvider`. Dart shows it with `AndroidView` and view type `kPanoCapturePreviewViewType`.
   Date/Author: 2026-12-21 / planner.
-- Decision D7: One scene per capture. The asset job keeps createTour → presign → Cloudinary → confirm → createScene (preview) → publish. Then it creates the capture session with `tour_id` and completes with `replace = [{room_id, waypoint_id, scene_id: preview scene}]`. A room job does the same after its createScene. A gate failure keeps the preview image (backend rule for a processed replace target).
-  Date/Author: 2026-12-21 / planner.
+- Decision D7. Keep the preview on the phone. A new capture creates a private draft through the session API. Send the tour ID for an existing tour. Use replace only for an authorized existing scene. Publish after privacy processing succeeds and the user consents.
+  Date/Author: 2026-12-22 / planner.
 - Decision D8: Frames go up in the **app yaw** frame: `q_app = rotateYaw(q_raw, −yawOriginRawDeg)` and `p_app = rotateVec(yawRotation(−yawOriginRawDeg), p_raw)`. Target 0 is then pano yaw 0 in the device preview and in v3.
   Date/Author: 2026-12-21 / planner.
 - Decision D9: Two sidecar files in the session folder; `session.json` does not change. `map_anchor.json` is written once at capture start (T3). `cloud_meta.json` is written by `saveGuidedCapture` before it clears the record (T3). Shapes in Interfaces.
@@ -80,20 +130,20 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   Date/Author: 2026-12-21 / planner.
 - Decision D12: The session `location` goes only with a new-tour capture (asset job) and only when latitude and longitude exist. A room capture sends none (the tour heading is the bearing of the first scene's yaw 0). Both send `compass_heading_deg` on the frame of target 0 when a heading exists.
   Date/Author: 2026-12-21 / planner.
-- Decision D13: `heading_deg` = compass bearing (true north, clockwise, 0 ≤ h < 360) of app yaw 0. The plugin reads one device attitude against north; Dart computes the camera look bearing `B_r` and takes the raw yaw `Y_r` of the latest pose; `B0 = wrap360(B_r + wrap180(yawOriginRawDeg − Y_r))` (both grow when the phone turns right). No heading when the camera pitch at read is above 60° up or down, or when no attitude exists. iOS uses `.xTrueNorthZVertical` (fallback `.xMagneticNorthZVertical`, declination 0). Android uses `TYPE_ROTATION_VECTOR` + `GeomagneticField` declination from the fix; with no fix, declination 0.
-  Date/Author: 2026-12-21 / planner.
-- Decision D14: Location permission: asked once per capture start through `PermissionGate` (Android: the rationale dialog first, `permissionLocationRationale`). Denied or permanently denied → no location, capture goes on, no repeat dialog in the same session. The GPS read has a 10 s timeout and runs in parallel with the capture.
-  Date/Author: 2026-12-21 / planner.
-- Decision D15: Guards for calls that are not idempotent on the server: frame register (before a re-POST after an unknown outcome, `GET /capture-sessions/{id}` and skip a frame whose `r2_key` is there); `from-uploads` (before a re-POST, `GET /tours/{id}` and match scenes by the owner `assets.original` key); session create and upload tickets are not guarded (an orphan empty session on a given tour, or an unused ticket, costs nothing). Every id is persisted in the job before the next step.
-  Date/Author: 2026-12-21 / planner.
+- Decision D13. Sample the north attitude before AR. Pair it with a simultaneous raw yaw or a stable initial pose. Heading is the camera bearing plus the signed change from that yaw to the yaw origin, wrapped to [0, 360). Discard a tilted, stale or uncertain measurement. Never pair a delayed GPS response with the latest yaw.
+  Date/Author: 2026-12-22 / planner.
+- Decision D14. Ask once through PermissionGate before session start. Read GPS outside AR with a timeout. Keep the attitude timestamp independent. Continue without a fix on denial or timeout. Drop a late result after discard.
+  Date/Author: 2026-12-22 / planner.
+- Decision D15. Persist an Idempotency-Key per owner and attempt before session create, tour create and assembly. Replay the same request after a lost response (F19). Use a fresh key only for a new, explicit attempt. Register by session, room, waypoint and index. Replay upload batches by original key and reconcile item results.
+  Date/Author: 2026-12-22 / planner.
 - Decision D16: Cloud-step failures never fail the asset. 400 `CAPTURE_NOT_STITCHABLE`, 402 `QUOTA_EXCEEDED`, 503 `R2_NOT_CONFIGURED`, 404/409 upload codes, and a failed job (`STITCH_QUALITY_FAILED:`, `FRAME_GEOMETRY_MISMATCH:`, …) end the cloud steps with `cloudStitchFailed = true` and a stored code; the asset stays `ready` with the preview. Network errors, 408, 429 and 5xx retry with the queue backoff; 401 holds for auth.
   Date/Author: 2026-12-21 / planner.
 - Decision D17: The job follow has its own limit: poll every 5 s, back off to 60 s, stop after 2 h with code `TIMEOUT`. "Retry refinement" first reads the old jobs again; only a final failure starts a new attempt.
   Date/Author: 2026-12-21 / planner.
 - Decision D18: "Retry refinement" on a guided asset makes a new session on the same tour that re-registers the stored R2 keys (no re-upload) and completes with `replace`. It costs 5 credits again. It never calls the legacy `requestCloudStitch`.
   Date/Author: 2026-12-21 / planner.
-- Decision D19: The v3 refinement runs for every guided capture. `ProcessingPreference` stays a legacy-capture setting.
-  Date/Author: 2026-12-21 / planner.
+- Decision D19. Run v3 when the user consents. Keep the instant preview private on the phone. ProcessingPreference applies only to legacy capture.
+  Date/Author: 2026-12-22 / planner.
 - Decision D20: A room keeps its cloud state in its queue job only (`Room` gets no field; `models.dart` is at 586 lines). The room list shows nothing new in P1 (TD row).
   Date/Author: 2026-12-21 / planner.
 - Decision D21: Local frames stay on the phone after upload (TD-030 is updated, not closed).
@@ -102,18 +152,18 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   Date/Author: 2026-12-21 / planner.
 - Decision D23: The local check reads headers only (≤ 1 MiB): JPEG SOF + APP1 XMP GPano, PNG IHDR (+ iTXt XMP), WebP VP8/VP8L/VP8X (+ XMP chunk). HEIC/HEIF and unreadable headers are `unknown` and go to the server. Rules mirror the backend intake table: `.insp`/`.insv` → reject (Insta360 message); GPano full → full; GPano partial → partial; no GPano and `|w/h − 2| ≤ 0.02` → full; `w/h > 2.02` → partial (accepted); `w/h < 1.98` → reject (not a panorama); size > 200 MiB → reject. The executor checks the backend intake code for EXIF orientation handling and mirrors it.
   Date/Author: 2026-12-21 / planner.
-- Decision D24: R2 transfer: the ticket decides (`multipart` false → one PUT to `url` with `headers`; true → PUT each `part_size` range to its part URL and keep the `ETag`). A bare Dio sends to R2 (no Authorization header). Part ETags are persisted in the job after each part. A ticket past `expires_at` is aborted (`/uploads/abort`) and replaced. `/uploads/complete` is called for both kinds.
-  Date/Author: 2026-12-21 / planner.
+- Decision D24. Use bare Dio for signed PUTs. Persist multipart ID, part size, ETags and the stage. Renew multipart URLs with POST /tours/{id}/uploads/refresh and key, multipart_upload_id, content_type and size_bytes. Never persist credentials. Complete both transfer kinds. Reconcile response loss before retrying.
+  Date/Author: 2026-12-22 / planner.
 - Decision D25: Gallery upload is a queue job of kind `intake`, id `intake-<assetId>`: createTour (unlisted) → per item ticket/transfer/complete → `from-uploads` (≤ 50 items per call) → follow each scene job → assemble → follow `generate_tour` → publish. Assembly failure (402, 409 `SCENE_NOT_READY`, job failed) is non-fatal: the tour is published with the ready scenes. 409 `SCENES_PROCESSING` waits and retries. The asset is `ready` when at least one scene is ready, `failed` when none is.
   Date/Author: 2026-12-21 / planner.
 - Decision D26: E3 for mobile: `tool/gen_enums.py` reads `360ghar-backend/docs/openapi.json` (default, `APP.parents[2]`) with a `--spec PATH` override, not the web copy. Fixtures come from `tool/api_fixtures.py` run in the backend environment with `uv run --frozen --no-sync --project <backend>`; the backend `git status --short` must not change.
   Date/Author: 2026-12-21 / planner.
-- Decision D27: New API calls live in `core/api/backend_api_v2.dart` (`part of 'backend_api.dart'`, a mixin with instance methods, so `FakeBackendApi` overrides them). New DTOs live in `core/models/capture_session_dtos.dart` and `core/models/intake_dtos.dart`. `api_dtos.dart` does not grow.
-  Date/Author: 2026-12-21 / planner.
+- Decision D27. Add API methods in backend_api_v2.dart. Split DTOs into files. Update api_dtos.dart for the existing scene and job models. Keep each file under 600 lines.
+  Date/Author: 2026-12-22 / planner.
 - Decision D28: A room is a guided room when its `panoramaPath` ends with `/stitch/panorama.jpg` and `<dir>/session.json` exists; `<dir>` is its session folder.
   Date/Author: 2026-12-21 / planner.
-- Decision D29: "Opens the resulting scene" = the asset card shows "Refined panorama ready" with "View", which opens `/asset/:id/view`. The replaced scene keeps its id, so the viewer shows the refined image.
-  Date/Author: 2026-12-21 / planner.
+- Decision D29. The View action on a refined asset opens its exact scene, including a non-main room, via the web viewer scene parameter.
+  Date/Author: 2026-12-22 / planner.
 - Decision D30: Android uses the existing `GUIDED_CAPTURE` kill switch. TD-028 is extended to Android (no device has run it).
   Date/Author: 2026-12-21 / planner.
 
@@ -141,7 +191,7 @@ Code this plan changes (lines at plan time):
 - Test helpers: `test/support/{fake_pano_capture,pose_replay,capture_entry_overrides,l10n_app,guided_capture_harness,synthetic_capture}.dart`.
 - Android: `app/android/app/build.gradle.kts` (namespace and `applicationId` `app.agentpilot.tours360` — never change), `compileSdk = maxOf(flutter.compileSdkVersion, 37)`, Java 17, AGP 9.0.1, Kotlin 2.3.20, `android.builtInKotlin=false`. Manifest: no permissions.
 
-Terms: **app yaw** = raw yaw − `yawOriginRawDeg`; **preview scene** = the scene the asset job makes from the on-device panorama; **cloud steps** = the capture-session steps after publish; **intake** = gallery upload.
+Terms: **app yaw** = raw yaw − `yawOriginRawDeg`; **preview** = a private image on the phone; **cloud steps** = the capture-session steps before publish; **intake** = gallery upload.
 
 ## Plan of Work
 
@@ -171,7 +221,7 @@ Tasks run in order. T1–T4 need no backend. T5–T8 need the backend P1 contrac
 1. Pigeon delta T3 (Interfaces): `HeadingFrameMsg`, `MapAnchorRequestMsg`, `MapAnchorMsg`, `@async MapAnchorMsg readMapAnchor(MapAnchorRequestMsg request)`. Swift: `CMMotionManager` device motion with `.xTrueNorthZVertical` (or `.xMagneticNorthZVertical` when the first is not in `availableAttitudeReferenceFrames()`), one sample; `CLLocationManager.requestLocation()` with the timeout, only when authorized; `heading accuracy` from `CLLocationManager.heading?.headingAccuracy` when available. Add `CoreLocation` to the podspec frameworks. Kotlin: one `TYPE_ROTATION_VECTOR` sample (accuracy from `SensorEvent.values[4]` when present, in radians → degrees); `LocationManagerCompat.getCurrentLocation` (GPS, else network) with the timeout; `GeomagneticField` declination from the fix. Each part is optional in the reply; the call never throws for "no fix" or "no sensor".
 2. `features/capture/domain/map_anchor.dart` (pure): `double? cameraBearingDeg(Quat deviceToRef, HeadingFrame frame)` (Interfaces "Bearing rule"); `double? headingAtYawOrigin({bearingDeg, rawYawAtReadDeg, yawOriginRawDeg})` (D13); `MapAnchor` model with `toJson`/`fromJson` (`map_anchor.json`, Interfaces).
 3. `features/capture/data/map_anchor_store.dart`: read once per session (skip when `map_anchor.json` exists, so resume does not read again), write atomically (temp file + rename).
-4. Controller: when the yaw origin is first set, call `readMapAnchor` once (no await in the shutter path); on reply compute `B0` with the latest raw yaw; write the file. Location permission: D14, before `start`, through `PermissionGate` (`Permission.locationWhenInUse`).
+4. Read the anchor once before start (D13, D14). Save the timestamp and pair the heading at the origin. Drop late data when the owner or session changes.
 5. Android manifest (`app/android/app/src/main/AndroidManifest.xml`): `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `<uses-feature android:name="android.hardware.location.gps" android:required="false"/>`. The plugin manifest declares `CAMERA` and `<uses-feature android:name="android.hardware.camera" android:required="false"/>`.
 6. `cloud_meta.json` (Interfaces): `saveGuidedCapture` writes it from the record (yaw origin, app mode, log mode, lens, pose source) before it clears the record; a write failure fails the save (the record stays, as for other save errors).
 7. Tests: bearing rule cases (Interfaces); heading at yaw origin with wrap-around (359° + 2° turn); pitch > 60° → null; `MapAnchor` JSON round trip; controller test with the fake plugin: one `readMapAnchor` call, file written, permission denied → capture continues and no file has a location; `saveGuidedCapture` writes `cloud_meta.json` with the record values.
@@ -201,12 +251,12 @@ Tasks run in order. T1–T4 need no backend. T5–T8 need the backend P1 contrac
 
 1. Port in core: `core/upload/capture_upload_plan.dart` (`CaptureUploadPlan {title, captureMeta, deviceInfo, location?, frames: [CaptureFrameUpload {file, roomId, roomLabel, waypointId, waypointIndex, frameIndex, metadata: CaptureFrameMetadataBody}]}`, `typedef CaptureUploadLoader = Future<CaptureUploadPlan> Function(String sessionDir, {required String title, required bool newTour})`). `UploadQueue` gets an optional `captureUploadLoader`; `main.dart` passes the feature loader.
 2. Loader `features/capture/data/capture_upload_loader.dart`: reads `session.json`, `cloud_meta.json`, `map_anchor.json`; builds frames in app yaw (D8) with the metadata mapping of Interfaces; `compass_heading_deg` on the frame whose target index is 0 (D12); `location` only when `newTour` and lat/lng exist. Throws `CaptureUploadUnreadable` (→ code `LOG_UNREADABLE`, D10).
-3. Queue part `core/upload/upload_capture_session.dart` (`part of 'upload_queue.dart'`): steps `csCreate → csFrames → csComplete → csFollow` appended after `publish` (asset job, when `captureLogDir != null`) and after `createScene` (room job, guided room by D28). Job fields in Interfaces "Job record". `csFrames`: per frame ticket (`kind capture_frame`, `image/jpeg`) → PUT → complete → register; persist after each sub-step (D15 guard on register). `csComplete`: body `replace` = the preview scene. `csFollow`: per item poll `pano_stitch_v3`, then `next_job_id`, until final (D17); on success refresh the scene (`getTour`) and set the asset `cloudStitchPending = false`.
+3. Run csCreate → csFrames → csComplete → csFollow before publish. Persist ticket, PUT, complete and register separately per frame. Use D7 and D15. Follow the returned job chain. Refresh the scene and verify the image before publish. Never route the preview to the legacy uploader.
 4. Asset flags: set `cloudStitchPending = true` at `csCreate`; failures by D16 set `cloudStitchFailed = true` and store `cloudErrorCode` in the job. The asset status stays `ready`.
 5. `upload_step_rules.dart`: `resumeStep` for the cs steps; `failureAction` keeps the generic rules, and a new `cloudFailureCode(ApiException)` returns the D16 non-fatal code or null.
 6. Retry (D18): `UploadQueue.retryRefinement(assetId)`: re-read the old jobs; if the old chain is still open, resume `csFollow`; if final-failed, start `csCreate` with `reuseKeys = true` (register the stored keys, no upload).
 7. Audit the four `kind != 'room'` sites and the sweep: a guided asset in `ready` with an open cs job is not touched by the sweep; `upload_queue.dart` stays ≤ 590 lines (move code to the part file).
-8. Tests (`test/capture_session_queue_test.dart`, loader test): happy path call order; kill after each sub-step and resume with no duplicate register (fake GET shows the frame); 402 / 400 `CAPTURE_NOT_STITCHABLE` / 503 → flags set, asset `ready`; job `STITCH_QUALITY_FAILED:` → failed code; follow timeout; retry reuses keys and sends no PUT; room job with replace = room scene; loader: app-yaw rotation of quaternion and position, metadata has no `capture_mode`, heading only on target 0, location only for a new tour, unreadable log → code.
+8. Tests (`test/capture_session_queue_test.dart`, loader test): happy path call order; kill after each sub-step and resume with no duplicate register (fake GET shows the frame); 402 / 400 `CAPTURE_NOT_STITCHABLE` / 503 → flags set, asset `ready`; job `STITCH_QUALITY_FAILED:` → failed code; follow timeout; retry reuses keys and sends no PUT; new and replacement room jobs; loader: app-yaw rotation of quaternion and position, metadata has no `capture_mode`, heading only on target 0, location only for a new tour, unreadable log → code.
 
 ### T7 — Gallery upload, scenes and assembly (needs backend)
 
@@ -215,7 +265,7 @@ Tasks run in order. T1–T4 need no backend. T5–T8 need the backend P1 contrac
 3. Per-item 422 `INSTA360_EXPORT_REQUIRED` / `NOT_A_PANORAMA` (from the server) mark the item rejected; other items go on.
 4. Intake screen: "Upload N photos" saves the asset and enqueues; then returns to the list. Entry point: an "Upload 360 photos" action on the asset list (app bar action or a second FAB action), text from ARB.
 5. Check the sweep: an `intake` job is "the asset job" for its asset; the sweep never marks an intake asset failed for a missing panorama.
-6. Tests (`test/intake_queue_test.dart`): single PUT and multipart (ETag persisted per part; kill between parts resumes at the next part); expired ticket → abort + new ticket; from-uploads partial errors; lost response → GET reconcile, no second POST; 409 `SCENES_PROCESSING` wait; 402 on assemble → published, asset `ready`; all items fail → `failed`. Widget test: the entry point opens `/upload`; Upload enqueues one job.
+6. Tests (`test/intake_queue_test.dart`): single PUT and multipart (ETag persisted per part; kill between parts resumes at the next part); expired multipart ticket → renew missing parts; from-uploads partial errors; lost response → reconcile, replay with same key; 409 `SCENES_PROCESSING` wait; 402 on assemble → published, asset `ready`; all items fail → `failed`. Widget test: the entry point opens `/upload`; Upload enqueues one job.
 
 ### T8 — Asset UI for cloud refinement and upload state (needs backend)
 
@@ -241,11 +291,11 @@ Update mobile docs (Interfaces "Docs to update"), this plan (Progress, Surprises
 | T6 | yes | `capture_upload_plan.dart`, `capture_upload_loader.dart`, `upload_capture_session.dart` | — |
 | T7 | yes | `upload_intake.dart`, entry point | — |
 | T8 | yes | `cloud_refine_card.dart`, `intake_progress_card.dart` | — |
-| T9 | no | docs | full gates |
+| T9 | yes | docs | full gates |
 
 ## Concrete Steps
 
-Flutter: `/Users/sakshammittal/development/flutter/bin/flutter` (JDK 21; Android SDK at `/opt/homebrew/share/android-commandlinetools`). Never run Flutter commands for `360-ghar-app`.
+Flutter: `flutter` (JDK 21; Android SDK at `$ANDROID_HOME`). Never run Flutter commands for `360-ghar-app`.
 
 Before each task (from `360-tours/`): `git log --oneline -20` and `git status --short`.
 
@@ -261,7 +311,7 @@ When the plugin changes (from `app/packages/pano_capture`):
     flutter analyze
     flutter test
 
-Kotlin JVM tests (T1, T3), from `app/android`:
+Kotlin JVM tests (T1, T3), from `app/android` (fetch stable dependencies first):
 
     ./gradlew :pano_capture:testDebugUnitTest --offline
 
@@ -295,10 +345,10 @@ On `index.lock`: wait 5 s and retry, up to 10 times; never delete the lock.
 - T3: bearing tests pass for both frames; denying location does not stop a capture; `cloud_meta.json` and `map_anchor.json` match their shapes.
 - T4: the classify table test passes for every row of D23; the screen shows the Insta360 message in en and hi.
 - T5: `gen_enums.py --check` passes; contract tests pass; the backend checkout is unchanged.
-- T6: queue tests prove: one session per attempt, no duplicate frame register after a kill, `replace` = preview scene, non-fatal codes keep the asset `ready`, retry reuses keys.
+- T6: queue tests prove: one session per attempt, no duplicate frame register after a kill, replace only on an existing scene, non-fatal codes keep the asset `ready`, retry reuses keys.
 - T7: queue tests prove resumable multipart, the reconcile guard, the assembly wait, and the final asset status rule.
 - T8: widget tests for every card state in en and hi.
-- T9: every full gate passes (or is listed NOT-RUN with its reason). Baseline at plan time: `flutter analyze` clean; `flutter test` 798 passed, 3 skipped; plugin tests 8 passed; harness and architecture pass (8 soft-limit warnings); both iOS builds and the APK build pass.
+- T9: every full gate passes (or is listed NOT-RUN with its reason). The 2026-12-22 baseline on Flutter 3.47.4 reproduced 855 passes, 3 skips and 8 plugin passes. Recheck all counts. Use macOS for both iOS builds.
 
 ## NOT-RUN checks
 
@@ -386,25 +436,26 @@ These cannot run here (no phone, no live backend). Record them as NOT-RUN in eac
 
 ### API calls (`core/api/backend_api_v2.dart`, T5)
 
-    Future<CaptureSessionDto> createCaptureSession(CaptureSessionCreateBody body);
+    Future<CaptureSessionDto> createCaptureSession(CaptureSessionCreateBody body, String idempotencyKey);
     Future<CaptureSessionDetailDto> getCaptureSession(String id);          // includes frames
     Future<CaptureFrameDto> addCaptureFrame(String sessionId, CaptureFrameBody body);
     Future<CaptureSessionDto> completeCaptureSession(String id, {List<CaptureReplace> replace});
     Future<UploadTicketDto> createUploadTicket(String tourId, {required String kind, required String filename, required String contentType, required int sizeBytes});
+    Future<UploadTicketDto> refreshUpload(String tourId, UploadRefreshBody body);
     Future<UploadResultDto> completeUpload(String tourId, {required String key, String? multipartUploadId, List<UploadPartEtag> parts});
     Future<void> abortUpload(String tourId, {required String key, String? multipartUploadId});
     Future<List<FromUploadsItemDto>> scenesFromUploads(String tourId, List<FromUploadItemBody> items);
-    Future<AiJobSnapshotDto> assembleTour(String tourId, AssembleBody body);
+    Future<AiJobSnapshotDto> assembleTour(String tourId, AssembleBody body, String idempotencyKey);
     // existing: getAiJob, getTour, publishTour
 
 ### Wire contract used by mobile (summary; OpenAPI wins)
 
-- `POST /capture-sessions` `{title, device_info?, tour_id, capture_meta {capture_mode, lens, pose_source}, location? {latitude, longitude, altitude_m?, accuracy_m?, heading_deg?, heading_accuracy_deg?}}` → `{id, tour_id, created_tour, status, capture_meta, processing}`.
+- `POST /capture-sessions` `{title, device_info?, tour_id?, capture_meta {capture_mode, lens, pose_source}, location? {latitude, longitude, altitude_m?, accuracy_m?, heading_deg?, heading_accuracy_deg?}}` → `{id, tour_id, created_tour, status, capture_meta, processing}`.
 - `POST /tours/{tour_id}/uploads` `{kind: capture_frame|pano_original, filename, content_type, size_bytes}` → ticket `{key, multipart, method, url?, headers, multipart_upload_id?, part_size?, parts[{part_number,url}], expires_at}`; capture_frame jpeg ≤ 50 MiB; pano_original ≤ 200 MiB (jpeg, png, webp, heic, heif); a `.insp`/`.insv` name → 422 `INSTA360_EXPORT_REQUIRED`. `POST .../uploads/complete {key, multipart_upload_id?, parts[{part_number, etag}]}`; `POST .../uploads/abort {key, multipart_upload_id?}`.
 - `POST /capture-sessions/{id}/frames` `{room_id, room_label?, waypoint_id, waypoint_index, frame_index, r2_key, metadata}`; 404 `UPLOAD_NOT_FOUND`, 409 `UPLOAD_NOT_IN_STORAGE`; unknown metadata key → 422.
 - Frame `metadata` (strict): `{timestamp_s, pose {orientation_quat {w,x,y,z} (app yaw, unit), position_m {x,y,z}|null, tracking_quality, tracking_backend arkit|coremotion|game_rotation_vector}, camera {intrinsics {fx,fy,cx,cy}, resolution [w,h], distortion null}, exposure {duration_s, iso, locked}?, white_balance {gains_rgb [3], locked}?, target?, compass_heading_deg?}`. Never `capture_mode`. `target` shape from the OpenAPI document (log target: index, yaw_deg, pitch_deg).
 - `POST /capture-sessions/{id}/complete {replace:[{room_id, waypoint_id, scene_id}]}` → session with `processing {items[{room_id, waypoint_id, scene_id, job_id, frame_count, replaced, status, next_job_id}], skipped, started_at}`; errors 400, 400 `CAPTURE_NOT_STITCHABLE {details.skipped}`, 503 `R2_NOT_CONFIGURED`, 402 `QUOTA_EXCEEDED`; idempotent.
-- `GET /ai/jobs/{id}`: `pano_stitch_v3` result `{scene_id, passed, quality, next_job_id, next_job_type}`; failed with `STITCH_QUALITY_FAILED: …`; then `pano_preprocess` result `{scene_id, kind, …}`.
+- `GET /ai/jobs/{id}`: `pano_stitch_v3` result `{scene_id, passed, quality, next_job_id, next_job_type}`; failed with `STITCH_QUALITY_FAILED: …`; then `pano_derive` or `pano_preprocess` result `{scene_id, kind, …}`.
 - `POST /tours/{id}/scenes/from-uploads {items:[{original_key, title?, preprocess?}] 1..50}` → 202 `{items:[{index, original_key, scene|null, job|null, error{code,message}|null}]}`.
 - `POST /ai/tours/{id}/assemble {}` (defaults) → 202 job `generate_tour`; 409 `SCENES_PROCESSING {details.scene_ids}`; 409 `SCENE_NOT_READY`; 402.
 
@@ -414,7 +465,7 @@ These cannot run here (no phone, no live backend). Record them as NOT-RUN in eac
 
 ### Job record fields
 
-Asset and room jobs gain: `csSessionId`, `csAttempt` (int), `csFrames` (list of `{index, key, registered}`), `csItems` (list of `{jobId, nextJobId, status}`), `csErrorCode`, `csStartedAt`, `csReuseKeys` (bool). Intake job (`kind: intake`, `id: intake-<assetId>`): `tourId`, `items` (list of `{index, path, fileName, contentType, sizeBytes, key, uploadId, partSize, etags: {partNumber: etag}, ticketExpiresAt, uploaded, sceneId, jobId, status, errorCode}`), `derivePosted` (bool), `assembleJobId`, `assembleErrorCode`. Steps: asset/room `csCreate, csFrames, csComplete, csFollow, csDone`; intake `createTour, inUpload, inDerive, inFollow, inAssemble, inAssembleFollow, publish, done`.
+All jobs persist the owner and operation keys. Asset and room jobs gain: `csSessionId`, `csAttempt` (int), `csFrames` (list of `{index, key, registered}`), `csItems` (list of `{jobId, nextJobId, status}`), `csErrorCode`, `csStartedAt`, `csReuseKeys` (bool). Intake job (`kind: intake`, `id: intake-<assetId>`): `tourId`, `items` (list of `{index, path, fileName, contentType, sizeBytes, key, uploadId, partSize, etags: {partNumber: etag}, ticketExpiresAt, uploaded, sceneId, jobId, status, errorCode}`), `derivePosted` (bool), `assembleJobId`, `assembleErrorCode`. Steps: asset/room `csCreate, csFrames, csComplete, csFollow, csDone`; intake `createTour, inUpload, inDerive, inFollow, inAssemble, inAssembleFollow, publish, done`.
 
 ### Docs to update (T9; mobile only)
 
