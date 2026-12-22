@@ -104,7 +104,7 @@ extension _Pipelines on UploadQueue {
         case 'publish':
           final rooms = await _getRooms?.call(asset.id);
           if (rooms != null && containsGuidedRoom(rooms)) {
-            job['step']='awaitingPrivacyProcessing';
+            job['step'] = 'awaitingPrivacyProcessing';
             await _saveProgress(job);
             return _Step.idle;
           }
@@ -308,7 +308,7 @@ extension _Pipelines on UploadQueue {
       return _Step.progressed;
     }
     if (isGuidedPreviewPath(room.panoramaPath)) {
-      await _holdPreview(asset, job, room:room);
+      await _holdPreview(asset, job, room: room);
       return _Step.idle;
     }
     if (tourId == null) return _Step.idle;
@@ -320,7 +320,21 @@ extension _Pipelines on UploadQueue {
     // earlier snapshot afterwards would bring it back.
     Future<void> saveRoomIfAlive(Room updated) async {
       final alive = (await getRooms(asset.id)).any((r) => r.id == room.id);
-      if (alive) await saveRoom(updated);
+      if (!alive || !_owns(asset.ownerId)) return;
+      final merge = _saveRoomMerged;
+      if (merge == null) {
+        await saveRoom(updated);
+      } else {
+        await merge(
+          room,
+          (stored) => stored.copyWith(
+            status: updated.status,
+            panoramaUrl: updated.panoramaUrl,
+            remoteSceneId: updated.remoteSceneId,
+            lastError: updated.lastError,
+          ),
+        );
+      }
     }
 
     try {
@@ -374,8 +388,7 @@ extension _Pipelines on UploadQueue {
   Future<bool> _mainSceneInFlight(String assetId) async {
     final jobs = await _store.readAll(UploadQueue._collection);
     return jobs.any(
-      (j) =>
-          j['assetId'] == assetId && j['kind'] != 'room' && j['step'] != 'done',
+      (j) => j['assetId'] == assetId && isAssetJob(j) && j['step'] != 'done',
     );
   }
 

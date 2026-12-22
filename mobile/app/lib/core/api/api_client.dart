@@ -92,6 +92,22 @@ Dio createApiClient({SupabaseClient? supabase}) {
         handler.next(options);
       },
       onResponse: (response, handler) {
+        final request = response.requestOptions;
+        final owner = request.extra['owner'];
+        if (owner != null && owner != client()?.auth.currentSession?.user.id) {
+          // Never hand private data or a new storage ticket to a different
+          // account. The queue can reconcile this response on the next sign-in.
+          return handler.reject(
+            DioException(
+              requestOptions: request,
+              type: DioExceptionType.cancel,
+              response: Response<dynamic>(
+                requestOptions: request,
+                statusCode: 401,
+              ),
+            ),
+          );
+        }
         // A successful authed request means the session is healthy again;
         // allow the next expiry episode to signal once more.
         if (response.requestOptions.headers.containsKey('Authorization') &&

@@ -22,6 +22,7 @@ import 'core/upload/upload_queue.dart';
 import 'core/upload/upload_sweep.dart';
 import 'features/assets/data/local_asset_repository.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
+import 'features/capture/data/capture_upload_loader.dart';
 import 'features/capture/presentation/capture_controller.dart'
     show sweepOrphanedCaptures;
 import 'features/settings/domain/locale_preference.dart';
@@ -57,6 +58,13 @@ Future<void> main() async {
     api,
     getAsset: (id) => assets.getAsset(id),
     saveAsset: (a) => assets.saveAsset(a),
+    saveAssetMerged: (a, merge) =>
+        assets.saveAssetMerged(a, merge, requireExisting: true),
+    saveRoomMerged: (r, merge) =>
+        assets.saveRoomMerged(r, merge, requireExisting: true),
+    captureUploadLoader: captureUploadLoader(
+      Directory('${docs.path}/captures'),
+    ),
     getRooms: (assetId) => assets.getRooms(assetId),
     saveRoom: (r) => assets.saveRoom(r),
     // The queue runs only the signed-in account's jobs.
@@ -67,12 +75,22 @@ Future<void> main() async {
     store,
     enqueue: queue.enqueue,
     enqueueRoom: queue.enqueueRoom,
-    remoteDelete: (a) => api.deleteTour(a.remoteTourId!),
+    remoteDelete: (a) =>
+        forApiOwner(a.ownerId, () => api.deleteTour(a.remoteTourId!)),
     remoteDeleteScene: api.deleteScene,
+    roomRemoved: queue.pump,
+    cancelRoomCapture: (owner, id) => forApiOwner(owner, () async {
+      final session = await api.cancelCaptureSession(id);
+      return session.processing?.items.singleOrNull?.sceneId;
+    }),
     capturesRoot: Directory('${docs.path}/captures'),
   );
   auth = SupabaseAuthRepository(Supabase.instance.client, api);
-  final share = ApiShareRepository(api, saveAsset: assets.saveAsset, getRooms: assets.getRooms);
+  final share = ApiShareRepository(
+    api,
+    saveAsset: assets.saveAsset,
+    getRooms: assets.getRooms,
+  );
 
   // Resume interrupted uploads and reconcile what a kill left half-done: now,
   // and again each time a different account signs in. A queue with nobody

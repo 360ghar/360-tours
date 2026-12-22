@@ -980,7 +980,7 @@ abstract class AppLocalizations {
   /// No description provided for @captureConsentUpload.
   ///
   /// In en, this message translates to:
-  /// **'Saving may upload photos and source frames. A guided preview stays on this phone. Cloud stitching costs 5 credits per attempt, including retries you choose.'**
+  /// **'Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.'**
   String get captureConsentUpload;
 
   /// No description provided for @captureConsentPrivacy.

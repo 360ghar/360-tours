@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
@@ -37,10 +38,10 @@ class RoomUploadJob {
   bool get waitingForAuth => step == 'waiting-auth';
 
   factory RoomUploadJob.fromJson(Map<String, dynamic> json) => RoomUploadJob(
-        roomId: json['roomId'] as String? ?? '',
-        step: json['step'] as String? ?? '',
-        lastError: json['lastError'] as String?,
-      );
+    roomId: json['roomId'] as String? ?? '',
+    step: json['step'] as String? ?? '',
+    lastError: json['lastError'] as String?,
+  );
 }
 
 /// Local-first asset repository over [LocalStore]. Uploads are delegated to
@@ -59,6 +60,8 @@ class LocalAssetRepository implements AssetRepository {
     this._enqueueRoom,
     this._remoteDelete,
     this._remoteDeleteScene,
+    this._cancelRoomCapture,
+    this._roomRemoved,
     this._capturesRoot,
   });
 
@@ -73,18 +76,21 @@ class LocalAssetRepository implements AssetRepository {
   final EnqueueRoomUpload? _enqueueRoom;
   final RemoteDelete? _remoteDelete;
   final RemoteDeleteScene? _remoteDeleteScene;
+  final Future<String?> Function(String, String)? _cancelRoomCapture;
   final Directory? _capturesRoot;
+  final void Function()? _roomRemoved;
 
   /// Assets of [ownerId] only. The owner is checked on the raw record before
   /// anything is parsed, so another account's data is never read. A record that
   /// cannot be parsed is quarantined and the rest of the list still loads.
   @override
-  Stream<List<ScanAsset>> watchAssets(String ownerId) => _store
-      .watch(_assets)
-      .asyncMap((items) => _ownedAssets(items, ownerId));
+  Stream<List<ScanAsset>> watchAssets(String ownerId) =>
+      _store.watch(_assets).asyncMap((items) => _ownedAssets(items, ownerId));
 
   Future<List<ScanAsset>> _ownedAssets(
-      List<Map<String, dynamic>> items, String ownerId) async {
+    List<Map<String, dynamic>> items,
+    String ownerId,
+  ) async {
     final out = <ScanAsset>[];
     for (final raw in List.of(items)) {
       final owner = raw['ownerId'];
@@ -129,11 +135,16 @@ class LocalAssetRepository implements AssetRepository {
   @override
   Future<ScanAsset> saveAssetMerged(
     ScanAsset asset,
-    ScanAsset Function(ScanAsset stored) merge,
-  ) async {
+    ScanAsset Function(ScanAsset stored) merge, {
+    bool requireExisting = false,
+  }) async {
     late ScanAsset written;
     await _store.update(_assets, asset.id, (raw) {
       final stored = _parsedOrNull(raw, ScanAsset.fromJson);
+      if (requireExisting &&
+          (stored == null || stored.ownerId != asset.ownerId)) {
+        throw StateError('Capture removed');
+      }
       written = stored == null ? asset : merge(stored);
       return written.toJson();
     });
@@ -160,9 +171,8 @@ class LocalAssetRepository implements AssetRepository {
     // stops reading them. A job mid-read may already be in flight, but no
     // future pump will pick it up again.
     final jobs = await _store.readAll(_uploadQueue);
-    final remaining = jobs.where((j) => j['assetId'] != id).toList();
-    if (remaining.length != jobs.length) {
-      await _store.writeAll(_uploadQueue, remaining);
+    for (final job in jobs.where((j) => j['assetId'] == id)) {
+      await _store.delete(_uploadQueue, job['id'] as String);
     }
     // Drop this asset's rooms too; keep their panorama paths for the file
     // cleanup below.
@@ -224,12 +234,13 @@ class LocalAssetRepository implements AssetRepository {
       _roomsOf(await _store.readAll(_rooms), assetId);
 
   @override
-  Stream<List<Room>> watchRooms(String assetId) => _store
-      .watch(_rooms)
-      .asyncMap((items) => _roomsOf(items, assetId));
+  Stream<List<Room>> watchRooms(String assetId) =>
+      _store.watch(_rooms).asyncMap((items) => _roomsOf(items, assetId));
 
   Future<List<Room>> _roomsOf(
-      List<Map<String, dynamic>> items, String assetId) async {
+    List<Map<String, dynamic>> items,
+    String assetId,
+  ) async {
     final out = <Room>[];
     for (final raw in items.where((e) => e['assetId'] == assetId).toList()) {
       final room = await _parseRoom(raw);
@@ -245,11 +256,16 @@ class LocalAssetRepository implements AssetRepository {
   @override
   Future<Room> saveRoomMerged(
     Room room,
-    Room Function(Room stored) merge,
-  ) async {
+    Room Function(Room stored) merge, {
+    bool requireExisting = false,
+  }) async {
     late Room written;
     await _store.update(_rooms, room.id, (raw) {
       final stored = _parsedOrNull(raw, Room.fromJson);
+      if (requireExisting &&
+          (stored == null || stored.assetId != room.assetId)) {
+        throw StateError('Room removed');
+      }
       written = stored == null ? room : merge(stored);
       return written.toJson();
     });
@@ -265,17 +281,47 @@ class LocalAssetRepository implements AssetRepository {
   Future<void> deleteRoom(String assetId, String roomId) async {
     final rooms = await getRooms(assetId);
     final room = rooms.where((r) => r.id == roomId).firstOrNull;
-    final sceneId = room?.remoteSceneId;
+    if (room == null) return;
+    var sceneId = room.remoteSceneId;
     final deleteScene = _remoteDeleteScene;
-    if (sceneId != null && deleteScene != null) {
+    final parent = await getAsset(assetId);
+    final cancel = _cancelRoomCapture;
+    if (cancel != null && parent != null) {
+      final job = (await _store.readAll(_uploadQueue))
+          .where(
+            (j) =>
+                j['id'] == 'room-$roomId' &&
+                j['ownerId'] == parent.ownerId &&
+                j['assetId'] == assetId &&
+                j['roomId'] == roomId &&
+                j['step'] != 'done',
+          )
+          .firstOrNull;
+      if (job?['csSessionId'] case final String session) {
+        try {
+          final completed = await cancel(parent.ownerId, session);
+          sceneId ??= completed ?? job?['sceneId'] as String?;
+        } on ApiException catch (e) {
+          if (e.statusCode != 404) rethrow;
+        }
+      }
+    }
+    final target = sceneId;
+    if (target != null && deleteScene != null) {
       try {
-        await deleteScene(sceneId);
+        if (parent != null) {
+          await forApiOwner(parent.ownerId, () => deleteScene(target));
+        } else {
+          await deleteScene(target);
+        }
       } on ApiException catch (e) {
         if (e.statusCode != 404) rethrow;
       }
     }
     await _store.delete(_rooms, roomId);
-    final pano = room?.panoramaPath;
+    await _store.delete(_uploadQueue, 'room-$roomId');
+    _roomRemoved?.call();
+    final pano = room.panoramaPath;
     if (pano != null) await _deleteRoomFiles(pano);
   }
 
@@ -302,13 +348,17 @@ class LocalAssetRepository implements AssetRepository {
   /// Watch queue records for this asset's room jobs. A room whose record
   /// reaches `failed` is terminally failed (the queue gives up after 8
   /// attempts) — surfaces the forever-"Uploading…" state as a real failure.
-  Stream<List<RoomUploadJob>> watchRoomUploadJobs(String assetId) =>
-      _store.watch(_uploadQueue).map((jobs) => jobs
-          .where((j) => j['kind'] == 'room' && j['assetId'] == assetId)
-          .map(RoomUploadJob.fromJson)
-          .toList());
+  Stream<List<RoomUploadJob>> watchRoomUploadJobs(String assetId) => _store
+      .watch(_uploadQueue)
+      .map(
+        (jobs) => jobs
+            .where((j) => j['kind'] == 'room' && j['assetId'] == assetId)
+            .map(RoomUploadJob.fromJson)
+            .toList(),
+      );
 
-  /// Re-enqueue a room's upload: resets its queue job to a fresh `presign`
+  /// Re-enqueue a standard room. Guided retries require explicit consent.
+  /// A standard room resumes its upload with a fresh `presign`
   /// (the existing tour is reused — the room job never recreates it) and
   /// re-pumps the queue. Safe to call for rooms that are not failed (the
   /// queue upserts the same job id and keeps a single record).
@@ -327,5 +377,4 @@ class LocalAssetRepository implements AssetRepository {
     await enqueueRoom(asset, room);
     return true;
   }
-
 }

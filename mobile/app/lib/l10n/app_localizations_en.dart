@@ -584,7 +584,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureConsentUpload =>
-      'Saving may upload photos and source frames. A guided preview stays on this phone. Cloud stitching costs 5 credits per attempt, including retries you choose.';
+      'Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.';
 
   @override
   String get captureConsentPrivacy =>

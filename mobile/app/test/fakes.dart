@@ -83,7 +83,7 @@ class InMemoryStore extends LocalStore {
   ) async {
     await _beforeWrite(collection);
     final items =
-        List<Map<String, dynamic>>.from(_data[collection] ?? const []);
+        List<Map<String, dynamic>>.from(await readAll(collection));
     final i = items.indexWhere((e) => e['id'] == id);
     final written = change(i >= 0 ? items[i] : null);
     if (refuseUpsert?.call(collection, written) ?? false) {

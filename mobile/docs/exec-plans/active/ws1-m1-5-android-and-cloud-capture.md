@@ -42,12 +42,21 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] T3 (2026-12-22) Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
 - [x] T4 (2026-12-22) Gallery pick and local panorama check (no upload yet).
 - [x] T5 (2026-12-22) E3 sync, DTOs, P1 API calls and direct R2 transfers.
-- [ ] T6 Capture-session upload pipeline and job follow (needs backend).
+- [x] T6 (2026-12-22) Private capture frames, stitch and image follow, verified publication and scoped retries.
 - [ ] T7 Gallery upload, scenes and assembly pipeline (needs backend).
 - [ ] T8 Asset UI for cloud refinement and upload state (needs backend).
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T6. A saved room waits for its main scene. Holding that scene
+  ID until publication would also leave the main capture waiting for the
+  room. Save the ID when the web image is verified. Keep the draft private
+  while any guided room lacks a verified image. A room saved on an older
+  build has no proof of privacy processing.
+- A second call to save a failed guided room can arrive after a process
+  restart. If enqueue also retries it, the user could be charged twice.
+  Keep the operation idempotent and require a room-specific retry.
 
 - 2026-12-22, T5. The backend schema imports initialize Settings even
   for local fixtures. The original command failed with four missing
@@ -120,6 +129,15 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T6. Save the owner, session, parent and approval for a new
+  share link in `cloud_owner.json`. Keep capture log v1 unchanged. Store
+  private upload keys and receipts in the queue. Never persist signed URLs.
+  Each mobile save covers one room and one waypoint, so one stitch job
+  and the next image job are enough for a queue row. Reconcile an uncertain
+  frame against the owner session before registering it again. Recheck the
+  account, local asset and job revision before each action. Replace a
+  scene only while the tour and previous image still match.
 
 - 2026-12-22, T5. Bind the JWT and any refresh replay to the initiating
   Supabase user. A signed PUT uses a separate client, streams only the
@@ -270,6 +288,17 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T6, 2026-12-22. The lockfile check and all 38 routing, permissions,
+  orientation and auth tests passed after the upstream dependency merge.
+  A late response from a previous user is rejected. The first broader
+  queue run found that a standard save completing during sign-out could
+  lose its pending job. A first local save now parks for the owner and
+  cannot resume someone else's job. All 242 focused tests passed on
+  rerun, including 31 new queue cases. Analysis, architecture and the
+  docs harness passed. The full suite passed 1,024 tests with three
+  opt-in skips. These use local files and fakes. Live R2, server jobs,
+  credits, physical camera tests and both iOS builds remain NOT-RUN.
 
 - T5, 2026-12-22. The enum generator passed both default and explicit
   `--spec` checks. All 19 request schemas matched the backend field and

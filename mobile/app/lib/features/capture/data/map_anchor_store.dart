@@ -109,6 +109,15 @@ class CaptureSidecars {
       'pose_source': source,
       'yaw_origin_raw_deg': origin,
     });
+    // CaptureAccess obtains consent before opening this owner's camera.
+    // Bind the saved files to the same session and parent before enqueue.
+    _write('cloud_owner', {
+      'schema': 'tours360.capture-owner/1',
+      'owner_id': record.ownerId,
+      'session_id': record.sessionId,
+      'parent_id': record.intoAssetId,
+      'share_by_link': record.intoAssetId == null,
+    });
   }
 }
 

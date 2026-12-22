@@ -7,6 +7,21 @@ import 'package:dio/dio.dart';
 
 import '../api/api_exception.dart';
 
+/// Spatial and room jobs never stand in for a tour's main job.
+bool isAssetJob(Map<String, dynamic> job) =>
+    job['kind'] == null || job['kind'] == 'asset' || job['kind'] == 'intake';
+
+/// Cloud failures leave the local preview usable. Backend overload and
+/// transport errors have a separate bounded retry budget.
+String? cloudFailureCode(ApiException e) {
+  if (e.code == 'R2_NOT_CONFIGURED') return e.code;
+  if (e.fromStorage && (e.statusCode == 401 || e.statusCode == 403)) {
+    return null;
+  }
+  if (failureAction(e) != FailureAction.fail) return null;
+  return e.code ?? (e.statusCode == 402 ? 'QUOTA_EXCEEDED' : 'UPLOAD_FAILED');
+}
+
 /// Cloudinary presigned signatures are valid for ~1h; re-sign when the stored
 /// one is older than this (crash-restart / long backoff resume).
 const presignMaxAge = Duration(minutes: 55);
@@ -37,6 +52,10 @@ bool presignStale(Map<String, dynamic> job) {
 /// risk), and re-presigns when the stored Cloudinary signature is likely
 /// expired.
 String resumeStep(Map<String, dynamic> job) {
+  if (job['csKey'] != null || job['kind'] == 'intake') {
+    return job['lastStep'] as String? ??
+        (job['csKey'] != null ? 'csCreate' : 'createTour');
+  }
   if (job['kind'] == 'spatial') {
     if (job['spatialJobId'] != null &&
         job['step'] != 'spatialFailed' &&
@@ -67,10 +86,10 @@ String resumeStep(Map<String, dynamic> job) {
 
 /// HTTP status of a failed call, or null when there is none.
 int? _statusOf(Object e) => switch (e) {
-      ApiException() => e.statusCode,
-      DioException() => e.response?.statusCode,
-      _ => null,
-    };
+  ApiException() => e.statusCode,
+  DioException() => e.response?.statusCode,
+  _ => null,
+};
 
 /// True when [e] is a 401 from the 360ghar API — i.e. the client's single
 /// refresh already failed and the session can no longer be repaired from inside

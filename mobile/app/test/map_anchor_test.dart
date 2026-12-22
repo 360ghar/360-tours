@@ -296,6 +296,14 @@ void main() {
       final record = (await h.sessions.loadGuided())!;
       final id = await h.c.save('Map', harnessUser.id, defaultName: 'room');
       expect(id, isNotNull);
+      final owner = File('${record.sessionDir}/cloud_owner.json');
+      expect(jsonDecode(owner.readAsStringSync()), {
+        'schema': 'tours360.capture-owner/1',
+        'owner_id': harnessUser.id,
+        'session_id': record.sessionId,
+        'parent_id': null,
+        'share_by_link': true,
+      });
       final file = File('${record.sessionDir}/cloud_meta.json');
       expect(jsonDecode(file.readAsStringSync()), {
         'schema': 'tours360.capture-cloud/1',

@@ -9,6 +9,7 @@ extension _PrivateCapture on UploadQueue {
     Map<String, dynamic>? old, {
     Room? room,
   }) async {
+    if (old != null && !_jobOwner(old)) return;
     final owner = _currentOwnerId;
     if (owner != null && owner() != asset.ownerId) return;
     final oldSignature = old?['presigned'];

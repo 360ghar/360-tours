@@ -23,9 +23,10 @@ class _Auth extends Fake implements GoTrueClient {
 
   final Future<AuthResponse> Function() onRefresh;
   var _token = 'old';
+  var user = 'u1';
 
   @override
-  Session? get currentSession => _session(_token);
+  Session? get currentSession => _session(_token, user: user);
 
   /// Like the SDK: a successful refresh makes the new token the current one.
   @override
@@ -48,7 +49,8 @@ class _Supabase extends Fake implements SupabaseClient {
 
 /// Answers by token: the stale one gets 401, the fresh one gets [freshStatus].
 class _Adapter implements HttpClientAdapter {
-  _Adapter({this.freshStatus = 200});
+  _Adapter({this.freshStatus = 200, this.beforeResponse});
+  final void Function()? beforeResponse;
 
   final int freshStatus;
 
@@ -63,6 +65,7 @@ class _Adapter implements HttpClientAdapter {
   ) async {
     final fresh = options.headers['Authorization'] == 'Bearer new';
     final status = fresh ? freshStatus : 401;
+    beforeResponse?.call();
     return ResponseBody.fromString(
       '{}',
       status,
@@ -91,6 +94,23 @@ void main() {
       onRefresh: () async => AuthResponse(session: _session('new')),
     );
     await ok.get<dynamic>('/ping');
+  });
+
+  test('a successful response from a previous account is withheld', () async {
+    final auth = _Auth(() async => throw StateError('unexpected'))
+      .._token = 'new';
+    final dio = createApiClient(supabase: _Supabase(auth));
+    dio.httpClientAdapter = _Adapter(beforeResponse: () => auth.user = 'other');
+    await expectLater(
+      forApiOwner('u1', () => dio.get<dynamic>('/tours')),
+      throwsA(
+        isA<DioException>().having(
+          (e) => e.response?.data,
+          'private data',
+          isNull,
+        ),
+      ),
+    );
   });
 
   test(

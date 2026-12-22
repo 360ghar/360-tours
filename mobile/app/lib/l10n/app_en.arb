@@ -424,7 +424,7 @@
   "permissionRationaleNotNow": "Not now",
   "captureConsentTitle": "Before you capture",
   "captureConsentRights": "I have permission to photograph this space, upload the photos and share the tour.",
-  "captureConsentUpload": "Saving may upload photos and source frames. A guided preview stays on this phone. Cloud stitching costs 5 credits per attempt, including retries you choose.",
+  "captureConsentUpload": "Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.",
   "captureConsentPrivacy": "Cloud processing blurs faces and number plates by default. Standard camera uploads may publish without blur. GPS or EXIF data can make the location public.",
   "captureConsentAccept": "I agree and want to continue",
   "captureOwnerlessTitle": "Unfinished capture on this phone",
