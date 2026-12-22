@@ -369,6 +369,48 @@ void main() {
     expect(find.text('एक्सपोज़र लॉक हो गया'), findsOneWidget);
   });
 
+  testWidgets('the screen holds portrait, also across a new generation, and '
+      'lets the app rotate again at exit (review R3)', (tester) async {
+    final orientations = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setPreferredOrientations') {
+        orientations.add(call.arguments);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await startHarness(tester, start: false);
+    Future<void> show(Widget body) => tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: body,
+        ),
+      ),
+    );
+    GuidedCaptureScreen screen(int generation) => GuidedCaptureScreen(
+      key: ValueKey(generation),
+      mode: h.mode,
+      resumed: true,
+    );
+
+    await show(screen(1));
+    expect(orientations, [
+      ['DeviceOrientation.portraitUp'],
+    ]);
+    // The entry's "Change" builds a new screen before the old one goes.
+    await show(screen(2));
+    expect(orientations, hasLength(1), reason: 'the lock stays');
+    await show(const SizedBox());
+    expect(orientations.last, isEmpty, reason: 'no preference: Info.plist');
+    expect(orientations, hasLength(2));
+  });
+
   test('the generated Hindi text of the new keys is Hindi', () {
     final hi = lookupAppLocalizations(const Locale('hi'));
     expect(hi.guidedResultsReshoot(2), '2 फ़ोटो फिर से लें');

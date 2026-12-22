@@ -74,9 +74,22 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
   GuidedCaptureController get _c =>
       ref.read(guidedCaptureControllerProvider.notifier);
 
+  /// Screens that hold the app in portrait. The dots and arrows use a
+  /// portrait projection (`PreviewProjector`), so the preview must not
+  /// rotate (review PR104-R3). A count: a new screen (a new entry
+  /// generation) starts before the old one is disposed.
+  static int _portraitHolds = 0;
+
   @override
   void initState() {
     super.initState();
+    if (_portraitHolds++ == 0) {
+      unawaited(
+        SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.portraitUp,
+        ]),
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _startIfIdle());
   }
@@ -84,6 +97,10 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // No preference: the orientations of Info.plist, as before the capture.
+    if (--_portraitHolds == 0) {
+      unawaited(SystemChrome.setPreferredOrientations(const []));
+    }
     super.dispose();
   }
 
