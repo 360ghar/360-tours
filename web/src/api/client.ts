@@ -80,7 +80,20 @@ type ExtendedRequestConfig = InternalAxiosRequestConfig & {
   _rateLimitRetryCount?: number;
   _serverRetryCount?: number;
   _skipAuthExpiry?: boolean;
+  _subject?: string;
 };
+
+/** Pin a private request and all its retries to the session that started it. */
+function subject(): string | undefined {
+  const id = supabaseAuth.getSession?.()?.user?.id;
+  return typeof id === 'string' ? id : undefined;
+}
+
+function checkSubject(config: ExtendedRequestConfig): void {
+  if (config._subject && config._subject !== subject()) {
+    throw new axios.CanceledError('The signed-in account changed.');
+  }
+}
 
 function getBearerToken(headers: InternalAxiosRequestConfig['headers'] | undefined): string | null {
   const raw =
@@ -170,12 +183,15 @@ apiClient.interceptors.request.use(
       return config;
     }
 
+    extendedRequest._subject ??= subject();
+    checkSubject(extendedRequest);
     // Prefer the in-memory session first so concurrent login/hydration
     // requests don't race getSession() and go out without a Bearer token.
     let accessToken = supabaseAuth.getTokens()?.access_token ?? null;
     if (!accessToken) {
       accessToken = await supabaseAuth.getAccessToken();
     }
+    checkSubject(extendedRequest);
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
@@ -183,16 +199,27 @@ apiClient.interceptors.request.use(
   },
   (error: AxiosError) => {
     return Promise.reject(error);
+  },
+  {
+    // Axios runs this predicate synchronously, before waiting for interceptors.
+    runWhen: config => {
+      if (!isPublicApiPath(config.url)) (config as ExtendedRequestConfig)._subject ??= subject();
+      return true;
+    },
   }
 );
 
 apiClient.interceptors.response.use(
-  response => response,
+  response => {
+    checkSubject(response.config);
+    return response;
+  },
   async (error: AxiosError) => {
     const originalRequest = error.config;
 
     if (originalRequest) {
       const extendedRequest = originalRequest as ExtendedRequestConfig;
+      checkSubject(extendedRequest);
 
       if (error.response?.status === 401) {
         // Non-critical requests (e.g. recordLastMethod) should not trigger the
@@ -235,6 +262,7 @@ apiClient.interceptors.response.use(
           // refresh failed, fall through to sign-out
         }
 
+        checkSubject(extendedRequest);
         await expireSessionIfStillStale(failedToken);
         return Promise.reject(new Error(ERROR_MESSAGES.SESSION_EXPIRED));
       }

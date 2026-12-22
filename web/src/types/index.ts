@@ -28,6 +28,14 @@ export type TourStatus = Schemas['TourStatus'];
  */
 export type TourVisibility = Schemas['TourVisibility'];
 
+export type TourUploadAbort = Schemas['TourUploadAbort'];
+export type TourUploadComplete = Schemas['TourUploadComplete'];
+export type TourUploadCreate = Schemas['TourUploadCreate'];
+export type TourUploadKind = Schemas['TourUploadKind'];
+export type TourUploadRefresh = Schemas['TourUploadRefresh'];
+export type TourUploadResult = Schemas['TourUploadResult'];
+export type TourUploadTicket = Schemas['TourUploadTicket'];
+
 export type TourWorld = Schemas['TourWorld'];
 /** List rows and mutation responses (`GET /tours`, `PATCH /tours/{id}`, ...). */
 export type Tour = Schemas['Tour'];

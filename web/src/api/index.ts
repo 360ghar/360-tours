@@ -6,6 +6,7 @@ export type {
   IdentifierChannel,
   IdentifierNextStep,
 } from './auth';
+export { tourUploadsApi } from './tourUploads';
 export { toursApi } from './tours';
 export type { TourLikeCount, TourListParams } from './tours';
 export { usersApi } from './users';
