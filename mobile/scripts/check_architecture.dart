@@ -5,7 +5,8 @@
 // 1. No cross-feature imports of *_screen.dart
 // 2. domain/ must not import presentation/
 // 3. domain/ must not import package:dio or package:supabase_flutter
-// 4. File size hard fail > 600 lines (warn > 400)
+// 4. File size hard fail > 600 lines (warn > 400). Generated gen-l10n output
+//    (app/lib/l10n/app_localizations*.dart) skips this rule only.
 
 import 'dart:io';
 
@@ -13,6 +14,10 @@ final _importRe = RegExp(r'''^import\s+['"]([^'"]+)['"]''');
 const _libRoot = 'app/lib';
 const _warnLines = 400;
 const _failLines = 600;
+
+/// gen-l10n output: one getter per ARB key, so it grows with every string.
+/// It is generated and committed unformatted; only the size rule skips it.
+final _generatedL10nRe = RegExp(r'/lib/l10n/app_localizations[a-z_]*\.dart$');
 
 void main(List<String> args) {
   final lib = Directory(_libRoot);
@@ -34,7 +39,9 @@ void main(List<String> args) {
     final lines = file.readAsLinesSync();
     final lineCount = lines.length;
 
-    if (lineCount > _failLines) {
+    if (_generatedL10nRe.hasMatch(rel)) {
+      // Size rule skipped (generated); the import rules below still apply.
+    } else if (lineCount > _failLines) {
       errors.add(
         '$rel: $lineCount lines exceeds hard limit $_failLines. '
         'Split the file or extract helpers (ARCHITECTURE.md soft/hard size rules).',

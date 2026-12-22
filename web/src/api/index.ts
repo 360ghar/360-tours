@@ -12,7 +12,6 @@ export { usersApi } from './users';
 export { propertiesApi } from './properties';
 export { uploadApi } from './upload';
 export type { UploadOptions, MediaListParams, BatchDeleteResponse } from './upload';
-export { captureApi } from './capture';
 export { aiApi } from './ai';
 export { customDomainsApi } from './customDomains';
 export type {

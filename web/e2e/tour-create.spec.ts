@@ -62,7 +62,7 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
 
     // Step 0 — chooser with the three creation paths.
     await expect(page.getByRole('heading', { name: 'Create New Tour' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Guided capture' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Capture with the app' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Upload panoramas' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'AI generate' })).toBeVisible();
 
@@ -75,6 +75,28 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     // Step 2 — upload scenes (POST /tours is mocked).
     await page.getByRole('button', { name: 'Continue to Upload' }).click();
     await expect(page.getByRole('heading', { name: 'Upload 360° Images' })).toBeVisible();
+  });
+
+  test('the capture card opens the handoff page with no property', async ({ page }) => {
+    await page.goto('/tours/create');
+    await page.getByRole('button', { name: 'Capture with the app' }).click();
+
+    // The card h2 has the same text, so check the URL before the heading.
+    await expect(page).toHaveURL(/\/tours\/capture$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Capture with the app' })
+    ).toBeVisible();
+  });
+
+  test('the capture card forwards ?property_id=42 to the app link', async ({ page }) => {
+    await page.goto('/tours/create?property_id=42');
+    await page.getByRole('button', { name: 'Capture with the app' }).click();
+
+    await expect(page).toHaveURL(/\/tours\/capture\?property_id=42$/);
+    await expect(page.getByRole('link', { name: 'Open in the 360 Tours app' })).toHaveAttribute(
+      'href',
+      'https://api.360ghar.com/tours/create/42'
+    );
   });
 
   test('uploads a file end-to-end and reaches Continue to Editor', async ({ page }) => {

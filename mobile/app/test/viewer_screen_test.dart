@@ -169,6 +169,21 @@ class _FakeAssets extends AssetRepository {
   Future<void> saveRoom(Room room) async {}
 
   @override
+  Future<Room> saveRoomMerged(Room room, Room Function(Room) merge) async =>
+      room;
+
+  @override
+  Future<ScanAsset> saveAssetMerged(
+    ScanAsset asset,
+    ScanAsset Function(ScanAsset) merge,
+  ) async {
+    final stored = _assets[asset.id];
+    final written = stored == null ? asset : merge(stored);
+    await saveAsset(written);
+    return written;
+  }
+
+  @override
   Future<void> deleteRoom(String assetId, String roomId) async {}
 
   @override
@@ -214,20 +229,14 @@ void main() {
     panoramaUrl: 'https://res.cloudinary.example/p.jpg',
   );
 
-  Future<void> pump(
-    WidgetTester tester,
-    ScanAsset a, {
-    String mode = 'pano',
-  }) => tester.pumpWidget(
+  Future<void> pump(WidgetTester tester, ScanAsset a) => tester.pumpWidget(
     ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(_FakeAuth()),
         assetRepositoryProvider.overrideWithValue(_FakeAssets({'a1': a})),
         uploadQueueProvider.overrideWithValue(queue),
       ],
-      child: MaterialApp(
-        home: ViewerScreen(assetId: 'a1', mode: mode),
-      ),
+      child: const MaterialApp(home: ViewerScreen(assetId: 'a1')),
     ),
   );
 
@@ -242,15 +251,6 @@ void main() {
       reason: 'the canonical viewer host must be used (spec §9)',
     );
     expect(find.text('Loading panorama…'), findsOneWidget);
-  });
-
-  testWidgets('3d mode loads the /view3d route', (tester) async {
-    await pump(tester, asset(), mode: '3d');
-    await tester.pump();
-    expect(
-      platform.loadedUrls.single.toString(),
-      'https://tours.360ghar.com/view3d/tour-1',
-    );
   });
 
   testWidgets('web resource error shows a retry UI, and Retry reloads',

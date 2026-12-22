@@ -140,6 +140,11 @@ class ScanAsset {
   /// after capture. Null leaves the tour unlinked.
   final int? propertyId;
 
+  /// Absolute session folder of a guided capture (`session.json`, frames,
+  /// previews). Null for legacy captures. Such assets never get the legacy
+  /// cloud stitch.
+  final String? captureLogDir;
+
   const ScanAsset({
     required this.id,
     required this.ownerId,
@@ -175,6 +180,7 @@ class ScanAsset {
     this.spatialAiFailed = false,
     this.spatialQualityScore,
     this.published = false,
+    this.captureLogDir,
   });
 
   /// The local panorama remains viewable while optional refinement or spatial
@@ -216,6 +222,7 @@ class ScanAsset {
     bool? spatialAiFailed,
     Object? spatialQualityScore = _sentinel,
     bool? published,
+    Object? captureLogDir = _sentinel,
   }) => ScanAsset(
     id: id,
     ownerId: ownerId,
@@ -291,6 +298,9 @@ class ScanAsset {
         ? this.spatialQualityScore
         : (spatialQualityScore as num?)?.toDouble(),
     published: published ?? this.published,
+    captureLogDir: identical(captureLogDir, _sentinel)
+        ? this.captureLogDir
+        : captureLogDir as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -328,6 +338,7 @@ class ScanAsset {
     'spatialAiFailed': spatialAiFailed,
     'spatialQualityScore': spatialQualityScore,
     'published': published,
+    'captureLogDir': captureLogDir,
   };
 
   /// Strict: a record that cannot be read as an asset throws
@@ -427,6 +438,7 @@ class ScanAsset {
       spatialAiFailed: json['spatialAiFailed'] as bool? ?? false,
       spatialQualityScore: (json['spatialQualityScore'] as num?)?.toDouble(),
       published: json['published'] as bool? ?? false,
+      captureLogDir: json['captureLogDir'] as String?,
     );
   }
 }

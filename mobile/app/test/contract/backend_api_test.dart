@@ -263,6 +263,39 @@ void main() {
       await api.deleteTour('t1');
     });
 
+    test('DELETE /users/me: 204 deletes the account', () async {
+      final sent = <RequestOptions>[];
+      final api =
+          apiAnswering((_) => ResponseBody.fromString('', 204), log: sent);
+      await api.deleteMyAccount();
+      expect(sent.single.method, 'DELETE');
+      expect(sent.single.path, '/users/me');
+      expect(sent.single.data, isNull);
+    });
+
+    test('DELETE /users/me: 503 is an ApiException with its Retry-After',
+        () async {
+      final api = apiAnswering((_) => jsonBody(
+            {
+              'error': {
+                'code': 'SERVICE_UNAVAILABLE',
+                'message': 'Account deletion is unavailable. Try again.',
+              }
+            },
+            status: 503,
+            headers: {
+              'retry-after': ['30'],
+            },
+          ));
+      await expectLater(
+        api.deleteMyAccount(),
+        throwsA(isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 503)
+            .having((e) => e.retryAfter, 'retryAfter',
+                const Duration(seconds: 30))),
+      );
+    });
+
     test('a failure is an ApiException from the envelope', () async {
       final api = apiAnswering(
           (_) => jsonBody(fixture('errors')['not_found'], status: 404));

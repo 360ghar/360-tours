@@ -36,6 +36,11 @@ This documentation is now organized around core delivery quality:
 - `features/analytics.md`
 - `features/floor-plan-integration.md`
 - `features/branding-whitelabel.md`
+- `features/guided-capture.md` ("Capture with the app": the handoff to the phone app)
+
+### Plans
+- `plans/` holds the ExecPlans of this app (format: `../../mobile/docs/PLANS.md`).
+  - `plans/2026-12-16-tours-v2-p0-web.md`: tours v2 P0 (capture handoff, Enter VR link, E4 housekeeping).
 
 ### AI
 - `ai-features/README.md`

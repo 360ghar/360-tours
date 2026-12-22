@@ -18,6 +18,7 @@ vi.mock('@/lib/supabaseAuth', () => ({
 import { ProfilePage } from '@/pages/settings/ProfilePage';
 import { useAuthStore } from '@/stores/authStore';
 import { apiClient } from '@/api/client';
+import { usersApi } from '@/api/users';
 import { API_BASE_URL } from '@/constants';
 
 const createMockUser = (overrides?: Partial<User>): User => ({
@@ -79,6 +80,12 @@ describe('ProfilePage profile image upload', () => {
   });
 
   it('uploads the avatar and stores the returned profile_image_url in the auth store', async () => {
+    vi.spyOn(usersApi, 'uploadProfileImage').mockResolvedValue(
+      createMockUser({
+        profile_image_url: UPLOADED_IMAGE_URL,
+        updated_at: '2024-06-01T00:00:00Z',
+      })
+    );
     const { container } = render(<ProfilePage />);
 
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');

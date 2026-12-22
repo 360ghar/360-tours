@@ -25,7 +25,7 @@ test-results
 *.sln
 *.sw?
 
-seed_properties/
+seed_properties
 
 # Pipeline / lab outputs (regenerated locally)
 outputs/

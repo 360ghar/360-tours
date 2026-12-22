@@ -11,7 +11,6 @@ vi.mock('@/lib/supabaseAuth', () => ({
   },
 }));
 
-import { captureApi } from '@/api/capture';
 import { uploadApi } from '@/api/upload';
 import { API_BASE_URL } from '@/constants';
 
@@ -35,14 +34,6 @@ async function record(request: Request): Promise<Captured> {
 const base = new URL(API_BASE_URL).pathname.replace(/\/$/, '');
 
 const server = setupServer(
-  http.patch(`${API_BASE_URL}/capture-sessions/:id`, async ({ request, params }) => {
-    const { body } = await record(request);
-    return HttpResponse.json({ id: params.id, status: (body as { status: string }).status });
-  }),
-  http.post(`${API_BASE_URL}/capture-sessions/:id/complete`, async ({ request, params }) => {
-    await record(request);
-    return HttpResponse.json({ id: params.id, status: 'ready' });
-  }),
   http.post(`${API_BASE_URL}/upload/media/batch-delete`, async ({ request }) => {
     const { body } = await record(request);
     const ids = (body as { media_ids: string[] }).media_ids;
@@ -60,36 +51,6 @@ afterAll(() => server.close());
 afterEach(() => {
   server.resetHandlers();
   captured.length = 0;
-});
-
-describe('captureApi', () => {
-  it('moves a session with PATCH {status} only', async () => {
-    await captureApi.moveSession('sess-1', 'capturing');
-
-    expect(captured[0].method).toBe('PATCH');
-    expect(captured[0].path).toBe(`${base}/capture-sessions/sess-1`);
-    expect(captured[0].body).toEqual({ status: 'capturing' });
-  });
-
-  it('reports a failure as status failed with the reason (kept only with failed)', async () => {
-    await captureApi.failSession('sess-1', 'Upload unavailable');
-
-    expect(captured[0].body).toEqual({ status: 'failed', error_message: 'Upload unavailable' });
-  });
-
-  it('cuts an error message to fit the 2000 character limit', async () => {
-    await captureApi.failSession('sess-1', 'x'.repeat(5000));
-
-    const body = captured[0].body as { error_message: string };
-    expect(body.error_message.length).toBeLessThanOrEqual(2000);
-  });
-
-  it('completes a session with POST /complete', async () => {
-    const session = await captureApi.completeSession('sess-1');
-
-    expect(captured[0].path).toBe(`${base}/capture-sessions/sess-1/complete`);
-    expect(session.status).toBe('ready');
-  });
 });
 
 describe('uploadApi.deleteMediaFiles', () => {

@@ -53,7 +53,7 @@ function manualChunks(id: string): string | undefined {
 // (LocalTourPage at /local/:propertyId) can render real tours without uploading
 // images to Cloudinary. This middleware is NOT part of the production build.
 function servePropertiesDevDir(): PluginOption {
-  const root = path.resolve(__dirname, 'seed_properties');
+  const root = `${import.meta.dirname}/seed_properties`;
   const MIME: Record<string, string> = {
     '.webp': 'image/webp',
     '.json': 'application/json',
@@ -107,7 +107,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), servePropertiesDevDir()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': `${import.meta.dirname}/src`,
     },
   },
   server: {
@@ -121,7 +121,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: false,
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
         manualChunks,
