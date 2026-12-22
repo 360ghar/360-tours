@@ -42,7 +42,7 @@ dependencies:
   go_router: ^18.2.1
   camera: ^0.12.2
   sensors_plus: ^7.1.1
-  flutter_rotation_sensor: ^0.3.0
+  flutter_rotation_sensor: ^0.4.1
   permission_handler: ^13.1.1
   webview_flutter: ^4.14.1
   share_plus: ^13.3.1
