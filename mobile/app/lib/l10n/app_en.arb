@@ -465,5 +465,92 @@
         "type": "int"
       }
     }
-  }
+  },
+  "cloudFrames": "Uploading frames {sent}/{total}",
+  "@cloudFrames": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "cloudPreparing": "Preparing private upload",
+  "cloudStitching": "Stitching the panorama",
+  "cloudFinishing": "Checking privacy and preparing the tour",
+  "cloudReady": "Refined panorama ready",
+  "cloudView": "View",
+  "cloudRetry": "Retry refinement",
+  "cloudConfirmRetry": "Check and retry",
+  "cloudUseCurrent": "Use current panorama",
+  "cloudPaid": "We’ll check the previous attempt first. A new stitch costs 5 credits.",
+  "cloudFree": "The panorama is stitched. Retrying privacy processing is free.",
+  "cloudQuality": "The photos did not align well enough for a clear panorama.",
+  "cloudNotStitchable": "These photos cannot be stitched. Capture the room again.",
+  "cloudQuota": "There aren’t enough credits to refine this panorama.",
+  "cloudStorage": "Upload storage is unavailable. Try again later.",
+  "cloudTimeout": "Processing is taking longer than expected. Check again.",
+  "cloudLog": "Capture details are unreadable. This preview stays on your phone.",
+  "cloudPrivacy": "The privacy check could not finish.",
+  "cloudChanged": "This tour changed elsewhere. Your edits are safe.",
+  "cloudFailure": "Couldn’t finish refining this panorama.",
+  "cloudSignIn": "Sign in again to resume this upload.",
+  "cloudActionFailed": "Couldn’t save this change. Try again.",
+  "cloudPrivateHint": "Available after publication",
+  "cloudViewTour": "View 360°",
+  "cloudShareLink": "Share link",
+  "cloudRooms": "Rooms & hotspots",
+  "cloudFloorPlan": "Floor plan",
+  "cloudAnalytics": "Analytics",
+  "cloudDelete": "Delete scan",
+  "intakeUploaded": "Photos uploaded {sent}/{total}",
+  "@intakeUploaded": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeReadyCount": "{count, plural, =1{1 scene ready} other{{count} scenes ready}}",
+  "@intakeReadyCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeIssue": "Photo {index} — {reason}",
+  "@intakeIssue": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "intakeAssembling": "Assembling your tour",
+  "intakeAssemblySkipped": "Automatic assembly couldn’t finish. You can share the ready scenes.",
+  "intakeAssemblyQuota": "Not enough credits for assembly. You can share the ready scenes.",
+  "intakePublishing": "Creating your share link",
+  "intakePublished": "Tour ready to share",
+  "intakeChecking": "Checking photos and preparing scenes",
+  "intakeNoScenes": "None of these photos could be used. Choose other panoramas.",
+  "intakeProblem": "Couldn’t complete the upload. Your private copies are on this phone.",
+  "intakeBadFile": "The private copy is unavailable or has changed.",
+  "intakeRejected": "Couldn’t prepare this photo.",
+  "intakeCancelled": "Upload stopped. Delete this scan to remove the private copies.",
+  "intakeStop": "Stop upload",
+  "intakeStopping": "Stopping upload",
+  "intakeRetry": "Retry upload",
+  "cloudRemoveTitle": "Delete this scan?",
+  "cloudRemoveBody": "This removes the local copies and requests removal of the tour and share link.",
+  "cloudRemoveAction": "Delete",
+  "cloudNoAccess": "Scan unavailable"
 }

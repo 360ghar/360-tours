@@ -12,6 +12,7 @@ import 'package:tours360/core/repositories/repositories.dart';
 import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
 import 'package:tours360/features/viewer/presentation/viewer_screen.dart';
+import 'package:webview_flutter/webview_flutter.dart' show WebViewWidget;
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 // ---------------------------------------------------------------------------
@@ -41,10 +42,7 @@ class FakeWebViewPlatform extends WebViewPlatform {
 }
 
 class FakeWebViewController extends PlatformWebViewController {
-  FakeWebViewController(
-    super.params,
-    this.platform,
-  ) : super.implementation();
+  FakeWebViewController(super.params, this.platform) : super.implementation();
 
   final FakeWebViewPlatform platform;
 
@@ -66,7 +64,8 @@ class FakeWebViewController extends PlatformWebViewController {
 }
 
 class FakeNavigationDelegate extends PlatformNavigationDelegate {
-  FakeNavigationDelegate() : super.implementation(const PlatformNavigationDelegateCreationParams());
+  FakeNavigationDelegate()
+    : super.implementation(const PlatformNavigationDelegateCreationParams());
 
   void Function(String url)? onPageStartedCb;
   void Function(String url)? onPageFinishedCb;
@@ -253,8 +252,36 @@ void main() {
     expect(find.text('Loading panorama…'), findsOneWidget);
   });
 
-  testWidgets('web resource error shows a retry UI, and Retry reloads',
-      (tester) async {
+  testWidgets('a refined non-main panorama opens its exact scene', (
+    tester,
+  ) async {
+    await pump(tester, asset().copyWith(remoteSceneId: 'other room&name=1'));
+    await tester.pump();
+    final url = platform.loadedUrls.single;
+    expect(url.path, '/embed/tour-1');
+    expect(url.queryParameters, {
+      'minimal': '1',
+      'branding': '0',
+      'scene': 'other room&name=1',
+    });
+  });
+
+  testWidgets('an unpublished draft never requests the public embed', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      asset(published: false)
+          .copyWith(captureLogDir: '/private/scan', remoteSceneId: 'main'),
+    );
+    await tester.pump();
+    expect(platform.loadedUrls, isEmpty);
+    expect(find.byType(WebViewWidget), findsNothing);
+  });
+
+  testWidgets('web resource error shows a retry UI, and Retry reloads', (
+    tester,
+  ) async {
     await pump(tester, asset());
     await tester.pump();
 
@@ -269,10 +296,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Retry'), findsOneWidget);
-    expect(
-      find.textContaining('Could not load the tour'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Could not load the tour'), findsOneWidget);
 
     await tester.tap(find.text('Retry'));
     await tester.pump();
@@ -308,8 +332,9 @@ void main() {
     expect(find.text('Retry'), findsNothing);
   });
 
-  testWidgets('no tour id yet: still-uploading state shows a message',
-      (tester) async {
+  testWidgets('no tour id yet: still-uploading state shows a message', (
+    tester,
+  ) async {
     await pump(
       tester,
       asset(status: AssetStatus.uploading, published: false, tourId: null),
@@ -320,8 +345,9 @@ void main() {
     expect(platform.loadedUrls, isEmpty);
   });
 
-  testWidgets('failed upload shows the actionable message, not a spinner',
-      (tester) async {
+  testWidgets('failed upload shows the actionable message, not a spinner', (
+    tester,
+  ) async {
     await pump(
       tester,
       asset(status: AssetStatus.failed, published: false, tourId: null),

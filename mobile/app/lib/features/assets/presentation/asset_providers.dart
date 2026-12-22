@@ -8,42 +8,48 @@ import '../../../core/upload/upload_progress.dart';
 
 /// Restarts [assetProvider] when the signed-in account changes.
 final _authUserProvider = StreamProvider.autoDispose<AppUser?>(
-    (ref) => ref.watch(authRepositoryProvider).authStateChanges());
+  (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
+);
+
+final activeOwnerIdProvider = Provider.autoDispose<String?>((ref) {
+  ref.watch(_authUserProvider);
+  return ref.watch(authRepositoryProvider).currentUser?.id;
+});
 
 /// Shared asset loaders. Other features may import this file; they must not
 /// import `asset_detail_screen.dart` (cross-feature screen imports are banned).
-final assetProvider =
-    FutureProvider.autoDispose.family<ScanAsset?, String>((ref, id) async {
-  ref.watch(_authUserProvider);
-  // Re-fetch whenever the asset list stream ticks.
+final assetProvider = FutureProvider.autoDispose.family<ScanAsset?, String>((
+  ref,
+  id,
+) async {
+  final owner = ref.watch(activeOwnerIdProvider);
+  if (owner == null || owner.isEmpty) return null;
   final auth = ref.watch(authRepositoryProvider);
-  final first = auth.currentUser;
-  if (first != null) {
-    await ref.watch(assetTickProvider(first.id).future);
-  }
-  final asset = await ref.watch(assetRepositoryProvider).getAsset(id);
-  // Read the account again after the awaits: it may have changed meanwhile.
-  // A scan belongs to the account that captured it. Another signed-in account
-  // that reaches this id (a stale link or route) sees nothing.
-  final user = auth.currentUser;
-  if (asset != null && user != null && asset.ownerId != user.id) return null;
-  return asset;
+  final repo = ref.watch(assetRepositoryProvider);
+  await ref.watch(assetTickProvider(owner).future);
+  if (!ref.mounted || auth.currentUser?.id != owner) return null;
+  final asset = await repo.getAsset(id);
+  // A sign-out can happen during either disk read.
+  return ref.mounted && auth.currentUser?.id == owner && asset?.ownerId == owner
+      ? asset
+      : null;
 });
 
 final assetTickProvider = StreamProvider.autoDispose
-    .family<List<ScanAsset>, String>((ref, ownerId) =>
-        ref.watch(assetRepositoryProvider).watchAssets(ownerId));
+    .family<List<ScanAsset>, String>(
+      (ref, ownerId) => ref.watch(assetRepositoryProvider).watchAssets(ownerId),
+    );
 
 /// Merged view of an asset's upload pipeline: the persisted queue job (step,
 /// attempts, lastError, frame totals — survives restarts) plus the live byte
 /// fraction of the file currently uploading. Null when no job is queued.
 final uploadJobProvider = StreamProvider.autoDispose
     .family<Map<String, dynamic>?, String>((ref, assetId) {
-  final queue = ref.watch(uploadQueueProvider);
-  final persisted = queue.watchJob(assetId).asBroadcastStream();
-  final live = queue.progress.where((p) => p.assetId == assetId);
-  return _mergeJobAndProgress(persisted, live);
-});
+      final queue = ref.watch(uploadQueueProvider);
+      final persisted = queue.watchJob(assetId).asBroadcastStream();
+      final live = queue.progress.where((p) => p.assetId == assetId);
+      return _mergeJobAndProgress(persisted, live);
+    });
 
 Stream<Map<String, dynamic>?> _mergeJobAndProgress(
   Stream<Map<String, dynamic>?> persisted,

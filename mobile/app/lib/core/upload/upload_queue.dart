@@ -110,6 +110,15 @@ class UploadQueue {
       (_currentOwnerId == null || _currentOwnerId() == owner);
   Future<void> retryRefinement(String assetId) => _retryCapture(assetId);
 
+  Future<void> keepPreview(String assetId) async {
+    await _saveIfAlive(
+      assetId,
+      (a) => a.isGuidedCapture && a.cloudStitchFailed && !a.cloudStitchPending
+          ? a.copyWith(cloudStitchFailed: false)
+          : a,
+    );
+  }
+
   Future<void> retryRoomRefinement(String assetId, String roomId) =>
       _retryCapture(assetId, roomId: roomId);
 

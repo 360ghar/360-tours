@@ -705,4 +705,182 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get intakeClosed => 'Your account changed. Choose photos again.';
+
+  @override
+  String cloudFrames(int sent, int total) {
+    return 'Uploading frames $sent/$total';
+  }
+
+  @override
+  String get cloudPreparing => 'Preparing private upload';
+
+  @override
+  String get cloudStitching => 'Stitching the panorama';
+
+  @override
+  String get cloudFinishing => 'Checking privacy and preparing the tour';
+
+  @override
+  String get cloudReady => 'Refined panorama ready';
+
+  @override
+  String get cloudView => 'View';
+
+  @override
+  String get cloudRetry => 'Retry refinement';
+
+  @override
+  String get cloudConfirmRetry => 'Check and retry';
+
+  @override
+  String get cloudUseCurrent => 'Use current panorama';
+
+  @override
+  String get cloudPaid =>
+      'We’ll check the previous attempt first. A new stitch costs 5 credits.';
+
+  @override
+  String get cloudFree =>
+      'The panorama is stitched. Retrying privacy processing is free.';
+
+  @override
+  String get cloudQuality =>
+      'The photos did not align well enough for a clear panorama.';
+
+  @override
+  String get cloudNotStitchable =>
+      'These photos cannot be stitched. Capture the room again.';
+
+  @override
+  String get cloudQuota =>
+      'There aren’t enough credits to refine this panorama.';
+
+  @override
+  String get cloudStorage => 'Upload storage is unavailable. Try again later.';
+
+  @override
+  String get cloudTimeout =>
+      'Processing is taking longer than expected. Check again.';
+
+  @override
+  String get cloudLog =>
+      'Capture details are unreadable. This preview stays on your phone.';
+
+  @override
+  String get cloudPrivacy => 'The privacy check could not finish.';
+
+  @override
+  String get cloudChanged =>
+      'This tour changed elsewhere. Your edits are safe.';
+
+  @override
+  String get cloudFailure => 'Couldn’t finish refining this panorama.';
+
+  @override
+  String get cloudSignIn => 'Sign in again to resume this upload.';
+
+  @override
+  String get cloudActionFailed => 'Couldn’t save this change. Try again.';
+
+  @override
+  String get cloudPrivateHint => 'Available after publication';
+
+  @override
+  String get cloudViewTour => 'View 360°';
+
+  @override
+  String get cloudShareLink => 'Share link';
+
+  @override
+  String get cloudRooms => 'Rooms & hotspots';
+
+  @override
+  String get cloudFloorPlan => 'Floor plan';
+
+  @override
+  String get cloudAnalytics => 'Analytics';
+
+  @override
+  String get cloudDelete => 'Delete scan';
+
+  @override
+  String intakeUploaded(int sent, int total) {
+    return 'Photos uploaded $sent/$total';
+  }
+
+  @override
+  String intakeReadyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count scenes ready',
+      one: '1 scene ready',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeIssue(int index, String reason) {
+    return 'Photo $index — $reason';
+  }
+
+  @override
+  String get intakeAssembling => 'Assembling your tour';
+
+  @override
+  String get intakeAssemblySkipped =>
+      'Automatic assembly couldn’t finish. You can share the ready scenes.';
+
+  @override
+  String get intakeAssemblyQuota =>
+      'Not enough credits for assembly. You can share the ready scenes.';
+
+  @override
+  String get intakePublishing => 'Creating your share link';
+
+  @override
+  String get intakePublished => 'Tour ready to share';
+
+  @override
+  String get intakeChecking => 'Checking photos and preparing scenes';
+
+  @override
+  String get intakeNoScenes =>
+      'None of these photos could be used. Choose other panoramas.';
+
+  @override
+  String get intakeProblem =>
+      'Couldn’t complete the upload. Your private copies are on this phone.';
+
+  @override
+  String get intakeBadFile => 'The private copy is unavailable or has changed.';
+
+  @override
+  String get intakeRejected => 'Couldn’t prepare this photo.';
+
+  @override
+  String get intakeCancelled =>
+      'Upload stopped. Delete this scan to remove the private copies.';
+
+  @override
+  String get intakeStop => 'Stop upload';
+
+  @override
+  String get intakeStopping => 'Stopping upload';
+
+  @override
+  String get intakeRetry => 'Retry upload';
+
+  @override
+  String get cloudRemoveTitle => 'Delete this scan?';
+
+  @override
+  String get cloudRemoveBody =>
+      'This removes the local copies and requests removal of the tour and share link.';
+
+  @override
+  String get cloudRemoveAction => 'Delete';
+
+  @override
+  String get cloudNoAccess => 'Scan unavailable';
 }

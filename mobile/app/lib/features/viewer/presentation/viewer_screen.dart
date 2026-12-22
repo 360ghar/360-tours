@@ -29,58 +29,66 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   WebViewController? _controller;
   bool _loading = true;
   String? _error;
-  String? _tourId;
   bool _loadStarted = false;
   Timer? _timeout;
 
-  void _load(String tourId) {
-    _tourId = tourId;
+  void _load(String tourId, String? sceneId) {
     // Single canonical viewer host (Env.viewerBase) — never fall back to a
     // dead domain. Verified live: https://tours.360ghar.com. Legacy /view3d
     // links reach this screen too (core/deep_links.dart), so the 360 embed
     // is the only route.
-    final url = '${Env.viewerBase}/embed/$tourId?minimal=1&branding=0';
-    debugPrint('[viewer] loading $url');
+    final url =
+        Uri.parse('${Env.viewerBase}/embed/${Uri.encodeComponent(tourId)}')
+            .replace(
+              queryParameters: {
+                'minimal': '1',
+                'branding': '0',
+                if (sceneId != null && sceneId.isNotEmpty) 'scene': sceneId,
+              },
+            );
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(AppColors.background)
-      ..setNavigationDelegate(NavigationDelegate(
-        onPageStarted: (_) {
-          if (mounted) {
-            setState(() {
-              _loading = true;
-              _error = null;
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (mounted) {
+              setState(() {
+                _loading = true;
+                _error = null;
+              });
+            }
+            _timeout?.cancel();
+            _timeout = Timer(_loadTimeout, () {
+              if (!mounted) return;
+              setState(() {
+                _loading = false;
+                _error = 'The tour is taking too long to load. Check your connection and try again.';
+              });
             });
-          }
-          _timeout?.cancel();
-          _timeout = Timer(_loadTimeout, () {
-            if (!mounted) return;
-            setState(() {
-              _loading = false;
-              _error =
-                  'The tour is taking too long to load. Check your connection and try again.';
-            });
-          });
-        },
-        onPageFinished: (_) {
-          _timeout?.cancel();
-          if (mounted) setState(() => _loading = false);
-        },
-        onHttpError: (e) {
-          final code = e.response?.statusCode;
-          _fail(
-            'The tour could not be loaded (HTTP ${code ?? 'error'}). '
-            'Check your connection and try again.',
-          );
-        },
-        onWebResourceError: (e) {
-          if (e.isForMainFrame ?? true) {
-            _fail('Could not load the tour. Check your connection and try '
-                'again.');
-          }
-        },
-      ))
-      ..loadRequest(Uri.parse(url));
+          },
+          onPageFinished: (_) {
+            _timeout?.cancel();
+            if (mounted) setState(() => _loading = false);
+          },
+          onHttpError: (e) {
+            final code = e.response?.statusCode;
+            _fail(
+              'The tour could not be loaded (HTTP ${code ?? 'error'}). '
+              'Check your connection and try again.',
+            );
+          },
+          onWebResourceError: (e) {
+            if (e.isForMainFrame ?? true) {
+              _fail(
+                'Could not load the tour. Check your connection and try '
+                'again.',
+              );
+            }
+          },
+        ),
+      )
+      ..loadRequest(url);
     _controller = controller;
   }
 
@@ -98,19 +106,23 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   /// [didChangeDependencies] (value already present) and a provider listener
   /// (value arrives later) — never from [build], keeping build side-effect
   /// free.
-  void _maybeStartLoad(String? tourId) {
+  void _maybeStartLoad(ScanAsset? asset) {
     if (_loadStarted || _controller != null || _error != null) return;
-    if (tourId == null) return;
+    if (asset == null ||
+        !asset.published ||
+        ref.read(activeOwnerIdProvider) != asset.ownerId) {
+      return;
+    }
+    final id = asset.remoteTourId;
+    if (id == null || id.isEmpty) return;
     _loadStarted = true;
-    _load(tourId);
+    _load(id, asset.remoteSceneId);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _maybeStartLoad(
-      ref.read(assetProvider(widget.assetId)).value?.remoteTourId,
-    );
+    _maybeStartLoad(ref.read(assetProvider(widget.assetId)).value);
   }
 
   @override
@@ -120,15 +132,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   void _retry() {
-    final tourId = _tourId;
-    if (tourId == null) return;
+    final asset = ref.read(assetProvider(widget.assetId)).value;
+    if (asset == null || !asset.published) return;
     setState(() {
       _error = null;
       _loading = true;
       _controller = null;
       _loadStarted = false;
     });
-    _maybeStartLoad(tourId);
+    _maybeStartLoad(asset);
   }
 
   @override
@@ -136,10 +148,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     final assetAsync = ref.watch(assetProvider(widget.assetId));
     // Kick off the load as soon as the tour id becomes available.
     ref.listen(assetProvider(widget.assetId), (_, next) {
-      _maybeStartLoad(next.value?.remoteTourId);
+      _maybeStartLoad(next.value);
     });
-    final asset = assetAsync.value;
-    final tourId = asset?.remoteTourId;
+    final owner = ref.watch(activeOwnerIdProvider);
+    final asset = assetAsync.value?.ownerId == owner ? assetAsync.value : null;
+    final tourId = asset?.published == true ? asset?.remoteTourId : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -157,8 +170,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                       children: [
                         CircularProgressIndicator(),
                         SizedBox(height: 14),
-                        Text('Loading panorama…',
-                            style: TextStyle(color: AppColors.inkDim)),
+                        Text(
+                          'Loading panorama…',
+                          style: TextStyle(color: AppColors.inkDim),
+                        ),
                       ],
                     ),
                   ),
@@ -178,8 +193,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                           Text(
                             _error!,
                             textAlign: TextAlign.center,
-                            style:
-                                const TextStyle(color: AppColors.inkDim),
+                            style: const TextStyle(color: AppColors.inkDim),
                           ),
                           const SizedBox(height: 16),
                           FilledButton.tonal(
@@ -210,8 +224,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           children: [
             CircularProgressIndicator(),
             SizedBox(height: 14),
-            Text('This tour is still uploading…',
-                style: TextStyle(color: AppColors.inkDim)),
+            Text(
+              'This tour is still uploading…',
+              style: TextStyle(color: AppColors.inkDim),
+            ),
           ],
         ),
       );
@@ -243,12 +259,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   bool _isStillUploading(AssetStatus status) => switch (status) {
-        AssetStatus.capturing => true,
-        AssetStatus.stitching => true,
-        AssetStatus.uploading => true,
-        AssetStatus.pendingCloudStitch => true,
-        AssetStatus.processing3d => true,
-        AssetStatus.ready => false,
-        AssetStatus.failed => false,
-      };
+    AssetStatus.capturing => true,
+    AssetStatus.stitching => true,
+    AssetStatus.uploading => true,
+    AssetStatus.pendingCloudStitch => true,
+    AssetStatus.processing3d => true,
+    AssetStatus.ready => false,
+    AssetStatus.failed => false,
+  };
 }

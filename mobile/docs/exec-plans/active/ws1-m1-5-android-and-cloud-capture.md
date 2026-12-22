@@ -44,10 +44,17 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] T5 (2026-12-22) E3 sync, DTOs, P1 API calls and direct R2 transfers.
 - [x] T6 (2026-12-22) Private capture frames, stitch and image follow, verified publication and scoped retries.
 - [x] T7 (2026-12-22) Gallery handoff, resumable uploads, scene checks and automatic assembly.
-- [ ] T8 Asset UI for cloud refinement and upload state (needs backend).
+- [x] T8 (2026-12-22) Bilingual progress and retry cards, owner checks and the published scene viewer.
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T8. The existing embed accepts a scene ID. The viewer test
+  reproduced the missing non-main scene parameter and a request for an
+  unpublished tour. The link provider also returned an old code when an
+  account changed during a disk read. Recheck ownership after each await
+  and scope backend requests to the initiating account. A missing gallery
+  job must never offer a working upload or cancellation control.
 
 - 2026-12-22, T7. An upload can be interrupted before either the asset
   or queue record exists. The old orphan sweep would remove photos on
@@ -137,6 +144,14 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T8. Convert queue rows to typed progress states. Display
+  localized reasons, photo numbers and counts. Hide paths, signed URLs,
+  keys and raw messages. A failed stitch requires explicit confirmation
+  before a possible five-credit retry. A privacy retry is free. Keeping
+  the local preview clears the failure flag without publishing it.
+  Open the published tour at the verified scene, including a non-main
+  scene. The share embed generator and golden stay unchanged.
 
 - 2026-12-22, T7. Seal the approved selection before moving it to
   `captures/intake-<assetId>`. Startup checks both sides of that move
@@ -309,6 +324,13 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T8, 2026-12-22. Analysis and all 168 focused checks passed. Tests
+  cover account changes, missing rows, a declined paid retry, free
+  privacy retry, stopping a gallery upload and a non-main scene. Both
+  languages passed, including the enlarged text retry dialog. The app
+  suite passed 1,135 tests with three opt-in skips. Native-speaker
+  review, a device WebView and live publication remain NOT-RUN.
 
 - T7, 2026-12-22. Static analysis passed. The 266 focused tests include
   recovery at both store writes, a lost 50-item response in a 51-photo
@@ -592,7 +614,9 @@ These cannot run here (no phone, no live backend). Record them as NOT-RUN in eac
 - N1: capture log v1 has no gyro + main-lens mode and no distortion field. Android phones without an ultra-wide therefore have no guided capture (D1). A log v1.1 with `motion_main` and `distortion` would open them (needs backend golden parity).
 - N2: mobile now calls `/capture-sessions` (create, frames, complete, read), `/tours/{id}/uploads` (+ complete, abort), `/tours/{id}/scenes/from-uploads`, `/ai/tours/{id}/assemble`, `/ai/jobs/{id}`; `docs/FEATURES_AND_USER_FLOWS.md` needs the Android capture, cloud refinement, map anchor and gallery upload flows.
 - N3: `tool/gen_enums.py` reads the backend OpenAPI document directly (not `web/openapi/openapi.json`).
-- N4: the embed has no scene parameter; "View" after refinement opens the tour.
+- N4. The owner viewer opens the published embed with `scene=<id>` when
+  a remote scene is saved. The web route already accepts that parameter.
+  The public share snippet remains byte-identical.
 
 ## Interfaces and Dependencies
 

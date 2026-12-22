@@ -1,0 +1,121 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/models/models.dart';
+import '../../../../core/providers.dart';
+import '../../../../core/storage/guided_preview.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../l10n/app_localizations.dart';
+import 'asset_detail_controls.dart';
+
+class AssetDetailActions extends ConsumerWidget {
+  const AssetDetailActions({super.key, required this.asset});
+  final ScanAsset asset;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l =
+        Localizations.of<AppLocalizations>(context, AppLocalizations) ??
+        lookupAppLocalizations(const Locale('en'));
+    final viewable = asset.canViewTour;
+    final editable =
+        asset.remoteTourId != null && (!asset.galleryUpload || asset.published);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AssetAction(
+          icon: Icons.threesixty,
+          label: l.cloudViewTour,
+          enabled: viewable,
+          disabledHint: asset.hasPrivatePreview
+              ? l.cloudPrivateHint
+              : _viewDisabledHint(),
+          onTap: () => context.push('/asset/${asset.id}/view'),
+        ),
+        AssetAction(
+          icon: Icons.ios_share,
+          label: l.cloudShareLink,
+          enabled: viewable,
+          disabledHint: asset.hasPrivatePreview
+              ? l.cloudPrivateHint
+              : _viewDisabledHint(),
+          onTap: () => context.push('/asset/${asset.id}/share'),
+        ),
+        AssetAction(
+          icon: Icons.meeting_room_outlined,
+          label: l.cloudRooms,
+          enabled: editable,
+          disabledHint: l.cloudPrivateHint,
+          onTap: () => context.push('/asset/${asset.id}/rooms'),
+        ),
+        AssetAction(
+          icon: Icons.grid_on_outlined,
+          label: l.cloudFloorPlan,
+          enabled: editable,
+          disabledHint: l.cloudPrivateHint,
+          onTap: () => context.push('/asset/${asset.id}/floorplan'),
+        ),
+        AssetAction(
+          icon: Icons.query_stats,
+          label: l.cloudAnalytics,
+          enabled: editable,
+          disabledHint: l.cloudPrivateHint,
+          onTap: () => context.push('/asset/${asset.id}/analytics'),
+        ),
+        const SizedBox(height: 24),
+        TextButton.icon(
+          onPressed: () => _confirmDelete(context, ref, l),
+          icon: const Icon(Icons.delete_outline, color: AppColors.dangerStrong),
+          label: Text(
+            l.cloudDelete,
+            style: const TextStyle(color: AppColors.dangerStrong),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _viewDisabledHint() {
+    if (asset.published) return '';
+    if (asset.status == AssetStatus.failed) {
+      return 'Upload failed — retry upload above';
+    }
+    return 'Available after the tour is published';
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceRaised,
+        title: Text(l.cloudRemoveTitle),
+        content: Text(l.cloudRemoveBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              l.cloudRemoveAction,
+              style: const TextStyle(color: AppColors.dangerStrong),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true ||
+        !context.mounted ||
+        ref.read(authRepositoryProvider).currentUser?.id != asset.ownerId) {
+      return;
+    }
+    await ref.read(assetRepositoryProvider).deleteAsset(asset.id);
+    if (context.mounted) context.go('/');
+  }
+}

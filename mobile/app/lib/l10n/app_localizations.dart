@@ -1180,6 +1180,306 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account changed. Choose photos again.'**
   String get intakeClosed;
+
+  /// No description provided for @cloudFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading frames {sent}/{total}'**
+  String cloudFrames(int sent, int total);
+
+  /// No description provided for @cloudPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing private upload'**
+  String get cloudPreparing;
+
+  /// No description provided for @cloudStitching.
+  ///
+  /// In en, this message translates to:
+  /// **'Stitching the panorama'**
+  String get cloudStitching;
+
+  /// No description provided for @cloudFinishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking privacy and preparing the tour'**
+  String get cloudFinishing;
+
+  /// No description provided for @cloudReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Refined panorama ready'**
+  String get cloudReady;
+
+  /// No description provided for @cloudView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get cloudView;
+
+  /// No description provided for @cloudRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry refinement'**
+  String get cloudRetry;
+
+  /// No description provided for @cloudConfirmRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Check and retry'**
+  String get cloudConfirmRetry;
+
+  /// No description provided for @cloudUseCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Use current panorama'**
+  String get cloudUseCurrent;
+
+  /// No description provided for @cloudPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll check the previous attempt first. A new stitch costs 5 credits.'**
+  String get cloudPaid;
+
+  /// No description provided for @cloudFree.
+  ///
+  /// In en, this message translates to:
+  /// **'The panorama is stitched. Retrying privacy processing is free.'**
+  String get cloudFree;
+
+  /// No description provided for @cloudQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'The photos did not align well enough for a clear panorama.'**
+  String get cloudQuality;
+
+  /// No description provided for @cloudNotStitchable.
+  ///
+  /// In en, this message translates to:
+  /// **'These photos cannot be stitched. Capture the room again.'**
+  String get cloudNotStitchable;
+
+  /// No description provided for @cloudQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'There aren’t enough credits to refine this panorama.'**
+  String get cloudQuota;
+
+  /// No description provided for @cloudStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload storage is unavailable. Try again later.'**
+  String get cloudStorage;
+
+  /// No description provided for @cloudTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing is taking longer than expected. Check again.'**
+  String get cloudTimeout;
+
+  /// No description provided for @cloudLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture details are unreadable. This preview stays on your phone.'**
+  String get cloudLog;
+
+  /// No description provided for @cloudPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'The privacy check could not finish.'**
+  String get cloudPrivacy;
+
+  /// No description provided for @cloudChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'This tour changed elsewhere. Your edits are safe.'**
+  String get cloudChanged;
+
+  /// No description provided for @cloudFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t finish refining this panorama.'**
+  String get cloudFailure;
+
+  /// No description provided for @cloudSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again to resume this upload.'**
+  String get cloudSignIn;
+
+  /// No description provided for @cloudActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save this change. Try again.'**
+  String get cloudActionFailed;
+
+  /// No description provided for @cloudPrivateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Available after publication'**
+  String get cloudPrivateHint;
+
+  /// No description provided for @cloudViewTour.
+  ///
+  /// In en, this message translates to:
+  /// **'View 360°'**
+  String get cloudViewTour;
+
+  /// No description provided for @cloudShareLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get cloudShareLink;
+
+  /// No description provided for @cloudRooms.
+  ///
+  /// In en, this message translates to:
+  /// **'Rooms & hotspots'**
+  String get cloudRooms;
+
+  /// No description provided for @cloudFloorPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Floor plan'**
+  String get cloudFloorPlan;
+
+  /// No description provided for @cloudAnalytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Analytics'**
+  String get cloudAnalytics;
+
+  /// No description provided for @cloudDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete scan'**
+  String get cloudDelete;
+
+  /// No description provided for @intakeUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos uploaded {sent}/{total}'**
+  String intakeUploaded(int sent, int total);
+
+  /// No description provided for @intakeReadyCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 scene ready} other{{count} scenes ready}}'**
+  String intakeReadyCount(int count);
+
+  /// No description provided for @intakeIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {index} — {reason}'**
+  String intakeIssue(int index, String reason);
+
+  /// No description provided for @intakeAssembling.
+  ///
+  /// In en, this message translates to:
+  /// **'Assembling your tour'**
+  String get intakeAssembling;
+
+  /// No description provided for @intakeAssemblySkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic assembly couldn’t finish. You can share the ready scenes.'**
+  String get intakeAssemblySkipped;
+
+  /// No description provided for @intakeAssemblyQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough credits for assembly. You can share the ready scenes.'**
+  String get intakeAssemblyQuota;
+
+  /// No description provided for @intakePublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating your share link'**
+  String get intakePublishing;
+
+  /// No description provided for @intakePublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Tour ready to share'**
+  String get intakePublished;
+
+  /// No description provided for @intakeChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking photos and preparing scenes'**
+  String get intakeChecking;
+
+  /// No description provided for @intakeNoScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'None of these photos could be used. Choose other panoramas.'**
+  String get intakeNoScenes;
+
+  /// No description provided for @intakeProblem.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t complete the upload. Your private copies are on this phone.'**
+  String get intakeProblem;
+
+  /// No description provided for @intakeBadFile.
+  ///
+  /// In en, this message translates to:
+  /// **'The private copy is unavailable or has changed.'**
+  String get intakeBadFile;
+
+  /// No description provided for @intakeRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t prepare this photo.'**
+  String get intakeRejected;
+
+  /// No description provided for @intakeCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload stopped. Delete this scan to remove the private copies.'**
+  String get intakeCancelled;
+
+  /// No description provided for @intakeStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop upload'**
+  String get intakeStop;
+
+  /// No description provided for @intakeStopping.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping upload'**
+  String get intakeStopping;
+
+  /// No description provided for @intakeRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry upload'**
+  String get intakeRetry;
+
+  /// No description provided for @cloudRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this scan?'**
+  String get cloudRemoveTitle;
+
+  /// No description provided for @cloudRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the local copies and requests removal of the tour and share link.'**
+  String get cloudRemoveBody;
+
+  /// No description provided for @cloudRemoveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get cloudRemoveAction;
+
+  /// No description provided for @cloudNoAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan unavailable'**
+  String get cloudNoAccess;
 }
 
 class _AppLocalizationsDelegate

@@ -15,7 +15,7 @@ class AssetListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userId = ref.watch(authRepositoryProvider).currentUser?.id;
+    final userId = ref.watch(activeOwnerIdProvider);
     if (userId == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('My Assets')),
@@ -70,12 +70,7 @@ class AssetListScreen extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '$e',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.inkFaint),
-                ),
+
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () => ref.invalidate(provider),
@@ -182,6 +177,17 @@ class _AssetCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final image =
+        asset.thumbnailPath ??
+        (asset.galleryUpload ? asset.panoramaPath : null);
+    const placeholder = ColoredBox(
+      color: AppColors.surfaceRaised,
+      child: Icon(
+        Icons.panorama_horizontal,
+        color: AppColors.inkFaint,
+        size: 36,
+      ),
+    );
     return GestureDetector(
       onTap: () => context.push('/asset/${asset.id}'),
       child: Card(
@@ -193,18 +199,15 @@ class _AssetCard extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (asset.thumbnailPath != null &&
-                      File(asset.thumbnailPath!).existsSync())
-                    Image.file(File(asset.thumbnailPath!), fit: BoxFit.cover)
+                  if (image != null && File(image).existsSync())
+                    Image.file(
+                      File(image),
+                      fit: BoxFit.cover,
+                      cacheWidth: 512,
+                      errorBuilder: (_, _, _) => placeholder,
+                    )
                   else
-                    const ColoredBox(
-                      color: AppColors.surfaceRaised,
-                      child: Icon(
-                        Icons.panorama_horizontal,
-                        color: AppColors.inkFaint,
-                        size: 36,
-                      ),
-                    ),
+                    placeholder,
                   if (asset.status != AssetStatus.ready)
                     Positioned(
                       left: 8,
