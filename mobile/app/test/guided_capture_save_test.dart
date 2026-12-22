@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/models/models.dart';
+import 'package:tours360/features/capture/data/capture_session_store.dart';
 import 'package:tours360/features/capture/domain/capture_log.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
 
@@ -219,6 +220,42 @@ void main() {
     // No new tour.
     expect(h.enqueued, isEmpty);
     expect(await h.store.readAll('assets'), hasLength(1));
+    expect(await h.sessions.loadGuided(), isNull);
+  });
+
+  test('a save retry after a failed record clear keeps the uploaded room '
+      '(review R4)', () async {
+    h = GuidedHarness();
+    final parent = ScanAsset(
+      id: 'tour-1',
+      ownerId: 'user-1',
+      name: 'Flat',
+      status: AssetStatus.ready,
+      createdAt: DateTime.utc(2026, 12, 1),
+      remoteTourId: 'remote-tour-1',
+    );
+    await h.assets.saveAsset(parent);
+    await h.start(intoAssetId: parent.id);
+    await captureToNaming(h);
+    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+
+    final first = await h.c.save('Kitchen', 'user-1', defaultName: 'Untitled');
+    expect(first, isNull);
+    expect(h.s.error, GuidedError.saveFailed);
+    // The queued upload goes on and ends: the scene exists remotely.
+    final queued = (await h.assets.getRooms(parent.id)).single;
+    await h.assets.saveRoom(
+      queued.copyWith(remoteSceneId: 'scene-1', status: 'ready'),
+    );
+    h.store.refuseDelete = null;
+
+    final id = await h.c.save('Kitchen', 'user-1', defaultName: 'Untitled');
+    expect(id, parent.id);
+    final room = (await h.assets.getRooms(parent.id)).single;
+    expect(room.remoteSceneId, 'scene-1');
+    expect(room.status, 'ready');
+    // With the scene id, `enqueueRoom` marks the job done: no new upload.
+    expect(h.queue.rooms.last.$2.remoteSceneId, 'scene-1');
     expect(await h.sessions.loadGuided(), isNull);
   });
 

@@ -58,8 +58,14 @@ class InMemoryStore extends LocalStore {
     await writeAll(collection, items);
   }
 
+  /// Deletes for which this returns true throw, as a failed write would.
+  bool Function(String collection, String id)? refuseDelete;
+
   @override
   Future<void> delete(String collection, String id) async {
+    if (refuseDelete?.call(collection, id) ?? false) {
+      throw const FileSystemException('delete refused');
+    }
     final items =
         List<Map<String, dynamic>>.from(_data[collection] ?? const []);
     items.removeWhere((e) => e['id'] == id);

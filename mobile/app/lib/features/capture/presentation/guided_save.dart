@@ -71,7 +71,8 @@ ScanAsset guidedAsset({
 ///   `saveAsset` → `enqueueUpload`.
 /// - Room: `Room(panoramaPath)` → `saveRoom` → `UploadQueue.enqueueRoom`.
 ///   A parent asset that no longer exists throws [StateError] before
-///   anything is saved.
+///   anything is saved. A retry keeps the saved room's `remoteSceneId`,
+///   `status` and `lastError`, so a finished upload does not run again.
 ///
 /// The record is cleared last. A kill before the clear leaves a record
 /// whose folder an asset owns; C2 detects that case.
@@ -95,12 +96,20 @@ Future<String> saveGuidedCapture({
     if (parent == null) {
       throw StateError('guided save: asset $intoAssetId does not exist');
     }
-    final room = Room(
-      id: record.sessionId,
-      assetId: intoAssetId,
-      name: name,
-      panoramaPath: stitch.panoramaPath,
-    );
+    // A retry keeps the upload fields of the room the first save wrote:
+    // its upload can have ended, and a room with no `remoteSceneId` uploads
+    // a second scene (review PR104-R4).
+    final saved = (await assets.getRooms(
+      intoAssetId,
+    )).where((r) => r.id == record.sessionId).firstOrNull;
+    final room =
+        saved?.copyWith(name: name, panoramaPath: stitch.panoramaPath) ??
+        Room(
+          id: record.sessionId,
+          assetId: intoAssetId,
+          name: name,
+          panoramaPath: stitch.panoramaPath,
+        );
     await assets.saveRoom(room);
     await queue.enqueueRoom(parent, room);
     assetId = intoAssetId;
