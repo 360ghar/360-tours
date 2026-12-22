@@ -96,7 +96,7 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 - `checking` and `results`: `paused` stops the plugin, and the phase does not change; a later re-shoot starts the stored mode and re-anchors first.
 - `idle`, `naming`, `saving`, `error`, `suspended`: no action. `inactive` and `hidden` never act (system alerts, Control Centre).
 
-**Save.** The order is `saveAsset` (or `saveRoom`) → enqueue the upload → `clearGuided()`. The asset (or room) takes the session id, so a save retry upserts the same record. A kill before the clear is safe because of launch check step 3.
+**Save.** The order is `saveAsset` (or `saveRoom`) → enqueue the upload → `clearGuided()`. The asset (or room) takes the session id, so a save retry upserts the same record. A room retry keeps the saved room's `remoteSceneId`, `status` and `lastError`: when `clearGuided()` fails after the upload was queued, that upload can end before the retry, and a room with no `remoteSceneId` would upload a second scene (review PR104-R4). A kill before the clear is safe because of launch check step 3.
 
 **Upload.** One rule at all three decision points of the queue: `asset.captureLogDir != null` → no cloud stitch. `enqueue` writes `cloudStitch: false` for a new job; an existing done job resumes at `publish` (never at `uploadFrames` or `requestStitch`); `publish` ignores `job['cloudStitch']` for such an asset. The legacy cloud stitch sends frame URLs without poses and could replace a good scene with a wrong one. `retryStitch` refuses a guided asset (TD-025).
 
