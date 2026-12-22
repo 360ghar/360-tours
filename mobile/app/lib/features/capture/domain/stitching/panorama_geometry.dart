@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../capture_targets.dart';
+import '../pose_conversion.dart';
 
 /// A 3D direction/vector in world coordinates (x=east, y=north, z=up —
 /// matches the Phase 1 orientation-engine conventions).
@@ -79,6 +80,28 @@ CameraBasis cameraBasis({
       sr * right.z + cr * up.z,
     ),
     forward: fwd,
+  );
+}
+
+/// World-space camera basis of a capture-log pose [q].
+///
+/// [q] is camera-to-world in the log convention (camera x right, y up, the
+/// camera looks along −z; world y up; see `pose_conversion.dart`). The log
+/// world maps to this world (x east, y north, z up) with
+/// `W(x, y, z) = (x, −z, y)`: right = W·R·(1, 0, 0), up = W·R·(0, 1, 0),
+/// forward = W·R·(0, 0, −1). So app yaw 0 looks north (longitude 0), turn
+/// right (+yaw) goes east, and log +y is up.
+///
+/// [CameraBasis.right] and [CameraBasis.up] are the sensor-native image
+/// axes: image column grows along right, image row grows against up.
+CameraBasis basisFromLogQuat(Quat q) {
+  final m = q.toMatrix();
+  // The columns of R are the camera axes in the log world.
+  Vec3 w(double x, double y, double z) => Vec3(x, -z, y);
+  return CameraBasis(
+    right: w(m[0], m[3], m[6]),
+    up: w(m[1], m[4], m[7]),
+    forward: w(-m[2], -m[5], -m[8]),
   );
 }
 

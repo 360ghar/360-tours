@@ -23,17 +23,21 @@
 
 - The local store is scoped by `ownerId`: list and sweep reads filter by owner before they parse, and the upload queue runs only the signed-in account's jobs. A direct lookup by id (`getAsset`) parses first; `assetProvider` then hides an asset that belongs to another account.
 - Sign-out empties the image caches (`purgeAccountCaches`). The local store is kept: it holds the user's unsent captures (TD-023).
+- Account deletion (Settings → "Delete account") calls `DELETE /users/me` after a confirm step. Only after a 204 does `LocalAccountPurge` delete the owner's local records and capture files (no backend call after the DELETE), then the app signs out. An error from the DELETE keeps the session and the local data. A failed purge step is logged and skipped, and the sign-out still runs. The capture session records are device-wide: the purge deletes only the ones that name the owner (`ownerId`); a record of another account or of an older build stays (TD-032). When the owned paths cannot be read, the purge deletes no session file. The confirm text does not promise that published tours are removed: the backend keeps them. The purge also deletes the owner's quarantined asset and room records, and their files under the same folder-delete guards. Gaps: records in a `.corrupt-<ts>` collection file, a failed purge step and a kill during the purge (TD-027). See RELIABILITY.md "Local data on sign-out".
+- Folder deletes of capture sessions run only inside the captures root (`<docs>/captures`, direct children only). The guided discard, the launch check and the purge also skip a folder that a remaining record owns (RELIABILITY.md, "Folder deletes").
 - The API client keeps no response cache, so `Cache-Control: no-store` bodies are never written to disk.
 
 ## Deep links
 
-- `applinks:api.360ghar.com` requires AASA on the backend listing this app's team + bundle id.
-- Validate that deep-link handlers do not open privileged actions without a session.
+- `applinks:api.360ghar.com` requires AASA on the backend listing this app's team + bundle id. The Android verified app link for `https://api.360ghar.com/tours/` requires `assetlinks.json` with the release SHA-256 fingerprint (TD-004).
+- Validate that deep-link handlers do not open privileged actions without a session. `DeepLinkCoordinator` keeps a link pending until a user is signed in and the session has restored; a create link only opens the capture flow, and the property is linked only when it is in the user's own list.
+- `app_links` is the only owner of incoming links (`FlutterDeepLinkingEnabled` and `flutter_deeplinking_enabled` are false), so no route opens from a link without the coordinator's checks.
 
 ## Native / local network
 
 - Insta360 path uses local WiFi / `NEHotspotNetwork` / camera HTTP endpoints — local network usage strings are required in Info.plist.
 - LiDAR / camera permissions: request with system APIs; fail closed with user-visible errors.
+- Each iOS usage key in `Info.plist` (six: camera, motion, photo library read and add, location when in use, local network) has a Hindi text in `hi.lproj/InfoPlist.strings`. Android declares no permission in its own manifest (plugins merge `CAMERA`) and shows a rationale dialog before the camera prompt. Add a permission only with the feature that uses it.
 - **Do not vendor** NDA Insta360 SDK binaries into git.
 
 ## Dependency caution

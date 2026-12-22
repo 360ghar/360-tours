@@ -206,14 +206,14 @@ void main() {
         remoteTourId: tourId,
       );
 
-  void setUpQueue({required bool spatialAiEnabled}) {
+  void setUpQueue({required bool spatialAiEnabled, Duration pollDelay = Duration.zero}) {
     queue = UploadQueue(
       store,
       api,
       getAsset: (id) async => assets[id],
       saveAsset: (a) async => assets[a.id] = a,
       connectivityChanges: const Stream.empty(),
-      pollInterval: (_) => Duration.zero,
+      pollInterval: (_) => pollDelay,
       spatialAiEnabled: spatialAiEnabled,
     );
   }
@@ -454,6 +454,43 @@ void main() {
     expect(job['lastError'], contains('unknown spatial upload step'));
     expect(assets['a1']!.spatialAiFailed, isTrue);
   });
+
+  test(
+    'a spatial poll clears retry state and keeps its own poll budget',
+    () async {
+      setUpQueue(spatialAiEnabled: true, pollDelay: const Duration(minutes: 1));
+      assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+      await store.upsert('upload_queue', {
+        'id': 'spatial-a1',
+        'kind': 'spatial',
+        'assetId': 'a1',
+        'step': 'pollSpatial',
+        'spatialJobId': 'spatial-job-1',
+        'pollCount': 12,
+        'attempts': 7,
+        'authHolds': 7,
+        'nextRetryAt': 1,
+        'lastError': 'Network timeout',
+      });
+      final before = DateTime.now().millisecondsSinceEpoch;
+
+      await queue.pump();
+      await queue.pump();
+
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'pollSpatial');
+      expect(job['pollCount'], 13);
+      expect(job['nextPollAt'], greaterThan(before));
+      expect(job['attempts'], 0);
+      expect(job['authHolds'], isNull);
+      expect(job['nextRetryAt'], isNull);
+      expect(job['lastError'], isNull);
+      expect(
+        api.calls.where((c) => c == 'getAiJob:spatial-job-1'),
+        hasLength(1),
+      );
+    },
+  );
 
   test('preserves the spatial poll cap when resuming a stored job', () async {
     setUpQueue(spatialAiEnabled: true);

@@ -43,8 +43,8 @@ Future<void> recoverQuarantined(LocalStore store) async {
 /// - gives an asset that was uploaded by an older build its main scene id
 ///   (from its finished job, or from the tour when no job is left);
 /// - re-enqueues an asset still `stitching` or `pendingCloudStitch` that has a
-///   panorama but no job, and marks one with no panorama `failed` (the detail
-///   screen offers "Retry stitching & upload" from its raw frames);
+///   panorama but no job, and marks one with no panorama `failed` (no screen
+///   offers a re-stitch yet: `retryStitch` has no caller, tech debt TD-025);
 /// - re-enqueues a room with no scene, a panorama and no live job, and marks a
 ///   room with no panorama `failed` with a message.
 ///

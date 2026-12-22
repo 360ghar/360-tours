@@ -343,6 +343,12 @@ class BackendApi {
 
   // ---- Auth helpers ----------------------------------------------------------
 
+  /// Deletes the caller's 360ghar account (all 360ghar apps). The server
+  /// answers 204, or 503 with `Retry-After` when the identity provider cannot
+  /// be reached; the account is then unchanged. Tours stay on the server.
+  Future<void> deleteMyAccount() =>
+      _sendVoid(() => _dio.delete<dynamic>('/users/me'));
+
   /// Public endpoint returning Google client IDs for native sign-in.
   Future<AuthConfigDto> getAuthConfig() => _send(
         () => _dio.get<dynamic>('/auth/config'),

@@ -15,6 +15,10 @@ abstract final class AppColors {
   static const accentDim = Color(0xFF8C6E41);
 
   static const danger = Color(0xFFC25E4C);
+
+  /// [danger], darkened for a filled button: the light label on it has a
+  /// contrast of 5.3:1 (WCAG AA for normal text needs 4.5:1).
+  static const dangerStrong = Color(0xFFA84A3A);
   static const success = Color(0xFF6E8F5A);
 }
 

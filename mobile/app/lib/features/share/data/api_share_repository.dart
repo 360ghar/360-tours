@@ -62,10 +62,6 @@ class ApiShareRepository implements ShareRepository {
   }
 
   @override
-  Future<ShareLink?> getLink(String code) async =>
-      null; // ponytail: reverse lookup unused in-app; links open in browser
-
-  @override
   Future<ViewAnalytics> getAnalytics(String tourId) async {
     final data = await _api.getAnalytics(tourId);
     return ViewAnalytics(

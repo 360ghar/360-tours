@@ -112,15 +112,6 @@ class _Body extends ConsumerWidget {
           onTap: () => context.push('/asset/${asset.id}/rooms'),
         ),
         _Action(
-          icon: Icons.view_in_ar_outlined,
-          label: asset.model3dUrl != null
-              ? 'View 3D world'
-              : 'Generate 3D world',
-          enabled: viewable,
-          disabledHint: 'Available after the tour is published',
-          onTap: () => context.push('/asset/${asset.id}/generate3d'),
-        ),
-        _Action(
           icon: Icons.grid_on_outlined,
           label: 'Floor plan',
           enabled: asset.remoteTourId != null,

@@ -535,6 +535,37 @@ void main() {
       expect((await store.readAll('upload_queue')).single['step'], 'done');
     });
 
+    test('a pending stitch poll clears old failures without restarting the job',
+        () async {
+      assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+      final started = DateTime.now().millisecondsSinceEpoch;
+      await store.upsert('upload_queue', {
+        'id': 'asset-a1',
+        'assetId': 'a1',
+        'step': 'awaitStitch',
+        'stitchJobId': 'stitch-1',
+        'stitchStartedAt': started,
+        'attempts': 7,
+        'authHolds': 7,
+        'nextRetryAt': 1,
+        'lastError': 'Network timeout',
+      });
+      api.jobStatuses
+        ..clear()
+        ..add(AIJobStatus.processing);
+
+      await queue.pump();
+
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'awaitStitch');
+      expect(job['stitchStartedAt'], started);
+      expect(job['stitchJobId'], 'stitch-1');
+      expect(job['attempts'], 0);
+      expect(job['authHolds'], isNull);
+      expect(job['nextRetryAt'], isNull);
+      expect(job['lastError'], isNull);
+    });
+
     test('a failed job fails the asset with the server reason', () async {
       api.jobStatuses
         ..clear()
@@ -616,6 +647,113 @@ void main() {
       expect(api.calls.where((c) => c.startsWith('createScene')), isEmpty);
       final job = (await store.readAll('upload_queue')).single;
       expect(job['lastError'], contains('please re-capture'));
+    });
+  });
+
+  // A guided asset (captureLogDir set) never gets the legacy cloud stitch,
+  // which has no pose input (ws1-m1-1-capture-ux.md, Decision Log).
+  group('guided capture', () {
+    test('a finished cloud-stitch job of a guided asset resumes at publish',
+        () async {
+      final pano = await writePano();
+      assets['a1'] = ScanAsset(
+        id: 'a1',
+        ownerId: 'u1',
+        name: 'Room a1',
+        status: AssetStatus.pendingCloudStitch,
+        createdAt: DateTime(2026, 7, 23),
+        panoramaPath: pano,
+        framePaths: await writeFrames(2),
+        remoteTourId: 'tour-1',
+        captureLogDir: '${dir.path}/captures/1',
+      );
+      await store.upsert(
+        'upload_queue',
+        doneJob(
+          sceneId: 'scene-9',
+          cloudStitch: true,
+          frameUrls: ['https://res.cloudinary.com/a', 'https://res.cloudinary.com/b'],
+        ),
+      );
+      await queue.enqueue(assets['a1']!);
+      await queue.pump();
+
+      expect(api.calls, ['publish:tour-1']);
+      expect(api.calls.where((c) => c.startsWith('requestStitch')), isEmpty);
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'done');
+      expect(job['cloudStitch'], isFalse);
+      expect(assets['a1']!.status, AssetStatus.ready);
+    });
+
+    for (final step in ['uploadFrames', 'requestStitch']) {
+      test('a stored guided job at $step publishes and never uploads frames '
+          '(review F51)', () async {
+        final pano = await writePano();
+        assets['a1'] = ScanAsset(
+          id: 'a1',
+          ownerId: 'u1',
+          name: 'Room a1',
+          status: AssetStatus.pendingCloudStitch,
+          createdAt: DateTime(2026, 7, 23),
+          panoramaPath: pano,
+          framePaths: await writeFrames(2),
+          remoteTourId: 'tour-1',
+          remoteSceneId: 'scene-9',
+          captureLogDir: '${dir.path}/captures/1',
+        );
+        // Written by an older build; the pump reads it with no enqueue.
+        await store.upsert('upload_queue', {
+          ...doneJob(
+            sceneId: 'scene-9',
+            cloudStitch: true,
+            frameUrls: [
+              'https://res.cloudinary.com/a',
+              'https://res.cloudinary.com/b',
+            ],
+          ),
+          'step': step,
+          'frameIndex': 0,
+        });
+        await queue.pump();
+
+        expect(api.calls, ['publish:tour-1']);
+        final job = (await store.readAll('upload_queue')).single;
+        expect(job['step'], 'done');
+        expect(job['cloudStitch'], isFalse);
+        expect(assets['a1']!.status, AssetStatus.ready);
+      });
+    }
+
+    test('a new guided job never asks for the cloud stitch', () async {
+      final pano = await writePano();
+      assets['a1'] = ScanAsset(
+        id: 'a1',
+        ownerId: 'u1',
+        name: 'Room a1',
+        status: AssetStatus.pendingCloudStitch,
+        createdAt: DateTime(2026, 7, 23),
+        panoramaPath: pano,
+        framePaths: await writeFrames(2),
+        captureLogDir: '${dir.path}/captures/1',
+      );
+      await queue.enqueue(assets['a1']!);
+      expect((await store.readAll('upload_queue')).single['cloudStitch'],
+          isFalse);
+      await queue.pump();
+
+      expect(api.calls, [
+        'createTour',
+        'presign',
+        'putCloudinary',
+        'confirm:up-1',
+        'createScene:tour-1',
+        'publish:tour-1',
+      ]);
+      final job = (await store.readAll('upload_queue')).single;
+      expect(job['step'], 'done');
+      expect(job['cloudStitch'], isFalse);
+      expect(assets['a1']!.status, AssetStatus.ready);
     });
   });
 

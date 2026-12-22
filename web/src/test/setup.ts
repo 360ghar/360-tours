@@ -1,10 +1,24 @@
 import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
+import { transferableAbortController } from 'node:util';
 import { afterEach, vi } from 'vitest';
 
 // Cleanup after each test
 afterEach(() => {
   cleanup();
+});
+
+// React Router creates a Node Request. Use the matching Node AbortSignal
+// constructor so jsdom navigation signals are accepted by that Request.
+const nodeAbortController = transferableAbortController().constructor;
+const nodeAbortSignal = transferableAbortController().signal.constructor;
+Object.defineProperty(globalThis, 'AbortController', {
+  configurable: true,
+  value: nodeAbortController,
+});
+Object.defineProperty(globalThis, 'AbortSignal', {
+  configurable: true,
+  value: nodeAbortSignal,
 });
 
 // Mock localStorage/sessionStorage (Vitest/JSDOM can be configured without full webstorage)
