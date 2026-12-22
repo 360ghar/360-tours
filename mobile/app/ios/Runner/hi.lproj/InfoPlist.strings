@@ -1,0 +1,21 @@
+/* Hindi texts of the Info.plist usage keys (ExecPlan ws7-store-readiness.md,
+   W2). Info.plist holds the English texts. Keep the six keys in step with
+   Info.plist; test/permission_strings_test.dart checks it. */
+
+/* Camera: LiDAR room scan and 360° photos. */
+"NSCameraUsageDescription" = "360 Tours LiDAR से कमरे स्कैन करने और वर्चुअल टूर के लिए 360° फ़ोटो लेने के लिए कैमरे का इस्तेमाल करता है।";
+
+/* Motion: device tracking during a scan or capture. */
+"NSMotionUsageDescription" = "360 Tours कमरे स्कैन करते समय आपके डिवाइस को ट्रैक करने के लिए मोशन डेटा का इस्तेमाल करता है।";
+
+/* Photo library read: add 360° photos to a tour. */
+"NSPhotoLibraryUsageDescription" = "360 Tours आपकी फ़ोटो लाइब्रेरी खोलता है, ताकि आप टूर में 360° फ़ोटो जोड़ सकें।";
+
+/* Photo library add: save panoramas and room scans. */
+"NSPhotoLibraryAddUsageDescription" = "360 Tours कैप्चर किए गए पैनोरमा और रूम स्कैन आपकी फ़ोटो लाइब्रेरी में सेव करता है।";
+
+/* Location when in use: place the tour on the property map. */
+"NSLocationWhenInUseUsageDescription" = "360 Tours कैप्चर की शुरुआत में आपकी लोकेशन का इस्तेमाल करता है, ताकि टूर को प्रॉपर्टी के नक्शे पर दिखाया जा सके।";
+
+/* Local network: the Insta360 camera hotspot. */
+"NSLocalNetworkUsageDescription" = "360 Tours आपके Insta360 कैमरे से उसके लोकल WiFi हॉटस्पॉट के ज़रिए जुड़ता है।";

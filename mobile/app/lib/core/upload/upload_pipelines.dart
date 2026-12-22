@@ -11,7 +11,20 @@ part of 'upload_queue.dart';
 ///   scenes, so it protects nothing today: the persisted ids above (and the
 ///   scene lookup in [_sceneFor]) are the real guard.
 extension _Pipelines on UploadQueue {
-  // ---- Asset (main panorama) -------------------------------------------------
+  Future<_Step> _saveProgress(Map<String, dynamic> job) async {
+    job['attempts'] = 0;
+    job.remove('nextRetryAt');
+    job.remove('authHolds');
+    await _store.upsert(UploadQueue._collection, job);
+    return _Step.progressed;
+  }
+
+  Future<_Step> _pollLater(Map<String, dynamic> job, Duration delay) async {
+    job['lastError'] = null;
+    await _saveProgress(job);
+    Timer(delay, pump);
+    return _Step.errored;
+  }
 
   Future<_Step> _advanceAsset(Map<String, dynamic> job, ScanAsset asset) async {
     try {
@@ -44,6 +57,13 @@ extension _Pipelines on UploadQueue {
           );
         }
         if (stepsBeforeScene.contains(job['step'])) job['step'] = 'publish';
+      }
+      // A guided asset never gets the pose-less cloud stitch. A stored job
+      // of an older build can wait at a cloud-stitch step: publish again,
+      // which ends the job without the stitch.
+      if (asset.captureLogDir != null &&
+          (job['step'] == 'uploadFrames' || job['step'] == 'requestStitch')) {
+        job['step'] = 'publish';
       }
       final ranUploadStep = await _advanceUpload(
         job,
@@ -90,10 +110,12 @@ extension _Pipelines on UploadQueue {
           job['step'] = 'publish';
         case 'publish':
           final tour = await _api.publishTour(job['tourId'] as String);
+          // A guided asset never gets the cloud stitch, even when an older
+          // job says so.
           final needsCloudStitch =
-              job['cloudStitch'] == true ||
-              (asset.status == AssetStatus.pendingCloudStitch &&
-                  asset.framePaths.isNotEmpty);
+              asset.captureLogDir == null &&
+              (job['cloudStitch'] == true ||
+                  UploadQueue._legacyCloudStitch(asset));
           job['cloudStitch'] = needsCloudStitch;
           final panoramaUrl = job['panoramaUrl'] as String?;
           final shareCode = tour.shortCode;
@@ -208,18 +230,12 @@ extension _Pipelines on UploadQueue {
           }
         case 'awaitStitch':
           if (!await _checkStitchJob(job, asset)) {
-            await _store.upsert(UploadQueue._collection, job);
-            Timer(UploadQueue.stitchPollInterval, pump);
-            return _Step.errored; // a timer polls again; skip this pass
+            return await _pollLater(job, UploadQueue.stitchPollInterval);
           }
       }
-      job['attempts'] = 0;
-      job.remove('nextRetryAt');
-      job.remove('authHolds'); // a successful call proves the session is alive
-      await _store.upsert(UploadQueue._collection, job);
-      return _Step.progressed;
+      return await _saveProgress(job);
     } catch (e) {
-      final gaveUp = await _failWithBackoff(
+      return _failWithBackoff(
         job,
         e,
         onGiveUp: () => _saveIfAlive(
@@ -227,7 +243,6 @@ extension _Pipelines on UploadQueue {
           (c) => c.copyWith(status: AssetStatus.failed),
         ),
       );
-      return gaveUp ? _Step.progressed : _Step.errored;
     }
   }
 
@@ -338,24 +353,17 @@ extension _Pipelines on UploadQueue {
           );
           job['step'] = 'done';
       }
-      job['attempts'] = 0;
-      job.remove('nextRetryAt');
-      job.remove('authHolds'); // a successful call proves the session is alive
-      await _store.upsert(UploadQueue._collection, job);
-      return _Step.progressed;
+      return await _saveProgress(job);
     } catch (e) {
-      final gaveUp = await _failWithBackoff(
+      return _failWithBackoff(
         job,
         e,
-        // Terminal failure must surface on the room, not leave it stuck at
-        // "Uploading…" forever (focus g).
         onGiveUp: () async {
           await saveRoomIfAlive(
             room.copyWith(status: 'failed', lastError: describeError(e)),
           );
         },
       );
-      return gaveUp ? _Step.progressed : _Step.errored;
     }
   }
 

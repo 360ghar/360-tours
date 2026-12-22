@@ -11,3 +11,4 @@ export { useWebOtp } from './useWebOtp';
 export { useResendTimer, RESEND_OTP_SECONDS } from './useResendTimer';
 export type { ResendTimer } from './useResendTimer';
 export { useTwoFingerSwipe } from './useTwoFingerSwipe';
+export { useImmersiveVrSupport } from './useImmersiveVrSupport';

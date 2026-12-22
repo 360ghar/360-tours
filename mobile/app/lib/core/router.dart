@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,14 +9,17 @@ import '../features/analytics/presentation/analytics_screen.dart';
 import '../features/assets/presentation/asset_detail_screen.dart';
 import '../features/assets/presentation/asset_list_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
-import '../features/capture/presentation/capture_screen.dart';
+import '../features/capture/presentation/capture_entry_screen.dart';
+import '../features/capture/presentation/capture_lab_screen.dart';
 import '../features/lidar/presentation/lidar_scan_screen.dart';
+import '../features/settings/presentation/account_deletion_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/share/presentation/share_screen.dart';
 import '../features/tours/presentation/floor_plan_screen.dart';
 import '../features/tours/presentation/hotspot_editor_screen.dart';
 import '../features/tours/presentation/room_list_screen.dart';
 import '../features/viewer/presentation/viewer_screen.dart';
+import 'env.dart';
 import 'models/models.dart';
 import 'providers.dart';
 
@@ -41,6 +45,9 @@ class AuthNotifier extends ChangeNotifier {
 
   AppUser? currentUser;
 
+  /// The user the redirect acts on: null while the session restores.
+  AppUser? get settledUser => restoring ? null : currentUser;
+
   /// True until the first auth stream event settles. While restoring we must
   /// not redirect: a background token refresh can momentarily emit null and
   /// bounce a signed-in user to /signin.
@@ -55,10 +62,17 @@ class AuthNotifier extends ChangeNotifier {
   }
 }
 
-final routerProvider = Provider<GoRouter>((ref) {
+/// The router's auth state. The deep links read the same object
+/// (`app_deep_links.dart`), so a link runs only when the redirect lets it.
+final authNotifierProvider = Provider<AuthNotifier>((ref) {
   final auth = ref.watch(authRepositoryProvider);
   final notifier = AuthNotifier(auth.authStateChanges(), auth.currentUser);
   ref.onDispose(notifier.dispose);
+  return notifier;
+});
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final notifier = ref.watch(authNotifierProvider);
 
   return GoRouter(
     refreshListenable: notifier,
@@ -83,19 +97,33 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/capture',
         pageBuilder: (_, state) => MaterialPage(
           fullscreenDialog: true,
-          child: CaptureScreen(
+          // Guided capture, or the legacy screen (kill switch, Android,
+          // no runnable mode): CaptureEntryScreen decides.
+          child: CaptureEntryScreen(
             assetId: state.uri.queryParameters['assetId'],
+            // A non-integer id (or none) preselects no property.
+            propertyId: int.tryParse(
+              state.uri.queryParameters['propertyId'] ?? '',
+            ),
           ),
         ),
       ),
-      GoRoute(
-        path: '/lidar',
-        builder: (_, _) => const LidarScanScreen(),
-      ),
+      GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),
       GoRoute(
         path: '/settings',
         builder: (_, _) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'delete-account',
+            builder: (_, _) => const AccountDeletionScreen(),
+          ),
+        ],
       ),
+      if (kDebugMode || Env.captureLab)
+        GoRoute(
+          path: '/capture-lab',
+          builder: (_, _) => const CaptureLabScreen(),
+        ),
       GoRoute(
         path: '/asset/:id',
         builder: (_, state) =>
@@ -103,9 +131,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: 'view',
-            builder: (_, state) => ViewerScreen(
-              assetId: state.pathParameters['id']!,
-            ),
+            builder: (_, state) =>
+                ViewerScreen(assetId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'share',
@@ -148,8 +175,6 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
-    );
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }

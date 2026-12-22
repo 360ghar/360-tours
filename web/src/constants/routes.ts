@@ -8,8 +8,9 @@ export const ROUTES = {
   DASHBOARD: '/dashboard',
   TOURS: '/tours',
   TOUR_CREATE: '/tours/create',
-  /** Guided web capture (camera → upload → session) */
+  /** "Capture with the app": QR code and link to the 360 Tours phone app (`?property_id=<id>`). */
   TOUR_CAPTURE: '/tours/capture',
+  /** Legacy link of the removed web capture. The router redirects it to TOUR_CAPTURE. */
   TOUR_CAPTURE_SESSION: '/tours/capture/:sessionId',
   TOUR_EDIT: '/tours/:id/edit',
   TOUR_VIEW: '/tours/:id',

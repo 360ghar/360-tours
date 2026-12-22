@@ -4,36 +4,20 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Expand, Minimize } from 'lucide-react';
 import { PageLoader, Button } from '@/components/ui';
 import { MetaTags } from '@/components/common/MetaTags';
-import { toursApi } from '@/api';
 import { PanoramaViewer } from '@/components/features/PanoramaViewer';
 import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
-import { getViewerSceneScope, useViewerStore } from '@/stores';
-import { usePublicTourTracking } from '@/hooks/usePublicTourTracking';
+import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
 import { cn, parseBooleanParam } from '@/utils';
 import { parseEmbedInboundCommand, parseEmbedOriginParam } from '@/types/embedMessages';
 import { parseLinkHotspotContent } from '@/types/hotspotContent';
-import { openHotspotLink, sceneViewDirection, watermarkPositionClass } from '@/utils/publicViewer';
-import { resolveTourSettings } from '@/utils/tourSettings';
-import { isPlayablePublicTour } from '@/utils/publicTour';
+import { openHotspotLink, watermarkPositionClass } from '@/utils/publicViewer';
 import type { Hotspot } from '@/types';
 import type { EmbedOutboundMessage } from '@/types/embedMessages';
 
 export function EmbedTourPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const sceneScopeId = useMemo(() => (id ? getViewerSceneScope('embed', id) : null), [id]);
-  const currentSceneId = useViewerStore(state =>
-    sceneScopeId ? (state.currentSceneIdsByScope[sceneScopeId] ?? null) : null
-  );
-  const setCurrentSceneForScope = useViewerStore(state => state.setCurrentSceneForScope);
-  const clearCurrentSceneScope = useViewerStore(state => state.clearCurrentSceneScope);
-  const setCurrentScene = useCallback(
-    (sceneId: string | null) => {
-      if (sceneScopeId) setCurrentSceneForScope(sceneScopeId, sceneId);
-    },
-    [sceneScopeId, setCurrentSceneForScope]
-  );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [activeHotspot, setActiveHotspot] = useState<Hotspot | null>(null);
@@ -41,109 +25,32 @@ export function EmbedTourPage() {
   const hasPostedReadyRef = useRef(false);
   const hasPostedTourErrorRef = useRef(false);
 
-  useEffect(() => {
-    return () => {
-      if (sceneScopeId) clearCurrentSceneScope(sceneScopeId);
-    };
-  }, [sceneScopeId, clearCurrentSceneScope]);
-
-  // URL parameter configuration
-  const startSceneId = searchParams.get('scene');
-  const autoplay = parseBooleanParam(searchParams.get('autoplay')) ?? true;
-  const navbarParam = parseBooleanParam(searchParams.get('navbar'));
-  const brandingParam = parseBooleanParam(searchParams.get('branding'));
-  const minimalChrome = parseBooleanParam(searchParams.get('minimal')) ?? false;
-  const autoHideControls = parseBooleanParam(searchParams.get('autohide')) ?? false;
-  const fullscreenParam = parseBooleanParam(searchParams.get('fullscreen'));
-  const vrParam = parseBooleanParam(searchParams.get('vr'));
-  const rotateParam = parseBooleanParam(searchParams.get('rotate'));
-  // editmode=1: run the viewer as an editor surface and post panorama clicks to the parent
-  const editMode = searchParams.get('editmode') === '1';
-
-  // Use public API endpoints (no authentication required for embeds)
   const {
     data: tour,
     isLoading: isLoadingTour,
     error: tourError,
     refetch: refetchTour,
-  } = useQuery({
-    queryKey: ['public-tour', id],
-    // The server counts the view when the tour is fetched (once per viewer per 30 minutes).
-    queryFn: () => toursApi.getPublicTour(id!),
-    enabled: !!id,
-  });
-
-  // Only published, non-private tours feed the embed player and `ready`.
-  // A draft payload must not look playable to the parent iframe.
-  const playableTour = tour && isPlayablePublicTour(tour) ? tour : undefined;
-  const scenes = playableTour?.scenes;
-  const sortedScenes = useMemo(() => {
-    if (!scenes) return [];
-    return [...scenes].sort((a, b) => a.order_index - b.order_index);
-  }, [scenes]);
-
-  // Floor plans come from the top-level tour.floor_plans (floor_plans table).
+  } = useQuery(publicTourQuery(id));
+  const {
+    playableTour,
+    sortedScenes,
+    currentScene,
+    currentIndex,
+    setCurrentScene,
+    viewerSettings,
+    showNavbar,
+    fullscreenEnabled,
+    toggleFullscreen,
+    trackEvent,
+    initialScene,
+  } = usePublicTourViewer('embed', id, tour, searchParams);
   const floorPlans = tour?.floor_plans ?? [];
-
-  const viewerSettings = useMemo(() => {
-    if (!tour) return undefined;
-
-    const base = resolveTourSettings(tour.settings);
-    const showNavbar = navbarParam ?? true;
-    const showBranding = brandingParam ?? true;
-    const enableFullscreen = fullscreenParam ?? true;
-    const enableVR = vrParam ?? true;
-    const baseBranding = base.branding;
-
-    let autoRotate = base.auto_rotate === true;
-    if (rotateParam !== undefined) {
-      autoRotate = rotateParam;
-    }
-    if (!autoplay) {
-      autoRotate = false;
-    }
-
-    return {
-      ...base,
-      auto_rotate: autoRotate,
-      show_navbar: base.show_navbar && showNavbar,
-      enable_fullscreen: base.enable_fullscreen && enableFullscreen,
-      enable_vr: base.enable_vr && enableVR,
-      branding: {
-        ...baseBranding,
-        show_watermark: baseBranding.show_watermark && showBranding,
-      },
-    };
-  }, [autoplay, brandingParam, fullscreenParam, navbarParam, rotateParam, tour, vrParam]);
-
-  const showNavbar = viewerSettings?.show_navbar !== false;
-  const showBrandingAssets = brandingParam !== false;
+  const showBrandingAssets = parseBooleanParam(searchParams.get('branding')) !== false;
   const showWatermark = viewerSettings?.branding?.show_watermark !== false;
-  const fullscreenEnabled = viewerSettings?.enable_fullscreen !== false;
-  const currentScene = useMemo(() => {
-    if (!sortedScenes.length) return undefined;
-    return sortedScenes.find(scene => scene.id === currentSceneId) || sortedScenes[0];
-  }, [currentSceneId, sortedScenes]);
-  const currentIndex = useMemo(() => {
-    if (!currentScene) return -1;
-    return sortedScenes.findIndex(scene => scene.id === currentScene.id);
-  }, [currentScene, sortedScenes]);
+  const minimalChrome = parseBooleanParam(searchParams.get('minimal')) ?? false;
+  const autoHideControls = parseBooleanParam(searchParams.get('autohide')) ?? false;
+  const editMode = searchParams.get('editmode') === '1';
 
-  const toggleFullscreen = useCallback(() => {
-    if (!fullscreenEnabled) return;
-
-    if (!document.fullscreenElement) {
-      void document.documentElement.requestFullscreen().catch(() => undefined);
-      return;
-    }
-
-    void document.exitFullscreen().catch(() => undefined);
-  }, [fullscreenEnabled]);
-
-  // Send message to parent window
-  // Use window.parent.origin instead of a URL parameter to prevent origin spoofing.
-  // Falls back to '*' only when the parent origin is inaccessible (e.g., cross-origin iframe).
-  //
   // When public/embed.js loaded us it appends the embedding page's `origin` param,
   // which we validate and prefer as the targetOrigin — this keeps outbound tour
   // metadata from leaking to unknown parents and lets inbound commands require
@@ -170,18 +77,8 @@ export function EmbedTourPage() {
     [embedOrigin]
   );
 
-  // Analytics tracking (tour_view, session_start/duration, scene_view)
-  const { trackEvent } = usePublicTourTracking({
-    tourId: id,
-    tourLoaded: isPlayablePublicTour(tour),
-    currentSceneId: currentScene?.id,
-    currentSceneView: sceneViewDirection(currentScene, tour?.settings),
-  });
-
-  // Handle hotspot clicks for non-navigation types
   const handleHotspotClick = useCallback(
     (hotspot: Hotspot) => {
-      // Track hotspot click
       trackEvent('hotspot_click', currentScene?.id, hotspot.id);
 
       // Navigation is handled inside PanoramaViewer
@@ -232,49 +129,22 @@ export function EmbedTourPage() {
     hasPostedTourErrorRef.current = false;
   }, [id]);
 
-  // Set initial scene and notify parent. Drafts/private tours never post `ready`.
   useEffect(() => {
-    if (playableTour && sortedScenes.length) {
-      const sceneExists = (sceneId: string | null | undefined) =>
-        !!sceneId && sortedScenes.some(scene => scene.id === sceneId);
-      const requestedScene = sceneExists(startSceneId) ? startSceneId : undefined;
-      const configuredInitialScene = sceneExists(playableTour.settings?.initial_scene_id)
-        ? playableTour.settings?.initial_scene_id
-        : undefined;
-      const initialScene = requestedScene || configuredInitialScene || sortedScenes[0].id;
-      const shouldUseInitialScene =
-        (requestedScene && currentSceneId !== requestedScene) || !sceneExists(currentSceneId);
-
-      if (shouldUseInitialScene) {
-        setCurrentScene(initialScene);
-      }
-
-      // Notify parent that embed is ready
-      if (!hasPostedReadyRef.current) {
-        hasPostedReadyRef.current = true;
-        postMessage({
-          type: 'ready',
-          tourId: id!,
-          tour_id: id!,
-          data: {
-            title: playableTour.title,
-            sceneCount: sortedScenes.length,
-            scene_count: sortedScenes.length,
-            currentSceneId: initialScene,
-            current_scene_id: initialScene,
-          },
-        });
-      }
-    }
-  }, [
-    playableTour,
-    sortedScenes,
-    startSceneId,
-    setCurrentScene,
-    currentSceneId,
-    id,
-    postMessage,
-  ]);
+    if (!playableTour || !initialScene || hasPostedReadyRef.current) return;
+    hasPostedReadyRef.current = true;
+    postMessage({
+      type: 'ready',
+      tourId: id!,
+      tour_id: id!,
+      data: {
+        title: playableTour.title,
+        sceneCount: sortedScenes.length,
+        scene_count: sortedScenes.length,
+        currentSceneId: initialScene,
+        current_scene_id: initialScene,
+      },
+    });
+  }, [playableTour, sortedScenes.length, initialScene, id, postMessage]);
 
   // Notify parent on scene change (scene_view analytics handled by usePublicTourTracking)
   useEffect(() => {
@@ -426,27 +296,22 @@ export function EmbedTourPage() {
   // WebView hotspot editor) needs a signal that no viewer content will ever
   // render, otherwise it waits forever for `ready`.
   useEffect(() => {
-    if (hasPostedReadyRef.current) return;
-    if (tourError) return;
-    if (isLoadingTour) return;
     if (
-      !tour ||
-      !isPlayablePublicTour(tour) ||
-      !scenes ||
-      scenes.length === 0 ||
-      !currentScene
-    ) {
-      if (!hasPostedTourErrorRef.current) {
-        hasPostedTourErrorRef.current = true;
-        postMessage({
-          type: 'tour_error',
-          tourId: id!,
-          tour_id: id!,
-          data: { message: 'Tour not available' },
-        });
-      }
-    }
-  }, [currentScene, id, isLoadingTour, postMessage, scenes, tour, tourError]);
+      hasPostedReadyRef.current ||
+      hasPostedTourErrorRef.current ||
+      tourError ||
+      isLoadingTour ||
+      currentScene
+    )
+      return;
+    hasPostedTourErrorRef.current = true;
+    postMessage({
+      type: 'tour_error',
+      tourId: id!,
+      tour_id: id!,
+      data: { message: 'Tour not available' },
+    });
+  }, [currentScene, id, isLoadingTour, postMessage, tourError]);
 
   if (isLoadingTour) {
     return (
@@ -468,7 +333,7 @@ export function EmbedTourPage() {
     );
   }
 
-  if (!tour || !isPlayablePublicTour(tour) || !scenes || scenes.length === 0 || !currentScene) {
+  if (!tour || !currentScene) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-black">
         <p className="text-white">Tour not available</p>
@@ -479,7 +344,6 @@ export function EmbedTourPage() {
   const hasPrevious = currentIndex > 0;
   const hasNext = currentIndex < sortedScenes.length - 1;
 
-  // Get branding from tour settings
   const branding = viewerSettings?.branding;
   const primaryColor = branding?.primary_color || '#FF5733';
 

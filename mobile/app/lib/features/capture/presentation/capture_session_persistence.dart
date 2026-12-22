@@ -29,6 +29,7 @@ Future<CaptureSession?> persistCaptureSession({
         : state.targetIndex,
     frames: frames,
     skippedTargets: state.skippedTargets.toList()..sort(),
+    ownerId: session.ownerId,
   );
   await store.save(next);
   return next;

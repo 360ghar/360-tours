@@ -322,6 +322,32 @@ void main() {
       expect(await repo.getRooms('a1'), isEmpty);
     });
 
+    test('a guided room takes its session folder with it; a legacy room '
+        'only its panorama (review F31)', () async {
+      final docs = Directory.systemTemp.createTempSync('delete_room');
+      addTearDown(() => docs.deleteSync(recursive: true));
+      final root = Directory('${docs.path}/captures')..createSync();
+      File file(String p) => File(p)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([1]);
+      final guidedPano = file('${root.path}/2000/stitch/panorama.jpg');
+      file('${root.path}/2000/frames/0000.jpg');
+      final legacyPano = file('${root.path}/3000/panorama.jpg');
+      final keep = file('${root.path}/3000/frame_0.jpg');
+      final repo = LocalAssetRepository(store, capturesRoot: root);
+      await repo.saveRoom(Room(
+          id: 'g', assetId: 'a1', name: 'G', panoramaPath: guidedPano.path));
+      await repo.saveRoom(Room(
+          id: 'l', assetId: 'a1', name: 'L', panoramaPath: legacyPano.path));
+
+      await repo.deleteRoom('a1', 'g');
+      await repo.deleteRoom('a1', 'l');
+
+      expect(Directory('${root.path}/2000').existsSync(), isFalse);
+      expect(legacyPano.existsSync(), isFalse);
+      expect(keep.existsSync(), isTrue);
+    });
+
     test('a room that never uploaded needs no remote call', () async {
       var called = false;
       final repo = LocalAssetRepository(store,

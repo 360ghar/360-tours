@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace = "app.agentpilot.tours360"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android 14.1.0 compiles against SDK 37, and
+    // :app:checkDebugAarMetadata refuses an app compiled against less
+    // (TD-026). Flutter's default is 36. targetSdk does not change.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

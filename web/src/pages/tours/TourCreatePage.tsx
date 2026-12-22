@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import {
   ArrowLeft,
   Loader2,
   Sparkles,
-  Camera,
+  Smartphone,
   RefreshCw,
   AlertTriangle,
 } from 'lucide-react';
@@ -31,6 +31,7 @@ import { validateImageFile } from '@/utils/validation';
 import { ROUTES, QUERY_KEYS, DEFAULT_TOUR_SETTINGS } from '@/constants';
 import { cn } from '@/utils';
 import { resolveTourSettings } from '@/utils/tourSettings';
+import { parsePropertyId, PROPERTY_ID_PARAM } from '@/utils/appLinks';
 import {
   canContinueToEditor,
   getSceneTitleFromFile,
@@ -64,6 +65,10 @@ function createUploadId(): string {
 
 export function TourCreatePage() {
   const navigate = useNavigate();
+  // The backend fallback page of the "Create 360 tour" link opens
+  // /tours/create?property_id={id}. Only the capture card uses the id in P0.
+  const [searchParams] = useSearchParams();
+  const propertyId = parsePropertyId(searchParams.get(PROPERTY_ID_PARAM));
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<'choose' | 'info' | 'upload'>('choose');
@@ -402,16 +407,22 @@ export function TourCreatePage() {
         <div className="grid gap-4 sm:grid-cols-3">
           <button
             type="button"
-            aria-label="Guided capture"
-            onClick={() => navigate(ROUTES.TOUR_CAPTURE)}
+            aria-label="Capture with the app"
+            onClick={() =>
+              navigate(
+                propertyId === null
+                  ? ROUTES.TOUR_CAPTURE
+                  : `${ROUTES.TOUR_CAPTURE}?${PROPERTY_ID_PARAM}=${propertyId}`
+              )
+            }
             className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left transition hover:border-[var(--color-primary-400)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-500)]"
           >
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-primary-50)] text-[var(--color-primary-600)] group-hover:bg-[var(--color-primary-100)]">
-              <Camera className="h-5 w-5" />
+              <Smartphone className="h-5 w-5" />
             </div>
-            <h2 className="font-semibold text-[var(--color-text-primary)]">Guided capture</h2>
+            <h2 className="font-semibold text-[var(--color-text-primary)]">Capture with the app</h2>
             <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-              Use the device camera. Turn in place, capture with overlap, upload into a draft tour.
+              Use the 360 Tours app on your phone. It guides each shot and uploads the photos.
             </p>
           </button>
 

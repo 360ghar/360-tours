@@ -256,8 +256,3 @@ export function generateSocialShareLinks(
     email: `mailto:?subject=${shareTitle}&body=${shareDescription}%0A%0A${shareUrl}`,
   };
 }
-
-/**
- * Copy text to clipboard — delegates to the centralized utility.
- */
-export { copyToClipboard } from './copyToClipboard';

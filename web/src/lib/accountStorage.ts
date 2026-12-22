@@ -18,8 +18,6 @@ const PREFIX = '360viewer:acct:';
 export const ACCOUNT_STORE_VERSION = {
   /** Id of the AI tour job still running when the wizard was closed. */
   aiPendingJob: 1,
-  /** Frames captured in the guided capture page, one key per capture session. */
-  captureFrames: 1,
 } as const;
 
 export type AccountStoreName = keyof typeof ACCOUNT_STORE_VERSION;
