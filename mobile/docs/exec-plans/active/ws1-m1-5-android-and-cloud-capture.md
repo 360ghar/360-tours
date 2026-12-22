@@ -43,11 +43,19 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - [x] T4 (2026-12-22) Gallery pick and local panorama check (no upload yet).
 - [x] T5 (2026-12-22) E3 sync, DTOs, P1 API calls and direct R2 transfers.
 - [x] T6 (2026-12-22) Private capture frames, stitch and image follow, verified publication and scoped retries.
-- [ ] T7 Gallery upload, scenes and assembly pipeline (needs backend).
+- [x] T7 (2026-12-22) Gallery handoff, resumable uploads, scene checks and automatic assembly.
 - [ ] T8 Asset UI for cloud refinement and upload state (needs backend).
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T7. An upload can be interrupted before either the asset
+  or queue record exists. The old orphan sweep would remove photos on
+  that path. Reserve the gallery folder for its manifest and require
+  both the account and the asset ID to match before cleanup.
+- The first entry test pumped real picker I/O while the route animation
+  was waiting for a frame. Let the navigation finish before asserting the
+  return to the asset list.
 
 - 2026-12-22, T6. A saved room waits for its main scene. Holding that scene
   ID until publication would also leave the main capture waiting for the
@@ -129,6 +137,19 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T7. Seal the approved selection before moving it to
+  `captures/intake-<assetId>`. Startup checks both sides of that move
+  and adopts a matching pending manifest. Store only generated copy
+  names and immutable operation IDs. Mark the handoff complete after
+  writing the asset and job. Revalidate paths, sizes and owner before
+  each transfer. Expired grants and sign-out discard signed URLs.
+- Replay an uncertain gallery batch by its private original keys after
+  reading the owner tour. Require matching scene, job, processed web
+  image and privacy report before assembly. Check the scene again before
+  publication. A declined item may be skipped. A completed image without
+  privacy confirmation blocks publication. Cancellation checks uncertain
+  completion first. A completed original is left for the tour purge.
 
 - 2026-12-22, T6. Save the owner, session, parent and approval for a new
   share link in `cloud_owner.json`. Keep capture log v1 unchanged. Store
@@ -288,6 +309,13 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T7, 2026-12-22. Static analysis passed. The 266 focused tests include
+  recovery at both store writes, a lost 50-item response in a 51-photo
+  selection, URL renewal, receipt checks, mixed failures, a repeated tap
+  and both languages. The full app suite passed 1,064 tests with three
+  opt-in skips. No live storage, assembly, billing, picker devices or iOS
+  builds were exercised.
 
 - T6, 2026-12-22. The lockfile check and all 38 routing, permissions,
   orientation and auth tests passed after the upstream dependency merge.

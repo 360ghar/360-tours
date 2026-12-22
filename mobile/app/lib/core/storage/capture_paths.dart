@@ -1,5 +1,11 @@
 import 'dart:io';
 
+/// A gallery draft or protected gallery folder is never a camera session.
+/// Only its owner manifest can authorize uploading or removing originals.
+final _intakeFolder = RegExp(r'(^|/)intake(?:-[a-fA-F0-9-]{36})?(/|$)');
+bool isIntakePath(String path) =>
+    _intakeFolder.hasMatch(path.replaceAll('\\', '/'));
+
 /// The guard of every recursive folder delete under the captures root
 /// (`<docs>/captures`; ExecPlan `ws1-m1-1-capture-ux.md`, Decision Log
 /// "folder deletes use an explicit root").

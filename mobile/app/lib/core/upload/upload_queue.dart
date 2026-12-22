@@ -17,13 +17,17 @@ import '../models/intake_dtos.dart';
 import '../models/models.dart';
 import '../models/wire_enums.dart';
 import '../models/wire_object.dart';
+import '../storage/capture_paths.dart';
 import '../storage/guided_preview.dart';
+import '../storage/intake_manifest.dart';
 import '../storage/local_store.dart';
 import 'capture_upload_plan.dart';
 import 'upload_progress.dart';
 import 'upload_step_rules.dart';
 
+part 'intake_control.dart';
 part 'private_capture.dart';
+part 'upload_intake.dart';
 part 'upload_capture_session.dart';
 part 'upload_follow.dart';
 part 'upload_pipelines.dart';
@@ -55,6 +59,7 @@ class UploadQueue {
     this._saveRoom,
     this._currentOwnerId,
     this._captureUploadLoader,
+    this._capturesRoot,
     this._saveAssetMerged,
     this._saveRoomMerged,
     R2Transfer? storage,
@@ -90,6 +95,7 @@ class UploadQueue {
   final LocalStore _store;
   final BackendApi _api;
   final CaptureUploadLoader? _captureUploadLoader;
+  final Directory? _capturesRoot;
   final Future<ScanAsset> Function(ScanAsset, ScanAsset Function(ScanAsset))?
   _saveAssetMerged;
   final Future<Room> Function(Room, Room Function(Room))? _saveRoomMerged;
@@ -126,14 +132,18 @@ class UploadQueue {
   bool _rerun = false;
   late final StreamSubscription<List<ConnectivityResult>> _connectivitySub;
 
-  /// Release the connectivity listener; without it the subscription (and the
-  /// queue it captures) outlives every owner.
-  Future<void> dispose() async {
-    _disposed = true;
+  /// No signed URLs or outstanding polls survive an account change.
+  void accountChanged() {
     for (final alarm in _alarms.values) {
       alarm.cancel();
     }
+    _alarms.clear();
     _tickets.clear();
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    accountChanged();
     await _connectivitySub.cancel();
     await _progress.close();
   }
@@ -174,12 +184,20 @@ class UploadQueue {
     return true;
   }
 
+  Future<void> enqueueIntake(ScanAsset asset, List<IntakeSource> items) =>
+      _acceptGallery(asset, items);
+
+  Future<void> recoverIntake(String ownerId) => _recoverGallery(ownerId);
+  Future<void> cancelIntake(String assetId) => _cancelGallery(assetId);
+
   Future<void> enqueue(ScanAsset asset) async {
+    if (asset.galleryUpload || isIntakePath(asset.panoramaPath ?? '')) return;
     final jobs = await _store.readAll(_collection);
     final existing = jobs
         .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .map(Map<String, dynamic>.from)
         .firstOrNull;
+    if (existing?['kind'] == 'intake') return;
     // A legacy local save may finish during sign-out. Park that first
     // upload for its owner without resuming or publishing an existing job.
     if (asset.ownerId.isEmpty ||
@@ -269,7 +287,11 @@ class UploadQueue {
         .map(Map<String, dynamic>.from)
         .firstOrNull;
 
-    if (!_owns(asset.ownerId) || room.assetId != asset.id) return;
+    if (!_owns(asset.ownerId) ||
+        room.assetId != asset.id ||
+        isIntakePath(room.panoramaPath ?? '')) {
+      return;
+    }
     if (isGuidedPreviewPath(room.panoramaPath)) {
       return _enqueueCapture(asset, existing, room: room);
     }
@@ -409,6 +431,11 @@ class UploadQueue {
       if (asset.hasPrivatePreview) return _Step.idle;
       return _advanceSpatial(job, asset);
     }
+    if (asset.galleryUpload ||
+        isIntakePath(asset.panoramaPath ?? '') ||
+        asset.framePaths.any(isIntakePath)) {
+      return _Step.idle;
+    }
     if (asset.isGuidedCapture) {
       await _holdPreview(asset, job);
       return _Step.idle;
@@ -502,6 +529,10 @@ class UploadQueue {
       if (!_jobOwner(fresh)) continue;
       // A fresh stitch requires explicit consent from its own control.
       if (fresh['csKey'] != null) continue;
+      if (fresh['kind'] == 'intake') {
+        await _retryGallery(fresh);
+        continue;
+      }
       await _resumeJob(fresh);
     }
     pump();

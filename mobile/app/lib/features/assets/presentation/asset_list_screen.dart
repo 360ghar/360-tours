@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import 'asset_providers.dart';
 
 class AssetListScreen extends ConsumerWidget {
@@ -32,6 +33,11 @@ class AssetListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('My Assets'),
         actions: [
+          IconButton(
+            tooltip: AppLocalizations.of(context).intakeTitle,
+            onPressed: () => context.push('/upload'),
+            icon: const Icon(Icons.add_photo_alternate_outlined, size: 21),
+          ),
           IconButton(
             tooltip: 'Settings',
             onPressed: () => context.push('/settings'),
@@ -149,10 +155,8 @@ class _EmptyState extends StatelessWidget {
           children: [
             Text(
               'No scans yet.',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-              ),
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5),
             ),
             const SizedBox(height: 10),
             const Text(

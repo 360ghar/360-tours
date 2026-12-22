@@ -125,6 +125,7 @@ extension _PrivateUpload on UploadQueue {
     try {
       await _active(job);
       try {
+        if (job['kind'] == 'intake') return await _intakeStep(job, asset);
         return await _captureStep(job, asset);
       } on _Stopped {
         rethrow;
@@ -178,6 +179,8 @@ extension _PrivateUpload on UploadQueue {
       }
       code = apiError?.code ?? 'UPLOAD_FAILED';
     }
-    return _failCapture(job, asset, _jobCode(code, 'UPLOAD_FAILED'));
+    final reason = _jobCode(code, 'UPLOAD_FAILED');
+    if (job['kind'] == 'intake') return _failGallery(job, asset, reason);
+    return _failCapture(job, asset, reason);
   }
 }

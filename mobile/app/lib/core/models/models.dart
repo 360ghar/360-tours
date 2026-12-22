@@ -84,6 +84,9 @@ class ScanAsset {
   final AssetStatus status;
   final DateTime createdAt;
 
+  /// Gallery originals stay private and never enter the panorama uploader.
+  final bool galleryUpload;
+
   /// Local file path of the stitched equirectangular panorama.
   final String? panoramaPath;
 
@@ -152,6 +155,7 @@ class ScanAsset {
     this.type = AssetType.pano360,
     this.status = AssetStatus.capturing,
     required this.createdAt,
+    this.galleryUpload = false,
     this.panoramaPath,
     this.panoramaUrl,
     this.framePaths = const [],
@@ -230,6 +234,7 @@ class ScanAsset {
     type: type ?? this.type,
     status: status ?? this.status,
     createdAt: createdAt,
+    galleryUpload: galleryUpload,
     panoramaPath: identical(panoramaPath, _sentinel)
         ? this.panoramaPath
         : panoramaPath as String?,
@@ -310,6 +315,7 @@ class ScanAsset {
     'type': type.name,
     'status': status.name,
     'createdAt': createdAt.toIso8601String(),
+    if (galleryUpload) 'galleryUpload': true,
     'panoramaPath': panoramaPath,
     'panoramaUrl': panoramaUrl,
     'framePaths': framePaths,
@@ -377,6 +383,7 @@ class ScanAsset {
       type: type,
       status: status,
       createdAt: createdAt,
+      galleryUpload: json['galleryUpload'] == true,
       panoramaPath: json['panoramaPath'] as String?,
       panoramaUrl: json['panoramaUrl'] as String?,
       // A bad element rejects the record (the repository quarantines it): a

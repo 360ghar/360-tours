@@ -101,7 +101,8 @@ Future<GuidedResumeCheck> checkGuidedResume({
     await sessions.clearGuided();
     return GuidedResumeCheck.none;
   }
-  if (!isDirectChildOf(record.sessionDir, capturesRoot) ||
+  if (isIntakePath(record.sessionDir) ||
+      !isDirectChildOf(record.sessionDir, capturesRoot) ||
       !isSafeCapturePath(record.sessionDir, capturesRoot)) {
     await sessions.clearGuided();
     return const GuidedResumeCheck(unavailable: true);
@@ -204,7 +205,8 @@ bool deleteUnownedSessionFolder(
   Directory root,
   Set<String> referenced,
 ) {
-  if (!isDirectChildOf(dir, root) ||
+  if (isIntakePath(dir) ||
+      !isDirectChildOf(dir, root) ||
       !isSafeCapturePath(dir, root) ||
       isFolderOwned(dir, referenced)) {
     return false;

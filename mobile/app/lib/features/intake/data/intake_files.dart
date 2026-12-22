@@ -2,17 +2,24 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../../core/storage/intake_drafts.dart';
+import '../../../core/storage/intake_manifest.dart';
 import '../domain/intake_rules.dart';
 import '../domain/pano_probe.dart';
 import 'intake_picker.dart';
 
 /// Only an accepted item with a completed private copy is eligible.
-class IntakeItem {
+class IntakeItem implements IntakeSource {
   const IntakeItem(this.index, this.probe, this.verdict, this.file);
+  @override
   final int index;
   final PanoProbe probe;
   final IntakeVerdict verdict;
+  @override
   final File? file;
+  @override
+  bool get accepted => verdict.accepted && file != null;
+  @override
+  int get sizeBytes => probe.sizeBytes;
 }
 
 /// Sequential bounded copies. No user-provided name becomes a path.

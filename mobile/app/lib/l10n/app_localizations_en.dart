@@ -637,7 +637,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get intakeCost =>
-      'You can check photos on this phone for free. Creating a tour from uploaded photos costs 10 credits per attempt.';
+      'Checking photos on this phone is free. Automatic tour assembly costs 10 credits per attempt.';
 
   @override
   String get intakeAccept => 'I agree. Choose photos';
@@ -647,8 +647,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.';
 
   @override
-  String get intakeLocalOnly =>
-      'Uploads are unavailable. Leaving this screen clears your private copies from this phone.';
+  String get intakeHandoff =>
+      'Upload creates an unlisted tour that anyone with the link can view. Leaving before upload removes the private copies from this phone.';
+
+  @override
+  String get intakeTourName => '360° photo tour';
+
+  @override
+  String get intakeUploadFailed =>
+      'Couldn’t save this upload. Check your phone’s storage and try again.';
 
   @override
   String get intakePhotos => 'Photos';

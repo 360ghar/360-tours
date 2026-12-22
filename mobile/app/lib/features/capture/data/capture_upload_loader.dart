@@ -22,7 +22,8 @@ CaptureUploadLoader captureUploadLoader(Directory root) =>
       required String? parentId,
     }) async {
       try {
-        if (!isDirectChildOf(sessionDir, root) ||
+        if (isIntakePath(sessionDir) ||
+            !isDirectChildOf(sessionDir, root) ||
             !isSafeCapturePath(sessionDir, root)) {
           throw const CaptureUploadUnreadable();
         }

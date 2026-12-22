@@ -1070,7 +1070,7 @@ abstract class AppLocalizations {
   /// No description provided for @intakeCost.
   ///
   /// In en, this message translates to:
-  /// **'You can check photos on this phone for free. Creating a tour from uploaded photos costs 10 credits per attempt.'**
+  /// **'Checking photos on this phone is free. Automatic tour assembly costs 10 credits per attempt.'**
   String get intakeCost;
 
   /// No description provided for @intakeAccept.
@@ -1085,11 +1085,23 @@ abstract class AppLocalizations {
   /// **'Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.'**
   String get intakeInstructions;
 
-  /// No description provided for @intakeLocalOnly.
+  /// No description provided for @intakeHandoff.
   ///
   /// In en, this message translates to:
-  /// **'Uploads are unavailable. Leaving this screen clears your private copies from this phone.'**
-  String get intakeLocalOnly;
+  /// **'Upload creates an unlisted tour that anyone with the link can view. Leaving before upload removes the private copies from this phone.'**
+  String get intakeHandoff;
+
+  /// No description provided for @intakeTourName.
+  ///
+  /// In en, this message translates to:
+  /// **'360° photo tour'**
+  String get intakeTourName;
+
+  /// No description provided for @intakeUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save this upload. Check your phone’s storage and try again.'**
+  String get intakeUploadFailed;
 
   /// No description provided for @intakePhotos.
   ///

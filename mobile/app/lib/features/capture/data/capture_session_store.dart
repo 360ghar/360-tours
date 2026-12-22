@@ -156,7 +156,8 @@ class CaptureSessionStore {
       if (!hasSetAsideCollections(root.parent)) {
         if (id == activeGuidedId && row['sessionDir'] is String) {
           final dir = row['sessionDir'] as String;
-          if (isDirectChildOf(dir, root) &&
+          if (!isIntakePath(dir) &&
+              isDirectChildOf(dir, root) &&
               isSafeCapturePath(dir, root) &&
               !isFolderOwned(dir, held) &&
               Directory(dir).existsSync()) {
@@ -165,7 +166,8 @@ class CaptureSessionStore {
         } else if (id == _activeId) {
           for (final path in _frames(row)) {
             final file = File(path);
-            if (!isSafeCapturePath(path, root) ||
+            if (isIntakePath(path) ||
+                !isSafeCapturePath(path, root) ||
                 !isDirectChildOf(file.parent.path, root) ||
                 isFolderOwned(file.parent.path, held)) {
               continue;
@@ -188,7 +190,8 @@ class CaptureSessionStore {
     final first = session.frames.firstOrNull;
     if (first == null) return true;
     final dir = File(first.path).parent;
-    return isDirectChildOf(dir.path, root) &&
+    return !isIntakePath(dir.path) &&
+        isDirectChildOf(dir.path, root) &&
         !isFolderOwned(dir.path, held) &&
         session.frames.every(
           (f) =>
@@ -214,7 +217,7 @@ class CaptureSessionStore {
     final root = Directory(capturesRoot);
     for (final f in session.frames) {
       try {
-        if (!isSafeCapturePath(f.path, root)) continue;
+        if (isIntakePath(f.path) || !isSafeCapturePath(f.path, root)) continue;
         final file = File(f.path).absolute;
         if (file.existsSync()) file.deleteSync();
         final dir = file.parent;

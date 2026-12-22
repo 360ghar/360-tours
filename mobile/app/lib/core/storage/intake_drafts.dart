@@ -51,7 +51,9 @@ class IntakeDraft {
     }
   }
 
-  static bool _owned(Directory root, Directory dir, String ownerId) {
+  static bool validId(String id) => _id.hasMatch(id);
+
+  static bool owned(Directory root, Directory dir, String ownerId) {
     final id = dir.path.split('/').last;
     final marker = _marker(dir);
     if (!_id.hasMatch(id) ||
@@ -70,7 +72,7 @@ class IntakeDraft {
 
   static void _remove(Directory root, Directory dir, String ownerId) {
     try {
-      if (!_owned(root, dir, ownerId)) return;
+      if (!owned(root, dir, ownerId)) return;
       final marker = _marker(dir);
       final files = dir
           .listSync(followLinks: false)
@@ -79,7 +81,10 @@ class IntakeDraft {
       // Leave the entire folder intact if it also holds a manifest,
       // subfolder, symbolic link or another unrecognised file.
       if (files.any(
-        (f) => f is! File || !_copyName.hasMatch(f.path.split('/').last),
+        (f) =>
+            f is! File ||
+            (f.uri.pathSegments.last != '.queue.tmp' &&
+                !_copyName.hasMatch(f.path.split('/').last)),
       )) {
         return;
       }
@@ -119,7 +124,7 @@ class IntakeDraft {
     final file = File('${directory.path}/$name');
     if (!_copyName.hasMatch(name) ||
         !isSafeCapturePath(file.path, root) ||
-        !_owned(root, directory, ownerId)) {
+        !owned(root, directory, ownerId)) {
       throw const FileSystemException('Invalid intake file');
     }
     return file;

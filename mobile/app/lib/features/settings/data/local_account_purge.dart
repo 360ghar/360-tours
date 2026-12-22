@@ -7,6 +7,7 @@ import '../../../core/providers.dart';
 import '../../../core/storage/account_caches.dart';
 import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/intake_drafts.dart';
+import '../../../core/storage/intake_manifest.dart';
 import '../../../core/storage/local_store.dart';
 import '../../assets/data/local_asset_repository.dart';
 import '../../capture/data/capture_providers.dart';
@@ -76,6 +77,9 @@ class LocalAccountPurge {
       'guided session',
       () => _deleteGuided(sessions, ownerId, referenced),
     );
+    await _step('gallery uploads', () async {
+      IntakeManifest.purge(_root, ownerId);
+    });
     await _step('gallery drafts', () async {
       IntakeDraft.sweep(_root.parent, ownerId, deletingAccount: true);
     });
@@ -189,7 +193,7 @@ class LocalAccountPurge {
     }
 
     for (final path in setAside.files) {
-      if (!isUnder(path, _root) || owned(path)) continue;
+      if (isIntakePath(path) || !isUnder(path, _root) || owned(path)) continue;
       try {
         await File(path).delete();
       } on FileSystemException {
@@ -197,7 +201,11 @@ class LocalAccountPurge {
       }
     }
     for (final dir in setAside.folders) {
-      if (!isDirectChildOf(dir, _root) || isFolderOwned(dir, held)) continue;
+      if (isIntakePath(dir) ||
+          !isDirectChildOf(dir, _root) ||
+          isFolderOwned(dir, held)) {
+        continue;
+      }
       try {
         await Directory(dir).delete(recursive: true);
       } on FileSystemException {
@@ -243,6 +251,7 @@ class LocalAccountPurge {
     // that own the folder.
     final dir = await sessions.guidedSessionDir();
     if (dir != null &&
+        !isIntakePath(dir) &&
         referenced != null &&
         isDirectChildOf(dir, _root) &&
         isSafeCapturePath(dir, _root) &&

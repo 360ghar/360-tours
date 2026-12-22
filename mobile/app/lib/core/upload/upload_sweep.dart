@@ -70,6 +70,7 @@ Future<void> sweepStuckUploads({
   BackendApi? api,
 }) async {
   await recoverQuarantined(store);
+  await queue.recoverIntake(ownerId);
   final jobs = await store.readAll('upload_queue');
   final assets = <ScanAsset>[];
   for (final raw in await store.readAll('assets')) {
@@ -87,7 +88,9 @@ Future<void> sweepStuckUploads({
         .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .firstOrNull;
 
-    if (job?['csKey'] != null || job?['kind'] == 'intake') {
+    if (asset.galleryUpload ||
+        job?['csKey'] != null ||
+        job?['kind'] == 'intake') {
       byId[asset.id] = asset;
       continue;
     }

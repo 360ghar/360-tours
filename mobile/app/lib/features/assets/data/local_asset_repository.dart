@@ -5,6 +5,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
 import '../../../core/storage/capture_paths.dart';
+import '../../../core/storage/intake_manifest.dart';
 import '../../../core/storage/local_store.dart';
 
 typedef EnqueueUpload = Future<void> Function(ScanAsset asset);
@@ -190,16 +191,20 @@ class LocalAssetRepository implements AssetRepository {
       await _deleteRoomFiles(pano);
     }
     if (asset == null) return;
-    for (final path in [
-      asset.panoramaPath,
-      asset.thumbnailPath,
-      ...asset.framePaths,
-    ]) {
-      if (path != null) await _deleteFile(path);
+    final root = _capturesRoot;
+    if (asset.galleryUpload) {
+      if (root != null) IntakeManifest.remove(root, asset.id, asset.ownerId);
+    } else {
+      for (final path in [
+        asset.panoramaPath,
+        asset.thumbnailPath,
+        ...asset.framePaths,
+      ]) {
+        if (path != null) await _deleteFile(path);
+      }
+      final logDir = asset.captureLogDir;
+      if (logDir != null) await _deleteSessionFolder(logDir);
     }
-    // A guided asset's session folder (frames, previews, session.json).
-    final logDir = asset.captureLogDir;
-    if (logDir != null) await _deleteSessionFolder(logDir);
     if (asset.remoteTourId != null && _remoteDelete != null) {
       try {
         await _remoteDelete(asset);
@@ -210,6 +215,7 @@ class LocalAssetRepository implements AssetRepository {
   }
 
   Future<void> _deleteFile(String path) async {
+    if (isIntakePath(path)) return;
     try {
       await File(path).delete();
     } on FileSystemException {
@@ -221,7 +227,12 @@ class LocalAssetRepository implements AssetRepository {
   /// captures root (never the root, never outside it).
   Future<void> _deleteSessionFolder(String path) async {
     final root = _capturesRoot;
-    if (root == null || !isDirectChildOf(path, root)) return;
+    if (root == null ||
+        isIntakePath(path) ||
+        !isDirectChildOf(path, root) ||
+        !isSafeCapturePath(path, root)) {
+      return;
+    }
     try {
       await Directory(path).delete(recursive: true);
     } on FileSystemException {

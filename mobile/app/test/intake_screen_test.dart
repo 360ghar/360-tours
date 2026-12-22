@@ -182,7 +182,7 @@ void main() {
         );
         expect(
           tester.widget<FilledButton>(getButton('upload')).onPressed,
-          isNull,
+          isNotNull,
         );
         expect(copies(), hasLength(3));
         await tester.tap(getButton('remove-1'));

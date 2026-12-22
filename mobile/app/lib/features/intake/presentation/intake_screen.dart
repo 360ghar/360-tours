@@ -42,7 +42,7 @@ class _IntakeScreenState extends ConsumerState<IntakeScreen> {
           l.intakeRights,
           l.intakePrivacy,
           l.intakeCost,
-          l.intakeLocalOnly,
+          l.intakeHandoff,
         ],
         actionKey: 'intake-consent',
         acceptLabel: l.intakeAccept,
@@ -96,15 +96,17 @@ class _IntakeScreenState extends ConsumerState<IntakeScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      l.intakeLocalOnly,
+                      l.intakeHandoff,
                       style: text.bodyMedium?.copyWith(color: AppColors.inkDim),
                     ),
-                    if (state.failed) ...[
+                    if (state.failed || state.uploadFailed) ...[
                       const SizedBox(height: 10),
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          l.intakeReadFailed,
+                          state.uploadFailed
+                              ? l.intakeUploadFailed
+                              : l.intakeReadFailed,
                           style: text.bodyMedium?.copyWith(
                             color: AppColors.dangerStrong,
                           ),
@@ -137,8 +139,18 @@ class _IntakeScreenState extends ConsumerState<IntakeScreen> {
         minimum: const EdgeInsets.all(16),
         child: FilledButton(
           key: const Key('intake-upload'),
-          // This step validates locally. The queue and transfer come in T7.
-          onPressed: null,
+          onPressed: state.busy || state.accepted == 0
+              ? null
+              : () async {
+                  final accepted = await controller.upload(l.intakeTourName);
+                  if (!accepted || !context.mounted) return;
+                  final router = GoRouter.maybeOf(context);
+                  if (router == null) {
+                    Navigator.of(context).maybePop();
+                  } else {
+                    router.go('/');
+                  }
+                },
           child: Text(l.intakeUpload(state.accepted)),
         ),
       ),

@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import 'capture_paths.dart';
 
 /// Guided rooms written by older builds carry no captureLogDir. Their
 /// preview path identifies them even if a crash removed the session log.
@@ -14,5 +15,7 @@ extension GuidedPreview on ScanAsset {
   bool get isGuidedCapture =>
       captureLogDir != null || isGuidedPreviewPath(panoramaPath);
 
-  bool get hasPrivatePreview => isGuidedCapture && !published;
+  bool get hasPrivatePreview =>
+      (isGuidedCapture || galleryUpload || isIntakePath(panoramaPath ?? '')) &&
+      !published;
 }

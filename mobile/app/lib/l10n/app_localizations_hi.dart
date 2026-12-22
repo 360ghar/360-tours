@@ -636,7 +636,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get intakeCost =>
-      'इस फ़ोन पर फ़ोटो की जाँच मुफ़्त है। अपलोड की गई फ़ोटो से टूर बनाने के हर प्रयास में 10 क्रेडिट लगते हैं।';
+      'फ़ोन पर फ़ोटो की जाँच मुफ़्त है। अपने आप टूर बनाने के हर प्रयास में 10 क्रेडिट लगते हैं।';
 
   @override
   String get intakeAccept => 'मैं सहमत हूँ। फ़ोटो चुनें';
@@ -646,8 +646,15 @@ class AppLocalizationsHi extends AppLocalizations {
       'हर कमरे के लिए एक पैनोरमा चुनें। हर JPEG, PNG, WebP या HEIC फ़ाइल 200 MiB तक की हो सकती है।';
 
   @override
-  String get intakeLocalOnly =>
-      'अभी अपलोड उपलब्ध नहीं है। इस स्क्रीन से बाहर जाने पर इस फ़ोन से निजी प्रतियाँ हट जाएँगी।';
+  String get intakeHandoff =>
+      'अपलोड करने पर ऐसा टूर बनेगा जो सार्वजनिक सूची में नहीं दिखेगा। लिंक वाला कोई भी व्यक्ति इसे देख सकेगा। अपलोड से पहले यहाँ से जाने पर फ़ोन से निजी प्रतियाँ हट जाएँगी।';
+
+  @override
+  String get intakeTourName => '360° फ़ोटो टूर';
+
+  @override
+  String get intakeUploadFailed =>
+      'अपलोड सेव नहीं हो सका। फ़ोन में खाली जगह जाँचकर फिर कोशिश करें।';
 
   @override
   String get intakePhotos => 'फ़ोटो';

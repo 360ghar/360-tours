@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
+import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/local_store.dart';
 import '../../../core/upload/upload_queue.dart';
 import '../data/capture_references.dart';
@@ -87,7 +88,8 @@ Future<void> sweepOrphanedCaptures({
   referenced.addAll(await sessions.heldPaths());
   final now = DateTime.now();
   await for (final entry in captures.list(followLinks: false)) {
-    if (entry is! Directory) continue;
+    // Only the owner manifest can authorize removing gallery originals.
+    if (entry is! Directory || isIntakePath(entry.path)) continue;
     try {
       // Session dirs are named with their creation epoch-ms, which is more
       // reliable than mtime (writing frames bumps the dir mtime). Fall back

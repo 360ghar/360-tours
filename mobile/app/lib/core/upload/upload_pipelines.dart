@@ -307,6 +307,7 @@ extension _Pipelines on UploadQueue {
       await _store.upsert(UploadQueue._collection, job);
       return _Step.progressed;
     }
+    if (isIntakePath(room.panoramaPath ?? '')) return _Step.idle;
     if (isGuidedPreviewPath(room.panoramaPath)) {
       await _holdPreview(asset, job, room: room);
       return _Step.idle;

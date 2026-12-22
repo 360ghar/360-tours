@@ -62,6 +62,7 @@ Future<void> main() async {
         assets.saveAssetMerged(a, merge, requireExisting: true),
     saveRoomMerged: (r, merge) =>
         assets.saveRoomMerged(r, merge, requireExisting: true),
+    capturesRoot: Directory('${docs.path}/captures'),
     captureUploadLoader: captureUploadLoader(
       Directory('${docs.path}/captures'),
     ),
@@ -108,7 +109,9 @@ Future<void> main() async {
   resumeUploads(auth.currentUser);
   var sweptFor = auth.currentUser?.id;
   auth.authStateChanges().listen((user) {
+    if (user?.id != sweptFor) queue.accountChanged();
     if (user == null) {
+      sweptFor = null;
       // Signed out (or the session could not be refreshed): drop the cached
       // server data of the account that was here.
       unawaited(purgeAccountCaches());

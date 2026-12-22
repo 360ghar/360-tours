@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
 import '../../../core/storage/intake_drafts.dart';
 import '../data/intake_files.dart';
@@ -19,9 +20,10 @@ class IntakeState {
     this.closed = false,
     this.busy = false,
     this.failed = false,
+    this.uploadFailed = false,
     this.items = const [],
   });
-  final bool consent, closed, busy, failed;
+  final bool consent, closed, busy, failed, uploadFailed;
   final List<IntakeItem> items;
   int get accepted => items.where((i) => i.file != null).length;
 }
@@ -109,6 +111,39 @@ class IntakeController extends Notifier<IntakeState> {
           items: List.unmodifiable(items),
         );
       }
+    }
+  }
+
+  Future<bool> upload(String title) async {
+    if (!_current || !state.consent || state.busy || state.accepted == 0) {
+      return false;
+    }
+    final files = _files!;
+    final selected = state.items;
+    final queue = ref.read(uploadQueueProvider);
+    final asset = ScanAsset(
+      id: files.assetId,
+      ownerId: _ownerId!,
+      name: title,
+      createdAt: DateTime.now().toUtc(),
+      status: AssetStatus.uploading,
+      galleryUpload: true,
+    );
+    state = IntakeState(consent: true, busy: true, items: selected);
+    try {
+      await queue.enqueueIntake(
+        asset,
+        selected.where((i) => i.accepted).toList(),
+      );
+      if (!_current || !identical(files, _files)) return false;
+      files.close();
+      _files = null;
+      return true;
+    } on Object {
+      if (_current && identical(files, _files)) {
+        state = IntakeState(consent: true, items: selected, uploadFailed: true);
+      }
+      return false;
     }
   }
 
