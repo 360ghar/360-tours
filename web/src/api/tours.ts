@@ -2,6 +2,7 @@ import { apiClient, extractData } from './client';
 import { clampLimit, fetchAllPages, MAX_PAGE_LIMIT } from './pagination';
 import type {
   Tour,
+  TourWorld,
   TourWithScenes,
   PublicTour,
   TourStatus,
@@ -64,6 +65,16 @@ export const toursApi = {
   async getTour(id: string): Promise<TourWithScenes> {
     const response = await apiClient.get<TourWithScenes>(`/tours/${id}`);
     return extractData(response);
+  },
+
+  async getWorlds(tourId: string): Promise<TourWorld[]> {
+    return fetchAllPages(async cursor => {
+      const response = await apiClient.get<CursorPaginatedResponse<TourWorld>>(
+        `/tours/${tourId}/worlds`,
+        { params: { limit: MAX_PAGE_LIMIT, cursor: cursor ?? undefined } }
+      );
+      return extractData(response);
+    });
   },
 
   /**

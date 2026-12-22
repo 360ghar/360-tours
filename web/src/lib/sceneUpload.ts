@@ -56,19 +56,15 @@ export function validateSceneUploadFile(file: File): SceneUploadValidation {
 
 export type SceneUploadRowStatus = 'pending' | 'uploading' | 'completed' | 'error';
 
-/**
- * Continue into the editor only when at least one file became a scene and
- * nothing is still uploading. An empty list, a total failure, or in-flight
- * rows must not look like a successful upload.
- */
+/** A ready world can stand alone. Wait for pending work in either case. */
 export function canContinueToEditor(
-  files: Array<{ status: SceneUploadRowStatus }>
+  files: Array<{ status: SceneUploadRowStatus }>,
+  { hasReadyWorld = false }: { hasReadyWorld?: boolean } = {}
 ): boolean {
-  const completedCount = files.filter(file => file.status === 'completed').length;
-  const hasInFlight = files.some(
-    file => file.status === 'pending' || file.status === 'uploading'
+  return (
+    (hasReadyWorld || files.some(file => file.status === 'completed')) &&
+    !files.some(file => file.status === 'pending' || file.status === 'uploading')
   );
-  return completedCount > 0 && !hasInFlight;
 }
 
 export function isSceneUploadValidationError(error?: string): boolean {

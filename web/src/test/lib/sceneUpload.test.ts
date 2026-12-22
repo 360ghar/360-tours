@@ -135,3 +135,12 @@ describe('sceneUpload helper', () => {
     ).toBe(true);
   });
 });
+
+it('allows a ready world with no completed scenes, except during an upload', () => {
+  const world = { hasReadyWorld: true };
+  expect(canContinueToEditor([], world)).toBe(true);
+  expect(canContinueToEditor([{ status: 'error' }], world)).toBe(true);
+  expect(canContinueToEditor([{ status: 'pending' }], world)).toBe(false);
+  expect(canContinueToEditor([{ status: 'uploading' }], world)).toBe(false);
+  expect(canContinueToEditor([{ status: 'completed' }], { hasReadyWorld: false })).toBe(true);
+});

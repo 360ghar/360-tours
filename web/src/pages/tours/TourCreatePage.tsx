@@ -2,8 +2,11 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Video,
+  MapPinned,
+  DraftingCompass,
   Upload,
   X,
   Images,
@@ -15,6 +18,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import {
+  Badge,
   Card,
   CardContent,
   CardHeader,
@@ -74,6 +78,11 @@ export function TourCreatePage() {
   const [step, setStep] = useState<'choose' | 'info' | 'upload'>('choose');
   const [uploadingFiles, setUploadingFiles] = useState<UploadingFile[]>([]);
   const [createdTour, setCreatedTour] = useState<Tour | null>(null);
+  const worlds = useQuery({
+    queryKey: [QUERY_KEYS.TOUR_WORLDS, createdTour?.id],
+    queryFn: () => toursApi.getWorlds(createdTour!.id),
+    enabled: step === 'upload' && !!createdTour,
+  });
   const [showAIWizard, setShowAIWizard] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -343,11 +352,11 @@ export function TourCreatePage() {
   const hasRetryableErrors = uploadingFiles.some(f => f.status === 'error' && f.retryable);
   const formError = createMutation.error || updateTourMutation.error;
 
-  // Every added file failed (no scene was created) → block "Continue to Editor"
-  // until at least one upload succeeds or the failed rows are removed.
   const allUploadsFailed =
     uploadingFiles.length > 0 && completedCount === 0 && errorCount === uploadingFiles.length;
-  const canOpenEditor = canContinueToEditor(uploadingFiles);
+  const canOpenEditor = canContinueToEditor(uploadingFiles, {
+    hasReadyWorld: worlds.isSuccess && worlds.data.some(world => world.status === 'ready'),
+  });
 
   const totalUploadBytes = uploadingFiles
     .filter(f => f.status === 'pending' || f.status === 'uploading' || f.status === 'completed')
@@ -369,7 +378,12 @@ export function TourCreatePage() {
       : `${completedCount} of ${uploadingFiles.length} uploaded`;
 
   return (
-    <div className="animate-fade-in mx-auto max-w-2xl space-y-6">
+    <div
+      className={cn(
+        'animate-fade-in mx-auto space-y-6',
+        step === 'choose' ? 'max-w-5xl' : 'max-w-2xl'
+      )}
+    >
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
@@ -397,14 +411,14 @@ export function TourCreatePage() {
             onClick={() => setShowAIWizard(true)}
           >
             <Sparkles className="h-4 w-4" />
-            AI Generate
+            Build with AI
           </Button>
         )}
       </div>
 
       {/* Path selection */}
       {step === 'choose' && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <button
             type="button"
             aria-label="Capture with the app"
@@ -415,7 +429,7 @@ export function TourCreatePage() {
                   : `${ROUTES.TOUR_CAPTURE}?${PROPERTY_ID_PARAM}=${propertyId}`
               )
             }
-            className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left transition hover:border-[var(--color-primary-400)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-500)]"
+            className="group flex flex-col items-start rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left transition hover:border-[var(--color-primary-400)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-500)]"
           >
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-primary-50)] text-[var(--color-primary-600)] group-hover:bg-[var(--color-primary-100)]">
               <Smartphone className="h-5 w-5" />
@@ -426,35 +440,71 @@ export function TourCreatePage() {
             </p>
           </button>
 
-          <button
-            type="button"
-            aria-label="Upload panoramas"
-            onClick={() => setStep('info')}
-            className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left transition hover:border-[var(--color-primary-400)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-500)]"
+          <section
+            aria-labelledby="upload-heading"
+            className="flex flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
           >
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)]">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-primary-50)] text-[var(--color-primary-600)]">
               <Upload className="h-5 w-5" />
             </div>
-            <h2 className="font-semibold text-[var(--color-text-primary)]">Upload panoramas</h2>
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-              Already have equirectangular 360° images? Drop them in and edit as usual.
+            <h2 id="upload-heading" className="font-semibold text-[var(--color-text-primary)]">
+              Upload 360 photos
+            </h2>
+            <p className="mt-1 mb-4 flex-1 text-sm text-[var(--color-text-secondary)]">
+              Add one panorama per room. Let AI link rooms or place links yourself.
             </p>
-          </button>
-
-          <button
-            type="button"
-            aria-label="AI generate"
-            onClick={() => setShowAIWizard(true)}
-            className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left transition hover:border-[var(--color-primary-400)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-500)]"
-          >
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-secondary-100)] text-[var(--color-secondary-800)]">
-              <Sparkles className="h-5 w-5" />
+            <div className="flex flex-wrap gap-2">
+              <Button className="min-h-11 flex-1 px-3" onClick={() => setShowAIWizard(true)}>
+                <Sparkles />
+                Build with AI
+              </Button>
+              <Button
+                className="min-h-11 flex-1 px-3"
+                variant="outline"
+                onClick={() => setStep('info')}
+              >
+                Upload only
+              </Button>
             </div>
-            <h2 className="font-semibold text-[var(--color-text-primary)]">AI generate</h2>
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-              Upload images and let AI order rooms, labels, and hotspot suggestions.
-            </p>
-          </button>
+          </section>
+
+          {[
+            {
+              id: 'video',
+              icon: Video,
+              name: 'Video',
+              detail: 'Turn a walkthrough video into a tour.',
+            },
+            {
+              id: 'plan',
+              icon: DraftingCompass,
+              name: 'Floor plan',
+              detail: 'Preview rooms from a floor plan.',
+            },
+            {
+              id: 'building',
+              icon: MapPinned,
+              name: 'Map/building',
+              detail: 'Show the building and its surroundings on a map.',
+            },
+          ].map(({ id, icon: Icon, name, detail }) => (
+            <section
+              key={id}
+              aria-labelledby={id + '-heading'}
+              className="rounded-xl border border-[var(--color-border)] p-5"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <Badge variant="secondary">Coming soon</Badge>
+              </div>
+              <h2 id={id + '-heading'} className="font-semibold text-[var(--color-text-primary)]">
+                {name}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{detail}</p>
+            </section>
+          ))}
         </div>
       )}
 
@@ -584,6 +634,8 @@ export function TourCreatePage() {
                   {uploadingFiles.map(file => (
                     <div
                       key={file.id}
+                      role="group"
+                      aria-label={file.file.name}
                       className="flex items-center gap-4 rounded-lg border border-[var(--color-border)] p-3"
                     >
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-surface)]">
@@ -699,7 +751,6 @@ export function TourCreatePage() {
             </div>
           </div>
 
-          {/* All uploads failed — block Continue until at least one scene exists. */}
           {allUploadsFailed && (
             <div
               role="alert"
@@ -712,8 +763,8 @@ export function TourCreatePage() {
                     No scenes were uploaded
                   </p>
                   <p className="mt-0.5 text-sm text-[var(--color-error-700)]">
-                    Every file failed to upload, so the tour has no scenes yet. Retry the failed
-                    uploads or remove them before continuing to the editor.
+                    You need one ready scene or a ready 3D world to open the editor. Retry the
+                    upload or choose another photo.
                   </p>
                 </div>
               </div>

@@ -3,6 +3,7 @@ export const QUERY_KEYS = {
   USER: 'user',
   TOURS: 'tours',
   TOUR: 'tour',
+  TOUR_WORLDS: 'tour-worlds',
   SCENES: 'scenes',
   SCENE: 'scene',
   HOTSPOTS: 'hotspots',

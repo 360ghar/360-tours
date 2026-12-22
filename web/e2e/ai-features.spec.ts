@@ -46,7 +46,7 @@ test.describe('AI Tour Wizard — hermetic (mocked auth + API)', () => {
 
   test('opens the AI wizard from the create page and renders step 1', async ({ page }) => {
     await page.goto('/tours/create');
-    await page.getByRole('button', { name: 'AI generate' }).click();
+    await page.getByRole('button', { name: 'Build with AI' }).click();
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 15000 });
@@ -74,7 +74,7 @@ test.describe('AI Tour Wizard — hermetic (mocked auth + API)', () => {
     );
 
     await page.goto('/tours/create');
-    await page.getByRole('button', { name: 'AI generate' }).click();
+    await page.getByRole('button', { name: 'Build with AI' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 15000 });
 
@@ -112,7 +112,7 @@ test.describe('AI Tour Wizard — hermetic (mocked auth + API)', () => {
     await expect(dialog).toBeHidden();
 
     // Reopening the wizard resumes monitoring of the persisted job.
-    await page.getByRole('button', { name: 'AI generate' }).click();
+    await page.getByRole('button', { name: 'Build with AI' }).click();
     const reopened = page.getByRole('dialog');
     await expect(reopened).toBeVisible({ timeout: 15000 });
     await expect(reopened.getByText('Tour Generation', { exact: true })).toBeVisible({ timeout: 15000 });

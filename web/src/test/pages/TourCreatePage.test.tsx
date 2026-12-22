@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, within, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +22,7 @@ vi.mock('react-router-dom', async () => {
 vi.mock('@/api', () => ({
   toursApi: {
     createTour: vi.fn(),
+    getWorlds: vi.fn(),
     updateTour: vi.fn(),
     createScene: vi.fn(),
   },
@@ -31,7 +32,7 @@ vi.mock('@/api', () => ({
 }));
 
 vi.mock('@/components/features', () => ({
-  AITourWizard: () => null,
+  AITourWizard: ({ open }: { open: boolean }) => (open ? <div role="dialog">AI wizard</div> : null),
 }));
 
 const createdTour: Tour = makeTour({
@@ -55,7 +56,7 @@ function renderPage(initialEntry = '/tours/create') {
 }
 
 async function reachUploadStep() {
-  await userEvent.click(screen.getByRole('button', { name: 'Upload panoramas' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Upload only' }));
   await userEvent.type(screen.getByLabelText('Tour Title'), 'Manual Draft');
   await userEvent.click(screen.getByRole('button', { name: 'Continue to Upload' }));
   expect(await screen.findByRole('heading', { name: 'Upload 360° Images' })).toBeInTheDocument();
@@ -68,6 +69,7 @@ function pngFile(name: string) {
 describe('TourCreatePage manual upload', () => {
   beforeEach(() => {
     navigateMock.mockReset();
+    vi.mocked(toursApi.getWorlds).mockReset().mockResolvedValue([]);
     vi.mocked(toursApi.createTour).mockReset().mockResolvedValue(createdTour);
     vi.mocked(toursApi.updateTour).mockReset();
     vi.mocked(toursApi.createScene).mockReset().mockResolvedValue(
@@ -86,6 +88,58 @@ describe('TourCreatePage manual upload', () => {
       content_type: 'image/png',
       original_filename: 'living-room.png',
     });
+  });
+
+  it('offers five ways to create a tour and only enables available modes', async () => {
+    renderPage();
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
+      'Capture with the app',
+      'Upload 360 photos',
+      'Video',
+      'Floor plan',
+      'Map/building',
+    ]);
+    for (const name of ['Video', 'Floor plan', 'Map/building']) {
+      const card = within(screen.getByRole('region', { name }));
+      expect(card.getByText('Coming soon')).toBeVisible();
+      expect(card.queryByRole('button')).toBeNull();
+      expect(card.queryByRole('link')).toBeNull();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Build with AI' }));
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(toursApi.getWorlds).not.toHaveBeenCalled();
+  });
+
+  it('allows a ready world alone and still waits for pending files', async () => {
+    vi.mocked(toursApi.getWorlds).mockResolvedValue([
+      {
+        id: 'world',
+        tour_id: 'tour-new',
+        kind: 'mesh',
+        format: 'glb',
+        provenance: 'uploaded',
+        created_at: createdTour.created_at,
+        updated_at: createdTour.updated_at,
+        status: 'ready',
+      },
+    ]);
+    renderPage();
+    await reachUploadStep();
+    expect(await screen.findByRole('button', { name: 'Continue to Editor' })).toBeVisible();
+    expect(toursApi.getWorlds).toHaveBeenCalledWith('tour-new');
+    await userEvent.upload(
+      document.querySelector<HTMLInputElement>('input[type=file]')!,
+      pngFile('one.png')
+    );
+    expect(screen.queryByRole('button', { name: 'Continue to Editor' })).toBeNull();
+  });
+
+  it('keeps Continue closed when the world check fails', async () => {
+    vi.mocked(toursApi.getWorlds).mockRejectedValue(new Error('Unavailable'));
+    renderPage();
+    await reachUploadStep();
+    await waitFor(() => expect(toursApi.getWorlds).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Continue to Editor' })).toBeNull();
   });
 
   it('does not create scenes for invalid files and does not continue with zero scenes', async () => {

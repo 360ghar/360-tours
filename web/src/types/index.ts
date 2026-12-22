@@ -28,6 +28,7 @@ export type TourStatus = Schemas['TourStatus'];
  */
 export type TourVisibility = Schemas['TourVisibility'];
 
+export type TourWorld = Schemas['TourWorld'];
 /** List rows and mutation responses (`GET /tours`, `PATCH /tours/{id}`, ...). */
 export type Tour = Schemas['Tour'];
 /** `GET /tours/{id}` for the owner: scenes and the floor_plans table rows (always lists). */

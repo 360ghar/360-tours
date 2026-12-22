@@ -34,6 +34,9 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
         });
       }
     });
+    await page.route(/\/api\/v1\/tours\/[^/]+\/worlds(\?.*)?$/, route =>
+      route.fulfill({ json: cursorPage([]) })
+    );
     // Upload succeeds by default; individual tests override this route.
     await page.route('**/api/v1/upload', route =>
       route.fulfill({ json: MOCK_UPLOAD_RESPONSE, status: 201 })
@@ -57,17 +60,29 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     });
   });
 
+  test('shows five choices and marks unavailable ones', async ({ page }) => {
+    await page.goto('/tours/create');
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+      'Capture with the app',
+      'Upload 360 photos',
+      'Video',
+      'Floor plan',
+      'Map/building',
+    ]);
+    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(3);
+  });
+
   test('walks the three-step wizard: chooser → info → upload', async ({ page }) => {
     await page.goto('/tours/create');
 
-    // Step 0 — chooser with the three creation paths.
+    // Step 0 — chooser with five creation paths.
     await expect(page.getByRole('heading', { name: 'Create New Tour' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Capture with the app' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Upload panoramas' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'AI generate' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload only' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Build with AI' })).toBeVisible();
 
     // Step 1 — tour info.
-    await page.getByRole('button', { name: 'Upload panoramas' }).click();
+    await page.getByRole('button', { name: 'Upload only' }).click();
     const titleInput = page.locator('input[name="title"]');
     await expect(titleInput).toBeVisible();
     await titleInput.fill('E2E Create Test');
@@ -101,7 +116,7 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
 
   test('uploads a file end-to-end and reaches Continue to Editor', async ({ page }) => {
     await page.goto('/tours/create');
-    await page.getByRole('button', { name: 'Upload panoramas' }).click();
+    await page.getByRole('button', { name: 'Upload only' }).click();
     await page.locator('input[name="title"]').fill('E2E Create Test');
     await page.getByRole('button', { name: 'Continue to Upload' }).click();
     await expect(page.getByRole('heading', { name: 'Upload 360° Images' })).toBeVisible();
@@ -113,7 +128,9 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
 
     // POST /upload + POST /tours/:id/scenes are mocked → the row completes.
     await page.getByRole('button', { name: 'Upload 1 Files' }).click();
-    await expect(page.getByText('Uploaded')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('group', { name: 'living-room.png' }).getByText('Uploaded', { exact: true })
+    ).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Continue to Editor' })).toBeVisible();
   });
 
@@ -139,7 +156,7 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     });
 
     await page.goto('/tours/create');
-    await page.getByRole('button', { name: 'Upload panoramas' }).click();
+    await page.getByRole('button', { name: 'Upload only' }).click();
     await page.locator('input[name="title"]').fill('E2E Create Test');
     await page.getByRole('button', { name: 'Continue to Upload' }).click();
     await expect(page.getByRole('heading', { name: 'Upload 360° Images' })).toBeVisible();
@@ -157,13 +174,15 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     // Per-row Retry re-runs the upload for that file and unblocks Continue.
     failUpload = false;
     await page.getByRole('button', { name: 'Retry living-room.png' }).click();
-    await expect(page.getByText('Uploaded')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('group', { name: 'living-room.png' }).getByText('Uploaded', { exact: true })
+    ).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Continue to Editor' })).toBeVisible();
   });
 
   test('rejects invalid file types; removing them still blocks Continue', async ({ page }) => {
     await page.goto('/tours/create');
-    await page.getByRole('button', { name: 'Upload panoramas' }).click();
+    await page.getByRole('button', { name: 'Upload only' }).click();
     await page.locator('input[name="title"]').fill('E2E Create Test');
     await page.getByRole('button', { name: 'Continue to Upload' }).click();
     await expect(page.getByRole('heading', { name: 'Upload 360° Images' })).toBeVisible();
@@ -234,14 +253,16 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     );
 
     await page.goto('/tours/create');
-    await page.getByRole('button', { name: 'Upload panoramas' }).click();
+    await page.getByRole('button', { name: 'Upload only' }).click();
     await page.locator('input[name="title"]').fill('E2E Create Test');
     await page.getByRole('button', { name: 'Continue to Upload' }).click();
     await page
       .locator('input[type="file"]')
       .setInputFiles({ name: 'living-room.png', mimeType: 'image/png', buffer: TINY_PNG });
     await page.getByRole('button', { name: 'Upload 1 Files' }).click();
-    await expect(page.getByText('Uploaded')).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('group', { name: 'living-room.png' }).getByText('Uploaded', { exact: true })
+    ).toBeVisible({ timeout: 15000 });
 
     await page.getByRole('button', { name: 'Continue to Editor' }).click();
     await expect(page).toHaveURL(/\/tours\/new-tour-id\/edit/);
