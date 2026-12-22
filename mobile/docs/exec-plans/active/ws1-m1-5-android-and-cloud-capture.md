@@ -41,13 +41,25 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   capture records and AA error text.
 - [x] T3 (2026-12-22) Map anchor (plugin `readMapAnchor`, bearing maths, permission, `map_anchor.json`, `cloud_meta.json`).
 - [x] T4 (2026-12-22) Gallery pick and local panorama check (no upload yet).
-- [ ] T5 E3 sync, DTOs, `BackendApi` P1 calls, R2 transfer (needs backend).
+- [x] T5 (2026-12-22) E3 sync, DTOs, P1 API calls and direct R2 transfers.
 - [ ] T6 Capture-session upload pipeline and job follow (needs backend).
 - [ ] T7 Gallery upload, scenes and assembly pipeline (needs backend).
 - [ ] T8 Asset UI for cloud refinement and upload state (needs backend).
 - [ ] T9 Docs and full gates.
 
 ## Surprises & Discoveries
+
+- 2026-12-22, T5. The backend schema imports initialize Settings even
+  for local fixtures. The original command failed with four missing
+  settings. The generator now sets inert values for its process. No
+  database or external service is needed. The before and after status
+  of the backend checkout matched.
+- The checked OpenAPI file at `58bafc4` uses `SceneBatchFromUpload`
+  and `TourAssembleRequest`. A preprocess result has its image in
+  `derive.web_url`. A derive has it in `web_url`. The job result can be
+  null. Batch items contain a job without an enclosing job object.
+  The published schema accepts an empty scene image during processing.
+  Keep the owner original key out of the public scene model and UI.
 
 - 2026-12-22, T4. WebP often stores XMP after the compressed image.
   A crop with narrow dimensions and XMP beyond the 256 KiB prefix was
@@ -108,6 +120,17 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-22, T5. Bind the JWT and any refresh replay to the initiating
+  Supabase user. A signed PUT uses a separate client, streams only the
+  requested range, blocks redirects and drops storage response messages.
+  A missing ETag is a failed part. D18 applies only to a failed stitch.
+  If stitching succeeded but delivery failed, use the zero-credit
+  `POST /scenes/{scene_id}/preprocess` with `{}`. Never retry a stale image.
+- A new capture draft starts private. The API makes a private draft
+  public if it is published directly. After consent, set the new
+  share-by-link draft to unlisted before publishing it. Do not change
+  visibility or publish on a room update or replacement of an existing tour.
 
 - 2026-12-22, T2. Hold guided uploads at `awaitingCaptureSession`
   until T6. Block queued legacy steps and direct sharing of unpublished
@@ -247,6 +270,15 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- T5, 2026-12-22. The enum generator passed both default and explicit
+  `--spec` checks. All 19 request schemas matched the backend field and
+  required-key sets. All 11 enum sets matched. Capture log v1 still matches
+  both golden copies. The 125 focused contract and authentication tests
+  passed. Analysis, docs and architecture passed with the existing eight
+  size warnings. The full suite passed 984 tests with 3 performance
+  skips. Storage PUTs and API responses used fakes and fixture bytes.
+  Live storage, billing, the two iOS builds and devices remain NOT-RUN.
 
 - T4, 2026-12-22. The local-only route supports Photos and Files.
   A fake system picker confirmed original bytes without a filesystem

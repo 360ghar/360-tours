@@ -6,11 +6,15 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 
 | Path | Role |
 |------|------|
-| `api/api_client.dart` | Dio + JWT |
+| `api/api_client.dart` | Owner-scoped Dio requests and JWT renewal |
 | `api/api_exception.dart` | `ApiException` read from the error envelope, `describeError` |
 | `api/backend_api.dart` | Typed backend endpoints |
+| `api/backend_api_v2.dart` | Capture sessions, upload tickets, scenes, image jobs and assembly |
+| `api/r2_transfer.dart` | Signed streaming PUT of one file or a byte range |
 | `env.dart` | dart-define config |
 | `models/api_dtos.dart` | Typed response DTOs (`CursorPage`, `TourDto`, `HotspotDto`, `PresignedUploadDto`, `AiJobSnapshotDto`, ...) |
+| `models/capture_session_dtos.dart`, `models/intake_dtos.dart` | Capture, private inputs and attachment responses |
+| `models/pipeline_result.dart`, `models/wire_object.dart` | Job results and strict JSON reads |
 | `models/models.dart` | Shared domain models |
 | `models/wire_enums.dart` | Generated wire enums (`tool/gen_enums.py`); an unknown value reads as null |
 | `providers.dart` | DI seams (also `documentsDirProvider`, `localStoreProvider`, overridden in `main.dart`) |
@@ -57,8 +61,8 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 
 | File | Role |
 |------|------|
-| `api_fixtures.py` | Writes `test/fixtures/api/*.json` from the backend's Pydantic models |
-| `gen_enums.py` | Writes `lib/core/models/wire_enums.dart` from `web/openapi/openapi.json` |
+| `api_fixtures.py`, `pipeline_fixtures.py` | Writes `test/fixtures/api/*.json` from the backend's Pydantic models |
+| `gen_enums.py` | Writes `lib/core/models/wire_enums.dart` from `360ghar-backend/docs/openapi.json` |
 
 ## packages
 
@@ -69,6 +73,11 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | pano_capture | `app/packages/pano_capture/` (Pigeon 26.3.4, iOS ARKit and CoreMotion, Android CameraX and game rotation vector, JPEG previews, lock with 50 Hz antibanding, live preview `pano_capture/preview`) |
 
 ## tests (`app/test/`)
+
+`contract/pipeline_test.dart` checks the P1 request bodies and job results.
+`contract/r2_transfer_test.dart` checks signed headers, ranges, ETags and
+redaction of storage errors. `support/fake_pipeline.dart` supplies scripted
+API and storage responses for queue tests.
 
 | File | Covers |
 |------|--------|

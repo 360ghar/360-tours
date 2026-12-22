@@ -6,17 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide Headers;
 import 'package:tours360/core/api/api_client.dart';
 
-Session _session(String token) => Session(
-      accessToken: token,
-      tokenType: 'bearer',
-      user: const User(
-        id: 'u1',
-        appMetadata: {},
-        userMetadata: {},
-        aud: 'authenticated',
-        createdAt: '2026-01-01T00:00:00Z',
-      ),
-    );
+Session _session(String token, {String user = 'u1'}) => Session(
+  accessToken: token,
+  tokenType: 'bearer',
+  user: User(
+    id: user,
+    appMetadata: {},
+    userMetadata: {},
+    aud: 'authenticated',
+    createdAt: '2026-01-01T00:00:00Z',
+  ),
+);
 
 class _Auth extends Fake implements GoTrueClient {
   _Auth(this.onRefresh);
@@ -56,12 +56,20 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 
   @override
-  Future<ResponseBody> fetch(RequestOptions options,
-      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
     final fresh = options.headers['Authorization'] == 'Bearer new';
     final status = fresh ? freshStatus : 401;
-    return ResponseBody.fromString('{}', status,
-        headers: {'content-type': ['application/json']});
+    return ResponseBody.fromString(
+      '{}',
+      status,
+      headers: {
+        'content-type': ['application/json'],
+      },
+    );
   }
 }
 
@@ -85,16 +93,46 @@ void main() {
     await ok.get<dynamic>('/ping');
   });
 
-  test('a refresh that throws signals expiry and the caller sees the 401',
-      () async {
-    final dio = client(onRefresh: () async => throw StateError('no network'));
-    await expectLater(
-      dio.get<dynamic>('/tours'),
-      throwsA(isA<DioException>()
-          .having((e) => e.response?.statusCode, 'status', 401)),
-    );
-    expect(await expired(), isTrue);
-  });
+  test(
+    'an owner-scoped request cannot use a new account or refresh into it',
+    () async {
+      var refreshes = 0;
+      final dio = client(
+        onRefresh: () async {
+          refreshes++;
+          return AuthResponse(session: _session('new', user: 'other'));
+        },
+      );
+      await expectLater(
+        forApiOwner('other', () => dio.get<dynamic>('/tours')),
+        throwsA(isA<DioException>()),
+      );
+      expect(refreshes, 0);
+      await expectLater(
+        forApiOwner('u1', () => dio.get<dynamic>('/tours')),
+        throwsA(isA<DioException>()),
+      );
+      expect(refreshes, 1);
+    },
+  );
+
+  test(
+    'a refresh that throws signals expiry and the caller sees the 401',
+    () async {
+      final dio = client(onRefresh: () async => throw StateError('no network'));
+      await expectLater(
+        dio.get<dynamic>('/tours'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'status',
+            401,
+          ),
+        ),
+      );
+      expect(await expired(), isTrue);
+    },
+  );
 
   test('a refresh with no session signals expiry', () async {
     final dio = client(onRefresh: () async => AuthResponse());
@@ -102,36 +140,48 @@ void main() {
     expect(await expired(), isTrue);
   });
 
-  test('a failed replay does not signal expiry and reaches the caller',
-      () async {
-    final dio = client(
-      onRefresh: () async => AuthResponse(session: _session('new')),
-      freshStatus: 500,
-    );
-    await expectLater(
-      dio.get<dynamic>('/tours'),
-      throwsA(isA<DioException>()
-          .having((e) => e.response?.statusCode, 'status', 500)),
-    );
-    expect(await expired(), isFalse);
-  });
+  test(
+    'a failed replay does not signal expiry and reaches the caller',
+    () async {
+      final dio = client(
+        onRefresh: () async => AuthResponse(session: _session('new')),
+        freshStatus: 500,
+      );
+      await expectLater(
+        dio.get<dynamic>('/tours'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'status',
+            500,
+          ),
+        ),
+      );
+      expect(await expired(), isFalse);
+    },
+  );
 
-  test('the stream yields the current state first, then false on recovery',
-      () async {
-    final failing = client(onRefresh: () async => throw StateError('x'));
-    await expectLater(failing.get<dynamic>('/a'), throwsA(isA<DioException>()));
+  test(
+    'the stream yields the current state first, then false on recovery',
+    () async {
+      final failing = client(onRefresh: () async => throw StateError('x'));
+      await expectLater(
+        failing.get<dynamic>('/a'),
+        throwsA(isA<DioException>()),
+      );
 
-    final seen = <bool>[];
-    final sub = authExpiredStream.listen(seen.add);
-    await Future<void>.delayed(Duration.zero);
-    expect(seen, [true], reason: 'a late listener still sees the expiry');
+      final seen = <bool>[];
+      final sub = authExpiredStream.listen(seen.add);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [true], reason: 'a late listener still sees the expiry');
 
-    final healthy = client(
-      onRefresh: () async => AuthResponse(session: _session('new')),
-    );
-    await healthy.get<dynamic>('/b'); // 401, refresh, replay 200
-    await Future<void>.delayed(Duration.zero);
-    expect(seen, [true, false]);
-    await sub.cancel();
-  });
+      final healthy = client(
+        onRefresh: () async => AuthResponse(session: _session('new')),
+      );
+      await healthy.get<dynamic>('/b'); // 401, refresh, replay 200
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [true, false]);
+      await sub.cancel();
+    },
+  );
 }

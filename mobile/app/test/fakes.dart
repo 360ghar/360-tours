@@ -11,6 +11,10 @@ import 'package:tours360/core/repositories/repositories.dart';
 import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 
+import 'support/fake_pipeline.dart';
+
+export 'support/fake_pipeline.dart' show FakeR2Transfer;
+
 /// In-memory [LocalStore] — deterministic for widget tests (no disk IO).
 /// Mirrors LocalStore's broadcast semantics: every write re-emits the full
 /// list to watchers.
@@ -181,9 +185,10 @@ class FakeAuthRepository implements AuthRepository {
 
 /// Scriptable [BackendApi]: records every call and answers with typed DTOs.
 /// Set the public fields to make a call fail or answer differently.
-class FakeBackendApi extends BackendApi {
+class FakeBackendApi extends BackendApi with FakePipeline {
   FakeBackendApi() : super(Dio());
 
+  @override
   final calls = <String>[];
   final folderTypes = <StorageFolderType>[];
 

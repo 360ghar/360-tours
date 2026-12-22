@@ -29,16 +29,27 @@ void _signalAuthExpired() {
   _authExpired.add(true);
 }
 
+final _ownerScope = Object();
+
+/// Bind asynchronous work to the initiating user, including refresh replays.
+/// A caller changing accounts during a network await cannot lend the next
+/// account's JWT to the original operation.
+Future<T> forApiOwner<T>(String owner, Future<T> Function() run) =>
+    runZoned(run, zoneValues: {_ownerScope: owner});
+
 /// Dio client for api.360ghar.com with the Supabase JWT attached.
 /// The Supabase SDK refreshes sessions itself; on a 401 we force one refresh
 /// and replay the request once.
 Dio createApiClient({SupabaseClient? supabase}) {
-  final dio = Dio(BaseOptions(
-    baseUrl: Env.apiBase,
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 30),
-    sendTimeout: const Duration(seconds: 30),
-  ));
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: Env.apiBase,
+      followRedirects: false,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 30),
+    ),
+  );
 
   SupabaseClient? client() {
     if (supabase != null) return supabase;
@@ -51,70 +62,102 @@ Dio createApiClient({SupabaseClient? supabase}) {
 
   // Single-flight the 401 refresh: concurrent 401s share one in-flight
   // refreshSession() call instead of each triggering its own.
-  Future<String?>? inflightRefresh;
+  final inflightRefresh = <String, Future<Session?>>{};
 
-  dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) {
-      final token = client()?.auth.currentSession?.accessToken;
-      if (token != null) {
-        options.headers['Authorization'] = 'Bearer $token';
-      }
-      handler.next(options);
-    },
-    onResponse: (response, handler) {
-      // A successful authed request means the session is healthy again;
-      // allow the next expiry episode to signal once more.
-      if (response.requestOptions.headers.containsKey('Authorization') &&
-          _authExpiredSignaled) {
-        _authExpiredSignaled = false;
-        _authExpired.add(false);
-      }
-      handler.next(response);
-    },
-    onError: (error, handler) async {
-      final auth = client()?.auth;
-      final alreadyRetried = error.requestOptions.extra['retried'] == true;
-      if (error.response?.statusCode == 401 &&
-          auth != null &&
-          !alreadyRetried) {
-        String? token;
-        try {
-          final refresh = inflightRefresh ??= () async {
-            try {
-              final refreshed = await auth.refreshSession();
-              return refreshed.session?.accessToken;
-            } finally {
-              inflightRefresh = null;
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        final session = client()?.auth.currentSession;
+        final owner =
+            options.extra['owner'] ??
+            Zone.current[_ownerScope] ??
+            session?.user.id;
+        if (owner != null && (owner != session?.user.id || owner == '')) {
+          return handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.cancel,
+              response: Response<dynamic>(
+                requestOptions: options,
+                statusCode: 401,
+              ),
+            ),
+          );
+        }
+        options.extra['owner'] = owner;
+        final token = session?.accessToken;
+        if (token != null) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+        handler.next(options);
+      },
+      onResponse: (response, handler) {
+        // A successful authed request means the session is healthy again;
+        // allow the next expiry episode to signal once more.
+        if (response.requestOptions.headers.containsKey('Authorization') &&
+            _authExpiredSignaled) {
+          _authExpiredSignaled = false;
+          _authExpired.add(false);
+        }
+        handler.next(response);
+      },
+      onError: (error, handler) async {
+        final auth = client()?.auth;
+        final owner = error.requestOptions.extra['owner'];
+        final alreadyRetried = error.requestOptions.extra['retried'] == true;
+        if (error.response?.statusCode == 401 &&
+            auth != null &&
+            owner is String &&
+            auth.currentSession?.user.id == owner &&
+            !alreadyRetried) {
+          String? token;
+          try {
+            final refresh = inflightRefresh.putIfAbsent(owner, () async {
+              try {
+                return (await auth.refreshSession()).session;
+              } finally {
+                inflightRefresh.remove(owner);
+              }
+            });
+            final fresh = await refresh;
+            if ((fresh != null && fresh.user.id != owner) ||
+                (auth.currentSession != null &&
+                    auth.currentSession!.user.id != owner)) {
+              return handler.next(error);
             }
-          }();
-          token = await refresh;
-        } catch (_) {
-          // Refresh failed (network or expired refresh token): the session
-          // is dead. Signal once per expiry episode so the UI can prompt
-          // re-auth and the queue can pause retrying.
-          _signalAuthExpired();
-          return handler.next(error);
+            token = fresh?.accessToken;
+          } catch (_) {
+            if (auth.currentSession != null &&
+                auth.currentSession!.user.id != owner) {
+              return handler.next(error);
+            }
+            // Refresh failed (network or expired refresh token): the session
+            // is dead. Signal once per expiry episode so the UI can prompt
+            // re-auth and the queue can pause retrying.
+            _signalAuthExpired();
+            return handler.next(error);
+          }
+          if (token == null) {
+            // refreshSession() resolved without a session/token: the refresh
+            // token is gone. That is an expiry exactly like a thrown refresh.
+            _signalAuthExpired();
+            return handler.next(error);
+          }
+          // Only the refresh decides expiry. A failure of the replayed request
+          // is its own error and goes to the caller unchanged.
+          final opts = error.requestOptions
+            ..headers['Authorization'] = 'Bearer $token'
+            ..extra['retried'] = true;
+          try {
+            return handler.resolve(await dio.fetch<dynamic>(opts));
+          } on DioException catch (replayError) {
+            return handler.next(replayError);
+          }
         }
-        if (token == null) {
-          // refreshSession() resolved without a session/token: the refresh
-          // token is gone. That is an expiry exactly like a thrown refresh.
-          _signalAuthExpired();
-          return handler.next(error);
-        }
-        // Only the refresh decides expiry. A failure of the replayed request
-        // is its own error and goes to the caller unchanged.
-        final opts = error.requestOptions
-          ..headers['Authorization'] = 'Bearer $token'
-          ..extra['retried'] = true;
-        try {
-          return handler.resolve(await dio.fetch<dynamic>(opts));
-        } on DioException catch (replayError) {
-          return handler.next(replayError);
-        }
-      }
-      handler.next(error);
-    },
-  ));
+        handler.next(error);
+      },
+    ),
+  );
 
   return dio;
 }

@@ -1,0 +1,636 @@
+{
+  "assemble": {},
+  "assembly": {
+    "job": {
+      "actual_duration": null,
+      "attempts": 0,
+      "completed_at": null,
+      "cost_credits": 0,
+      "created_at": "2026-10-15T09:30:00Z",
+      "error_message": null,
+      "id": "b7c4e1d2-93a8-4f60-a5b1-0c2d3e4f5a6b",
+      "job_type": "generate_tour",
+      "max_attempts": 3,
+      "progress": 0,
+      "queue": "cpu",
+      "run_after": null,
+      "scene_id": null,
+      "started_at": null,
+      "status": "pending",
+      "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+      "updated_at": null
+    }
+  },
+  "batch": {
+    "items": [
+      {
+        "filename": "Dining.jpg",
+        "original_key": "t/demo/originals/pano.jpg"
+      },
+      {
+        "original_key": "wrong"
+      }
+    ]
+  },
+  "batch_response": {
+    "items": [
+      {
+        "error": null,
+        "index": 0,
+        "job": {
+          "actual_duration": null,
+          "attempts": 0,
+          "completed_at": null,
+          "cost_credits": 0,
+          "created_at": "2026-10-15T09:30:00Z",
+          "error_message": null,
+          "id": "privacy",
+          "job_type": "pano_preprocess",
+          "max_attempts": 3,
+          "progress": 0,
+          "queue": "cpu",
+          "run_after": null,
+          "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+          "started_at": null,
+          "status": "pending",
+          "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+          "updated_at": null
+        },
+        "original_key": "t/demo/originals/pano.jpg",
+        "scene": {
+          "assets": {
+            "coverage": null,
+            "depth_url": null,
+            "fill_mask_url": null,
+            "original": {
+              "content_type": null,
+              "height": null,
+              "key": "t/demo/originals/pano.jpg",
+              "size_bytes": null,
+              "width": null
+            },
+            "tiles": null,
+            "variants": [],
+            "vr": null,
+            "web": null
+          },
+          "capture_meta": null,
+          "created_at": "2026-10-15T09:30:00Z",
+          "description": null,
+          "floor_index": null,
+          "heading_deg": null,
+          "hotspots": [],
+          "id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+          "image_url": "",
+          "is_processed": false,
+          "order_index": 0,
+          "position_m": null,
+          "processing_error": null,
+          "provenance": null,
+          "room_key": null,
+          "scene_metadata": null,
+          "thumbnail_url": null,
+          "title": "Living room",
+          "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+          "updated_at": "2026-10-15T09:30:00Z",
+          "vr_url": null
+        }
+      },
+      {
+        "error": {
+          "code": "NOT_A_PANORAMA",
+          "message": "Choose a 360 photo"
+        },
+        "index": 1,
+        "job": null,
+        "original_key": "wrong",
+        "scene": null
+      }
+    ]
+  },
+  "completed": {
+    "capture_meta": {
+      "capture_mode": "arkit_main",
+      "extra": null,
+      "lens": "wide",
+      "pose_source": "arkit"
+    },
+    "created_at": "2026-10-15T09:30:00Z",
+    "created_tour": true,
+    "description": null,
+    "device_info": null,
+    "error_message": null,
+    "frame_count": 0,
+    "id": "session",
+    "plan": null,
+    "processing": {
+      "items": [
+        {
+          "frame_count": 2,
+          "job_id": "stitch",
+          "next_job_id": "privacy",
+          "replaced": true,
+          "room_id": "room",
+          "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+          "status": "completed",
+          "waypoint_id": "w0"
+        }
+      ],
+      "skipped": [],
+      "started_at": "2026-10-15T09:30:00Z"
+    },
+    "progress": 0,
+    "status": "ready",
+    "title": "Bedroom",
+    "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+    "updated_at": "2026-10-15T09:30:00Z",
+    "user_id": 7
+  },
+  "create": {
+    "capture_meta": {
+      "capture_mode": "arkit_main",
+      "lens": "wide",
+      "pose_source": "arkit"
+    },
+    "device_info": {
+      "model": "Test",
+      "platform": "ios"
+    },
+    "location": {
+      "heading_deg": 42.0,
+      "latitude": 28.45,
+      "longitude": 77.05
+    },
+    "title": "Bedroom"
+  },
+  "created": {
+    "capture_meta": {
+      "capture_mode": "arkit_main",
+      "extra": null,
+      "lens": "wide",
+      "pose_source": "arkit"
+    },
+    "created_at": "2026-10-15T09:30:00Z",
+    "created_tour": true,
+    "description": null,
+    "device_info": null,
+    "error_message": null,
+    "frame_count": 0,
+    "id": "session",
+    "plan": null,
+    "processing": null,
+    "progress": 0,
+    "status": "draft",
+    "title": "Bedroom",
+    "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+    "updated_at": "2026-10-15T09:30:00Z",
+    "user_id": 7
+  },
+  "derive": {
+    "job": {
+      "actual_duration": null,
+      "attempts": 0,
+      "completed_at": null,
+      "cost_credits": 0,
+      "created_at": "2026-10-15T09:30:00Z",
+      "error_message": null,
+      "id": "delivery",
+      "job_type": "pano_derive",
+      "max_attempts": 3,
+      "progress": 100,
+      "queue": "cpu",
+      "run_after": null,
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+      "started_at": null,
+      "status": "completed",
+      "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+      "updated_at": null
+    },
+    "result": {
+      "height": 4096,
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+      "thumbnail_url": "https://cdn.test/thumb",
+      "tile_count": 0,
+      "tile_levels": [],
+      "vr_url": "https://cdn.test/vr",
+      "web_url": "https://cdn.test/web",
+      "width": 8192
+    }
+  },
+  "detail": {
+    "capture_meta": {
+      "capture_mode": "arkit_main",
+      "extra": null,
+      "lens": "wide",
+      "pose_source": "arkit"
+    },
+    "created_at": "2026-10-15T09:30:00Z",
+    "created_tour": true,
+    "description": null,
+    "device_info": null,
+    "error_message": null,
+    "frame_count": 1,
+    "frames": [
+      {
+        "created_at": "2026-10-15T09:30:00Z",
+        "frame_index": 0,
+        "id": "frame",
+        "image_url": null,
+        "media_file_id": null,
+        "metadata": {
+          "camera": {
+            "intrinsics": {
+              "cx": 400.0,
+              "cy": 300.0,
+              "fx": 800.0,
+              "fy": 810.0
+            },
+            "resolution": [
+              800,
+              600
+            ]
+          },
+          "compass_heading_deg": 42.0,
+          "exposure": {
+            "duration_s": 0.01,
+            "iso": 100.0,
+            "locked": true
+          },
+          "pose": {
+            "orientation_quat": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "position_m": {
+              "x": 1.0,
+              "y": 2.0,
+              "z": 3.0
+            },
+            "tracking_backend": "arkit",
+            "tracking_quality": "good"
+          },
+          "target": {
+            "index": 0,
+            "pitch_deg": 0.0,
+            "yaw_deg": 0.0
+          },
+          "timestamp_s": 1.25,
+          "white_balance": {
+            "gains_rgb": [
+              2.0,
+              1.0,
+              3.0
+            ],
+            "locked": false
+          }
+        },
+        "r2_key": "t/demo/frames/first.jpg",
+        "room_id": "room",
+        "room_label": "Bedroom",
+        "session_id": "session",
+        "waypoint_id": "w0",
+        "waypoint_index": 0
+      }
+    ],
+    "id": "session",
+    "plan": null,
+    "processing": null,
+    "progress": 0,
+    "status": "draft",
+    "title": "Bedroom",
+    "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+    "updated_at": "2026-10-15T09:30:00Z",
+    "user_id": 7
+  },
+  "failed_scene": {
+    "assets": null,
+    "capture_meta": null,
+    "created_at": "2026-10-15T09:30:00Z",
+    "description": null,
+    "floor_index": null,
+    "heading_deg": null,
+    "hotspots": [],
+    "id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+    "image_url": "",
+    "is_processed": false,
+    "order_index": 0,
+    "position_m": null,
+    "processing_error": "PRIVACY_UNAVAILABLE",
+    "provenance": null,
+    "room_key": null,
+    "scene_metadata": null,
+    "thumbnail_url": null,
+    "title": "Living room",
+    "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+    "updated_at": "2026-10-15T09:30:00Z",
+    "vr_url": null
+  },
+  "frame": {
+    "frame_index": 0,
+    "metadata": {
+      "camera": {
+        "intrinsics": {
+          "cx": 400.0,
+          "cy": 300.0,
+          "fx": 800.0,
+          "fy": 810.0
+        },
+        "resolution": [
+          800,
+          600
+        ]
+      },
+      "compass_heading_deg": 42.0,
+      "exposure": {
+        "duration_s": 0.01,
+        "iso": 100.0,
+        "locked": true
+      },
+      "pose": {
+        "orientation_quat": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "position_m": {
+          "x": 1.0,
+          "y": 2.0,
+          "z": 3.0
+        },
+        "tracking_backend": "arkit",
+        "tracking_quality": "good"
+      },
+      "target": {
+        "index": 0,
+        "pitch_deg": 0.0,
+        "yaw_deg": 0.0
+      },
+      "timestamp_s": 1.25,
+      "white_balance": {
+        "gains_rgb": [
+          2.0,
+          1.0,
+          3.0
+        ],
+        "locked": false
+      }
+    },
+    "r2_key": "t/demo/frames/first.jpg",
+    "room_id": "room",
+    "room_label": "Bedroom",
+    "waypoint_id": "w0",
+    "waypoint_index": 0
+  },
+  "multi": {
+    "expires_at": "2032-01-01T09:00:00Z",
+    "headers": {},
+    "key": "t/demo/originals/pano.jpg",
+    "kind": "pano_original",
+    "method": "PUT",
+    "multipart": true,
+    "multipart_upload_id": "multipart",
+    "part_size": 7,
+    "parts": [
+      {
+        "part_number": 1,
+        "url": "https://storage.test/1?signature=placeholder"
+      },
+      {
+        "part_number": 2,
+        "url": "https://storage.test/2?signature=placeholder"
+      }
+    ],
+    "url": null
+  },
+  "preprocess": {
+    "job": {
+      "actual_duration": null,
+      "attempts": 0,
+      "completed_at": null,
+      "cost_credits": 0,
+      "created_at": "2026-10-15T09:30:00Z",
+      "error_message": null,
+      "id": "privacy",
+      "job_type": "pano_preprocess",
+      "max_attempts": 3,
+      "progress": 100,
+      "queue": "cpu",
+      "run_after": null,
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+      "started_at": null,
+      "status": "completed",
+      "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+      "updated_at": null
+    },
+    "result": {
+      "depth": null,
+      "derive": {
+        "height": 4096,
+        "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+        "thumbnail_url": "https://cdn.test/thumb",
+        "tile_count": 0,
+        "tile_levels": [],
+        "vr_url": "https://cdn.test/vr",
+        "web_url": "https://cdn.test/web",
+        "width": 8192
+      },
+      "kind": "full",
+      "level": null,
+      "nadir": null,
+      "privacy": {
+        "detector": "cpu",
+        "faces": {
+          "count": 2,
+          "status": "blurred"
+        },
+        "plates": {
+          "count": 0,
+          "status": "none_found"
+        },
+        "reason": null
+      },
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001"
+    }
+  },
+  "registered": {
+    "created_at": "2026-10-15T09:30:00Z",
+    "frame_index": 0,
+    "id": "frame",
+    "image_url": null,
+    "media_file_id": null,
+    "metadata": {
+      "camera": {
+        "intrinsics": {
+          "cx": 400.0,
+          "cy": 300.0,
+          "fx": 800.0,
+          "fy": 810.0
+        },
+        "resolution": [
+          800,
+          600
+        ]
+      },
+      "compass_heading_deg": 42.0,
+      "exposure": {
+        "duration_s": 0.01,
+        "iso": 100.0,
+        "locked": true
+      },
+      "pose": {
+        "orientation_quat": {
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "position_m": {
+          "x": 1.0,
+          "y": 2.0,
+          "z": 3.0
+        },
+        "tracking_backend": "arkit",
+        "tracking_quality": "good"
+      },
+      "target": {
+        "index": 0,
+        "pitch_deg": 0.0,
+        "yaw_deg": 0.0
+      },
+      "timestamp_s": 1.25,
+      "white_balance": {
+        "gains_rgb": [
+          2.0,
+          1.0,
+          3.0
+        ],
+        "locked": false
+      }
+    },
+    "r2_key": "t/demo/frames/first.jpg",
+    "room_id": "room",
+    "room_label": "Bedroom",
+    "session_id": "session",
+    "waypoint_id": "w0",
+    "waypoint_index": 0
+  },
+  "replace": {
+    "replace": [
+      {
+        "room_id": "room",
+        "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+        "waypoint_id": "w0"
+      }
+    ]
+  },
+  "retry": {
+    "job": {
+      "actual_duration": null,
+      "attempts": 0,
+      "completed_at": null,
+      "cost_credits": 0,
+      "created_at": "2026-10-15T09:30:00Z",
+      "error_message": null,
+      "id": "privacy",
+      "job_type": "pano_preprocess",
+      "max_attempts": 3,
+      "progress": 0,
+      "queue": "cpu",
+      "run_after": null,
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+      "started_at": null,
+      "status": "pending",
+      "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+      "updated_at": null
+    }
+  },
+  "single": {
+    "expires_at": "2032-01-01T09:00:00Z",
+    "headers": {
+      "Content-Length": "12",
+      "Content-Type": "image/jpeg"
+    },
+    "key": "t/demo/frames/first.jpg",
+    "kind": "capture_frame",
+    "method": "PUT",
+    "multipart": false,
+    "multipart_upload_id": null,
+    "part_size": null,
+    "parts": [],
+    "url": "https://storage.test/put?signature=placeholder"
+  },
+  "stitch": {
+    "job": {
+      "actual_duration": null,
+      "attempts": 0,
+      "completed_at": null,
+      "cost_credits": 0,
+      "created_at": "2026-10-15T09:30:00Z",
+      "error_message": null,
+      "id": "stitch",
+      "job_type": "pano_stitch_v3",
+      "max_attempts": 3,
+      "progress": 100,
+      "queue": "cpu",
+      "run_after": null,
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+      "started_at": null,
+      "status": "completed",
+      "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
+      "updated_at": null
+    },
+    "result": {
+      "fill_mask_url": null,
+      "height": null,
+      "next_job_id": "privacy",
+      "next_job_type": "pano_preprocess",
+      "original_key": "t/demo/originals/pano.jpg",
+      "passed": true,
+      "quality": {
+        "components": [],
+        "coverage": 1.0,
+        "flags": [],
+        "frames": 2,
+        "frames_used": 2,
+        "height": 4096,
+        "inpaint": "none",
+        "isolated": [],
+        "main_component_fraction": 1.0,
+        "nadir_fill_fraction": 0.0,
+        "overlap_diff_gray": null,
+        "pairs_kept": 0,
+        "pairs_rejected": 0,
+        "passed": true,
+        "pose_correction_deg": null,
+        "problems": [],
+        "schema": "tours360.stitch-quality/1",
+        "seam_residual_px_at_8192": null,
+        "timings_s": {
+          "align": 0.0,
+          "compose": 0.0,
+          "encode": 0.0,
+          "fetch": 0.0,
+          "fill": 0.0
+        },
+        "width": 8192
+      },
+      "scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+      "width": null
+    }
+  },
+  "stored": {
+    "content_type": "image/jpeg",
+    "key": "t/demo/frames/first.jpg",
+    "kind": "capture_frame",
+    "size_bytes": 12
+  },
+  "ticket_request": {
+    "content_type": "image/jpeg",
+    "filename": "first.jpg",
+    "kind": "capture_frame",
+    "size_bytes": 12
+  }
+}

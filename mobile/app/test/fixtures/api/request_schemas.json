@@ -1,4 +1,1204 @@
 {
+  "CaptureFrameCreate": {
+    "$defs": {
+      "CaptureCameraInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "distortion": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "lookup_table": "#/$defs/LookupDistortion",
+                    "opencv": "#/$defs/OpenCvDistortion"
+                  },
+                  "propertyName": "model"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/OpenCvDistortion"
+                  },
+                  {
+                    "$ref": "#/$defs/LookupDistortion"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Distortion"
+          },
+          "fov_h_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fov H Deg"
+          },
+          "intrinsics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Intrinsics"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolution"
+          }
+        },
+        "title": "CaptureCameraInfo",
+        "type": "object"
+      },
+      "CaptureDeviceInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "App Version"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "os_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Os Version"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DevicePlatform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "CaptureDeviceInfo",
+        "type": "object"
+      },
+      "CaptureFrameMetadata": {
+        "additionalProperties": false,
+        "description": "Per-frame metadata attached when registering an uploaded image.",
+        "properties": {
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaptureCameraInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "capture_mode": {
+            "$ref": "#/$defs/CaptureMode",
+            "default": "multi_yaw"
+          },
+          "compass_heading_deg": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 360,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Compass Heading Deg"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaptureDeviceInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameExposure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Extra"
+          },
+          "pose": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CapturePose"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaptureQuality"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameTarget"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "timestamp_iso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Timestamp Iso"
+          },
+          "timestamp_s": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Timestamp S"
+          },
+          "white_balance": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameWhiteBalance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "CaptureFrameMetadata",
+        "type": "object"
+      },
+      "CaptureMode": {
+        "description": "How frames were captured at a waypoint.",
+        "enum": [
+          "multi_yaw",
+          "equirect",
+          "video_spin"
+        ],
+        "title": "CaptureMode",
+        "type": "string"
+      },
+      "CapturePose": {
+        "additionalProperties": false,
+        "properties": {
+          "orientation_quat": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation Quat"
+          },
+          "pitch_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Deg"
+          },
+          "position_frame": {
+            "default": "session_local",
+            "title": "Position Frame",
+            "type": "string"
+          },
+          "position_m": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position M"
+          },
+          "roll_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Roll Deg"
+          },
+          "tracking_backend": {
+            "$ref": "#/$defs/CaptureTrackingBackend",
+            "default": "imu_pdr"
+          },
+          "tracking_quality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "good",
+                  "limited",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tracking Quality"
+          },
+          "yaw_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Yaw Deg"
+          }
+        },
+        "title": "CapturePose",
+        "type": "object"
+      },
+      "CaptureQuality": {
+        "additionalProperties": false,
+        "properties": {
+          "blur_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Blur Score"
+          },
+          "exposure_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exposure Ok"
+          }
+        },
+        "title": "CaptureQuality",
+        "type": "object"
+      },
+      "CaptureTrackingBackend": {
+        "description": "How device pose was estimated for a capture frame.",
+        "enum": [
+          "none",
+          "imu_pdr",
+          "arkit",
+          "arcore",
+          "coremotion",
+          "game_rotation_vector",
+          "synthetic"
+        ],
+        "title": "CaptureTrackingBackend",
+        "type": "string"
+      },
+      "DevicePlatform": {
+        "description": "Push-notification device platform. Sent by the mobile and web clients.",
+        "enum": [
+          "android",
+          "ios",
+          "web"
+        ],
+        "title": "DevicePlatform",
+        "type": "string"
+      },
+      "FrameDistortionCenter": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "FrameDistortionCenter",
+        "type": "object"
+      },
+      "FrameExposure": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "exclusiveMinimum": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "ev_bias": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ev Bias"
+          },
+          "iso": {
+            "exclusiveMinimum": 0,
+            "title": "Iso",
+            "type": "number"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "duration_s",
+          "iso",
+          "locked"
+        ],
+        "title": "FrameExposure",
+        "type": "object"
+      },
+      "FrameTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "minimum": 0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "pitch_deg": {
+            "title": "Pitch Deg",
+            "type": "number"
+          },
+          "yaw_deg": {
+            "title": "Yaw Deg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "yaw_deg",
+          "pitch_deg"
+        ],
+        "title": "FrameTarget",
+        "type": "object"
+      },
+      "FrameWhiteBalance": {
+        "additionalProperties": false,
+        "properties": {
+          "gains_rgb": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              }
+            ],
+            "title": "Gains Rgb",
+            "type": "array"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gains_rgb",
+          "locked"
+        ],
+        "title": "FrameWhiteBalance",
+        "type": "object"
+      },
+      "LookupDistortion": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "$ref": "#/$defs/FrameDistortionCenter"
+          },
+          "model": {
+            "const": "lookup_table",
+            "title": "Model",
+            "type": "string"
+          },
+          "table": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 64,
+            "minItems": 2,
+            "title": "Table",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "center",
+          "table"
+        ],
+        "title": "LookupDistortion",
+        "type": "object"
+      },
+      "OpenCvDistortion": {
+        "additionalProperties": false,
+        "properties": {
+          "coeffs": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 8,
+            "minItems": 4,
+            "title": "Coeffs",
+            "type": "array"
+          },
+          "model": {
+            "const": "opencv",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "coeffs"
+        ],
+        "title": "OpenCvDistortion",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Register a frame that was already uploaded via /upload or presigned.",
+    "properties": {
+      "frame_index": {
+        "default": 0,
+        "maximum": 2147483647,
+        "minimum": 0,
+        "title": "Frame Index",
+        "type": "integer"
+      },
+      "image_url": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Image Url"
+      },
+      "media_file_id": {
+        "anyOf": [
+          {
+            "maxLength": 36,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Media File Id"
+      },
+      "metadata": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CaptureFrameMetadata"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "r2_key": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "R2 Key"
+      },
+      "room_id": {
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "Room Id",
+        "type": "string"
+      },
+      "room_label": {
+        "anyOf": [
+          {
+            "maxLength": 255,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Room Label"
+      },
+      "waypoint_id": {
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "Waypoint Id",
+        "type": "string"
+      },
+      "waypoint_index": {
+        "default": 0,
+        "maximum": 2147483647,
+        "minimum": 0,
+        "title": "Waypoint Index",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "room_id",
+      "waypoint_id"
+    ],
+    "title": "CaptureFrameCreate",
+    "type": "object"
+  },
+  "CaptureSessionComplete": {
+    "$defs": {
+      "CaptureReplace": {
+        "additionalProperties": false,
+        "properties": {
+          "room_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Room Id",
+            "type": "string"
+          },
+          "scene_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "waypoint_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Waypoint Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "waypoint_id",
+          "scene_id"
+        ],
+        "title": "CaptureReplace",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "replace": {
+        "items": {
+          "$ref": "#/$defs/CaptureReplace"
+        },
+        "maxItems": 200,
+        "title": "Replace",
+        "type": "array"
+      }
+    },
+    "title": "CaptureSessionComplete",
+    "type": "object"
+  },
+  "CaptureSessionCreate": {
+    "$defs": {
+      "CaptureDeviceInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "App Version"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "os_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Os Version"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DevicePlatform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "CaptureDeviceInfo",
+        "type": "object"
+      },
+      "CaptureLocation": {
+        "additionalProperties": false,
+        "description": "One GPS fix. The compass reading is clockwise from true north.",
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Accuracy M"
+          },
+          "altitude_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Altitude M"
+          },
+          "heading_accuracy_deg": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Heading Accuracy Deg"
+          },
+          "heading_deg": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 360,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Heading Deg"
+          },
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "CaptureLocation",
+        "type": "object"
+      },
+      "CapturePlan": {
+        "additionalProperties": false,
+        "description": "Full session plan stored on CaptureSession.plan.",
+        "properties": {
+          "rooms": {
+            "items": {
+              "$ref": "#/$defs/CaptureRoomPlan"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template"
+          }
+        },
+        "title": "CapturePlan",
+        "type": "object"
+      },
+      "CaptureRoomPlan": {
+        "additionalProperties": false,
+        "description": "Room in the capture checklist.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "order_index": {
+            "default": 0,
+            "title": "Order Index",
+            "type": "integer"
+          },
+          "size": {
+            "default": "medium",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Size",
+            "type": "string"
+          },
+          "waypoints": {
+            "items": {
+              "$ref": "#/$defs/CaptureWaypointPlan"
+            },
+            "title": "Waypoints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "CaptureRoomPlan",
+        "type": "object"
+      },
+      "CaptureSessionMeta": {
+        "additionalProperties": false,
+        "description": "The client names the actual lens, tracking backend and mode.",
+        "properties": {
+          "capture_mode": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capture Mode"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Extra"
+          },
+          "lens": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lens"
+          },
+          "pose_source": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaptureTrackingBackend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "CaptureSessionMeta",
+        "type": "object"
+      },
+      "CaptureTrackingBackend": {
+        "description": "How device pose was estimated for a capture frame.",
+        "enum": [
+          "none",
+          "imu_pdr",
+          "arkit",
+          "arcore",
+          "coremotion",
+          "game_rotation_vector",
+          "synthetic"
+        ],
+        "title": "CaptureTrackingBackend",
+        "type": "string"
+      },
+      "CaptureWaypointPlan": {
+        "additionalProperties": false,
+        "description": "Planned standing position inside a room.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "index": {
+            "default": 0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "center",
+            "enum": [
+              "center",
+              "mid_wall",
+              "doorway",
+              "grid"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          },
+          "x_m": {
+            "default": 0.0,
+            "title": "X M",
+            "type": "number"
+          },
+          "y_m": {
+            "default": 0.0,
+            "title": "Y M",
+            "type": "number"
+          },
+          "z_m": {
+            "default": 0.0,
+            "title": "Z M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "CaptureWaypointPlan",
+        "type": "object"
+      },
+      "DevicePlatform": {
+        "description": "Push-notification device platform. Sent by the mobile and web clients.",
+        "enum": [
+          "android",
+          "ios",
+          "web"
+        ],
+        "title": "DevicePlatform",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "capture_meta": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CaptureSessionMeta"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "description": {
+        "anyOf": [
+          {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Description"
+      },
+      "device_info": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CaptureDeviceInfo"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "location": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CaptureLocation"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "plan": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CapturePlan"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "maximum": 9223372036854775807,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "title": {
+        "maxLength": 255,
+        "minLength": 1,
+        "title": "Title",
+        "type": "string"
+      },
+      "tour_id": {
+        "anyOf": [
+          {
+            "maxLength": 36,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Tour Id"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "title": "CaptureSessionCreate",
+    "type": "object"
+  },
   "HotspotCreate": {
     "$defs": {
       "AudioContent": {
@@ -976,6 +2176,268 @@
     "title": "PresignedUploadRequest",
     "type": "object"
   },
+  "SceneBatchFromUpload": {
+    "$defs": {
+      "SceneFromUpload": {
+        "additionalProperties": false,
+        "description": "Body of POST /tours/{tour_id}/scenes/from-upload: a scene from an R2 panorama original.\n\noriginal_key is the key of a confirmed pano_original upload of this tour. The\nserver never guesses provenance: without it the scene stores null (unknown).",
+        "properties": {
+          "capture_meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capture Meta"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filename"
+          },
+          "floor_index": {
+            "anyOf": [
+              {
+                "maximum": 200,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Floor Index"
+          },
+          "heading_deg": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 360,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Heading Deg"
+          },
+          "original_key": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Original Key",
+            "type": "string"
+          },
+          "position_m": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ScenePosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "preprocess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ScenePreprocessOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SceneProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "room_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room Key"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "original_key"
+        ],
+        "title": "SceneFromUpload",
+        "type": "object"
+      },
+      "ScenePosition": {
+        "additionalProperties": false,
+        "description": "Scene position in metres. +y is up. The origin is the first scene.\n\nestimated is true for AI or sensor estimates. A person confirms a position by\nwriting it with estimated=false.",
+        "properties": {
+          "estimated": {
+            "default": true,
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "ScenePosition",
+        "type": "object"
+      },
+      "ScenePreprocessOptions": {
+        "additionalProperties": false,
+        "description": "Steps of the per-scene preprocess job. Unknown keys give 422.\n\nOrder: level, blur, nadir, depth, then the derive code in the same job.\nnadir=\"logo\" needs nadir_logo_url (https on an allowed host).",
+        "properties": {
+          "blur": {
+            "default": true,
+            "title": "Blur",
+            "type": "boolean"
+          },
+          "depth": {
+            "default": true,
+            "title": "Depth",
+            "type": "boolean"
+          },
+          "level": {
+            "default": true,
+            "title": "Level",
+            "type": "boolean"
+          },
+          "nadir": {
+            "default": "none",
+            "enum": [
+              "none",
+              "inpaint",
+              "logo"
+            ],
+            "title": "Nadir",
+            "type": "string"
+          },
+          "nadir_logo_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nadir Logo Url"
+          },
+          "nadir_radius_deg": {
+            "default": 20.0,
+            "maximum": 45,
+            "minimum": 5,
+            "title": "Nadir Radius Deg",
+            "type": "number"
+          }
+        },
+        "title": "ScenePreprocessOptions",
+        "type": "object"
+      },
+      "SceneProvenance": {
+        "description": "Where the pixels of a scene come from (scenes.provenance).",
+        "enum": [
+          "camera_360",
+          "phone_stitch",
+          "rendered_from_plan",
+          "video_keyframe",
+          "ai_edited",
+          "ai_generated"
+        ],
+        "title": "SceneProvenance",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "items": {
+          "$ref": "#/$defs/SceneFromUpload"
+        },
+        "maxItems": 50,
+        "minItems": 1,
+        "title": "Items",
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "title": "SceneBatchFromUpload",
+    "type": "object"
+  },
   "SceneCreate": {
     "$defs": {
       "SceneCameraSettings": {
@@ -1224,11 +2686,67 @@
         },
         "title": "SceneMetadata",
         "type": "object"
+      },
+      "ScenePosition": {
+        "additionalProperties": false,
+        "description": "Scene position in metres. +y is up. The origin is the first scene.\n\nestimated is true for AI or sensor estimates. A person confirms a position by\nwriting it with estimated=false.",
+        "properties": {
+          "estimated": {
+            "default": true,
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "ScenePosition",
+        "type": "object"
+      },
+      "SceneProvenance": {
+        "description": "Where the pixels of a scene come from (scenes.provenance).",
+        "enum": [
+          "camera_360",
+          "phone_stitch",
+          "rendered_from_plan",
+          "video_keyframe",
+          "ai_edited",
+          "ai_generated"
+        ],
+        "title": "SceneProvenance",
+        "type": "string"
       }
     },
     "additionalProperties": false,
     "description": "Schema for creating a scene. order_index is server-owned: the new scene goes last.",
     "properties": {
+      "capture_meta": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Capture Meta"
+      },
       "description": {
         "anyOf": [
           {
@@ -1242,10 +2760,74 @@
         "default": null,
         "title": "Description"
       },
+      "floor_index": {
+        "anyOf": [
+          {
+            "maximum": 200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Floor Index"
+      },
+      "heading_deg": {
+        "anyOf": [
+          {
+            "exclusiveMaximum": 360,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Heading Deg"
+      },
       "image_url": {
         "maxLength": 500,
         "title": "Image Url",
         "type": "string"
+      },
+      "position_m": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ScenePosition"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "provenance": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SceneProvenance"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "room_key": {
+        "anyOf": [
+          {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Room Key"
       },
       "scene_metadata": {
         "anyOf": [
@@ -1291,6 +2873,302 @@
     "title": "SceneCreate",
     "type": "object"
   },
+  "SceneFromUpload": {
+    "$defs": {
+      "ScenePosition": {
+        "additionalProperties": false,
+        "description": "Scene position in metres. +y is up. The origin is the first scene.\n\nestimated is true for AI or sensor estimates. A person confirms a position by\nwriting it with estimated=false.",
+        "properties": {
+          "estimated": {
+            "default": true,
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "ScenePosition",
+        "type": "object"
+      },
+      "ScenePreprocessOptions": {
+        "additionalProperties": false,
+        "description": "Steps of the per-scene preprocess job. Unknown keys give 422.\n\nOrder: level, blur, nadir, depth, then the derive code in the same job.\nnadir=\"logo\" needs nadir_logo_url (https on an allowed host).",
+        "properties": {
+          "blur": {
+            "default": true,
+            "title": "Blur",
+            "type": "boolean"
+          },
+          "depth": {
+            "default": true,
+            "title": "Depth",
+            "type": "boolean"
+          },
+          "level": {
+            "default": true,
+            "title": "Level",
+            "type": "boolean"
+          },
+          "nadir": {
+            "default": "none",
+            "enum": [
+              "none",
+              "inpaint",
+              "logo"
+            ],
+            "title": "Nadir",
+            "type": "string"
+          },
+          "nadir_logo_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nadir Logo Url"
+          },
+          "nadir_radius_deg": {
+            "default": 20.0,
+            "maximum": 45,
+            "minimum": 5,
+            "title": "Nadir Radius Deg",
+            "type": "number"
+          }
+        },
+        "title": "ScenePreprocessOptions",
+        "type": "object"
+      },
+      "SceneProvenance": {
+        "description": "Where the pixels of a scene come from (scenes.provenance).",
+        "enum": [
+          "camera_360",
+          "phone_stitch",
+          "rendered_from_plan",
+          "video_keyframe",
+          "ai_edited",
+          "ai_generated"
+        ],
+        "title": "SceneProvenance",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Body of POST /tours/{tour_id}/scenes/from-upload: a scene from an R2 panorama original.\n\noriginal_key is the key of a confirmed pano_original upload of this tour. The\nserver never guesses provenance: without it the scene stores null (unknown).",
+    "properties": {
+      "capture_meta": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Capture Meta"
+      },
+      "description": {
+        "anyOf": [
+          {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Description"
+      },
+      "filename": {
+        "anyOf": [
+          {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Filename"
+      },
+      "floor_index": {
+        "anyOf": [
+          {
+            "maximum": 200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Floor Index"
+      },
+      "heading_deg": {
+        "anyOf": [
+          {
+            "exclusiveMaximum": 360,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Heading Deg"
+      },
+      "original_key": {
+        "maxLength": 500,
+        "minLength": 1,
+        "title": "Original Key",
+        "type": "string"
+      },
+      "position_m": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ScenePosition"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "preprocess": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ScenePreprocessOptions"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "provenance": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SceneProvenance"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "room_key": {
+        "anyOf": [
+          {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Room Key"
+      },
+      "title": {
+        "anyOf": [
+          {
+            "maxLength": 255,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Title"
+      }
+    },
+    "required": [
+      "original_key"
+    ],
+    "title": "SceneFromUpload",
+    "type": "object"
+  },
+  "ScenePreprocessOptions": {
+    "additionalProperties": false,
+    "description": "Steps of the per-scene preprocess job. Unknown keys give 422.\n\nOrder: level, blur, nadir, depth, then the derive code in the same job.\nnadir=\"logo\" needs nadir_logo_url (https on an allowed host).",
+    "properties": {
+      "blur": {
+        "default": true,
+        "title": "Blur",
+        "type": "boolean"
+      },
+      "depth": {
+        "default": true,
+        "title": "Depth",
+        "type": "boolean"
+      },
+      "level": {
+        "default": true,
+        "title": "Level",
+        "type": "boolean"
+      },
+      "nadir": {
+        "default": "none",
+        "enum": [
+          "none",
+          "inpaint",
+          "logo"
+        ],
+        "title": "Nadir",
+        "type": "string"
+      },
+      "nadir_logo_url": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Nadir Logo Url"
+      },
+      "nadir_radius_deg": {
+        "default": 20.0,
+        "maximum": 45,
+        "minimum": 5,
+        "title": "Nadir Radius Deg",
+        "type": "number"
+      }
+    },
+    "title": "ScenePreprocessOptions",
+    "type": "object"
+  },
   "SceneStitchRequest": {
     "$defs": {
       "CameraProfileIn": {
@@ -1315,14 +3193,296 @@
         "title": "CameraProfileIn",
         "type": "object"
       },
+      "CaptureTrackingBackend": {
+        "description": "How device pose was estimated for a capture frame.",
+        "enum": [
+          "none",
+          "imu_pdr",
+          "arkit",
+          "arcore",
+          "coremotion",
+          "game_rotation_vector",
+          "synthetic"
+        ],
+        "title": "CaptureTrackingBackend",
+        "type": "string"
+      },
+      "FrameDistortionCenter": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "FrameDistortionCenter",
+        "type": "object"
+      },
+      "FrameExposure": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "exclusiveMinimum": 0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "ev_bias": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ev Bias"
+          },
+          "iso": {
+            "exclusiveMinimum": 0,
+            "title": "Iso",
+            "type": "number"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "duration_s",
+          "iso",
+          "locked"
+        ],
+        "title": "FrameExposure",
+        "type": "object"
+      },
+      "FrameIntrinsics": {
+        "additionalProperties": false,
+        "properties": {
+          "cx": {
+            "title": "Cx",
+            "type": "number"
+          },
+          "cy": {
+            "title": "Cy",
+            "type": "number"
+          },
+          "fx": {
+            "exclusiveMinimum": 0,
+            "title": "Fx",
+            "type": "number"
+          },
+          "fy": {
+            "exclusiveMinimum": 0,
+            "title": "Fy",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fx",
+          "fy",
+          "cx",
+          "cy"
+        ],
+        "title": "FrameIntrinsics",
+        "type": "object"
+      },
+      "FrameQuat": {
+        "additionalProperties": false,
+        "properties": {
+          "w": {
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "w",
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "FrameQuat",
+        "type": "object"
+      },
+      "FrameVec3": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "FrameVec3",
+        "type": "object"
+      },
+      "LookupDistortion": {
+        "additionalProperties": false,
+        "properties": {
+          "center": {
+            "$ref": "#/$defs/FrameDistortionCenter"
+          },
+          "model": {
+            "const": "lookup_table",
+            "title": "Model",
+            "type": "string"
+          },
+          "table": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 64,
+            "minItems": 2,
+            "title": "Table",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "center",
+          "table"
+        ],
+        "title": "LookupDistortion",
+        "type": "object"
+      },
+      "OpenCvDistortion": {
+        "additionalProperties": false,
+        "properties": {
+          "coeffs": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 8,
+            "minItems": 4,
+            "title": "Coeffs",
+            "type": "array"
+          },
+          "model": {
+            "const": "opencv",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "coeffs"
+        ],
+        "title": "OpenCvDistortion",
+        "type": "object"
+      },
       "SceneFrameMetadata": {
         "additionalProperties": false,
-        "description": "Per-frame capture metadata for the metadata-driven cloud stitcher.\n\nWhen omitted (legacy requests), the frame is assumed to carry no\norientation and the legacy OpenCV path is used.",
+        "description": "Optional calibrated pose plus the fields of the original blend request.",
         "properties": {
+          "distortion": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "lookup_table": "#/$defs/LookupDistortion",
+                    "opencv": "#/$defs/OpenCvDistortion"
+                  },
+                  "propertyName": "model"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/OpenCvDistortion"
+                  },
+                  {
+                    "$ref": "#/$defs/LookupDistortion"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Distortion"
+          },
+          "exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameExposure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "intrinsics": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameIntrinsics"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Key"
+          },
           "low_quality": {
             "default": false,
             "title": "Low Quality",
             "type": "boolean"
+          },
+          "orientation_quat": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameQuat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "pitch": {
             "default": 0.0,
@@ -1330,6 +3490,43 @@
             "minimum": -90,
             "title": "Pitch",
             "type": "number"
+          },
+          "position_m": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrameVec3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 32766,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "maximum": 32766,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resolution"
           },
           "roll": {
             "default": 0.0,
@@ -1350,12 +3547,49 @@
               }
             ],
             "default": null,
-            "description": "Client bookkeeping only (capture-plan slot); the blend worker does not consume it.",
             "title": "Target Index"
           },
+          "tracking_backend": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaptureTrackingBackend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "tracking_quality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "good",
+                  "limited",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tracking Quality"
+          },
           "url": {
-            "title": "Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Url"
           },
           "yaw": {
             "default": 0.0,
@@ -1366,15 +3600,12 @@
             "type": "number"
           }
         },
-        "required": [
-          "url"
-        ],
         "title": "SceneFrameMetadata",
         "type": "object"
       }
     },
     "additionalProperties": false,
-    "description": "Request payload for cloud panorama stitching of captured frames.\n\nBackward compatible: `frame_urls` alone (legacy) still works \u2014 the\nworker falls back to the OpenCV path. When `frames` (with orientation\nmetadata) is present, the metadata-driven equirect blend is used.",
+    "description": "Use the calibrated pipeline when every frame has a pose and intrinsics.",
     "properties": {
       "camera_profile": {
         "anyOf": [
@@ -1387,14 +3618,35 @@
         ],
         "default": null
       },
+      "capture_mode": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Capture Mode"
+      },
       "frame_urls": {
-        "items": {
-          "type": "string"
-        },
-        "maxItems": 32,
-        "minItems": 2,
-        "title": "Frame Urls",
-        "type": "array"
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 2,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Frame Urls"
       },
       "frames": {
         "anyOf": [
@@ -1402,7 +3654,8 @@
             "items": {
               "$ref": "#/$defs/SceneFrameMetadata"
             },
-            "maxItems": 32,
+            "maxItems": 64,
+            "minItems": 2,
             "type": "array"
           },
           {
@@ -1411,12 +3664,76 @@
         ],
         "default": null,
         "title": "Frames"
+      },
+      "pose_source": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CaptureTrackingBackend"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       }
     },
-    "required": [
-      "frame_urls"
-    ],
     "title": "SceneStitchRequest",
+    "type": "object"
+  },
+  "TourAssembleRequest": {
+    "additionalProperties": false,
+    "description": "Analyze ready scenes in an existing tour. A person confirms all inferred positions.",
+    "properties": {
+      "generate_descriptions": {
+        "default": false,
+        "title": "Generate Descriptions",
+        "type": "boolean"
+      },
+      "generate_titles": {
+        "default": true,
+        "title": "Generate Titles",
+        "type": "boolean"
+      },
+      "hotspots": {
+        "default": true,
+        "title": "Hotspots",
+        "type": "boolean"
+      },
+      "language": {
+        "anyOf": [
+          {
+            "maxLength": 20,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Language"
+      },
+      "plan": {
+        "default": true,
+        "title": "Plan",
+        "type": "boolean"
+      },
+      "positions": {
+        "default": true,
+        "title": "Positions",
+        "type": "boolean"
+      },
+      "replace_ai_hotspots": {
+        "default": true,
+        "title": "Replace Ai Hotspots",
+        "type": "boolean"
+      },
+      "skip_processing_scenes": {
+        "default": false,
+        "title": "Skip Processing Scenes",
+        "type": "boolean"
+      }
+    },
+    "title": "TourAssembleRequest",
     "type": "object"
   },
   "TourCreate": {
@@ -1730,6 +4047,19 @@
         "title": "TourSettings",
         "type": "object"
       },
+      "TourSourceMode": {
+        "description": "How the tour was made (tours.source_mode).",
+        "enum": [
+          "capture",
+          "upload",
+          "video",
+          "floor_plan",
+          "mixed",
+          "map"
+        ],
+        "title": "TourSourceMode",
+        "type": "string"
+      },
       "TourVisibility": {
         "description": "Tour visibility controls access permissions.\n\n- private: Only the owner can view the tour (requires authentication)\n- unlisted: Anyone with the link can view, but not indexed in public listings\n- public: Visible in public listings and searchable",
         "enum": [
@@ -1794,6 +4124,17 @@
         ],
         "default": null
       },
+      "source_mode": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TourSourceMode"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "title": {
         "maxLength": 255,
         "minLength": 1,
@@ -1809,6 +4150,633 @@
       "title"
     ],
     "title": "TourCreate",
+    "type": "object"
+  },
+  "TourUpdate": {
+    "$defs": {
+      "TourBrandingSettings": {
+        "additionalProperties": false,
+        "description": "Branding settings for a tour. Stored only in tours.settings.branding.",
+        "properties": {
+          "accent_color": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Accent Color"
+          },
+          "background_color": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Background Color"
+          },
+          "button_style": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rounded",
+                  "square",
+                  "pill"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Button Style"
+          },
+          "custom_css": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Custom Css"
+          },
+          "font_family": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Font Family"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Logo Url"
+          },
+          "primary_color": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Primary Color"
+          },
+          "secondary_color": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Secondary Color"
+          },
+          "show_watermark": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "title": "Show Watermark"
+          },
+          "text_color": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Text Color"
+          },
+          "watermark_position": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bottom-left",
+                  "bottom-right",
+                  "top-left",
+                  "top-right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Watermark Position"
+          }
+        },
+        "title": "TourBrandingSettings",
+        "type": "object"
+      },
+      "TourInitialView": {
+        "additionalProperties": false,
+        "properties": {
+          "pitch": {
+            "default": 0.0,
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Pitch",
+            "type": "number"
+          },
+          "yaw": {
+            "default": 0.0,
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Yaw",
+            "type": "number"
+          }
+        },
+        "title": "TourInitialView",
+        "type": "object"
+      },
+      "TourSettings": {
+        "additionalProperties": false,
+        "description": "Tour configuration (tours.settings). Floor plans live in the floor_plans table only.",
+        "properties": {
+          "auto_rotate": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "title": "Auto Rotate"
+          },
+          "auto_rotate_speed": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 1.0,
+            "title": "Auto Rotate Speed"
+          },
+          "branding": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TourBrandingSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_fullscreen": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "title": "Enable Fullscreen"
+          },
+          "enable_gyroscope": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "title": "Enable Gyroscope"
+          },
+          "enable_vr": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "title": "Enable Vr"
+          },
+          "gyroscope_auto_start": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "title": "Gyroscope Auto Start"
+          },
+          "initial_scene_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initial Scene Id"
+          },
+          "initial_view": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TourInitialView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "show_navbar": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "title": "Show Navbar"
+          }
+        },
+        "title": "TourSettings",
+        "type": "object"
+      },
+      "TourSourceMode": {
+        "description": "How the tour was made (tours.source_mode).",
+        "enum": [
+          "capture",
+          "upload",
+          "video",
+          "floor_plan",
+          "mixed",
+          "map"
+        ],
+        "title": "TourSourceMode",
+        "type": "string"
+      },
+      "TourVisibility": {
+        "description": "Tour visibility controls access permissions.\n\n- private: Only the owner can view the tour (requires authentication)\n- unlisted: Anyone with the link can view, but not indexed in public listings\n- public: Visible in public listings and searchable",
+        "enum": [
+          "private",
+          "unlisted",
+          "public"
+        ],
+        "title": "TourVisibility",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Schema for updating a tour. status and is_featured are not writable here.",
+    "properties": {
+      "description": {
+        "anyOf": [
+          {
+            "maxLength": 5000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Description"
+      },
+      "is_public": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Is Public"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Listing this tour shows. null unlinks it.",
+        "title": "Property Id"
+      },
+      "settings": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TourSettings"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "source_mode": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TourSourceMode"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "thumbnail_url": {
+        "anyOf": [
+          {
+            "maxLength": 500,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Thumbnail Url"
+      },
+      "title": {
+        "anyOf": [
+          {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Title"
+      },
+      "visibility": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TourVisibility"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "title": "TourUpdate",
+    "type": "object"
+  },
+  "TourUploadAbort": {
+    "description": "Stop an upload. The stored object (if any) is deleted.",
+    "properties": {
+      "key": {
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Key",
+        "type": "string"
+      },
+      "multipart_upload_id": {
+        "anyOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Multipart Upload Id"
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "title": "TourUploadAbort",
+    "type": "object"
+  },
+  "TourUploadComplete": {
+    "$defs": {
+      "TourUploadPartDone": {
+        "properties": {
+          "etag": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Etag",
+            "type": "string"
+          },
+          "part_number": {
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Part Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "part_number",
+          "etag"
+        ],
+        "title": "TourUploadPartDone",
+        "type": "object"
+      }
+    },
+    "description": "Confirm an upload. A multipart upload sends its upload id and every part.",
+    "properties": {
+      "key": {
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Key",
+        "type": "string"
+      },
+      "multipart_upload_id": {
+        "anyOf": [
+          {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Multipart Upload Id"
+      },
+      "parts": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/TourUploadPartDone"
+            },
+            "maxItems": 10000,
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Parts"
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "title": "TourUploadComplete",
+    "type": "object"
+  },
+  "TourUploadCreate": {
+    "$defs": {
+      "TourUploadKind": {
+        "description": "Kinds of presigned tour upload (API only, not stored).",
+        "enum": [
+          "pano_original",
+          "video",
+          "capture_log",
+          "floor_plan",
+          "roomplan",
+          "capture_frame"
+        ],
+        "title": "TourUploadKind",
+        "type": "string"
+      }
+    },
+    "description": "Ask for a presigned upload of one file into the tour's private storage.",
+    "properties": {
+      "content_type": {
+        "description": "MIME type of the file. The server signs it; send it as the Content-Type header.",
+        "maxLength": 127,
+        "minLength": 3,
+        "title": "Content Type",
+        "type": "string"
+      },
+      "filename": {
+        "maxLength": 255,
+        "minLength": 1,
+        "title": "Filename",
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "#/$defs/TourUploadKind"
+      },
+      "size_bytes": {
+        "description": "Exact file size. The server signs it.",
+        "exclusiveMinimum": 0,
+        "title": "Size Bytes",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "kind",
+      "filename",
+      "content_type",
+      "size_bytes"
+    ],
+    "title": "TourUploadCreate",
+    "type": "object"
+  },
+  "TourUploadRefresh": {
+    "description": "Get current URLs for an open upload. Reuse the original key, ID, type and size.",
+    "properties": {
+      "content_type": {
+        "maxLength": 127,
+        "minLength": 3,
+        "title": "Content Type",
+        "type": "string"
+      },
+      "key": {
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Key",
+        "type": "string"
+      },
+      "multipart_upload_id": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "title": "Multipart Upload Id",
+        "type": "string"
+      },
+      "size_bytes": {
+        "exclusiveMinimum": 0,
+        "title": "Size Bytes",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "key",
+      "multipart_upload_id",
+      "content_type",
+      "size_bytes"
+    ],
+    "title": "TourUploadRefresh",
     "type": "object"
   }
 }

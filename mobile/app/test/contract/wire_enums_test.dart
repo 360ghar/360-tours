@@ -12,43 +12,67 @@ void main() {
   final published = fixture('enums');
 
   // name -> (every wire value the app knows, a lookup by wire value)
-  final known = <String, (List<String>, Object? Function(Object?), String Function(Object))>{
-    'AIJobStatus': (
-      AIJobStatus.values.map((e) => e.wire).toList(),
-      AIJobStatus.fromJson,
-      (e) => (e as AIJobStatus).toJson(),
-    ),
-    'AIJobType': (
-      AIJobType.values.map((e) => e.wire).toList(),
-      AIJobType.fromJson,
-      (e) => (e as AIJobType).toJson(),
-    ),
-    'HotspotType': (
-      HotspotType.values.map((e) => e.wire).toList(),
-      HotspotType.fromJson,
-      (e) => (e as HotspotType).toJson(),
-    ),
-    'StorageFolderType': (
-      StorageFolderType.values.map((e) => e.wire).toList(),
-      StorageFolderType.fromJson,
-      (e) => (e as StorageFolderType).toJson(),
-    ),
-    'TourStatus': (
-      TourStatus.values.map((e) => e.wire).toList(),
-      TourStatus.fromJson,
-      (e) => (e as TourStatus).toJson(),
-    ),
-    'TourVisibility': (
-      TourVisibility.values.map((e) => e.wire).toList(),
-      TourVisibility.fromJson,
-      (e) => (e as TourVisibility).toJson(),
-    ),
-    'UploadStatus': (
-      UploadStatus.values.map((e) => e.wire).toList(),
-      UploadStatus.fromJson,
-      (e) => (e as UploadStatus).toJson(),
-    ),
-  };
+  final known =
+      <
+        String,
+        (List<String>, Object? Function(Object?), String Function(Object))
+      >{
+        'AIJobStatus': (
+          AIJobStatus.values.map((e) => e.wire).toList(),
+          AIJobStatus.fromJson,
+          (e) => (e as AIJobStatus).toJson(),
+        ),
+        'AIJobType': (
+          AIJobType.values.map((e) => e.wire).toList(),
+          AIJobType.fromJson,
+          (e) => (e as AIJobType).toJson(),
+        ),
+        'CaptureSessionStatus': (
+          CaptureSessionStatus.values.map((e) => e.wire).toList(),
+          CaptureSessionStatus.fromJson,
+          (e) => (e as CaptureSessionStatus).toJson(),
+        ),
+        'CaptureTrackingBackend': (
+          CaptureTrackingBackend.values.map((e) => e.wire).toList(),
+          CaptureTrackingBackend.fromJson,
+          (e) => (e as CaptureTrackingBackend).toJson(),
+        ),
+        'TourSourceMode': (
+          TourSourceMode.values.map((e) => e.wire).toList(),
+          TourSourceMode.fromJson,
+          (e) => (e as TourSourceMode).toJson(),
+        ),
+        'TourUploadKind': (
+          TourUploadKind.values.map((e) => e.wire).toList(),
+          TourUploadKind.fromJson,
+          (e) => (e as TourUploadKind).toJson(),
+        ),
+        'HotspotType': (
+          HotspotType.values.map((e) => e.wire).toList(),
+          HotspotType.fromJson,
+          (e) => (e as HotspotType).toJson(),
+        ),
+        'StorageFolderType': (
+          StorageFolderType.values.map((e) => e.wire).toList(),
+          StorageFolderType.fromJson,
+          (e) => (e as StorageFolderType).toJson(),
+        ),
+        'TourStatus': (
+          TourStatus.values.map((e) => e.wire).toList(),
+          TourStatus.fromJson,
+          (e) => (e as TourStatus).toJson(),
+        ),
+        'TourVisibility': (
+          TourVisibility.values.map((e) => e.wire).toList(),
+          TourVisibility.fromJson,
+          (e) => (e as TourVisibility).toJson(),
+        ),
+        'UploadStatus': (
+          UploadStatus.values.map((e) => e.wire).toList(),
+          UploadStatus.fromJson,
+          (e) => (e as UploadStatus).toJson(),
+        ),
+      };
 
   test('the app knows every enum it generated, and no other', () {
     expect(known.keys.toSet(), published.keys.toSet());
@@ -77,8 +101,10 @@ void main() {
   }
 
   test('the backend sends tour_original, not the removed tour folder', () {
-    expect(StorageFolderType.fromJson('tour_original'),
-        StorageFolderType.tourOriginal);
+    expect(
+      StorageFolderType.fromJson('tour_original'),
+      StorageFolderType.tourOriginal,
+    );
     expect(StorageFolderType.fromJson('tour'), isNull);
   });
 

@@ -28,6 +28,7 @@ class ApiException implements Exception {
     this.code,
     required this.message,
     this.fields = const [],
+    this.details = const {},
     this.retryAfter,
     this.fromStorage = false,
     this.isNetwork = false,
@@ -43,6 +44,7 @@ class ApiException implements Exception {
 
   /// Field errors of a 422 (`details.fields`). Empty on other statuses.
   final List<ApiFieldError> fields;
+  final Map<String, dynamic> details;
 
   /// Wait requested by the server (`Retry-After`, seconds) on 429 and 503.
   final Duration? retryAfter;
@@ -63,7 +65,17 @@ class ApiException implements Exception {
         fromStorage: fromStorage,
       );
     }
+    // Storage errors often echo the signed URL in the message or XML.
+    if (fromStorage) {
+      return ApiException(
+        statusCode: res.statusCode,
+        fromStorage: true,
+        message: 'Storage request failed (HTTP ${res.statusCode}).',
+        retryAfter: _retryAfter(res.headers),
+      );
+    }
     final body = _decodeBody(res.data);
+    var extra = const <String, dynamic>{};
     String? code;
     String? message;
     var fields = const <ApiFieldError>[];
@@ -72,6 +84,7 @@ class ApiException implements Exception {
       if (err['code'] is String) code = err['code'] as String;
       if (err['message'] is String) message = err['message'] as String;
       final details = err['details'];
+      if (details is Map<String, dynamic>) extra = details;
       if (details is Map && details['fields'] is List) {
         fields = [
           for (final f in details['fields'] as List)
@@ -87,9 +100,11 @@ class ApiException implements Exception {
     return ApiException(
       statusCode: res.statusCode,
       code: code,
-      message: message ??
+      message:
+          message ??
           'The server returned an error (HTTP ${res.statusCode ?? 'unknown'}).',
       fields: fields,
+      details: extra,
       retryAfter: _retryAfter(res.headers),
       fromStorage: fromStorage,
     );
@@ -106,10 +121,16 @@ class ApiException implements Exception {
   /// Text for the user. A 422 lists the fields the server rejected.
   String get userMessage {
     if (fields.isEmpty) return message;
-    return fields.take(3).map((f) {
-      final name = f.field.replaceFirst(RegExp(r'^(body|query|path)\.?'), '');
-      return name.isEmpty ? f.msg : '$name: ${f.msg}';
-    }).join('; ');
+    return fields
+        .take(3)
+        .map((f) {
+          final name = f.field.replaceFirst(
+            RegExp(r'^(body|query|path)\.?'),
+            '',
+          );
+          return name.isEmpty ? f.msg : '$name: ${f.msg}';
+        })
+        .join('; ');
   }
 
   @override
@@ -131,18 +152,18 @@ class ApiException implements Exception {
   }
 
   static String _transportMessage(DioException e) => switch (e.type) {
-        DioExceptionType.badCertificate =>
-          'A secure connection to the server could not be made.',
-        DioExceptionType.cancel => 'The request was cancelled.',
-        _ => 'Could not reach the server. Check your connection and try again.',
-      };
+    DioExceptionType.badCertificate =>
+      'A secure connection to the server could not be made.',
+    DioExceptionType.cancel => 'The request was cancelled.',
+    _ => 'Could not reach the server. Check your connection and try again.',
+  };
 }
 
 /// Readable text for any error a queue job or screen can see. Never raw Dio
 /// output.
 String describeError(Object e) => switch (e) {
-      ApiException() => e.userMessage,
-      DioException() => ApiException.fromDio(e).userMessage,
-      StateError() => e.message,
-      _ => e.toString(),
-    };
+  ApiException() => e.userMessage,
+  DioException() => ApiException.fromDio(e).userMessage,
+  StateError() => e.message,
+  _ => e.toString(),
+};

@@ -17,7 +17,37 @@
     "analyze_floor_plan",
     "suggest_hotspots",
     "suggest_tour_hotspots",
-    "panorama_stitch"
+    "panorama_stitch",
+    "pano_derive",
+    "tour_media_purge",
+    "pano_stitch_v3",
+    "floorplan_build",
+    "floorplan_render",
+    "video_to_tour",
+    "video_to_world",
+    "depth",
+    "blur",
+    "inpaint",
+    "pano_preprocess"
+  ],
+  "CaptureSessionStatus": [
+    "draft",
+    "capturing",
+    "review",
+    "uploading",
+    "processing",
+    "ready",
+    "failed",
+    "cancelled"
+  ],
+  "CaptureTrackingBackend": [
+    "none",
+    "imu_pdr",
+    "arkit",
+    "arcore",
+    "coremotion",
+    "game_rotation_vector",
+    "synthetic"
   ],
   "HotspotType": [
     "navigation",
@@ -40,10 +70,26 @@
     "document_general",
     "generic"
   ],
+  "TourSourceMode": [
+    "capture",
+    "upload",
+    "video",
+    "floor_plan",
+    "mixed",
+    "map"
+  ],
   "TourStatus": [
     "draft",
     "published",
     "archived"
+  ],
+  "TourUploadKind": [
+    "pano_original",
+    "video",
+    "capture_log",
+    "floor_plan",
+    "roomplan",
+    "capture_frame"
   ],
   "TourVisibility": [
     "private",
