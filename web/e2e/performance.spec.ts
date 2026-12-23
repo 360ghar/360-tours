@@ -44,7 +44,10 @@ test.describe('Performance', () => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
-        errors.push(msg.text());
+        // Chromium reports a TLS failure without the URL in the console text.
+        // Retain the failing origin so the existing external-font exception is precise.
+        const source = msg.location().url;
+        errors.push(msg.text() + ' ' + (source.match(/^https?:\/\/[^/]+/)?.[0] ?? ''));
       }
     });
 

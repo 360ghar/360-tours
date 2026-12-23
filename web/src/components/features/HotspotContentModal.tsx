@@ -1,3 +1,5 @@
+import { useMediaSource } from '@/hooks/useMediaSource';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { ExternalLink, Volume2, VolumeX, Play, Pause } from 'lucide-react';
 import {
@@ -105,7 +107,7 @@ function InfoContent({ hotspot }: { hotspot: Hotspot }) {
       {/* Image */}
       {content?.image_url && (
         <div className="rounded-lg overflow-hidden">
-          <img
+          <MediaImage
             src={content.image_url}
             alt={hotspot.title || 'Info image'}
             className="w-full h-auto max-h-80 object-contain"
@@ -174,15 +176,15 @@ function AudioContent({
 
   const content = parseAudioHotspotContent(hotspot.content);
 
-  const audioUrl = content?.audio_url;
+  const audioUrl = useMediaSource(content?.audio_url);
 
   useEffect(() => {
-    if (audioRef.current && content?.autoplay) {
+    if (audioUrl && audioRef.current && content?.autoplay) {
       audioRef.current.play().catch(() => {
         // Autoplay blocked by browser
       });
     }
-  }, [content?.autoplay]);
+  }, [audioUrl, content?.autoplay]);
 
   const togglePlay = () => {
     if (!audioRef.current) return;
@@ -320,6 +322,8 @@ function VideoContent({ hotspot }: { hotspot: Hotspot }) {
     }
   }
 
+  const playable = useMediaSource(isEmbed ? undefined : videoUrl);
+  const poster = useMediaSource(content?.poster_url);
   if (!videoUrl) {
     return <p className="text-[var(--color-text-muted)] italic">No video configured.</p>;
   }
@@ -341,8 +345,8 @@ function VideoContent({ hotspot }: { hotspot: Hotspot }) {
           />
         ) : (
           <VideoPlayer
-            src={videoUrl}
-            poster={content?.poster_url ?? undefined}
+            src={playable}
+            poster={poster}
             autoPlay={content?.autoplay ?? undefined}
           />
         )}

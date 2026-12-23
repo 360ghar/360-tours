@@ -117,7 +117,7 @@ export function TourViewPage() {
             </Button>
           </Link>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">{tour.title}</h1>
               <Badge variant={tour.status === 'published' ? 'success' : 'secondary'}>
                 {tour.status}
@@ -134,7 +134,7 @@ export function TourViewPage() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link to={`/tours/${id}/analytics`}>
             <Button variant="outline">
               <BarChart3 className="h-4 w-4" />
@@ -229,7 +229,7 @@ export function TourViewPage() {
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
-          <div className="relative aspect-video overflow-hidden rounded-t-xl">
+          <div className="relative aspect-video min-h-72 overflow-hidden rounded-t-xl">
             <WorldLayer worlds={readyWorlds(tour)} standalone={!previewScene} />
             {previewScene ? (
               <PanoramaViewer

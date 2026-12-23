@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Images, Eye, TrendingUp, HardDrive, Plus, ArrowRight, Clock } from 'lucide-react';
@@ -299,7 +300,7 @@ export function DashboardPage() {
                   >
                     <div className="h-12 w-16 flex-shrink-0 overflow-hidden rounded-lg bg-[var(--color-surface)]">
                       {tour.thumbnail_url ? (
-                        <img
+                        <MediaImage
                           src={tour.thumbnail_url}
                           alt={tour.title}
                           loading="lazy"

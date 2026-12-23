@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useRef, useCallback } from 'react';
 import {
   Plus,
@@ -443,7 +444,7 @@ export function FloorPlanEditor({
                 >
                   {selectedFloorPlan.image_url ? (
                     <>
-                      <img
+                      <MediaImage
                         src={selectedFloorPlan.image_url}
                         alt={selectedFloorPlan.name}
                         className="w-full h-full object-contain"
@@ -606,7 +607,7 @@ export function FloorPlanEditor({
                         )}
                       >
                         <div className="w-10 h-10 rounded overflow-hidden shrink-0 bg-[var(--color-surface)]">
-                          <img
+                          <MediaImage
                             src={scene.thumbnail_url || scene.image_url}
                             alt={scene.title || 'Scene'}
                             className="w-full h-full object-cover"

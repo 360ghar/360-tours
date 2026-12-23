@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState } from 'react';
 import { AlertCircle, Check, Map, Route } from 'lucide-react';
 import { Badge, Button, Label, ScrollArea } from '@/components/ui';
@@ -79,7 +80,7 @@ export function AssemblyReview({ result }: { result: GeneratedTourSummary }) {
                   className="flex items-center gap-3 p-2 rounded-lg bg-[var(--color-surface-elevated)]"
                 >
                   <div className="w-16 h-12 rounded overflow-hidden bg-[var(--color-surface)]">
-                    <img
+                    <MediaImage
                       src={scene.thumbnail_url || scene.image_url}
                       alt={scene.title || `Scene ${index + 1}`}
                       className="w-full h-full object-cover"

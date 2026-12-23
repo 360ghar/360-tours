@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useEffect, useState, useRef } from 'react';
 import {
   Palette,
@@ -462,7 +463,7 @@ export function BrandingPanel({
                     {previewLogoUrl || settings.logo_url ? (
                       <div className="relative inline-block">
                         <div className="p-4 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)]">
-                          <img
+                          <MediaImage
                             src={previewLogoUrl ?? settings.logo_url}
                             alt="Logo"
                             className="max-h-16 max-w-[200px] object-contain"
@@ -661,7 +662,7 @@ export function BrandingPanel({
                   style={{ backgroundColor: `${settings.primary_color}dd` }}
                 >
                   {previewLogoUrl || settings.logo_url ? (
-                    <img
+                    <MediaImage
                       src={previewLogoUrl ?? settings.logo_url}
                       alt="Logo"
                       className="h-6 object-contain"

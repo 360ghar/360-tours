@@ -439,3 +439,93 @@ test('buyer guide streams an answer and switches only to released variants', asy
   await page.getByLabel('Room view').selectOption('stage');
   await expect(page.getByText('AI edited', { exact: true })).toBeVisible();
 });
+
+// A self-contained triangle. The parser must be able to render without sidecar URLs.
+function triangleModel() {
+  const descriptor = JSON.stringify({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    buffers: [{ byteLength: 36 }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        type: 'VEC3',
+        count: 3,
+        min: [0, 0, 0],
+        max: [1, 1, 0],
+      },
+    ],
+  });
+  const json = Buffer.from(descriptor.padEnd(Math.ceil(descriptor.length / 4) * 4));
+  const header = Buffer.alloc(20);
+  header.write('glTF');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(20 + json.length + 8 + 36, 8);
+  header.writeUInt32LE(json.length, 12);
+  header.write('JSON', 16);
+  const bin = Buffer.alloc(8);
+  bin.writeUInt32LE(36);
+  bin.write('BIN\0', 4);
+  return Buffer.concat([
+    header,
+    json,
+    bin,
+    Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer),
+  ]);
+}
+test('building-first walkthrough renders GLB, retains attribution and offers rooms if the next model fails', async ({
+  page,
+}) => {
+  await installMockAuth(page);
+  const building = {
+    id: 'first',
+    kind: 'massing',
+    format: 'glb',
+    url: 'https://example.com/tower.glb',
+    status: 'ready',
+    provenance: 'rendered_from_plan',
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const later = {
+    ...building,
+    id: 'later',
+    url: 'https://example.com/missing.glb',
+    created_at: '2026-01-04T00:00:00Z',
+  };
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      scenes: [SCENE_LIVING, SCENE_KITCHEN],
+      worlds: [building, later],
+    },
+  });
+  await page.route('**/tower.glb', route =>
+    route.fulfill({
+      contentType: 'model/gltf-binary',
+      body: triangleModel(),
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  );
+  await page.route('**/missing.glb', route => route.fulfill({ status: 404 }));
+  await page.goto('/view/' + TOUR_ID);
+  const model = page.getByRole('dialog', { name: '3D tour' });
+  await expect(model).toBeVisible();
+  await expect(model.getByRole('link', { name: /OpenStreetMap/ })).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/copyright'
+  );
+  await expect(model.locator('canvas')).toBeVisible();
+  await expect(model.getByRole('status')).toHaveCount(0);
+  await model.getByLabel('3D model').selectOption('later');
+  await expect(model.getByText('Model unavailable. Retry')).toBeVisible();
+  await model.getByRole('button', { name: 'Walk in' }).click();
+  await expect(page.locator('[data-marker-id="hs-info-1"]')).toBeVisible();
+});
