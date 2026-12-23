@@ -120,6 +120,14 @@ describe('PanoramaViewer viewer lifecycle stability', () => {
       fullWidth: 800,
       croppedX: 0,
     });
+    rerender(
+      view(createScene({ assets: { coverage: { ...crop, yaw_min_deg: 120, yaw_max_deg: 300 } } }))
+    );
+    await waitForViewerInit();
+    expect(swap.mock.calls[2][1].panoData(dimensions)).toMatchObject({
+      fullWidth: 1600,
+      croppedX: 800,
+    });
   });
   it('advances on initial and queued errors and treats false as an aborted swap', async () => {
     const view = (url: string) => (

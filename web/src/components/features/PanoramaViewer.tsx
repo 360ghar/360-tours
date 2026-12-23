@@ -141,12 +141,22 @@ function panoramaSource(scene: PublicScene) {
   const padded =
     coverage && coversSeam(coverage) ? scene.assets?.vr?.url || scene.vr_url : undefined;
   const url = padded || scene.image_url;
+  // Without a padded VR image PSV cannot wrap a single crop. Clamp its
+  // right edge to the seam and preserve the angular span and pitch.
+  const crop =
+    coverage && !padded && coversSeam(coverage)
+      ? {
+          ...coverage,
+          yaw_min_deg: 180 - (coverage.yaw_max_deg - coverage.yaw_min_deg),
+          yaw_max_deg: 180,
+        }
+      : coverage;
   return {
     url,
     key: JSON.stringify([url, coverage]),
     // PSV reuses its last provider when the next provider is omitted.
     panoData: ({ width, height }: HTMLImageElement) =>
-      (coverage && !padded && partialPanoData(coverage, width, height)) || {
+      (crop && !padded && partialPanoData(crop, width, height)) || {
         fullWidth: width,
         fullHeight: height,
         croppedWidth: width,
