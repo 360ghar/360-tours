@@ -7,6 +7,7 @@ import { QUERY_KEYS } from '@/constants';
 import { accountSignal } from '@/lib/accountStorage';
 import { accountResumeStore, uploadTourFile, fileFingerprint } from '@/lib/r2Upload';
 import {
+  atlasFiles,
   buildBody,
   clearBuild,
   currentBuild,
@@ -156,6 +157,35 @@ function Builder({
       }
       let clip;
       const store = accountResumeStore(user);
+      if (mode === 'atlas') {
+        if (import.meta.env.VITE_ATLAS_ENABLED !== 'true' || !consent)
+          throw Error('Atlas disabled.');
+        const photos = atlasFiles(data);
+        const keys: string[] = [];
+        for (const file of photos) {
+          signal.throwIfAborted();
+          const result = await uploadTourFile(tour, file, {
+            signal,
+            kind: 'capture_frame',
+            contentType: 'image/jpeg',
+            retainForScene: true,
+            resume: store,
+            onProgress: f => setProgress((keys.length + f) / photos.length),
+          });
+          keys.push(result.key);
+        }
+        signal.throwIfAborted();
+        const result = await submitBuild(user, tour, {
+          input_keys: keys,
+          consent: true,
+          mode: data.get('atlasMode') === 'restyle' ? 'restyle' : 'draft',
+          prompt: String(data.get('prompt') ?? '').trim() || undefined,
+        });
+        signal.throwIfAborted();
+        photos.forEach(f => store.clear(fileFingerprint(tour, f)));
+        setJob(result.job_id);
+        return;
+      }
       if (needFile) {
         if (!file) throw Error('Choose a file.');
         const json = planMode && file.name.toLowerCase().endsWith('.json');
@@ -252,6 +282,36 @@ function Builder({
     >
       {failure && <p role="alert">{failure}</p>}
       <fieldset disabled={submit.isPending || (planMode && plan.isFetching)} className="grid gap-4">
+        {mode === 'atlas' && (
+          <>
+            <p>
+              Use ordinary photos taken from different positions. Exclude people, personal
+              information and panoramas. Atlas results are AI visualisations.
+            </p>
+            <Input
+              label="JPEG photos (2–12)"
+              name="photos"
+              type="file"
+              multiple
+              accept="image/jpeg"
+              required
+              onChange={() => setConsent(false)}
+            />
+            <label>
+              Atlas output{' '}
+              <select name="atlasMode" onChange={() => setConsent(false)}>
+                <option value="draft">Quick 3D draft</option>
+                <option value="restyle">Restyle</option>
+              </select>
+            </label>
+            <Input
+              name="prompt"
+              label="Style notes (required for restyling)"
+              maxLength={600}
+              onChange={() => setConsent(false)}
+            />
+          </>
+        )}
         {mode === 'map' && (
           <>
             <Pin map />
@@ -368,11 +428,14 @@ function Builder({
             type="checkbox"
             required
             checked={consent}
+            name={mode === 'atlas' ? 'atlasConsent' : undefined}
             onChange={e => setConsent(e.target.checked)}
           />{' '}
-          {confirm
-            ? 'I checked the room layout and dimensions.'
-            : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
+          {mode === 'atlas'
+            ? 'I authorise the paid transfer of these photos and notes to Atlas for AI processing with model training disabled. I have permission to share these materials.'
+            : confirm
+              ? 'I checked the room layout and dimensions.'
+              : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
         </label>
         {submit.isError && (
           <p role="alert">

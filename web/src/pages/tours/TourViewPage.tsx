@@ -1,3 +1,4 @@
+import { CloneUnit } from '@/components/features/CloneUnit';
 import { WorldBuilder } from '@/components/features/WorldBuilder';
 import type { BuildMode } from '@/lib/tourBuild';
 import { MediaImage } from '@/components/features/viewer/MediaImage';
@@ -32,7 +33,9 @@ import type { Hotspot } from '@/types';
 export function TourViewPage() {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
-  const [build, setBuild] = useState<BuildMode>();
+  const [build, setBuild] = useState<BuildMode>(() =>
+    params.get('review') === 'plan' ? 'floor_plan' : undefined
+  );
   const [shareOpen, setShareOpen] = useState(false);
   // The scene currently shown in the hero preview (navigation hotspots switch
   // it); defaults to the first scene. Info hotspots open the content modal.
@@ -179,6 +182,11 @@ export function TourViewPage() {
                   <Button variant="outline" onClick={() => setBuild('floor_plan')}>
                     Floor plan
                   </Button>
+                  {import.meta.env.VITE_ATLAS_ENABLED === 'true' && (
+                    <Button variant="outline" onClick={() => setBuild('atlas')}>
+                      Atlas AI
+                    </Button>
+                  )}
                   <Button variant="outline" onClick={() => setBuild('map')}>
                     Map/building
                   </Button>
@@ -190,6 +198,9 @@ export function TourViewPage() {
             )}
           </CardContent>
         </Card>
+      )}
+      {(tour.moderation_status === 'none' || tour.moderation_status === 'approved') && (
+        <CloneUnit key={tour.id} tour={tour.id} />
       )}
       {/* Preview */}
       <Card>

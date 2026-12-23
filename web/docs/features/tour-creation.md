@@ -24,7 +24,7 @@ Related docs:
 
 ## Create a draft
 
-Choose **Capture with the app** to open the phone handoff. Choose **Upload 360 photos** for manual upload or AI assembly. Video, Floor plan and Map/building are listed as coming soon. The capture link and both upload paths accept a positive property ID. If a link fails, open tour settings and use **Link to property**. The draft stays in My Tours.
+Choose **Capture with the app** to open the phone handoff. Choose **Upload 360 photos** for manual upload or AI assembly. Choose Video, Floor plan or Map/building to start a private build workflow. The capture link and both upload paths accept a positive property ID. If a link fails, open tour settings and use **Link to property**. The draft stays in My Tours.
 
 ## Upload photos
 
@@ -92,3 +92,14 @@ Viewer emits:
 **Document Links**:
 - [Features Index](README.md) ← Back
 - [Hotspots & Interactivity](hotspots-interactivity.md) → Next
+
+## Build from a draft
+
+The owner can reopen a draft and choose **Add or resume a build**. Processing requires an explicit checkbox and submission. The browser retains the upload and job receipts in account-scoped session storage. If the server response was lost, retry from the same tab using the same options and file. The browser rejects a different request while a build receipt is unresolved. Check your jobs before attempting a new request from another tab.
+
+- **Floor plan** accepts PNG, JPEG, WebP and RoomPlan JSON up to 16 MiB. Inspect the parsed room outlines, area and declared carpet area difference before confirming. Choosing a style and daylight submits the confirmed plan version. A conflicting revision requires another review.
+- **Video** accepts an MP4 or MOV up to 4 GiB and ten minutes. Choose phone, 360° or drone. Drone builds need latitude and longitude. Phone builds accept an optional JSON array of camera samples with time_s, x, y, z, qx, qy, qz and qw.
+- **Map/building** accepts a pin, building height in floors and unit floor. Ground is 1 in the form and 0 in the request. Supply a local x,z footprint in metres or leave the outline empty for OpenStreetMap.
+- **Atlas AI** appears on draft details only in builds with `VITE_ATLAS_ENABLED=true`. Keep it disabled unless the server has a paid provider with model training disabled. Select 2–12 ordinary JPEG views taken from different positions, up to 50 MiB each. Describe the style for a restyle. Explicit consent and submission precede private uploads and the provider request. Switching files, output or notes resets consent.
+
+Publishing can be held for moderation or fail if a release cannot be created. Keep the draft and retry after the indicated problem has cleared.

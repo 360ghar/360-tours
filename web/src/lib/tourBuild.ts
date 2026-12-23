@@ -9,7 +9,25 @@ import {
 } from '@/lib/accountStorage';
 import type { PlanModelResponse } from '@/types';
 type Schema = components['schemas'];
-export type BuildMode = 'map' | 'video' | 'floor_plan';
+export type BuildMode = 'atlas' | 'map' | 'video' | 'floor_plan';
+type AtlasInput = Schema['AtlasDraft'];
+export function atlasFiles(data: FormData) {
+  const files = data.getAll('photos').filter((f): f is File => f instanceof File);
+  if (data.get('atlasMode') === 'restyle' && !String(data.get('prompt') ?? '').trim())
+    throw Error('Describe the requested style first.');
+  if (!data.has('atlasConsent')) throw Error('Consent to Atlas processing first.');
+  if (
+    files.length < 2 ||
+    files.length > 12 ||
+    files.some(file => file.type !== 'image/jpeg' || !file.size || file.size > 50 * 1024 ** 2)
+  )
+    throw Error('Choose 2–12 JPEG photos of up to 50 MiB each.');
+  if (
+    new Set(files.map(f => JSON.stringify([f.name, f.size, f.lastModified]))).size !== files.length
+  )
+    throw Error('Use different photos.');
+  return files;
+}
 type Payload = Schema['Dollhouse'] | Schema['Video'] | Schema['Massing'];
 export function planArea(points: number[][]) {
   return (
@@ -22,7 +40,7 @@ export function planArea(points: number[][]) {
   );
 }
 export function buildBody(
-  mode: BuildMode,
+  mode: Exclude<BuildMode, 'atlas'>,
   data: FormData,
   plan?: PlanModelResponse | null,
   file?: { key: string; duration: number }
@@ -110,7 +128,7 @@ export function clearBuild(user: number, tour: string, job: string) {
   if (currentBuild(user, tour)?.job?.job_id === job)
     removeAccountItem('aiPendingJob', user, 'build:' + tour);
 }
-export async function submitBuild(user: number, tour: string, body: Payload) {
+export async function submitBuild(user: number, tour: string, body: Payload | AtlasInput) {
   const signal = accountSignal();
   const digest = await crypto.subtle.digest(
     'SHA-256',
@@ -130,7 +148,7 @@ export async function submitBuild(user: number, tour: string, body: Payload) {
   if (currentBuild(user, tour)?.id !== id) throw Error('Enable browser storage before building.');
   try {
     const { data } = await apiClient.post<Schema['BuildReceipt']>(
-      '/tours/' + tour + '/builds',
+      '/tours/' + tour + ('input_keys' in body ? '/atlas' : '/builds'),
       body,
       { headers: { 'Idempotency-Key': id } }
     );
@@ -149,6 +167,7 @@ export async function submitBuild(user: number, tour: string, body: Payload) {
           'BUILD_NEEDS_DRAFT',
           'WORLD_LIMIT_REACHED',
           'BUILD_REMOVED',
+          'WORLD_PROVIDER_NOT_CONFIGURED',
         ].includes(parseApiError(error).code ?? '')) &&
       currentBuild(user, tour)?.id === id
     )

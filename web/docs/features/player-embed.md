@@ -82,3 +82,13 @@ Incoming commands:
 **Document Links**:
 - [Hotspots & Interactivity](hotspots-interactivity.md) ← Previous
 - [Floor Plan Integration](floor-plan-integration.md) → Next
+
+## Released media and buyer tools
+
+The public player and embed resolve current published assets. A release refreshes on focus and every minute when a generation is available. A changed generation remounts the panorama. After unpublishing or a moderation hold, old URLs remain invalid even after a later release. A browser cannot retract copies already downloaded.
+
+Eligible panoramas use a base image and progressively load visible tiles. Manual links keep their stored target and direction. The minimap shows room outlines and estimated positions. Measurement uses radial depth and skips missing or filled samples. Treat dimensions and sums of room polygons as estimates.
+
+Ready GLB, SOG, RAD and SPZ models use a separate 3D viewer. Mixed tours with an exterior or massing open at the building on the public page unless a room was requested. **Walk in** returns to the room viewer. The model selector sorts by creation date, which may differ from construction or capture dates. Room links are an alternative when a model cannot load.
+
+**Guide** on the public page streams English, Hindi or Hinglish answers with property context when available. Browser speech support enables reading narration and answers. Vastu sends a public layout drawing and available room labels only on request. A released variant replaces the room image and hides the base verification and measurement data. **Present rooms** on compatible displays uses the browser Presentation API to synchronize room IDs. It strips recipient codes from the display URL. This does not synchronize the camera or create an internet meeting.

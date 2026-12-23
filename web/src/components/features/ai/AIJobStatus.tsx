@@ -25,6 +25,7 @@ const JOB_TYPE_LABELS: Record<AIJobType, string> = {
   pano_preprocess: 'Photo Processing',
   floorplan_build: 'Floor Plan Tour Build',
   floorplan_parse: 'Floor Plan Analysis',
+  atlas_draft: 'Atlas AI draft',
   building_massing: 'Building Model',
   floorplan_render: 'Floor Plan Rendering',
   video_to_tour: 'Video to Tour',

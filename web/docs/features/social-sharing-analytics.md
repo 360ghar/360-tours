@@ -62,3 +62,11 @@ When the user triggers a share action, emit:
 **Document Links**:
 - [Analytics](analytics.md) ← Previous
 - [Features Index](README.md) → Back
+
+## Recipient links and reels
+
+Owners can create, inspect and revoke WhatsApp links in Share. A recipient must allow the opening to be counted. Forwarding may attribute someone else’s open to the same link. A browser privacy opt-out suppresses the prompt. Standard links remain available.
+
+On browsers with MP4 MediaRecorder and canvas capture, **Make MP4 reel** creates a vertical video from the first ten available public rooms, with room titles and provenance. Keep the tab visible. Images must be readable through CORS. Downloaded copies remain accessible to their holders after unpublishing.
+
+Linked listings support authenticated callback, visit and stay requests with the originating tour ID. Owners can choose the featured tour in the recipient-link panel.
