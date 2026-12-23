@@ -9,6 +9,7 @@ import { makeScene, makeTourWithScenes } from '@/test/fixtures';
 import type { Scene, TourWithScenes } from '@/types';
 
 vi.mock('@/api', () => ({
+  aiApi: { getOpenTourJobs: vi.fn(async () => []) },
   toursApi: {
     getTour: vi.fn(),
     getScenes: vi.fn(),
@@ -16,7 +17,9 @@ vi.mock('@/api', () => ({
 }));
 
 vi.mock('@/components/features/PanoramaViewer', () => ({
-  PanoramaViewer: () => <div data-testid="panorama-viewer" />,
+  PanoramaViewer: ({ scene }: { scene: Scene }) => (
+    <div data-testid="panorama-viewer">{scene.id}</div>
+  ),
 }));
 
 vi.mock('@/components/features/ShareModal', () => ({
@@ -39,14 +42,14 @@ const draftTour: TourWithScenes = makeTourWithScenes({
   scenes: [scene],
 });
 
-function renderView() {
+function renderView(path = '/tours/tour-1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/tours/tour-1']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/tours/:id" element={<TourViewPage />} />
         </Routes>
@@ -59,6 +62,17 @@ describe('TourViewPage draft preview', () => {
   beforeEach(() => {
     vi.mocked(toursApi.getTour).mockReset().mockResolvedValue(draftTour);
     vi.mocked(toursApi.getScenes).mockReset().mockResolvedValue([scene]);
+  });
+
+  it('opens the linked ready room and excludes missing images', async () => {
+    vi.mocked(toursApi.getScenes).mockResolvedValue([
+      makeScene({ id: 'missing', image_url: '', title: 'Pending kitchen' }),
+      scene,
+      makeScene({ id: 'chosen', image_url: 'https://example.com/b.jpg' }),
+    ]);
+    renderView('/tours/tour-1?scene=chosen');
+    expect(await screen.findByTestId('panorama-viewer')).toHaveTextContent('chosen');
+    expect(screen.queryByText('Pending kitchen')).toBeNull();
   });
 
   it('plays a draft on the owner view and does not show Tour Not Found', async () => {

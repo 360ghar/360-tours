@@ -152,4 +152,38 @@ test.describe('Tour Editor — hermetic (mocked auth + API)', () => {
     expect(previewUrl).toContain(`/tours/${TOUR_ID}`);
     expect(previewUrl).not.toContain('/view/');
   });
+
+  test('moves an estimated room using the keyboard before saving', async ({ page }) => {
+    const room = {
+      ...MOCK_SCENES[0],
+      title: 'Kitchen',
+      position_m: { x: 1, y: 1.5, z: 3, estimated: true },
+    };
+    await page.route(/\/tours\/test-tour-id\/scenes(\?.*)?$/, route =>
+      route.fulfill({ json: cursorPage([room]) })
+    );
+    await page.route('**/tours/test-tour-id/location', route =>
+      route.fulfill({ json: { location: null } })
+    );
+    await page.route('**/tours/test-tour-id/plan-model?*', route =>
+      route.fulfill({ status: 404, json: { error: { code: 'PLAN_MODEL_NOT_FOUND' } } })
+    );
+    let sent: unknown;
+    await page.route('**/tours/test-tour-id/scene-positions', route => {
+      expect(route.request().method()).toBe('PUT');
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { items: [] } });
+    });
+    await page.goto('/tours/test-tour-id/edit');
+    await page.getByRole('button', { name: 'Positions', exact: true }).first().click();
+    await page.getByRole('button', { name: /Kitchen, x 1 m/ }).press('ArrowRight');
+    expect(sent).toBeUndefined();
+    await page.getByRole('button', { name: 'Save positions' }).click();
+    await expect
+      .poll(() => sent)
+      .toMatchObject({
+        items: [{ scene_id: room.id, x: 1.1, y: 1.5, z: 3 }],
+        recompute_hotspots: true,
+      });
+  });
 });

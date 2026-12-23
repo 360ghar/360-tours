@@ -1,3 +1,4 @@
+import { coversSeam, partialPanoData } from '@/lib/partialPano';
 import { listenForMarkerDrag } from '@/lib/markerDrag';
 import { isEstimatedHotspot } from '@/utils/aiGeometry';
 import { useEffect, useRef, useState, useCallback } from 'react';
@@ -135,7 +136,38 @@ function puckMarkerHtml({
           `;
 }
 
-export function PanoramaViewer({
+function panoramaSource(scene: PublicScene) {
+  const coverage = scene.assets?.coverage;
+  const padded =
+    coverage && coversSeam(coverage) ? scene.assets?.vr?.url || scene.vr_url : undefined;
+  const url = padded || scene.image_url;
+  return {
+    url,
+    key: JSON.stringify([url, coverage]),
+    // PSV reuses its last provider when the next provider is omitted.
+    panoData: ({ width, height }: HTMLImageElement) =>
+      (coverage && !padded && partialPanoData(coverage, width, height)) || {
+        fullWidth: width,
+        fullHeight: height,
+        croppedWidth: width,
+        croppedHeight: height,
+        croppedX: 0,
+        croppedY: 0,
+      },
+  };
+}
+
+export function PanoramaViewer(props: PanoramaViewerProps) {
+  if (!props.scene.image_url)
+    return (
+      <div role="status" className="p-4">
+        This scene has no panorama yet.
+      </div>
+    );
+  return <ReadyPanorama {...props} />;
+}
+
+function ReadyPanorama({
   scene,
   hotspots,
   isEditor = false,
@@ -150,13 +182,14 @@ export function PanoramaViewer({
   showControls = true,
   className,
 }: PanoramaViewerProps) {
+  const source = panoramaSource(scene);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   // Tracks the panorama URL currently loaded into the viewer. The Viewer
   // constructor already loads the initial panorama, so the scene-change effect
   // must NOT re-issue setPanorama for that same URL on mount — doing so races the
   // constructor's load and leaves Photo Sphere Viewer stuck on its loader.
-  const loadedPanoramaUrlRef = useRef<string | null>(null);
+  const loadedPanoramaKeyRef = useRef<string | null>(null);
   // Serialized panorama loading (see processSceneQueue): the latest desired scene,
   // whether a load is currently running, and a stable self-ref for re-invocation.
   const latestSceneRef = useRef(scene);
@@ -395,7 +428,8 @@ export function PanoramaViewer({
 
       const viewer = new Viewer({
         container,
-        panorama: scene.image_url,
+        panorama: source.url,
+        panoData: source.panoData,
         defaultPitch: initialView?.pitch ?? VIEWER_DEFAULTS.defaultPitch,
         defaultYaw: initialView?.yaw ?? VIEWER_DEFAULTS.defaultYaw,
         defaultZoomLvl: initialZoom(initialView),
@@ -411,7 +445,7 @@ export function PanoramaViewer({
       // skips a redundant (and race-inducing) setPanorama for the same URL, and mark
       // the load in-flight so early scene switches are queued (not aborted) until
       // 'ready' fires.
-      loadedPanoramaUrlRef.current = scene.image_url;
+      loadedPanoramaKeyRef.current = source.key;
       inFlightRef.current = true;
       // The Viewer constructor types every plugin as `AbstractPlugin<any>`, so the
       // specific plugin references need narrowing back to their concrete types.
@@ -420,24 +454,21 @@ export function PanoramaViewer({
       // Hide the loading spinner once the viewer finishes its first render, and
       // mark the viewer ready so markers can be applied (PSV drops markers added
       // before this point).
-      viewer.addEventListener('ready', () => {
+      // Later swaps also emit panorama-error before their promises reject.
+      // Settle those via the promise only, or an old error can stop a new load.
+      let initialLoad = true;
+      function finishInitial(ok: boolean) {
+        if (!initialLoad || viewerRef.current !== viewer) return;
+        initialLoad = false;
         inFlightRef.current = false;
         setIsPanoramaLoading(false);
-        setIsViewerReady(true);
-        setPanoramaError(false);
-        // If the user navigated away from the initial scene while it was loading,
-        // load the latest one now.
-        if (latestSceneRef.current?.image_url !== loadedPanoramaUrlRef.current) {
+        setIsViewerReady(ok);
+        setPanoramaError(!ok);
+        if (panoramaSource(latestSceneRef.current).key !== source.key)
           processQueueRef.current(false);
-        }
-      });
-
-      viewer.addEventListener('panorama-error', () => {
-        inFlightRef.current = false;
-        setIsPanoramaLoading(false);
-        setIsViewerReady(false);
-        setPanoramaError(true);
-      });
+      }
+      viewer.addEventListener('ready', () => finishInitial(true));
+      viewer.addEventListener('panorama-error', () => finishInitial(false));
 
       // Get VR plugins if available
       if (tourSettings?.enable_vr !== false) {
@@ -491,7 +522,7 @@ export function PanoramaViewer({
       setStereoEnabled(false);
       viewerForCleanup?.destroy();
       viewerRef.current = null;
-      loadedPanoramaUrlRef.current = null;
+      loadedPanoramaKeyRef.current = null;
       markersPluginRef.current = null;
       gyroscopePluginRef.current = null;
       stereoPluginRef.current = null;
@@ -520,9 +551,10 @@ export function PanoramaViewer({
       if (!viewer || inFlightRef.current) return; // re-checked when the current load settles
       const target = latestSceneRef.current;
       if (!target?.image_url) return;
-      if (!force && loadedPanoramaUrlRef.current === target.image_url) return;
+      const next = panoramaSource(target);
+      if (!force && loadedPanoramaKeyRef.current === next.key) return;
 
-      const targetUrl = target.image_url;
+      const targetUrl = next.url;
       inFlightRef.current = true;
       setIsPanoramaLoading(true);
       // Markers are dropped during a swap; mark not-ready so they re-apply on resolve.
@@ -541,29 +573,25 @@ export function PanoramaViewer({
         : targetUrl;
 
       const settle = (ok: boolean) => {
+        if (viewerRef.current !== viewer) return;
         inFlightRef.current = false;
         setIsPanoramaLoading(false);
-        if (ok) {
-          loadedPanoramaUrlRef.current = targetUrl;
-          setIsViewerReady(true);
-          setPanoramaError(false);
-          // A newer scene was requested mid-load — load it now.
-          if (latestSceneRef.current?.image_url !== targetUrl) processQueueRef.current(false);
-        } else {
-          setPanoramaError(true);
-        }
+        loadedPanoramaKeyRef.current = ok ? next.key : null;
+        setIsViewerReady(ok);
+        setPanoramaError(!ok);
+        if (panoramaSource(latestSceneRef.current).key !== next.key) processQueueRef.current(false);
       };
 
       viewer
         .setPanorama(url, {
+          panoData: next.panoData,
           transition: true,
           // The app renders its own branded loading overlay; suppress PSV's.
           showLoader: false,
           position: { pitch: initialView?.pitch ?? 0, yaw: initialView?.yaw ?? 0 },
           zoom: initialZoom(initialView),
         })
-        .then(() => settle(true))
-        .catch(() => settle(false));
+        .then(settle, () => settle(false));
     },
     [scheduleAutoRotate, tourSettings?.initial_view]
   );
@@ -577,10 +605,10 @@ export function PanoramaViewer({
   // Swap panorama when the scene changes (no-op while a load is in flight; the
   // in-flight load picks up the latest scene when it settles).
   useEffect(() => {
-    if (viewerRef.current && scene.image_url) {
+    if (viewerRef.current) {
       processSceneQueue();
     }
-  }, [scene.image_url, processSceneQueue]);
+  }, [source.key, processSceneQueue]);
 
   // Update markers when hotspots change. Gated on isViewerReady because PSV
   // discards markers added before the panorama has loaded.

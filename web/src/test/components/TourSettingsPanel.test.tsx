@@ -48,7 +48,7 @@ describe('TourSettingsPanel', () => {
   }
 
   async function openPicker() {
-    const picker = screen.getByRole('combobox', { name: 'Linked property' });
+    const picker = screen.getByRole('combobox', { name: 'Link to property' });
     await waitFor(() => expect(picker).toBeEnabled());
     await userEvent.click(picker);
   }
@@ -71,7 +71,7 @@ describe('TourSettingsPanel', () => {
     render(<Harness tour={makeTour({ title: 'Linked', property_id: 7 })} onSave={onSave} />);
 
     await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: 'Linked property' })).toHaveTextContent(
+      expect(screen.getByRole('combobox', { name: 'Link to property' })).toHaveTextContent(
         'Sea View Flat'
       )
     );

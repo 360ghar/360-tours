@@ -1,3 +1,6 @@
+import { parseApiError } from '@/api/errors';
+import type { useSceneProcessing } from '@/hooks/useSceneProcessing';
+import { describeSceneFailure, sceneProcessingState } from '@/lib/sceneState';
 import { EstimatedBadge } from './EstimatedBadge';
 import { isEstimatedPosition } from '@/utils/aiGeometry';
 import { useState, useCallback } from 'react';
@@ -39,7 +42,9 @@ import { confirm } from '@/stores';
 import { BulkUploader } from './BulkUploader';
 import type { Scene } from '@/types';
 
+type Processing = ReturnType<typeof useSceneProcessing>;
 interface ScenePanelProps {
+  processing?: Processing;
   tourId: string;
   scenes: Scene[];
   currentSceneId: string | null;
@@ -50,6 +55,7 @@ interface ScenePanelProps {
 }
 
 interface SortableSceneItemProps {
+  processing?: Processing;
   scene: Scene;
   index: number;
   isSelected: boolean;
@@ -59,11 +65,35 @@ interface SortableSceneItemProps {
 
 function SortableSceneItem({
   scene,
+  processing,
   index,
   isSelected,
   onSelect,
   onDelete,
 }: SortableSceneItemProps) {
+  const retry = useMutation({ mutationFn: async () => processing?.retry(scene.id) });
+  const state = processing?.stateOf(scene.id) ?? sceneProcessingState(scene, []);
+  const ready = state === 'ready';
+  const checking = retry.isPending || processing?.isChecking;
+  const message =
+    retry.error && parseApiError(retry.error).code === 'SCENE_HAS_NO_ORIGINAL'
+      ? 'This scene has no original photo. Delete it and upload the photo again.'
+      : errorText(retry.error, 'Could not start processing. Try again.');
+  const privacy = (
+    scene.capture_meta?.preprocess as
+      | {
+          privacy?: {
+            detector?: string;
+            faces?: { status?: string };
+            plates?: { status?: string };
+          };
+        }
+      | undefined
+  )?.privacy;
+  const unchecked =
+    privacy?.detector === 'none' ||
+    privacy?.faces?.status === 'not_run' ||
+    privacy?.plates?.status === 'not_run';
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: scene.id,
   });
@@ -79,14 +109,14 @@ function SortableSceneItem({
     <div
       ref={setNodeRef}
       style={style}
-      role="button"
-      tabIndex={0}
-      aria-pressed={isSelected}
+      role={ready ? 'button' : 'group'}
+      tabIndex={ready ? 0 : undefined}
+      aria-pressed={ready ? isSelected : undefined}
       aria-label={`Select ${scene.title || `Scene ${index + 1}`}`}
       data-testid="scene-card"
-      onClick={onSelect}
+      onClick={ready ? onSelect : undefined}
       onKeyDown={e => {
-        if (e.target !== e.currentTarget) return;
+        if (!ready || e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onSelect();
@@ -102,7 +132,7 @@ function SortableSceneItem({
     >
       {/* Thumbnail */}
       <div className="aspect-video overflow-hidden rounded-t-lg bg-[var(--color-surface)]">
-        {scene.thumbnail_url || scene.image_url ? (
+        {ready && scene.image_url ? (
           <img
             src={scene.thumbnail_url || scene.image_url}
             alt={scene.title || `Scene ${index + 1}`}
@@ -125,6 +155,30 @@ function SortableSceneItem({
         <p className="text-xs text-[var(--color-text-muted)]">
           {scene.hotspots?.length || 0} hotspots
         </p>
+        {!ready &&
+          (checking || state === 'processing' ? (
+            <p role="status">{checking ? 'Checking processing status…' : 'Processing'}</p>
+          ) : processing?.isError ? (
+            <p role="status">Could not check processing. Retrying…</p>
+          ) : (
+            <>
+              <p>{state === 'failed' ? 'Failed' : 'Not processed'}</p>
+              {state === 'failed' && (
+                <p className="text-sm">{describeSceneFailure(scene.processing_error).text}</p>
+              )}
+              {processing && (
+                <Button size="sm" variant="outline" onClick={() => retry.mutate()}>
+                  Retry processing
+                </Button>
+              )}
+              {retry.isError && <p role="alert">{message}</p>}
+            </>
+          ))}
+        {unchecked && (
+          <p role="alert" className="text-sm">
+            Privacy detection did not run. Check faces and licence plates before sharing.
+          </p>
+        )}
         {isEstimatedPosition(scene) && <EstimatedBadge aria-label="Position estimated" />}
       </div>
 
@@ -156,6 +210,7 @@ function SortableSceneItem({
 }
 
 export function ScenePanel({
+  processing,
   tourId,
   scenes,
   currentSceneId,
@@ -351,6 +406,7 @@ export function ScenePanel({
               <div className="space-y-2">
                 {sortedScenes.map((scene, index) => (
                   <SortableSceneItem
+                    processing={processing}
                     key={scene.id}
                     scene={scene}
                     index={index}

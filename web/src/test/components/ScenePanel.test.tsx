@@ -12,3 +12,32 @@ it('labels estimated positions only', () => {
   );
   expect(screen.getByLabelText('Position estimated')).toHaveTextContent('Estimated');
 });
+
+it('reports failed panoramas and warns if privacy detection did not run', async () => {
+  const scenes = [
+    makeScene({ id: 'a', image_url: '', processing_error: 'NOT_A_PANORAMA: invalid' }),
+    makeScene({ id: 'b', capture_meta: { preprocess: { privacy: { detector: 'none' } } } }),
+  ];
+  const retry = vi
+    .fn()
+    .mockRejectedValue({ response: { data: { error: { code: 'SCENE_HAS_NO_ORIGINAL' } } } });
+  render(
+    <ScenePanel
+      tourId="tour-1"
+      scenes={scenes}
+      currentSceneId={null}
+      onSceneSelect={vi.fn()}
+      processing={{
+        hasUnready: true,
+        isChecking: false,
+        isError: false,
+        stateOf: id => (id === 'a' ? 'failed' : 'ready'),
+        retry,
+      }}
+    />
+  );
+  expect(screen.getByText(/Privacy detection did not run/)).toBeInTheDocument();
+  expect(screen.getByText(/GPano/)).toBeInTheDocument();
+  screen.getByText('Retry processing').click();
+  expect(await screen.findByText(/has no original photo/)).toBeInTheDocument();
+});

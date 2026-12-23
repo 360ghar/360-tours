@@ -1,0 +1,121 @@
+import { useAuthStore } from '@/stores';
+import { makeUser } from '../fixtures';
+import { beforeEach, it, vi, expect } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '../test-utils';
+import { makePlanModel, makeScene, makeTourLocation } from '../fixtures';
+import { toursApi, aiApi } from '@/api';
+import { ScenePositionEditor } from '@/components/features/ScenePositionEditor';
+vi.mock('@/api', () => ({
+  toursApi: {
+    getTourLocation: vi.fn(),
+    getPlanModel: vi.fn(),
+    confirmPlanModel: vi.fn(),
+    confirmScenePositions: vi.fn(),
+    putScenePositions: vi.fn(),
+    updateTourLocation: vi.fn(),
+  },
+  aiApi: { assembleTour: vi.fn() },
+}));
+vi.mock('@/components/features/ai/AIJobStatus', () => ({ AIJobStatus: () => null }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAuthStore.setState({ user: makeUser() });
+  vi.mocked(toursApi.getTourLocation).mockResolvedValue(makeTourLocation());
+  vi.mocked(toursApi.getPlanModel).mockResolvedValue(makePlanModel());
+});
+const room = makeScene({
+  heading_deg: 45,
+  floor_index: 0,
+  position_m: { x: 1, y: 1.4, z: 2, estimated: true },
+});
+function show(scene = room) {
+  render(
+    <ScenePositionEditor
+      open
+      onOpenChange={vi.fn()}
+      scenes={[scene, makeScene({ id: 'hidden', title: 'Hidden', image_url: '' })]}
+      tourId="t"
+    />
+  );
+}
+it('saves one moved room in metres and excludes unfinished scenes', async () => {
+  show();
+  const marker = await screen.findByRole('button', { name: /Scene 1, x 1 m, z 2 m, estimated/ });
+  expect(screen.queryByText('Hidden')).toBeNull();
+  fireEvent.keyDown(marker, { key: 'ArrowRight' });
+  fireEvent.keyDown(marker, { key: 'ArrowUp', shiftKey: true });
+  expect(toursApi.putScenePositions).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Confirm all' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save positions' }));
+  await waitFor(() =>
+    expect(toursApi.putScenePositions).toHaveBeenCalledWith('t', {
+      items: [{ scene_id: 'scene-1', x: 1.1, y: 1.4, z: 2.5 }],
+      recompute_hotspots: true,
+    })
+  );
+});
+it('confirms estimates separately and sends only the corrected heading', async () => {
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm plan' }));
+  await waitFor(() => expect(toursApi.confirmPlanModel).toHaveBeenCalledWith('t', 0));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm all' }));
+  await waitFor(() => expect(toursApi.confirmScenePositions).toHaveBeenCalledWith('t', null));
+  fireEvent.click(screen.getByRole('button', { name: 'Turn north right 5°' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save north' }));
+  await waitFor(() =>
+    expect(toursApi.updateTourLocation).toHaveBeenCalledWith('t', { heading_deg: 15 })
+  );
+});
+it('requires both coordinates and keeps the heading out of pin edits', async () => {
+  show();
+  const lat = await screen.findByLabelText('Latitude');
+  await waitFor(() => expect(lat).toHaveValue(28.46));
+  fireEvent.change(lat, { target: { value: '90.5' } });
+  expect(screen.getByRole('button', { name: 'Save map pin' })).toBeDisabled();
+  fireEvent.change(lat, { target: { value: '28.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save map pin' }));
+  await waitFor(() =>
+    expect(toursApi.updateTourLocation).toHaveBeenCalledWith('t', {
+      latitude: 28.5,
+      longitude: 77.03,
+    })
+  );
+});
+it('only skips pending photos after an explicit choice', async () => {
+  vi.mocked(aiApi.assembleTour)
+    .mockRejectedValueOnce({
+      response: { data: { error: { code: 'SCENES_PROCESSING', message: 'Still processing' } } },
+    })
+    .mockRejectedValueOnce({
+      response: { data: { error: { code: 'QUOTA_EXCEEDED', message: 'Insufficient credits' } } },
+    });
+  show(makeScene());
+  fireEvent.click(await screen.findByRole('button', { name: /Estimate with AI/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Skip them and continue' }));
+  expect(await screen.findByText('Insufficient credits')).toBeVisible();
+  expect(aiApi.assembleTour).toHaveBeenLastCalledWith(
+    't',
+    expect.objectContaining({ skip_processing_scenes: true }),
+    expect.any(String)
+  );
+});
+it('never confirms hidden room estimates', async () => {
+  render(
+    <ScenePositionEditor
+      open
+      onOpenChange={vi.fn()}
+      scenes={[room, { ...room, id: 'hidden', image_url: '' }]}
+      tourId="t"
+    />
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm all' }));
+  await waitFor(() => expect(toursApi.confirmScenePositions).toHaveBeenCalledWith('t', [room.id]));
+});
+it('blocks out-of-range coordinates and does not confirm a reverted edit', async () => {
+  show();
+  const field = await screen.findByLabelText('x (m)');
+  fireEvent.change(field, { target: { value: 1001 } });
+  expect(screen.getByRole('button', { name: 'Save positions' })).toBeDisabled();
+  fireEvent.change(field, { target: { value: 1 } });
+  expect(screen.getByRole('button', { name: 'Save positions' })).toBeDisabled();
+});

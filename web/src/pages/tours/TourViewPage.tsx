@@ -1,5 +1,6 @@
+import { useSceneProcessing } from '@/hooks/useSceneProcessing';
 import { useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, Share2, BarChart3, Building2 } from 'lucide-react';
 import {
@@ -24,6 +25,7 @@ import type { Hotspot } from '@/types';
 
 export function TourViewPage() {
   const { id } = useParams<{ id: string }>();
+  const [params] = useSearchParams();
   const [shareOpen, setShareOpen] = useState(false);
   // The scene currently shown in the hero preview (navigation hotspots switch
   // it); defaults to the first scene. Info hotspots open the content modal.
@@ -42,6 +44,8 @@ export function TourViewPage() {
     enabled: !!id,
   });
 
+  useSceneProcessing(id, scenes ?? []);
+
   // The linked listing's title. Only the owner's listings are readable here.
   const { data: properties } = useQuery({
     queryKey: [QUERY_KEYS.MY_PROPERTIES],
@@ -51,7 +55,10 @@ export function TourViewPage() {
   const propertyTitle = properties?.find(p => p.id === tour?.property_id)?.title;
 
   const sortedScenes = useMemo(
-    () => (scenes ? [...scenes].sort((a, b) => a.order_index - b.order_index) : undefined),
+    () =>
+      scenes
+        ? scenes.filter(s => s.image_url).sort((a, b) => a.order_index - b.order_index)
+        : undefined,
     [scenes]
   );
 
@@ -73,7 +80,8 @@ export function TourViewPage() {
   }
 
   const firstScene = sortedScenes?.[0];
-  const previewScene = sortedScenes?.find(s => s.id === previewSceneId) ?? firstScene;
+  const previewScene =
+    sortedScenes?.find(s => s.id === (previewSceneId ?? params.get('scene'))) ?? firstScene;
 
   // Navigation hotspots are handled by the viewer via onSceneChange; the other
   // types (info/audio/video/link/custom) open the content modal.
@@ -154,7 +162,10 @@ export function TourViewPage() {
             {previewScene ? (
               <PanoramaViewer
                 scene={previewScene}
-                hotspots={previewScene.hotspots || []}
+                hotspots={previewScene.hotspots.filter(
+                  h =>
+                    h.type !== 'navigation' || sortedScenes?.some(s => s.id === h.target_scene_id)
+                )}
                 onSceneChange={sceneId => setPreviewSceneId(sceneId)}
                 onHotspotClick={handlePreviewHotspotClick}
               />
@@ -200,7 +211,7 @@ export function TourViewPage() {
       {ENABLE_AI_FEATURES && id && (
         <SpatialNavigationPanel
           tourId={id}
-          sceneCount={scenes?.length ?? 0}
+          sceneCount={sortedScenes?.length ?? 0}
           tourStatus={tour.status}
         />
       )}

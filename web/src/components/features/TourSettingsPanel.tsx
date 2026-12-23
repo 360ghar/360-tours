@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Copy,
@@ -62,6 +62,7 @@ export interface TourSettingsSave {
   settings: TourSettings;
   /** The linked listing. null unlinks the tour. */
   property_id: number | null;
+  propertyChanged: boolean;
 }
 
 interface TourSettingsPanelProps {
@@ -148,15 +149,23 @@ export function TourSettingsPanel({
   const { copied: copiedLink, copy: copyLink } = useCopyFeedback();
   const { copied: copiedEmbed, copy: copyEmbed } = useCopyFeedback();
 
-  // A scene refresh creates a new tour object. Depending on it would erase unsaved edits.
+  // Keep a pending property choice when a successful PATCH refreshes this tour.
+  const editing = useRef<string | null>(null);
+  const initialProperty = useRef(tour.property_id ?? null);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      editing.current = null;
+      return;
+    }
+    if (editing.current === tour.id) return;
+    editing.current = tour.id;
+    initialProperty.current = tour.property_id ?? null;
     setTitle(tour.title);
     setDescription(tour.description || '');
     setVisibility(tour.visibility || 'private');
     setSettings(toPanelSettings(tour.settings));
     setPropertyId(tour.property_id ?? null);
-  }, [open, tour.title, tour.description, tour.visibility, tour.settings, tour.property_id]);
+  }, [open, tour]);
 
   useEffect(() => {
     setEmbedOptions(prev => ({
@@ -181,6 +190,7 @@ export function TourSettingsPanel({
       // A cleared starting scene goes as null: an omitted key would keep the stored one.
       settings: { ...settings, initial_scene_id: settings.initial_scene_id ?? null },
       property_id: propertyId,
+      propertyChanged: propertyId !== initialProperty.current,
     });
   };
 
@@ -297,7 +307,7 @@ export function TourSettingsPanel({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="linked-property">Linked property</Label>
+                <Label htmlFor="linked-property">Link to property</Label>
                 <Select
                   value={propertyId === null ? UNLINKED_VALUE : String(propertyId)}
                   onValueChange={value =>

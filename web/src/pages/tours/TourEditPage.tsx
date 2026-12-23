@@ -1,3 +1,7 @@
+import { resolveTourSettings } from '@/utils/tourSettings';
+import { ScenePositionEditor } from '@/components/features/ScenePositionEditor';
+import { useSceneProcessing } from '@/hooks/useSceneProcessing';
+import { accountSignal } from '@/lib/accountStorage';
 import { replaceHotspot } from '@/lib/hotspotCache';
 import { useParams, useNavigate, useBlocker } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -49,8 +53,8 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui';
-import { aiApi, toursApi } from '@/api';
-import { errorText } from '@/api/errors';
+import { toursApi } from '@/api';
+import { errorText, parseApiError } from '@/api/errors';
 import { QUERY_KEYS, ROUTES } from '@/constants';
 import { useTourEditorStore } from '@/stores';
 import { PanoramaViewer } from '@/components/features/PanoramaViewer';
@@ -69,7 +73,7 @@ import {
   ConnectRoomsDialog,
 } from '@/components/features/ai';
 import { cn } from '@/utils';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { useIsMobile } from '@/hooks';
 import { syncFloorPlans, type FloorPlanDraft } from '@/lib/floorPlanSync';
@@ -86,6 +90,7 @@ export function TourEditPage() {
   const isMac = navigator.platform.includes('Mac') || navigator.userAgent.includes('Mac');
 
   // Local state
+  const [showPositions, setShowPositions] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showBulkUploader, setShowBulkUploader] = useState(false);
@@ -121,8 +126,9 @@ export function TourEditPage() {
     markAsSaved,
     reset,
   } = useTourEditorStore();
-  const currentScene = currentTour?.scenes?.find(s => s.id === currentSceneId);
-  const sceneCount = currentTour?.scenes?.length ?? 0;
+  const readyScenes = (currentTour?.scenes ?? []).filter(s => s.image_url);
+  const currentScene = readyScenes.find(s => s.id === currentSceneId);
+  const readyIds = new Set(readyScenes.map(s => s.id));
 
   // Block navigation if there are unsaved changes
   const blocker = useBlocker(
@@ -163,11 +169,7 @@ export function TourEditPage() {
     enabled: !!id,
   });
 
-  const { data: spatialJobs } = useQuery({
-    queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', id],
-    queryFn: () => aiApi.getJobs({ tour_id: id!, limit: 10 }),
-    enabled: !!id,
-  });
+  const processing = useSceneProcessing(id, scenes ?? []);
 
   // Update tour mutation
   const updateMutation = useMutation({
@@ -249,20 +251,6 @@ export function TourEditPage() {
       }
       toast('success', 'Your tour is now live and can be shared.', { title: 'Tour published' });
       setShowShare(true);
-
-      const hasActiveSpatialJob = (spatialJobs?.items ?? []).some(
-        job =>
-          job.job_type === 'spatial_connect' &&
-          (job.status === 'pending' || job.status === 'processing')
-      );
-      if (sceneCount < 2 || hasActiveSpatialJob) return;
-
-      void aiApi
-        .requestSpatialGeneration(id!)
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.AI_JOBS, 'spatial', id] });
-        })
-        .catch(() => undefined);
     },
     onError: error => {
       toast('error', errorText(error, 'Something went wrong. Please try again.'), {
@@ -333,6 +321,7 @@ export function TourEditPage() {
       setIsSavingSettings(true);
       try {
         const saved = await toursApi.updateTour(currentTour.id, patch);
+        if (useTourEditorStore.getState().currentTour?.id !== saved.id) return;
         updateTourDraft({
           title: saved.title,
           description: saved.description,
@@ -349,25 +338,70 @@ export function TourEditPage() {
     [currentTour, id, queryClient, updateTourDraft, markAsSaved]
   );
 
-  // Handle settings save
-  const handleSettingsSave = useCallback(
-    async (save: TourSettingsSave) => {
-      try {
-        await persistTourFields(save);
-        toast('success', 'Tour settings have been updated.', { title: 'Settings saved' });
-        setShowSettings(false);
-      } catch (error) {
-        toast(
-          'error',
-          error instanceof Error ? error.message : 'Something went wrong. Please try again.',
-          {
-            title: 'Failed to save settings',
-          }
-        );
+  // After a partial save, a retry must not overwrite newer settings on another device.
+  const appliedSettings = useRef<string | null>(null);
+  useEffect(() => {
+    if (!showSettings) appliedSettings.current = null;
+  }, [showSettings]);
+  const handleSettingsSave = async (save: TourSettingsSave) => {
+    if (!currentTour || currentTour.id !== id) return;
+    const owner = accountSignal();
+    const { property_id, propertyChanged, ...fields } = save;
+    const signature = JSON.stringify([id, fields]);
+    try {
+      const previous = resolveTourSettings(currentTour.settings);
+      const settings = Object.fromEntries(
+        Object.entries(save.settings).filter(
+          ([name, value]) => value !== (previous[name as keyof typeof previous] ?? null)
+        )
+      );
+      const patch: TourUpdateInput = {
+        ...(save.title !== currentTour.title ? { title: save.title } : {}),
+        ...(save.description !== (currentTour.description || null)
+          ? { description: save.description }
+          : {}),
+        ...(save.visibility !== currentTour.visibility ? { visibility: save.visibility } : {}),
+        ...(Object.keys(settings).length ? { settings } : {}),
+      };
+      if (Object.keys(patch).length && appliedSettings.current !== signature) {
+        await persistTourFields(patch);
+        appliedSettings.current = signature;
       }
-    },
-    [persistTourFields, toast]
-  );
+      if (owner.aborted || useTourEditorStore.getState().currentTour?.id !== id) return;
+      if (propertyChanged && property_id !== (currentTour.property_id ?? null)) {
+        setIsSavingSettings(true);
+        const linked = await toursApi.setTourProperty(id, property_id);
+        if (owner.aborted || useTourEditorStore.getState().currentTour?.id !== id) return;
+        await queryClient.cancelQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
+        if (owner.aborted || useTourEditorStore.getState().currentTour?.id !== id) return;
+        queryClient.setQueryData<typeof currentTour>([QUERY_KEYS.TOUR, id], old =>
+          old ? { ...old, property_id: linked.property_id } : old
+        );
+        useTourEditorStore.setState(state => ({
+          currentTour: state.currentTour
+            ? { ...state.currentTour, property_id: linked.property_id }
+            : null,
+        }));
+        void queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOURS] });
+      }
+      toast('success', 'Tour settings have been updated.', { title: 'Settings saved' });
+      setShowSettings(false);
+    } catch (error) {
+      if (owner.aborted) return;
+      const code = parseApiError(error).code;
+      toast(
+        'error',
+        code === 'PROPERTY_NOT_FOUND'
+          ? 'That property was not found.'
+          : code === 'PROPERTY_OWNERSHIP_REQUIRED'
+            ? 'You can link a tour only to a property that you own.'
+            : errorText(error, 'Could not save settings. Please try again.'),
+        { title: 'Failed to save settings' }
+      );
+    } finally {
+      setIsSavingSettings(false);
+    }
+  };
 
   // Owner preview uses the authenticated tour view so drafts still play.
   // `/view/:id` is public-only and rejects unpublished tours.
@@ -688,6 +722,7 @@ export function TourEditPage() {
     if (!storeTour || storeTour.id !== tour.id) return;
     const changed =
       storeTour.status !== tour.status ||
+      storeTour.property_id !== tour.property_id ||
       storeTour.visibility !== tour.visibility ||
       storeTour.title !== tour.title ||
       storeTour.description !== tour.description ||
@@ -695,6 +730,7 @@ export function TourEditPage() {
     if (!changed) return;
     editorState.updateTourDraft({
       status: tour.status,
+      property_id: tour.property_id,
       visibility: tour.visibility,
       title: tour.title,
       description: tour.description,
@@ -703,22 +739,24 @@ export function TourEditPage() {
     editorState.markAsSaved();
   }, [tour, hasUnsavedChanges]);
 
-  // Recover from a stale scene selection (e.g. the selected scene was deleted).
-  // Initial auto-selection is handled by setCurrentTour in the store, and a null
-  // currentSceneId is an intentional user deselection (Escape), so only recover
-  // when a non-null selection no longer exists in the scenes list.
+  // Preserve an explicit Escape deselection. Select the first ready scene
+  // when uploads finish or the previously selected scene disappears.
+  const firstReady = readyScenes[0]?.id;
+  const previouslyReady = useRef<string | undefined>(undefined);
   useEffect(() => {
-    const sceneList = currentTour?.scenes;
-    if (!sceneList || !currentSceneId) return;
-    if (!sceneList.some(s => s.id === currentSceneId)) {
-      setCurrentScene(sceneList[0]?.id ?? null);
+    if (
+      (currentSceneId && !currentScene) ||
+      (!currentSceneId && firstReady && !previouslyReady.current)
+    ) {
+      setCurrentScene(firstReady ?? null);
     }
-  }, [currentTour?.scenes, currentSceneId, setCurrentScene]);
+    previouslyReady.current = firstReady;
+  }, [currentSceneId, currentScene, firstReady, setCurrentScene]);
 
   const publishDisabledReason = hasUnsavedChanges
     ? 'Save changes before publishing.'
-    : sceneCount === 0
-      ? 'Add at least one scene before publishing.'
+    : !readyScenes.length && !tour?.worlds?.some(w => w.status === 'ready')
+      ? 'Add a ready scene or a ready 3D world before publishing.'
       : null;
 
   if (isLoading) {
@@ -814,6 +852,10 @@ export function TourEditPage() {
               <TooltipContent>Open tour in new tab</TooltipContent>
             </Tooltip>
 
+            <Button variant="outline" size="sm" onClick={() => setShowPositions(true)}>
+              <Map className="h-4 w-4" />
+              Positions
+            </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="outline" size="sm" onClick={() => setShowSettings(true)}>
@@ -923,7 +965,7 @@ export function TourEditPage() {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setShowConnectRooms(true)}
-                  disabled={!currentTour || (currentTour.scenes?.length ?? 0) < 2}
+                  disabled={!currentTour || readyScenes.length < 2}
                 >
                   <Route className="h-4 w-4" />
                   Connect Rooms with AI
@@ -958,6 +1000,7 @@ export function TourEditPage() {
           {/* Scene Panel */}
           {!isMobile && showScenePanel && (
             <ScenePanel
+              processing={processing}
               tourId={id!}
               scenes={currentTour?.scenes || []}
               currentSceneId={currentSceneId}
@@ -971,7 +1014,11 @@ export function TourEditPage() {
               <>
                 <PanoramaViewer
                   scene={currentScene}
-                  hotspots={currentScene.hotspots || []}
+                  hotspots={currentScene.hotspots.filter(
+                    h =>
+                      h.type !== 'navigation' ||
+                      (!!h.target_scene_id && readyIds.has(h.target_scene_id))
+                  )}
                   isEditor
                   onPositionClick={handlePositionClick}
                   onHotspotDrag={handleHotspotDrag}
@@ -1033,7 +1080,9 @@ export function TourEditPage() {
                 <div className="text-center">
                   <p className="text-[var(--color-text-muted)]">
                     {currentTour?.scenes?.length
-                      ? 'Select a scene to view'
+                      ? readyScenes.length
+                        ? 'Select a scene to view'
+                        : 'No scenes are ready yet.'
                       : 'No scenes yet. Upload 360° images to get started.'}
                   </p>
                   {!currentTour?.scenes?.length && (
@@ -1074,7 +1123,7 @@ export function TourEditPage() {
             <HotspotPanel
               sceneId={currentScene.id}
               hotspots={currentScene.hotspots || []}
-              scenes={currentTour?.scenes || []}
+              scenes={readyScenes}
             />
           )}
         </div>
@@ -1098,6 +1147,7 @@ export function TourEditPage() {
                   </SheetDescription>
                 </SheetHeader>
                 <ScenePanel
+                  processing={processing}
                   tourId={id!}
                   scenes={currentTour?.scenes || []}
                   currentSceneId={currentSceneId}
@@ -1129,7 +1179,7 @@ export function TourEditPage() {
                   <HotspotPanel
                     sceneId={currentScene.id}
                     hotspots={currentScene.hotspots || []}
-                    scenes={currentTour?.scenes || []}
+                    scenes={readyScenes}
                     className="h-full w-full border-l-0"
                     onClose={() => setMobilePanel(null)}
                   />
@@ -1139,13 +1189,21 @@ export function TourEditPage() {
           </>
         )}
 
+        {currentTour && (
+          <ScenePositionEditor
+            open={showPositions}
+            onOpenChange={setShowPositions}
+            tourId={currentTour.id}
+            scenes={currentTour.scenes}
+          />
+        )}
         {/* Tour Settings Panel */}
         {currentTour && (
           <TourSettingsPanel
             open={showSettings}
             onOpenChange={setShowSettings}
             tour={currentTour}
-            scenes={currentTour.scenes || []}
+            scenes={readyScenes}
             onSave={handleSettingsSave}
             isLoading={isSavingSettings}
           />
@@ -1178,7 +1236,7 @@ export function TourEditPage() {
               open={showSceneAnalysis}
               onOpenChange={setShowSceneAnalysis}
               tourId={currentTour.id}
-              scenes={currentTour.scenes ?? []}
+              scenes={readyScenes}
               onApply={handleApplySceneAnalysis}
             />
 
@@ -1186,7 +1244,7 @@ export function TourEditPage() {
               open={showDescriptions}
               onOpenChange={setShowDescriptions}
               tourId={currentTour.id}
-              scenes={currentTour.scenes ?? []}
+              scenes={readyScenes}
               onApply={handleApplyDescriptions}
             />
 
@@ -1194,7 +1252,7 @@ export function TourEditPage() {
               open={showConnectRooms}
               onOpenChange={setShowConnectRooms}
               tourId={currentTour.id}
-              sceneCount={currentTour.scenes?.length ?? 0}
+              sceneCount={readyScenes.length}
               onApplied={handleRoomsConnected}
             />
           </>
@@ -1206,7 +1264,7 @@ export function TourEditPage() {
             onOpenChange={setShowHotspotSuggestions}
             sceneId={currentScene.id}
             scene={currentScene}
-            allScenes={currentTour.scenes ?? []}
+            allScenes={readyScenes}
             onApply={handleApplyHotspotSuggestions}
           />
         )}
@@ -1218,7 +1276,7 @@ export function TourEditPage() {
             onOpenChange={handleHotspotEditorClose}
             hotspot={editingHotspot}
             sceneId={currentScene.id}
-            scenes={currentTour?.scenes || []}
+            scenes={readyScenes}
             mode={editingHotspot ? 'edit' : 'create'}
             initialPosition={placementPosition || editingHotspot?.position || { yaw: 0, pitch: 0 }}
           />
