@@ -2163,7 +2163,7 @@ The [handoff](TOURS_V2_HANDOFF.md) records the next steps and device checks.
 | --- | --- |
 | Backend | 53 tests passed after the main merge. The plan revision check then passed 13 API and 25 OpenAPI tests. Docs validation passed. The full 6,373-test run started at the earlier merge commit. Do not count it as verification of the later guard. |
 | Contract | All four JSON and TypeScript copies match the regenerated API. The optional plan query parameter adds no mobile model. |
-| Tours web | At `a3c2ddb`, type check, lint, build and 33 focused tests passed. Chromium passed 46 checks after integration and 18 after review. A full run started before the upload fix reported 941 passes and one failure. It sent a second key on reselect. The corrected suite retained the first key. Check the fresh full run. |
+| Tours web | At `a3c2ddb`, type check, lint, build and 33 focused tests passed. Chromium passed 46 checks after integration and 18 after review. A full run started before the upload fix reported 941 passes and one failure. It sent a second key on reselect. The corrected suite retained the first key. The fresh full run passed all 944 tests in 96 files. |
 | Tours mobile | Analysis passed after the merge. The earlier full suite passed 1,176 with three opt-in skips. After the review changes, 137 contract, embed and guided save tests passed. Docs and architecture passed with 11 soft size warnings. |
 | VR | Type check, 145 tests and build passed with the updated contract. |
 | Admin | Lint, type checks and build passed. Four property dialog tests timed out at five seconds. All 215 selected tests passed on retry. The integrated CI suite passed before the last generated schema update. |
