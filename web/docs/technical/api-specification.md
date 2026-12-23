@@ -379,7 +379,7 @@ Response (200): `Hotspot`
 
 ## Floor plans (MVP)
 
-To create or replace a [floor plan image](../00-conventions.md), use a still **JPEG, PNG or WebP up to 16 MiB**. The image must fit within 12,000 pixels per side and 32 million pixels overall. The general `floor_plan` upload limit is 50 MiB. The editor and the create and update endpoints enforce the smaller image limit.
+To create or replace a [floor plan image](../00-conventions.md), use a still **JPEG, PNG or WebP up to 16 MiB**. The image must fit within 12,000 pixels per side and 32 million pixels overall. The general `floor_plan` upload limit is 50 MiB. Before requesting a ticket, the editor checks file size, image format and dimensions, and decodes the image locally. The create and update endpoints independently validate the original on save.
 
 **PDFs cannot be attached.** If the drawing is a PDF, export the page as a supported image before requesting a ticket. Use the exported image throughout this workflow.
 

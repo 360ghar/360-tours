@@ -1,6 +1,7 @@
-import { cleanup } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '../../test-utils';
+import { purgeAccountStorage } from '@/lib/accountStorage';
 import { FloorPlanEditor } from '@/components/features/FloorPlanEditor';
 import { makeFloorPlan, makeScene } from '@/test/fixtures';
 import type { FloorPlan, Scene } from '@/types';
@@ -30,13 +31,53 @@ const scenes: Scene[] = [
   }),
 ];
 
+// Mutate only the header for dimension tests. JSDOM has no image decoder.
+function png(width = 1, height = 1, type = 'image/png', animated = false) {
+  const bytes = Uint8Array.from(
+    atob(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    ),
+    c => c.charCodeAt(0)
+  );
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  if (animated) view.setUint32(37, 0x6163544c); // acTL
+  return new File([bytes], 'floor.png', { type });
+}
+
+function editor() {
+  return render(
+    <FloorPlanEditor
+      tourId="tour-1"
+      open
+      onOpenChange={vi.fn()}
+      floorPlans={floorPlans}
+      scenes={scenes}
+      onSave={vi.fn()}
+    />
+  );
+}
+
+function selectFile(file: File) {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(input, { target: { files: [file] } });
+}
+
+const close = vi.fn();
+
 describe('Floor plan editor behavior', () => {
   beforeEach(() => {
     uploadFileMock.mockReset();
-    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
-      createObjectURL: vi.fn(() => 'blob:floor-preview'),
-      revokeObjectURL: vi.fn(),
-    }));
+    close.mockReset();
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 1, height: 1, close }));
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: vi.fn(() => 'blob:floor-preview'),
+        revokeObjectURL: vi.fn(),
+      })
+    );
     confirmMock.mockReset();
     confirmMock.mockResolvedValue(true);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -68,7 +109,7 @@ describe('Floor plan editor behavior', () => {
 
     fireEvent.change(fileInput!, {
       target: {
-        files: [new File(['floor-plan'], 'floor.png', { type: 'image/png' })],
+        files: [png()],
       },
     });
 
@@ -101,14 +142,20 @@ describe('Floor plan editor behavior', () => {
 
     const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
     fireEvent.change(fileInput!, {
-      target: { files: [new File(['floor-plan'], 'floor.png', { type: 'image/png' })] },
+      target: { files: [png()] },
     });
 
     const saveButton = screen.getByRole('button', { name: /save floor plans/i });
     await waitFor(() => expect(saveButton).toBeEnabled());
-    expect(uploadFileMock).toHaveBeenCalledWith('tour-1', expect.any(File), expect.objectContaining({
-      kind: 'floor_plan', contentType: 'image/png', signal: expect.any(AbortSignal),
-    }));
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      'tour-1',
+      expect.any(File),
+      expect.objectContaining({
+        kind: 'floor_plan',
+        contentType: 'image/png',
+        signal: expect.any(AbortSignal),
+      })
+    );
     expect(screen.getByAltText('Ground Floor')).toHaveAttribute('src', 'blob:floor-preview');
 
     fireEvent.click(saveButton);
@@ -119,6 +166,121 @@ describe('Floor plan editor behavior', () => {
       id: 'floor-1',
       image_url: 'r2://private/tour-1/floor.png',
     });
+  });
+
+  it.each([
+    ['empty', new File([], 'empty.png', { type: 'image/png' })],
+    ['PDF', new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })],
+    ['wrong MIME', png(1, 1, 'image/jpeg')],
+    ['APNG', png(1, 1, 'image/png', true)],
+    [
+      'animated WebP',
+      new File(['RIFF....WEBPVP8X....\x02.........'], 'plan.webp', { type: 'image/webp' }),
+    ],
+    ['invalid header', new File(['broken'], 'plan.png', { type: 'image/png' })],
+    ['width', png(12001, 1)],
+    ['height', png(1, 12001)],
+    ['pixel count', png(8000, 4001)],
+    ['byte size', Object.defineProperty(png(), 'size', { value: 16 * 1024 ** 2 + 1 })],
+  ] as const)('rejects %s before allocating a bitmap or requesting a ticket', async (_, file) => {
+    editor();
+    selectFile(file);
+    expect(await screen.findByText(/Choose a valid, still|12,000 pixels/)).toBeVisible();
+    expect(createImageBitmap).not.toHaveBeenCalled();
+    expect(uploadFileMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [12000, 1],
+    [1, 12000],
+    [8000, 4000],
+  ])('accepts the inclusive %i by %i boundary', async (width, height) => {
+    vi.mocked(createImageBitmap).mockResolvedValue({ width, height, close });
+    uploadFileMock.mockResolvedValue({ key: 'plan' });
+    editor();
+    const file = png(width, height);
+    selectFile(file);
+    await screen.findByAltText('Ground Floor');
+    expect(close).toHaveBeenCalledOnce();
+    expect(uploadFileMock).toHaveBeenCalledOnce();
+  });
+
+  it('releases an oversized decoded bitmap, then accepts a valid retry', async () => {
+    vi.mocked(createImageBitmap).mockResolvedValueOnce({ width: 8001, height: 4000, close });
+    uploadFileMock.mockResolvedValue({ key: 'plan' });
+    editor();
+    selectFile(png());
+    expect(await screen.findByText(/32 million/)).toBeVisible();
+    expect(close).toHaveBeenCalledOnce();
+    expect(uploadFileMock).not.toHaveBeenCalled();
+    selectFile(png());
+    await screen.findByAltText('Ground Floor');
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(uploadFileMock).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a confirmed preview through a corrupt replacement and releases it on sign-out', async () => {
+    uploadFileMock.mockResolvedValue({ key: 'plan' });
+    editor();
+    selectFile(png());
+    const preview = await screen.findByAltText('Ground Floor');
+    vi.mocked(createImageBitmap).mockRejectedValueOnce(Error('Decode failed'));
+    selectFile(png());
+    expect(await screen.findByRole('alert')).toHaveTextContent('valid');
+    expect(uploadFileMock).toHaveBeenCalledOnce();
+    expect(preview).toHaveAttribute('src', 'blob:floor-preview');
+    act(() => purgeAccountStorage());
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:floor-preview');
+    expect(preview).not.toBeInTheDocument();
+  });
+
+  it.each(['floor change', 'unmount', 'account change'])(
+    'discards a late decode after %s',
+    async event => {
+      let resolve!: (value: ImageBitmap) => void;
+      vi.mocked(createImageBitmap).mockReturnValueOnce(
+        new Promise(done => {
+          resolve = done;
+        })
+      );
+      const view = editor();
+      selectFile(png());
+      await waitFor(() => expect(createImageBitmap).toHaveBeenCalledOnce());
+      if (event === 'unmount') view.unmount();
+      else if (event === 'account change') act(() => purgeAccountStorage());
+      else fireEvent.click(screen.getByRole('button', { name: 'Add floor plan' }));
+      await act(async () => resolve({ width: 1, height: 1, close }));
+      expect(close).toHaveBeenCalledOnce();
+      expect(uploadFileMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('discards a late upload after moving to another floor', async () => {
+    let resolve!: (receipt: { key: string }) => void;
+    uploadFileMock.mockReturnValueOnce(
+      new Promise(done => {
+        resolve = done;
+      })
+    );
+    editor();
+    selectFile(png());
+    await waitFor(() => expect(uploadFileMock).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'Add floor plan' }));
+    expect(uploadFileMock.mock.calls[0][2].signal.aborted).toBe(true);
+    await act(async () => resolve({ key: 'obsolete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select Ground Floor' }));
+    expect(screen.queryByAltText('Ground Floor')).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('releases the temporary image URL if fallback decoding is cancelled', async () => {
+    vi.stubGlobal('createImageBitmap', undefined);
+    const view = editor();
+    selectFile(png());
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledOnce());
+    view.unmount();
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:floor-preview'));
+    expect(uploadFileMock).not.toHaveBeenCalled();
   });
 
   it('hides the generate action when the caller does not offer one', () => {

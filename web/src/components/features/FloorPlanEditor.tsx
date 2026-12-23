@@ -1,5 +1,5 @@
 import { MediaImage } from '@/components/features/viewer/MediaImage';
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useLayoutEffect } from 'react';
 import {
   Plus,
   Trash2,
@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui';
 import { uploadTourFile } from '@/lib/r2Upload';
+import { checkFloorPlanImage } from '@/lib/floorPlanImage';
 import { accountSignal } from '@/lib/accountStorage';
 import { cn } from '@/utils';
 import { confirm } from '@/stores';
@@ -47,7 +48,7 @@ import { depsChanged } from '@/utils/depsChanged';
 // display the selected file locally and send the confirmed private key.
 function LocalPlanImage({ file, name }: { file: File; name: string }) {
   const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const url = URL.createObjectURL(file);
     if (image.current) image.current.src = url;
     return () => URL.revokeObjectURL(url);
@@ -91,14 +92,29 @@ export function FloorPlanEditor({
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<{ id: string; message: string } | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const imageRef = useRef<HTMLDivElement>(null);
 
   const selectedFloorPlan = localFloorPlans[selectedFloorIndex];
   const [previews, setPreviews] = useState<Record<string, File>>({});
   const transfer = useRef<AbortController | null>(null);
-  useEffect(() => () => transfer.current?.abort(), [tourId, floorPlans, open]);
+  useLayoutEffect(
+    () => () => transfer.current?.abort(),
+    [tourId, floorPlans, open, selectedFloorPlan?.id]
+  );
+  useLayoutEffect(() => {
+    if (!open) return;
+    const account = accountSignal();
+    const clear = () => {
+      transfer.current?.abort();
+      setPreviews({});
+      setLocalFloorPlans([]);
+      setUploadError(null);
+    };
+    account.addEventListener('abort', clear);
+    return () => account.removeEventListener('abort', clear);
+  }, [tourId, floorPlans, open]);
 
   // Reload the drafts each time the editor opens or the saved plans change.
   const resetDeps = [tourId, floorPlans, open];
@@ -165,6 +181,12 @@ export function FloorPlanEditor({
         return;
       }
 
+      const removed = localFloorPlans[index].id;
+      setPreviews(previous => {
+        const next = { ...previous };
+        delete next[removed];
+        return next;
+      });
       const newFloorPlans = localFloorPlans.filter((_, i) => i !== index);
       setLocalFloorPlans(newFloorPlans);
       if (selectedFloorIndex >= newFloorPlans.length) {
@@ -197,43 +219,51 @@ export function FloorPlanEditor({
   // Handle image upload
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !selectedFloorPlan || isUploading) return;
-    const input = e.target;
+    e.target.value = '';
+    if (!file || !open || !selectedFloorPlan || !tourId) return;
+    transfer.current?.abort();
     const planId = selectedFloorPlan.id;
     const controller = new AbortController();
     transfer.current = controller;
-    const signal = AbortSignal.any([controller.signal, accountSignal()]);
-
+    const { signal } = controller;
+    const finish = () => {
+      if (transfer.current !== controller) return;
+      transfer.current = null;
+      setIsUploading(false);
+      setUploadProgress(0);
+    };
+    signal.addEventListener('abort', finish, { once: true });
     setIsUploading(true);
     setUploadProgress(0);
     setUploadError(null);
 
     try {
-      if (!tourId || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-        !file.size || file.size > 16 * 1024 ** 2) {
-        throw Error('Choose a JPEG, PNG or WebP floor plan up to 16 MiB.');
-      }
+      await checkFloorPlanImage(file, signal);
+      if (signal.aborted) return;
       const upload = await uploadTourFile(tourId, file, {
         kind: 'floor_plan',
         contentType: file.type,
         signal,
-        onProgress: progress => setUploadProgress(Math.round(progress * 100)),
+        onProgress: progress => {
+          if (!signal.aborted) setUploadProgress(Math.round(progress * 100));
+        },
       });
-      signal.throwIfAborted();
+      if (signal.aborted) return;
       const source = 'r2://' + upload.key;
-      setPreviews(previous => ({ ...previous, [source]: file }));
-      setLocalFloorPlans(previous => previous.map(plan =>
-        plan.id === planId ? { ...plan, image_url: source } : plan
-      ));
+      setPreviews(previous => ({ ...previous, [planId]: file }));
+      setLocalFloorPlans(previous =>
+        previous.map(plan => (plan.id === planId ? { ...plan, image_url: source } : plan))
+      );
     } catch (error) {
-      if (!signal.aborted) setUploadError(error instanceof Error ? error.message : 'Failed to upload floor plan image');
-    } finally {
-      if (transfer.current === controller) {
-        transfer.current = null;
-        setIsUploading(false);
-        setUploadProgress(0);
-        input.value = '';
+      if (!signal.aborted) {
+        setUploadError({
+          id: planId,
+          message: error instanceof Error ? error.message : 'Failed to upload floor plan image',
+        });
       }
+    } finally {
+      signal.removeEventListener('abort', finish);
+      finish();
     }
   };
 
@@ -341,7 +371,11 @@ export function FloorPlanEditor({
 
         {/* While a plan is generated the refresh replaces the local edits, so the
             editor takes no input (and Save is off) until the request ends. */}
-        <div className="flex-1 flex gap-4 overflow-hidden" inert={isGenerating} aria-busy={isGenerating}>
+        <div
+          className="flex-1 flex gap-4 overflow-hidden"
+          inert={isGenerating}
+          aria-busy={isGenerating}
+        >
           {/* Left sidebar - Floor list */}
           <div className="w-56 shrink-0 border-r border-[var(--color-border)] pr-4">
             <div className="flex items-center justify-between mb-3">
@@ -481,8 +515,11 @@ export function FloorPlanEditor({
                   {selectedFloorPlan.image_url ? (
                     <>
                       {selectedFloorPlan.image_url.startsWith('r2://') ? (
-                        previews[selectedFloorPlan.image_url] && (
-                          <LocalPlanImage file={previews[selectedFloorPlan.image_url]} name={selectedFloorPlan.name} />
+                        previews[selectedFloorPlan.id] && (
+                          <LocalPlanImage
+                            file={previews[selectedFloorPlan.id]}
+                            name={selectedFloorPlan.name}
+                          />
                         )
                       ) : (
                         <MediaImage
@@ -614,9 +651,9 @@ export function FloorPlanEditor({
                     </label>
                   </div>
                 )}
-                {uploadError && (
+                {uploadError?.id === selectedFloorPlan.id && (
                   <p role="alert" className="mt-2 text-sm text-[var(--color-error-600)]">
-                    {uploadError}
+                    {uploadError.message}
                   </p>
                 )}
               </>
