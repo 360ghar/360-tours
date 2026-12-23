@@ -22,47 +22,19 @@ Related docs:
 - Offline export packages.
 - Templates and multi-version history.
 
-## User flow (MVP)
+## Create a draft
 
-1. User clicks **Create Tour**.
-2. User enters title/visibility and creates the tour.
-3. User uploads panoramas (single or bulk) and creates scenes.
-4. User reorders scenes and sets the initial scene.
-5. User configures tour settings (auto-rotate, navbar, branding, VR).
-6. User previews the tour.
-7. User publishes and shares/embeds.
+Choose **Capture with the app** to open the phone handoff. Choose **Upload 360 photos** for manual upload or AI assembly. Video, Floor plan and Map/building are listed as coming soon. The capture link and both upload paths accept a positive property ID. If a link fails, open tour settings and use **Link to property**. The draft stays in My Tours.
 
-## Upload and scene creation
+## Upload photos
 
-### Supported inputs (MVP)
+1. Choose files or a folder, or drop them into the uploader. Each photo adds one scene. The uploader sorts relative paths in natural order. It counts hidden files, system files and unsupported files as skipped.
+2. Confirm photo rights and consent to processing. EXIF coordinates may become public. Remove the tour from My Tours to request deletion.
+3. Use JPEG, PNG, WebP, HEIC or HEIF up to 200 MiB. A full panorama is 2:1. Wide and GPano crops can be partial panoramas. For an Insta360 project the uploader says “Export as 360 photo from the Insta360 app first”.
+4. The browser checks headers, then transfers at most three photos at once to private storage. It sends up to 50 keys per scene request. A failed row can be retried. Select the same file in the same tab and account to resume a stored transfer.
+5. Open the editor after attachment or with a ready world. The scene list shows processing and errors. Retry processing for an unavailable scene with an original. Check privacy warnings before publishing. Only ready images appear in the viewer.
 
-- Equirectangular 2:1 panoramas.
-- MIME types: `image/jpeg`, `image/png`, `image/webp`.
-
-### Validation (MVP)
-
-- Reject files that exceed backend-configured size limits.
-- Reject files with invalid MIME types.
-- Warn (not hard fail) if the aspect ratio is not close to 2:1.
-
-### Upload flow (MVP)
-
-Upload uses a **2-step presigned flow**:
-
-1. **Upload**: `POST /api/v1/upload` with multipart form data (`file`, `folder_type: tour_original`, `tour_id`, `visibility: public`) → returns `public_url` (201). A panorama is `tour_original` with the tour id: the `scene` folder needs a scene id that this route does not take.
-
-After upload, create the scene:
-
-3. **Create scene**: `POST /api/v1/tours/{tour_id}/scenes` with `image_url` set to the `public_url` from step 1.
-
-### Bulk upload
-
-The editor supports bulk panorama upload via the BulkUploader component:
-
-- Drag-and-drop or file picker for multiple images.
-- Per-file progress tracking.
-- Automatic scene creation after each successful upload.
-- Error handling with per-file retry.
+Publishing requires a ready scene or world. It does not request another paid spatial job. See [AI assembly](../ai-features/automatic-tour-creation.md) and [positions](floor-plan-integration.md).
 
 ## Scene ordering (MVP)
 

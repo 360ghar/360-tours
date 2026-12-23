@@ -529,15 +529,11 @@ Response (200):
 All AI job routes require authentication. A job is `AIJobBase`: `id`, `job_type`, `status`, `progress`, `tour_id`, `scene_id`, `error_message`, `started_at`, `completed_at`, `created_at`, `updated_at`, `actual_duration`.
 
 - `status` is `pending`, `processing`, `completed`, `failed` or `cancelled`. The last three are final.
-- `job_type` is one of `analyze_scene`, `analyze_scenes`, `generate_description`, `generate_descriptions`, `generate_tour`, `optimize_tour`, `spatial_connect`, `analyze_floor_plan`, `suggest_hotspots`, `suggest_tour_hotspots`, `panorama_stitch`. It is `null` when the stored value is outside this list.
+- The generated `AIJobType` enum includes stitching, preprocessing and derivation. A stored unknown type can be null.
 
-### Generate tour (multipart)
+### Assemble a draft
 
-`POST /api/v1/ai/tours/generate`
-
-Request: `multipart/form-data` with `images` (files) and the optional fields `title`, `description`, `generate_titles`, `suggest_hotspots`, `generate_descriptions`, `spatial`, `apply_to_scenes`, `language`. Unknown fields are not read. The client always sends `spatial`: its server default decides how hotspots are placed.
-
-Response (200): `{ "job": AIJobBase, "tour_id": "string", "scene_ids": ["string"] }`
+`POST /api/v1/ai/tours/{tour_id}/assemble` accepts JSON options and an `Idempotency-Key`. Attach private photos first. Poll the returned job ID and read the assembly report from the result.
 
 ### Analyze scenes
 

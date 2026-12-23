@@ -1,5 +1,9 @@
 # 360° Viewer Implementation (Web)
 
+## Photo coverage
+
+Only scenes with a delivered image can open. The viewer supplies Photo Sphere Viewer with a `panoData` function on initial load and every replacement. Use coverage even if the cropped file has a 2:1 aspect ratio. Prefer the padded VR image when the crop crosses the yaw seam. Without padding, the fallback shifts the right edge to the seam. It preserves the angular span but cannot wrap the texture. Reset the provider on a full panorama so it cannot inherit the previous crop.
+
 This document defines the behavior and non-functional requirements for the web-based 360° viewer used in:
 
 - Public tours (share links)

@@ -1,5 +1,9 @@
 # Hotspots & Interactivity
 
+## Check estimated links
+
+The editor marks geometry and language-model links as **Estimated**. Check the target and the bearing. Confirm one link or all estimates in the panel. Confirmation sends the current position. A title or icon change omits unchanged geometry. Dragging a marker saves a position and refreshes the scene cache.
+
 Hotspots are interactive markers placed on a scene to enable navigation and rich content.
 
 Related docs:
