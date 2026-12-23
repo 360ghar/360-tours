@@ -96,6 +96,60 @@ void main() {
     await ok.get<dynamic>('/ping');
   });
 
+  test(
+    'measurement cannot borrow credentials or refresh the session',
+    () async {
+      var refreshes = 0;
+      final dio = client(
+        onRefresh: () async {
+          refreshes++;
+          return AuthResponse(session: _session('new'));
+        },
+      );
+      Future<void> record(String owner) => dio.post<void>(
+        '/customers/events',
+        options: Options(extra: {'measurement': true, 'account': owner}),
+      );
+      await expectLater(
+        record('other'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.type,
+            'cancel',
+            DioExceptionType.cancel,
+          ),
+        ),
+      );
+      await expectLater(
+        record('u1'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'status',
+            401,
+          ),
+        ),
+      );
+      expect(refreshes, 0);
+      expect(await expired(), isFalse);
+    },
+  );
+
+  test('a successful measurement does not clear foreground expiry', () async {
+    final dio = client(onRefresh: () async => throw StateError('expired'));
+    await expectLater(dio.get<dynamic>('/ping'), throwsA(isA<DioException>()));
+    expect(await expired(), isTrue);
+    final auth = _Auth(() async => throw StateError('unexpected refresh'))
+      .._token = 'new';
+    final other = createApiClient(supabase: _Supabase(auth))
+      ..httpClientAdapter = _Adapter();
+    await other.post<void>(
+      '/customers/events',
+      options: Options(extra: {'measurement': true, 'account': 'u1'}),
+    );
+    expect(await expired(), isTrue);
+  });
+
   test('a successful response from a previous account is withheld', () async {
     final auth = _Auth(() async => throw StateError('unexpected'))
       .._token = 'new';

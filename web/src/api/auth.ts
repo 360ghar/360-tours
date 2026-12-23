@@ -1,3 +1,4 @@
+import { recordSession } from '../lib/customerTouch';
 import { apiClient } from './client';
 import { supabaseAuth, type SupabaseSession } from '@/lib/supabaseAuth';
 import type { User, AuthTokens, LoginCredentials } from '@/types';
@@ -46,11 +47,23 @@ function tokensFromSession(session: SupabaseSession): AuthTokens {
   };
 }
 
+function reportSession(user: User) {
+  if (!import.meta.env.PROD) return;
+  const account = user.supabase_user_id;
+  const session = supabaseAuth.getSession();
+  if (!account || session?.user?.id !== account) return;
+  void recordSession(account, tags =>
+    apiClient.post('/customers/events', { ...tags, kind: 'Session', platform: 'web', product: 'Tours' },
+      { _skipAuthExpiry: true, _measurementAccount: account } as Record<string, unknown>)
+  );
+}
+
 async function completeAuthSession(session: SupabaseSession): Promise<{
   user: User;
   tokens: AuthTokens;
 }> {
   const response = await apiClient.get<User>('/users/me');
+  reportSession(response.data);
   return {
     user: response.data,
     tokens: tokensFromSession(session),
@@ -84,6 +97,7 @@ export const authApi = {
    */
   async getCurrentUser(): Promise<User> {
     const response = await apiClient.get<User>('/users/me');
+    reportSession(response.data);
     return response.data;
   },
 

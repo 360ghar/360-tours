@@ -3,6 +3,7 @@ import axios from 'axios';
 
 vi.mock('@/lib/supabaseAuth', () => ({
   supabaseAuth: {
+    getSession: vi.fn(),
     getAccessToken: vi.fn(),
     getTokens: vi.fn().mockReturnValue(null),
     signOut: vi.fn().mockResolvedValue(undefined),
@@ -35,6 +36,25 @@ describe('API Client', () => {
   });
 
   describe('request interceptor', () => {
+    it('rejects a measurement from another owner without refreshing credentials', async () => {
+      const session = supabaseAuth.getSession as Mock;
+      session.mockReturnValue({ user: { id: 'new' }, access_token: 'current' });
+      try {
+        const config = {
+          url: '/customers/events',
+          headers: new axios.AxiosHeaders(),
+          _measurementAccount: 'old',
+        };
+        await expect(getRequestInterceptor().fulfilled(config)).rejects.toBeInstanceOf(
+          axios.CanceledError
+        );
+        expect(config.headers.Authorization).toBeUndefined();
+        expect(supabaseAuth.getAccessToken).not.toHaveBeenCalled();
+      } finally {
+        session.mockReset();
+      }
+    });
+
     it('adds Authorization header when access token is available', async () => {
       (supabaseAuth.getAccessToken as Mock).mockResolvedValue('test-access-token');
 

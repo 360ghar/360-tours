@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../campaign_touch.dart';
 import '../env.dart';
 
 /// Session-expired state: `true` once the single 401 refresh has failed (the
@@ -86,6 +88,15 @@ Dio createApiClient({SupabaseClient? supabase}) {
         }
         options.extra['owner'] = owner;
         final token = session?.accessToken;
+        if (options.extra['measurement'] == true &&
+            (token == null || session?.user.id != options.extra['account'])) {
+          return handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.cancel,
+            ),
+          );
+        }
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
         }
@@ -108,9 +119,9 @@ Dio createApiClient({SupabaseClient? supabase}) {
             ),
           );
         }
-        // A successful authed request means the session is healthy again;
-        // allow the next expiry episode to signal once more.
-        if (response.requestOptions.headers.containsKey('Authorization') &&
+        // A delayed measurement must not clear a foreground authentication failure.
+        if (request.extra['measurement'] != true &&
+            request.headers.containsKey('Authorization') &&
             _authExpiredSignaled) {
           _authExpiredSignaled = false;
           _authExpired.add(false);
@@ -118,6 +129,9 @@ Dio createApiClient({SupabaseClient? supabase}) {
         handler.next(response);
       },
       onError: (error, handler) async {
+        if (error.requestOptions.extra['measurement'] == true) {
+          return handler.next(error);
+        }
         final auth = client()?.auth;
         final owner = error.requestOptions.extra['owner'];
         final alreadyRetried = error.requestOptions.extra['retried'] == true;
@@ -176,4 +190,43 @@ Dio createApiClient({SupabaseClient? supabase}) {
   );
 
   return dio;
+}
+
+void reportCustomerSession(Dio dio, String? account) {
+  if (!kReleaseMode ||
+      !const bool.fromEnvironment('CUSTOMER_ANALYTICS', defaultValue: true)) {
+    return;
+  }
+  final labels = CampaignTouch.session(account);
+  if (account != null && labels != null) {
+    unawaited(_recordCustomerSession(dio, account, labels));
+  }
+}
+
+Future<void> _recordCustomerSession(
+  Dio dio,
+  String account,
+  Map<String, String> labels,
+) async {
+  try {
+    await dio.post<void>(
+      '/customers/events',
+      options: Options(extra: {'measurement': true, 'account': account}),
+      data: {
+        ...labels,
+        'product': 'Tours',
+        'kind': 'Session',
+        'platform': kIsWeb
+            ? 'web'
+            : switch (defaultTargetPlatform) {
+                TargetPlatform.android => 'android',
+                TargetPlatform.iOS => 'ios',
+                _ => 'other',
+              },
+      },
+    );
+  } on DioException {
+    CampaignTouch.failed(labels);
+    if (kDebugMode) debugPrint('Customer measurement unavailable');
+  }
 }

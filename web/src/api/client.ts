@@ -81,6 +81,7 @@ type ExtendedRequestConfig = InternalAxiosRequestConfig & {
   _serverRetryCount?: number;
   _skipAuthExpiry?: boolean;
   _subject?: string;
+  _measurementAccount?: string;
 };
 
 /** Pin a private request and all its retries to the session that started it. */
@@ -185,6 +186,15 @@ apiClient.interceptors.request.use(
 
     extendedRequest._subject ??= subject();
     checkSubject(extendedRequest);
+    if (extendedRequest._measurementAccount) {
+      const session = supabaseAuth.getSession();
+      if (!session?.access_token || session.user?.id !== extendedRequest._measurementAccount) {
+        throw new axios.CanceledError('Account changed');
+      }
+      config.headers.Authorization = 'Bearer ' + session.access_token;
+      return config;
+    }
+
     // Prefer the in-memory session first so concurrent login/hydration
     // requests don't race getSession() and go out without a Bearer token.
     let accessToken = supabaseAuth.getTokens()?.access_token ?? null;
