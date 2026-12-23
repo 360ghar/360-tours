@@ -529,11 +529,17 @@ Response (200):
 All AI job routes require authentication. A job is `AIJobBase`: `id`, `job_type`, `status`, `progress`, `tour_id`, `scene_id`, `error_message`, `started_at`, `completed_at`, `created_at`, `updated_at`, `actual_duration`.
 
 - `status` is `pending`, `processing`, `completed`, `failed` or `cancelled`. The last three are final.
-- The generated `AIJobType` enum includes stitching, preprocessing and derivation. A stored unknown type can be null.
+- The generated `AIJobType` values are `analyze_scene | analyze_scenes | generate_description | generate_descriptions | generate_tour | optimize_tour | spatial_connect | analyze_floor_plan | suggest_hotspots | suggest_tour_hotspots | panorama_stitch | pano_derive | tour_media_purge | pano_stitch_v3 | floorplan_build | floorplan_render | video_to_tour | video_to_world | depth | blur | inpaint | pano_preprocess | floorplan_parse | building_massing | atlas_draft | stage_room`. A stored unknown type can be null.
 
 ### Assemble a draft
 
-`POST /api/v1/ai/tours/{tour_id}/assemble` accepts JSON options and an `Idempotency-Key`. Attach private photos first. Poll the returned job ID and read the assembly report from the result.
+`POST /api/v1/ai/tours/{tour_id}/assemble` accepts a JSON `TourAssembleRequest` and an `Idempotency-Key` header. Attach the private photos first and check that the scenes are ready.
+
+- The optional booleans `generate_titles`, `positions`, `hotspots`, `plan` and `replace_ai_hotspots` default to true.
+- The optional booleans `generate_descriptions` and `skip_processing_scenes` default to false. The optional `language` accepts a string or null.
+- HTTP 202 returns `{job: AIJobBase}`. Poll the returned job ID and read the assembly report from the result.
+- HTTP 402 requires sufficient credits. For 409, check the conflict code and active jobs before retrying. For 422, correct the inputs. For 429, respect `Retry-After`.
+- Reuse the same request body and key after a lost response. A changed request needs a new key.
 
 ### Analyze scenes
 

@@ -78,8 +78,8 @@ export async function getJobs(options?: {
 /** Persist the key with the request body so a retry cannot start a second paid job. */
 export async function assembleTour(
   tourId: string,
-  options: TourAssembleRequest = {},
-  key = crypto.randomUUID() as string
+  options: TourAssembleRequest,
+  key: string
 ): Promise<AIJobResponse> {
   return (
     await apiClient.post<AIJobResponse>(`/ai/tours/${tourId}/assemble`, options, {

@@ -55,6 +55,22 @@ describe('API Client', () => {
       }
     });
 
+    it('cancels a signed-out request if a user signs in during token lookup', async () => {
+      const session = supabaseAuth.getSession as Mock;
+      session.mockReturnValue(null);
+      (supabaseAuth.getAccessToken as Mock).mockImplementationOnce(async () => {
+        session.mockReturnValue({ user: { id: 'other' } });
+        return 'new-token';
+      });
+      const config = { url: '/properties/me', headers: new axios.AxiosHeaders() };
+      try {
+        await expect(getRequestInterceptor().fulfilled(config)).rejects.toBeInstanceOf(axios.CanceledError);
+        expect(config.headers.Authorization).toBeUndefined();
+      } finally {
+        session.mockReset();
+      }
+    });
+
     it('adds Authorization header when access token is available', async () => {
       (supabaseAuth.getAccessToken as Mock).mockResolvedValue('test-access-token');
 

@@ -62,6 +62,7 @@ export function ViewerActions({ tour, sessionId }: { tour: PublicTour; sessionId
 function Contact({ id, property, signedIn }: { id: string; property: number; signedIn: boolean }) {
   const location = useLocation();
   const dialog = useRef<HTMLDialogElement>(null);
+  const attempt = useRef<{ body: string; key: string } | null>(null);
   const [action, setAction] = useState('callback');
   const signal = accountSignal();
   const request = useMutation({
@@ -82,7 +83,7 @@ function Contact({ id, property, signedIn }: { id: string; property: number; sig
         return publication.visit({ ...context, scheduled_date: date.toISOString() });
       const end = new Date(field('to'));
       if (end <= date) throw Error('Choose a later check-out time.');
-      await publication.booking({
+      const booking = {
         ...context,
         check_in_date: date.toISOString(),
         check_out_date: end.toISOString(),
@@ -90,7 +91,12 @@ function Contact({ id, property, signedIn }: { id: string; property: number; sig
         primary_guest_phone: field('phone'),
         primary_guest_name: field('name'),
         primary_guest_email: field('email'),
-      });
+      };
+      // Keep a lost response retry tied to this exact request and signed-in viewer.
+      const body = JSON.stringify(booking);
+      if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() };
+      await publication.booking(booking, attempt.current.key);
+      attempt.current = null;
     },
   });
   const changed = parseApiError(request.error).code === 'TOUR_PROPERTY_CHANGED';

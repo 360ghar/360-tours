@@ -85,13 +85,14 @@ type ExtendedRequestConfig = InternalAxiosRequestConfig & {
 };
 
 /** Pin a private request and all its retries to the session that started it. */
-function subject(): string | undefined {
+// An empty string pins requests that started signed out. Undefined means unpinned.
+function subject(): string {
   const id = supabaseAuth.getSession?.()?.user?.id;
-  return typeof id === 'string' ? id : undefined;
+  return typeof id === 'string' ? id : '';
 }
 
 function checkSubject(config: ExtendedRequestConfig): void {
-  if (config._subject && config._subject !== subject()) {
+  if (config._subject !== undefined && config._subject !== subject()) {
     throw new axios.CanceledError('The signed-in account changed.');
   }
 }

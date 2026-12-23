@@ -53,7 +53,7 @@ Use `FloorPlan` and `FloorPlanMarker` from `../00-conventions.md`.
 ## Upload (MVP)
 
 - Supported image types: `image/jpeg`, `image/png`, `image/webp`.
-- Upload via `POST /api/v1/upload` (`folder_type: generic`).
+- Request a private `floor_plan` ticket at `POST /api/v1/tours/{tour_id}/uploads`. Upload the file and complete the transfer. The editor sends the confirmed key as `r2://{key}` in `image_url`. Use the authenticated owner preview returned after save.
 - Create a floor plan via `POST /api/v1/tours/{tour_id}/floor-plans`.
 
 ## Marker placement (MVP)

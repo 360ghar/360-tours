@@ -1,3 +1,5 @@
+import { PanoramaSource } from '@/components/features/PanoramaSource';
+import type { SceneFromUpload } from '@/types';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, Images, X } from 'lucide-react';
@@ -30,7 +32,9 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
   const [reading, setReading] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
+  const [provenance, setProvenance] = useState<SceneFromUpload['provenance']>('camera_360');
   const queue = usePanoUploadQueue(tourId, {
+    provenance,
     userId,
     attach: toursApi.createScenesFromUploads,
     onAttached: refresh,
@@ -167,6 +171,11 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
             ))}
           </ul>
           {(pending > 0 || isBusy || rows.some(r => r.retryable)) && (
+            <>
+              <PanoramaSource value={provenance} disabled={busy} onChange={source => {
+                setProvenance(source);
+                setConsent(false);
+              }} />
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
@@ -174,10 +183,11 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
                 checked={consent}
                 onChange={e => setConsent(e.target.checked)}
               />
-              I have permission to upload these photos and consent to processing faces and licence
+              The source above matches these photos. I have permission to upload them and consent to processing faces and licence
               plates for blurring. EXIF location may become public. I can delete the tour and its
               files from My Tours.
             </label>
+            </>
           )}
           {!busy && !pending && !doneCount && <p>No scenes were uploaded</p>}
         </>

@@ -162,9 +162,9 @@ export function buildHotspotUpdate(
   const target = values.type === 'navigation' ? values.targetSceneId || null : null;
   // Sending even unchanged geometry marks an AI estimate as manual.
   const moved =
-    !original ||
-    position.yaw !== (original.position?.yaw ?? 0) ||
-    position.pitch !== (original.position?.pitch ?? 0);
+    !original?.position ||
+    position.yaw !== original.position.yaw ||
+    position.pitch !== original.position.pitch;
   return {
     type: values.type,
     ...(moved ? { position } : {}),

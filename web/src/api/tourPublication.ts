@@ -26,7 +26,7 @@ export const publication = {
   async visit(data: Schemas['VisitCreate'] & { tour_id: string }) {
     await apiClient.post('/visits', data);
   },
-  async booking(data: Schemas['BookingCreate'] & { tour_id: string }) {
-    await apiClient.post('/bookings', data);
+  async booking(data: Schemas['BookingCreate'] & { tour_id: string }, key: string) {
+    await apiClient.post('/bookings', data, { headers: { 'Idempotency-Key': key } });
   },
 };

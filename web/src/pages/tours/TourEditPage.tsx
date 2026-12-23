@@ -516,19 +516,31 @@ export function TourEditPage() {
     }
   }, []);
 
-  // Handle hotspot drag-to-reposition
+  // Marker listeners remount when their query updates. Serialize saves in
+  // the editor so a slow earlier response cannot overwrite a later drag.
+  const markerMoves = useRef(new globalThis.Map<string, Promise<void>>());
   const handleHotspotDrag = useCallback(
     async (hotspotId: string, position: { yaw: number; pitch: number }) => {
-      try {
-        if (!id) return;
-        const saved = await toursApi.updateHotspotPosition(hotspotId, position);
-        await replaceHotspot(queryClient, id, saved);
-        toast('success', 'Position updated successfully.', { title: 'Hotspot moved' });
-      } catch (error) {
-        toast('error', errorText(error, 'Could not update hotspot position.'), {
-          title: 'Failed to move hotspot',
-        });
-      }
+      if (!id) return;
+      const owner = accountSignal();
+      const pending = markerMoves.current;
+      const save = async () => {
+        if (owner.aborted) return;
+        try {
+          const saved = await toursApi.updateHotspotPosition(hotspotId, position);
+          if (owner.aborted) return;
+          await replaceHotspot(queryClient, id, saved);
+          if (!owner.aborted) toast('success', 'Position updated successfully.', { title: 'Hotspot moved' });
+        } catch (error) {
+          if (!owner.aborted) toast('error', errorText(error, 'Could not update hotspot position.'), {
+            title: 'Failed to move hotspot',
+          });
+        }
+      };
+      const next = (pending.get(hotspotId) ?? Promise.resolve()).then(save);
+      pending.set(hotspotId, next);
+      await next;
+      if (pending.get(hotspotId) === next) pending.delete(hotspotId);
     },
     [id, queryClient, toast]
   );
@@ -1335,6 +1347,7 @@ export function TourEditPage() {
         />
 
         <FloorPlanEditor
+          tourId={id ?? ''}
           open={showFloorPlans}
           onOpenChange={setShowFloorPlans}
           floorPlans={floorPlans ?? []}

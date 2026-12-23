@@ -236,6 +236,7 @@ describe('TourCreatePage manual upload', () => {
         [
           {
             original_key: 'private/living.png',
+            provenance: 'camera_360',
             title: 'living-room',
           },
         ],

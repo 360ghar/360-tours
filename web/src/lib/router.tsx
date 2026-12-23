@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense, Component } from 'react';
 import type { ReactNode } from 'react';
-import { createBrowserRouter, Navigate, redirect } from 'react-router-dom';
+import { createBrowserRouter, Navigate, redirect, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '@/constants';
 import { Button, PageLoader } from '@/components/ui';
 import { useAuthStore } from '@/stores/authStore';
@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { PublicLayout } from '@/components/layout/PublicLayout';
+import { landingModeFrom } from '@/components/landing/useLandingMode';
 
 // Auth guard component
 import { ProtectedRoute } from '@/components/features/ProtectedRoute';
@@ -26,6 +27,7 @@ import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
 import { AuthCallbackPage } from '@/pages/auth/AuthCallbackPage';
 
 // Lazy-loaded pages
+const ShowcasePage = lazy(() => import('@/pages/ShowcasePage'));
 const DashboardPage = lazy(() =>
   import('@/pages/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage }))
 );
@@ -103,16 +105,13 @@ function LazyPage({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Redirects authenticated users away from the public landing page to the
- * dashboard. Unauthenticated visitors fall through to the public landing.
- */
+/** Keep explicit homepage links public. Bare / remains the signed-in dashboard shortcut. */
 function RootRedirect({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const isLoading = useAuthStore(s => s.isLoading);
-  // The router now mounts before checkAuth settles (public routes must not wait
-  // on it), so `/` has to wait here instead — otherwise a returning user sees a
-  // flash of the marketing page before the dashboard redirect.
+  const [params] = useSearchParams();
+  if (landingModeFrom(params.get('view'))) return <>{children}</>;
+  // Only the default entry point needs a session decision before rendering.
   if (isLoading) return <PageLoader message="Loading..." />;
   if (isAuthenticated) return <Navigate to={ROUTES.DASHBOARD} replace />;
   return <>{children}</>;
@@ -256,6 +255,14 @@ export const router = createBrowserRouter([
   },
 
   // Public tour viewing (no auth required)
+  {
+    path: ROUTES.SHOWCASE,
+    element: (
+      <LazyPage>
+        <ShowcasePage />
+      </LazyPage>
+    ),
+  },
   {
     path: ROUTES.PUBLIC_TOUR,
     element: (

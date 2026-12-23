@@ -43,7 +43,7 @@ export default {
       });
       if (
         response.status !== 200 ||
-        response.headers.get('content-type')?.split(';')[0] !== 'text/html'
+        response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'text/html'
       ) {
         await response.body?.cancel();
         return unavailable();

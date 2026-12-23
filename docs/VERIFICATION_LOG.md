@@ -2268,3 +2268,34 @@ NOT-RUN on this Linux host or without separate authorization are iOS builds, dev
 - The revised building camera passed all six placement tests. My production browser replay loaded the worker's synthetic building GLB on the public and embed routes at desktop and 375-pixel widths. All four runs opened the stand-in exterior, returned to the highlighted unit, opened the door and returned to the panorama. The setup blocked external fonts and used local media. This does not test a real drone scan or native WebView.
 - After the locality update on main I checked all 356 OpenAPI paths against the merged backend specification. All four JSON copies and generated TypeScript files matched. The three compact and full listing requests kept their distinct tour projections. On the integrated backend 34 listing and cache cases passed. Two video cases reproduced stale bearings after a position change. The 44-case rerun passed, including checks for manual markers and plan doorways.
 - All eight production browser walkthrough cases passed in two minutes with one worker. A previous run during concurrent software rendering timed out on the third case. The new run used the same test limits. The full web suite also found a path parameter missing from the API route scan. After switching to a template URL the 94 route and building cases passed. Web type checks, lint, production build and 1,112 tests in 121 files passed with the synced contract. The local coverage run used two workers and 30-second test and hook limits.
+
+### 2026-12-23 — Illustrated tours and review follow-up
+
+- The web review run passed 68 focused tests, type checks, lint and the
+  production build with four guide pages prerendered. Chromium passed the
+  21 browser cases and setup against the local production build. The
+  login setup used an empty state. It did not log in to a real account.
+  A separate replay used anonymous listing responses with real public
+  drawings and local illustrations at 1440, 390 and 320 pixels. It opened
+  the model, overhead view, walkthrough, living room and all three story
+  chapters. Each view fit the viewport width.
+- A valid explicit view opens even for a signed-in visitor. The root URL
+  without a view still redirects that visitor to the dashboard. The tour
+  return link keeps a known view name through room changes.
+- The page now offers Model, Inside and Open House. Check each mode via
+  `?view=` and local preference. The two featured properties are Godrej
+  Air (114, 10 modeled spaces) and M3M Escala (96, 14). The illustrations
+  use existing listing drawings and estimated furnishings. Confirm the
+  original plan link and anonymous listing checks. Real iPhone recording,
+  pose and photograph comparison remains NOT-RUN.
+- The web review fixes cover private floor plan uploads, authenticated
+  media and offline behavior, a 32 MiB private clip preview limit,
+  marker-drag click suppression, provenance, analytics and preserving
+  request keys when retrying chargeable work.
+- Both Flutter analyzers passed. The capture plugin passed 12 tests.
+  The mobile docs harness and architecture check passed with 12 soft
+  file-length warnings. A standalone Kotlin/JUnit test passed for
+  exclusive output ownership and rollback after preview failure.
+  `flutter build apk --debug --no-pub` could not start because the
+  Android SDK is missing. The Linux host cannot build iOS or exercise
+  camera hardware. No production upload or paid processing was run.

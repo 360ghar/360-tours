@@ -80,7 +80,7 @@ const PRODUCTS: BestPageProduct[] = [
     kind: 'Hosted web app',
     howTours:
       'Upload 360 images, or capture with the 360 Tours mobile app. AI labels rooms and suggests hotspots.',
-    pricing: 'Free. The pricing section lists all features at no cost for 360 Ghar users.',
+    pricing: 'Public viewing is free. Some tour creation steps use credits.',
     sourceUrl: 'https://tours.360ghar.com/#pricing',
     checkedOn: CHECKED_ON,
   },
@@ -170,13 +170,13 @@ export const BEST_PAGES: BestPageContent[] = [
     description:
       'Compare virtual tour software for India: hosted tools and desktop software, how each makes tours, and published prices. Checked 8 November 2026.',
     answer:
-      'For a browser tool that builds a 360 tour from your photos, 360 Tours and CloudPano both list a free tier. For a one-time purchase, 3DVista Virtual Tour Pro lists a license at $499 USD, and it runs on your own computer.',
+      '360 Tours and CloudPano both let you build a virtual tour from photos in a browser. For a one-time purchase, 3DVista Virtual Tour Pro lists a license at $499 USD, and it runs on your own computer.',
     products: PRODUCTS,
     faqs: [
       {
         question: 'Is there free virtual tour software for India?',
         answer:
-          '360 Tours lists its features at no cost for 360 Ghar users. CloudPano lists a free tier, and Momento360 needs no credit card to sign up. Check each site for limits.',
+          'CloudPano lists a free tier, and Momento360 needs no credit card to sign up. Viewing a public tour on 360 Tours is free. Some creation steps use credits.',
       },
       {
         question: 'Which virtual tour software has a one-time price?',

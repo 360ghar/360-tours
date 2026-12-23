@@ -18,6 +18,7 @@ function Stage({ scene, user }: { scene: Scene; user: number }) {
   const client = useQueryClient();
   const scope = stageScope(scene.tour_id, scene.id);
   const [job, setJob] = useState(() => currentBuild(user, scope)?.job?.job_id);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [approved, allow] = useState(false);
   const [message, setMessage] = useState('');
   const owner = accountSignal();
@@ -48,6 +49,17 @@ function Stage({ scene, user }: { scene: Scene; user: number }) {
     for (const key of [QUERY_KEYS.TOUR, QUERY_KEYS.SCENES])
       void client.invalidateQueries({ queryKey: [key, scene.tour_id] });
   }
+  // A failed status lookup cannot prove a paid build has stopped. Keep
+  // its receipt and retry the same job instead of submitting a new one.
+  if (job && checkFailed)
+    return (
+      <div role="alert">
+        Could not check the room edit.
+        <Button type="button" variant="outline" onClick={() => setCheckFailed(false)}>
+          Retry status
+        </Button>
+      </div>
+    );
   if (job)
     return (
       <AIJobStatus
@@ -56,6 +68,7 @@ function Stage({ scene, user }: { scene: Scene; user: number }) {
         onCancel={() => finish(false)}
         onError={j => {
           if (j?.status === 'failed' || j?.status === 'cancelled') finish(false);
+          else setCheckFailed(true);
         }}
       />
     );

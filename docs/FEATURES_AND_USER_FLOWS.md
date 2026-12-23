@@ -32,7 +32,8 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 | Route | Page file | Purpose (one line) | Visibility |
 |---|---|---|---|
-| `/` | `src/pages/HomePage.tsx` | Marketing landing (hero/demo, AI showcase, features, pricing, CTA); redirects to `/dashboard` when authenticated | public |
+| `/` | `src/pages/HomePage.tsx` | Three landing views, illustrated tours, sample, creation options and pricing. Signed-in visitors go to `/dashboard`. | public |
+| `/showcase/:propertyId` | `src/pages/ShowcasePage.tsx` | Illustrated panoramas, a 3D walkthrough and the source drawing for a current matching listing | public |
 | `/login` | `src/pages/auth/LoginPage.tsx` | Sign in via phone/email (password or OTP) or Google | public |
 | `/register` | `src/pages/auth/RegisterPage.tsx` | Create account (identifier + name + OTP + set password) | public |
 | `/forgot-password` | `src/pages/auth/ForgotPasswordPage.tsx` | Reset password via OTP (phone/email) | public |
@@ -58,26 +59,56 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 ### 1. Landing & Marketing
 
-#### Feature: Marketing landing page
-- **Pages/Components:** `pages/HomePage.tsx`, `components/layout/PublicLayout.tsx`, `components/landing/*` (HeroSection, Demo360Viewer, SocialProofBar, AIShowcase, HowItWorks, FeaturesGrid, PricingSection, FinalCTA, AnimatedCounter), `components/common/MetaTags.tsx`
-- **User flow:**
-  1. Anonymous visitor opens `/`; `RootRedirect` in `lib/router.tsx` passes them through (authenticated users are redirected to `/dashboard` instead).
-  2. `HeroSection` renders with an auto-rotating 360 demo (`Demo360Viewer` loads a remote sample panorama into a bare Photo-Sphere-Viewer; auto-rotate pauses on interaction and after 2s idle, respects `prefers-reduced-motion`).
-  3. Visitor scrolls through SocialProofBar (logo marquee), AIShowcase (AI features bento), HowItWorks (3-step), FeaturesGrid, PricingSection (Free + Pro), FinalCTA.
-  4. In-page anchors (`#features`, `#pricing`, `#how-it-works`) scroll to sections; header "Sign in" → `/login`, "Get Started" → `/register`; theme toggle flips light/dark/system via `useUIStore`.
-  5. Visitor exits; nothing persists server-side (only the theme preference in `localStorage`).
-- **User story:** "As a potential customer, I want to understand what 360 Viewer does and start a trial, so that I can evaluate creating virtual tours."
-- **Expected behavior:**
-  - Landing loads fast (eager `HomePage`, no auth calls).
-  - `MetaTags` sets title/description/keywords for SEO.
-  - The demo viewer auto-rotates but stops when the user interacts; reduced-motion users see a static panorama.
-  - Authenticated users hitting `/` land on `/dashboard`, never the landing page.
-  - Mobile menu (hamburger) exposes the same links and closes on Escape.
-- **Acceptance criteria:**
-  - Given an anonymous user at `/`, when the page loads, then hero, social proof, AI showcase, how-it-works, features, pricing, and CTA sections render in order.
-  - Given an authenticated user at `/`, when the page loads, then the browser navigates to `/dashboard`.
-  - Given a click on "Get Started", then the user lands on `/register`.
-  - Given a click on the theme toggle, then light/dark/system mode applies and persists across reloads.
+#### Landing page and featured homes
+
+The visitor can compare the layout of a home with its original drawing
+and decide how to start a tour of their own.
+
+1. Open `/`. `RootRedirect` waits for the session check. A signed-in
+   visitor goes to `/dashboard`. An anonymous visitor sees the home page.
+2. Choose Model, Inside or Open House. A link with `?view=model`,
+   `?view=inside` or `?view=open-house` opens that view for any visitor,
+   including a signed-in user. The return link from a tour keeps that
+   choice when browser storage is disabled.
+   The browser remembers a valid choice locally. Without a choice or
+   storage access, the default is Model. Explicit links work without storage.
+3. Under **Explore a home**, open an available illustrated tour. When
+   neither featured listing can be confirmed, **Open living room demo**
+   loads a sample in a dialog on request.
+4. Review the creation steps and the five inputs. These are phone
+   capture, panoramas, a walkthrough video, a plan and a map or building.
+   The steps show the plan, model and phone view of the same apartment.
+   Each step links to its example. **Create a tour** opens registration or,
+   for a signed-in user, the editor for a new tour.
+5. Check the public layout on a phone and desktop. Verify the selected view,
+   keyboard navigation, registration link and fallback demo.
+
+`HomePage.tsx` composes `HeroSection`, `FeaturedTours`, `HowItWorks`,
+`FeaturesGrid` and `PricingSection`. Metadata and structured data
+describe the site and application.
+
+#### Illustrated property walkthroughs
+
+- `/showcase/114` uses the Godrej Air listing drawing in Sector 85,
+  Gurugram. It has 10 modeled spaces.
+- `/showcase/96` uses the M3M Escala drawing in Sector 67, Gurugram.
+  It has 14 modeled spaces.
+- Choose **Living room** or **Bedroom** for the illustrated panoramas.
+  In **Walk in 3D**, drag to look, use WASD, arrow keys or touch to
+  move, and open doors. Choose **Floor plan** to compare the original
+  listing drawing and open it at full size. The listing link returns
+  to 360Ghar.
+- The illustrated views identify the layout and furnishings as estimates.
+  The showcase is read-only. Furniture changes belong in the authenticated
+  plan editor. The listing owner’s managed tour remains separate.
+- `src/lib/showcase.ts` checks the anonymous listing without credentials,
+  redirects or stored HTTP responses. It requires an available listing
+  and matching ID, city, locality, title, bedrooms, area, plan and cover.
+  A managed tour ID, panorama cover or external tour URL takes precedence
+  over the illustration. The detail page rechecks on focus and every
+  minute while active.
+  An unknown ID, changed source, failed check or withdrawn listing hides
+  the tour. Verify both direct links and the landing gallery.
 
 #### Feature: 404 page
 - **Pages/Components:** `pages/NotFoundPage.tsx`

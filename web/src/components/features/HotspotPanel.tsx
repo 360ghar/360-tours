@@ -55,6 +55,7 @@ export function HotspotPanel({ sceneId, hotspots, scenes, className, onClose }: 
         try {
           const saved = await toursApi.updateHotspot(item.id, { position: item.position });
           await replaceHotspot(queryClient, tourId, saved);
+          invalidateTourPublication(queryClient, tourId);
         } catch (error) {
           toast('error', errorText(error, 'Please try again.'), {
             title: 'Could not confirm hotspot',

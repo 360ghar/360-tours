@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { parseApiError } from '@/api/errors';
+import type { SceneFromUpload } from '@/types';
 import type { components } from '@/lib/api/schema.gen';
 import { API_LIMITS } from '@/lib/api/limits.gen';
 import { accountSignal } from '@/lib/accountStorage';
@@ -33,6 +34,7 @@ export interface PanoRow extends PickedFile {
   jobId: string | null;
 }
 interface Options {
+  provenance: SceneFromUpload['provenance'];
   userId: number | undefined;
   transport?: PutTransport;
   concurrency?: number;
@@ -40,7 +42,7 @@ interface Options {
   onAttached?: () => void;
   attach: (
     tourId: string,
-    items: Schema['SceneFromUpload'][],
+    items: SceneFromUpload[],
     signal?: AbortSignal
   ) => Promise<Schema['SceneBatchDeriveResponse']>;
 }
@@ -174,7 +176,7 @@ function makeQueue(userId: number | undefined, notify: () => void) {
             resume.save({ ...saved, stage: 'attaching' });
             update(id, { status: 'creating' });
             const title = sceneTitleFromPath(relativePath, API_LIMITS.scene.titleMax);
-            return { original_key: saved.key, ...(!opts.generateTitles && title ? { title } : {}) };
+            return { original_key: saved.key, provenance: opts.provenance, ...(!opts.generateTitles && title ? { title } : {}) };
           });
           const response = await opts.attach(tourId, items, owner);
           if (owner.aborted) return;

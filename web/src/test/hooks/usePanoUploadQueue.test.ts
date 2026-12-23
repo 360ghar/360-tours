@@ -27,7 +27,7 @@ const attach = vi.fn(async (_tour: string, items: { original_key: string }[]) =>
     .reverse(),
 }));
 function setup() {
-  return renderHook(({ userId }) => usePanoUploadQueue('tour', { userId, transport, attach }), {
+  return renderHook(({ userId }) => usePanoUploadQueue('tour', { userId, transport, attach, provenance: 'ai_generated' }), {
     initialProps: { userId: 1 },
   }).result;
 }
@@ -68,6 +68,7 @@ it('retains each key before sending and replays a lost reply without repeating P
   expect(receipt()?.stage).toBe('attaching');
   await act(async () => result.current.retryFailed());
   expect(attach.mock.calls[1]).toEqual(attach.mock.calls[0]);
+  expect(attach.mock.calls[0][1][0]).toMatchObject({ provenance: 'ai_generated' });
   expect(transport).toHaveBeenCalledTimes(2);
   expect(result.current.rows.map(r => r.sceneId)).toEqual(
     attach.mock.calls[0][1].map(i => i.original_key)
@@ -141,7 +142,7 @@ it('fails closed when browser quota would leave an abortable receipt on disk', a
 });
 
 it('reuses the same original after closing the dialog before attachment returns', async () => {
-  const dialog = renderHook(() => usePanoUploadQueue('tour', { userId: 1, transport, attach }));
+  const dialog = renderHook(() => usePanoUploadQueue('tour', { userId: 1, transport, attach, provenance: 'ai_generated' }));
   const reply = attach.getMockImplementation()!;
   attach.mockImplementationOnce(async (tour, items) => {
     dialog.unmount();
@@ -157,6 +158,7 @@ it('reuses the same original after closing the dialog before attachment returns'
     await reopened.current.start();
   });
   expect(attach.mock.calls[1]).toEqual(attach.mock.calls[0]);
+  expect(attach.mock.calls[0][1][0]).toMatchObject({ provenance: 'ai_generated' });
   expect(transport).toHaveBeenCalledTimes(1);
   expect(reopened.current.rows[0].sceneId).toBe('private/1');
   expect(accountResumeStore(1).load(fileFingerprint('tour', a.file, a.relativePath))).toBeNull();

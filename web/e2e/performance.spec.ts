@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Performance', () => {
+  test.beforeEach(async ({ page }) => {
+    // Isolate page startup from the optional public listing service.
+    await page.route('**/properties/*', route => route.fulfill({ json: { status: 'withdrawn' } }));
+  });
+
   test('should load landing page within acceptable time', async ({ page }) => {
     const startTime = Date.now();
     await page.goto('/');
@@ -82,8 +87,7 @@ test.describe('Performance', () => {
   test('should not load dashboard chunks on the landing page', async ({ page }) => {
     // The landing page must only load the marketing chunk graph: authed-app
     // routes (dashboard, tours, editor, media) are lazy-loaded and must never
-    // be requested while viewing `/`. (Replaces the old lazy-image test,
-    // which was vacuous — the landing page renders no `<img>` elements.)
+    // be requested while viewing `/`.
     const requestedChunks: string[] = [];
     page.on('request', req => {
       const url = req.url();

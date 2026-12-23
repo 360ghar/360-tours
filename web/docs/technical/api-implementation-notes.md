@@ -68,7 +68,7 @@ The machine-readable contract is `openapi/openapi.json` (a copy of the backend `
 
 ### AI jobs
 
-- Use `POST /ai/tours/{id}/assemble` for an existing draft with processed scenes. Use `GET /ai/jobs` to check pending and processing jobs. See [AI assembly](../ai-features/automatic-tour-creation.md).
+- Use `POST /ai/tours/{id}/assemble` for an existing draft with ready scenes (nonempty `image_url`). Check both `GET /ai/jobs?tour_id={id}&status=pending` and `GET /ai/jobs?tour_id={id}&status=processing`. Follow each cursor to the end and deduplicate job IDs. See [AI assembly](../ai-features/automatic-tour-creation.md).
 
 - A job has `job_type` (null when the stored value is outside the enum), `status`, `progress`, `tour_id`, `scene_id`, `error_message`, `started_at`, `completed_at`, `created_at`, `updated_at` and `actual_duration` (seconds, null until complete).
 - `GET /ai/jobs/{id}` and `POST /ai/jobs/{id}/cancel` answer `{job, result}`. `result` is the model of the job type; a `generate_tour` result is `{tour_id, tour, scenes, generated, created_hotspots}`. Cancel answers 409 `JOB_NOT_CANCELLABLE` when the job already ended.

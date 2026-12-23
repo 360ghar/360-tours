@@ -1,21 +1,30 @@
-# 360 Tours v2 — Phase 1 handoff
+# 360 Tours v2 — Release handoff
 
-**Check the latest CI results and release gates.** Phase 1 remains in draft.
-The 2026-12-23 implementation includes web T4–T9, the mobile privacy
-and recovery fixes, and the changes from customer operations in main.
-Keep all six PRs in draft pending verification, review and owner approval.
-The production migration preview could not connect. No migrations ran.
+**2026-12-23 checkpoint before merge.** This work spans Phases 1 through
+5. Review fixes and final CI checks are in progress. The owner requested
+squash merges after review fixes and deletion of the merged topic
+branches. Recheck live PR status and required approvals. A passing local
+test does not establish production delivery.
+
+The approved read-only production preview matched all 82 ledger entries
+to the 84 local migrations. Two files were pending in order.
+
+1. `20261217000200_tour_request_keys.sql`
+2. `20261218000000_tour_publication.sql`
+
+The preview applied no migrations. See the [backend handoff](https://github.com/360ghar/360ghar-backend/pull/68)
+for the rollout and revocation checks.
 
 ## Open the right branches
 
 Use the 360ghar Cloud environment. Each repository has one branch,
-`tours-v2`, targeting `main`. Use these PRs for the rest of Phase 1.
+`tours-v2`, targeting `main`. Check each PR for the current branch and deployment status.
 Each link in the last column opens the repository's own record.
 
-| Checkout | Draft | Progress and next step |
+| Checkout | PR | Progress and next step |
 | --- | --- | --- |
 | `360-tours` | [#108](https://github.com/360ghar/360-tours/pull/108) | [Verify web changes](#web-client) and [check mobile builds](#mobile-capture) |
-| `360ghar-backend` | [#68](https://github.com/360ghar/360ghar-backend/pull/68) | [Implementation reviewed. Production preview pending.](https://github.com/360ghar/360ghar-backend/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
+| `360ghar-backend` | [#68](https://github.com/360ghar/360ghar-backend/pull/68) | [Two migrations pending. Verify storage and publication gates.](https://github.com/360ghar/360ghar-backend/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 | `360-vr` | [#1](https://github.com/360ghar/360ghar-vr/pull/1) | [Viewer fixes complete. Recheck with finished client output and Quest.](https://github.com/360ghar/360ghar-vr/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 | `360ghar-web-ui` | [#57](https://github.com/360ghar/360ghar-web-ui/pull/57) | [Property links and map IDs fixed. Recheck live routing with owner.](https://github.com/360ghar/360ghar-web-ui/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 | `360-ghar-app` | [#42](https://github.com/360ghar/360-ghar-app/pull/42) | [Property and cache tests complete. Installed links need devices.](https://github.com/360ghar/360-ghar-app/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
@@ -43,6 +52,16 @@ Read the [web plan](../web/docs/plans/2026-12-17-tours-v2-p1-web.md).
 Use loopback hosts for Playwright. The web plan lists the original tasks
 and their validation. Check these cases before release.
 
+- At `/`, verify Model, Inside and Open House, including a fresh private
+  tab and a repeat visit. Check the two illustrated home links against
+  the anonymous listing data. A retired or changed property must drop
+  out. Check the sample room fallback separately.
+- Test `/showcase/114` and `/showcase/96` on desktop and touch. Enter
+  a room, open a door and switch back to the original drawing. The
+  illustrated geometry and estimated furnishings must stay labelled.
+- Check owner-only floor plan previews after private upload, marker
+  drag without a second click, and retries with the same request key
+  after a lost AI generation or plan analysis reply.
 - T1–T3 added the five choices, file and GPano checks and resumable uploads.
 - T4 and T5 added estimate labels, hotspot confirmation, owner drag, the
   processing states and API clients. A text edit must keep the estimate.
@@ -65,6 +84,13 @@ Keep the [mobile plan](../mobile/docs/exec-plans/active/ws1-m1-5-android-and-clo
 active until build and device checks finish. Findings 2, 4 and 6 covered
 unpublish, deletion and retry timing. Commit `281e801` addresses the rest.
 
+- Review follow-up. Verify a complete set of unique planned targets,
+  the camera dimensions on resume and a matching processed original key
+  before release. For a failed gallery stop, retry cancellation only.
+  Preserve other accounts’ files and malformed delete receipts. Confirm
+  Hindi status text and unavailable sharing feedback. An existing
+  standalone scan may supply a saved plan size for an older log. A
+  room with no record of its target count requires recapture.
 - Finding 1. A standard panorama and each room use private intake and
   verified processing. Uncalibrated frames stay on the device. Calibrated
   guided captures use the private cloud stitch pipeline. Stop a legacy
@@ -104,9 +130,9 @@ Camera and sensor tests require hardware.
   Follow the licence exclusions in research Appendix E. Change embed
   generators and [the golden file](embed-parity-golden.html) together.
 
-## Phase 1 exit checklist
+## Release checklist
 
-- [x] Regenerated OpenAPI after the plan confirmation change. Ran Run
+- [x] Regenerated OpenAPI after the plan confirmation change. Ran
       `api:sync` and `api:types` in web, VR, admin and the website.
       Compared each `openapi/openapi.json` with the backend using `cmp`.
       Checked mobile contracts, enums and fixtures.
@@ -118,26 +144,28 @@ Camera and sensor tests require hardware.
       only observed results under “orchestrator reruns” in
       [the verification log](VERIFICATION_LOG.md). Update [features and flows](FEATURES_AND_USER_FLOWS.md)
       once at phase end. Earlier results above are checkpoints.
-- [ ] Obtain the owner's read-only production migration preview and show
-      the actual list before backend merge. The owner approved the read-only Cloud
-      binding. The pooler closed the connection. Retry only with read-only
-      access. The PR diff does not identify the production backlog. See [backend release steps](https://github.com/360ghar/360ghar-backend/blob/tours-v2/docs/TOURS_V2_HANDOFF.md).
-      Never use a hosted test database. No production writes, provider calls,
-      signing or store uploads are part of this checkpoint.
-- [ ] Ask before each merge. Merge the backend first after CI and review.
-      Check web and worker startup, healthy API, readiness and property
-      listing before clients. Obtain code owner approval on admin, website
-      and main app. An admin override needs separate authorization.
+- [x] Read the approved production ledger without writes. Compare a fresh
+      preview with the pending filenames above before deploying. Use
+      disposable local databases only for automated tests.
+- [ ] Verify the latest backend checks and review before squash merge.
+      Check API readiness, property availability, web and worker startup,
+      private storage and publication gates before the clients. Observe
+      each repository’s required approvals and checks. Delete a topic
+      branch only after confirming its squash merge landed on `main`.
+
 - [ ] Record NOT-RUN items with reasons and owners. Device checks include
       iPhone pose direction, 20 immediate restarts per mode, oldest-device
       memory, camera lock recovery, M5, Android sensors and Quest 3. The real
       seed data, production providers and store checks require owner access.
 
-## Later phases
+## Phase 2–5 acceptance
 
-Phases 2–5 remain open. Use the approved order of work. Start each phase
-with the backend contract, reviewed plans and a fresh baseline after merge.
-Phase 2 covers viewing, access, sharing, leads and moderation. Phase 3 covers
-floor plans and building shells. Phase 4 covers video and 3D worlds.
-Phase 5 includes ARCore, Atlas, native visionOS and remaining backlog.
-The final acceptance run needs one real Gurugram property per creation mode.
+The branch contains publication and moderation, reviewed floor plans,
+building views, video and 3D workflows. Verify those paths independently
+of the two editorial showcases. They use hand-traced listing plans and
+artist’s impressions, with estimated layouts and furnishings. They do
+not establish capture fidelity or publication through the managed API.
+Use approved media to compare an iPhone recording against its real
+rooms, measurements and camera poses. Device, provider and field checks
+remain open, including the real-property comparison for each creation
+mode. See the [dated verification record](VERIFICATION_LOG.md).

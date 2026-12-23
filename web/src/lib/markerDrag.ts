@@ -28,6 +28,14 @@ export function listenForMarkerDrag(
       if (event.cancelable) event.preventDefault();
     }
   }
+  function blockPluginClick(event: MouseEvent) {
+    // Pointer taps are dispatched on pointerup. Do not also deliver their
+    // synthetic click to the marker plugin. Leave keyboard actions alone.
+    if (event.detail && event.target instanceof Element && event.target.closest('[data-marker-id]')) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  }
   function move(event: PointerEvent) {
     if (!active || active.start.pointerId !== event.pointerId) return;
     const dx = event.clientX - active.start.clientX;
@@ -53,6 +61,7 @@ export function listenForMarkerDrag(
     const point = viewer.dataHelper.viewerCoordsToSphericalCoords({ x, y });
     if (point) onMove(id, viewerPositionToDegrees(point));
   }
+  container.addEventListener('click', blockPluginClick, true);
   container.addEventListener('pointerdown', down, true);
   container.addEventListener('touchstart', blockPan, { capture: true, passive: false });
   container.addEventListener('mousedown', blockPan, true);
@@ -61,6 +70,7 @@ export function listenForMarkerDrag(
   container.addEventListener('pointercancel', finish, true);
   container.addEventListener('lostpointercapture', finish, true);
   return () => {
+    container.removeEventListener('click', blockPluginClick, true);
     container.removeEventListener('pointerdown', down, true);
     container.removeEventListener('touchstart', blockPan, true);
     container.removeEventListener('mousedown', blockPan, true);

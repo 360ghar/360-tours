@@ -40,7 +40,7 @@ A page view is counted by `GET /api/v1/public/tours/{tour_id}` (once per client 
 
 ## Post‑MVP scope
 
-- Heatmaps and gaze-based metrics.
+- Gaze tracking beyond recorded scene view directions.
 - Session recordings.
 - Real-time dashboards and alerting.
 

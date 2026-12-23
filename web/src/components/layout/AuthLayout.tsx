@@ -14,11 +14,13 @@ export function AuthLayout() {
         <div className="mx-auto w-full max-w-sm lg:w-96">
           {/* Logo */}
           <div className="mb-8">
-            <Link to="/" className="flex items-center gap-3" aria-label="360 Viewer home">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg gradient-primary">
+            <Link to="/" className="flex items-center gap-3" aria-label="360 Tours home">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--landing-accent)]">
                 <img src="/logo-mark-white.png" alt="" className="h-6 w-6" draggable={false} />
               </div>
-              <span className="text-xl font-bold text-[var(--color-text-primary)]">360 Viewer</span>
+              <span className="font-display text-xl font-semibold [word-spacing:0.04em] text-[var(--color-text-primary)]">
+                360 Tours
+              </span>
             </Link>
           </div>
 
@@ -54,31 +56,21 @@ export function AuthLayout() {
         </div>
       </div>
 
-      {/* Right Side - Hero Image */}
-      <div className="relative hidden w-0 flex-1 lg:block">
-        <div className="absolute inset-0 gradient-primary opacity-90" />
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-12 text-white">
-          <h2 className="mb-4 text-4xl font-bold">Create Stunning Virtual Tours</h2>
-          <p className="max-w-md text-center text-lg text-white/90">
-            Transform your 360° images into immersive virtual experiences. Easy to create, beautiful
-            to view, powerful to share.
+      <aside className="relative hidden w-0 flex-1 overflow-hidden bg-[#241e16] lg:flex lg:items-end">
+        <img
+          src="/demo/living-room-panorama.webp"
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+        />
+        <div className="relative w-full bg-gradient-to-t from-black/90 via-black/65 to-transparent px-12 pt-32 pb-16 text-white">
+          <h2 className="font-display text-4xl font-semibold [word-spacing:0.04em]">
+            Bring buyers inside.
+          </h2>
+          <p className="mt-3 max-w-md text-lg leading-relaxed">
+            Build a private draft, review the rooms and share your tour when it’s ready.
           </p>
-          <div className="mt-12 grid grid-cols-3 gap-8 text-center">
-            <div>
-              <div className="text-4xl font-bold">10K+</div>
-              <div className="text-sm text-white/80">Tours Created</div>
-            </div>
-            <div>
-              <div className="text-4xl font-bold">50K+</div>
-              <div className="text-sm text-white/80">Active Users</div>
-            </div>
-            <div>
-              <div className="text-4xl font-bold">1M+</div>
-              <div className="text-sm text-white/80">Tour Views</div>
-            </div>
-          </div>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

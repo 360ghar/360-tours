@@ -52,6 +52,7 @@ export function lightBuilding(
       return;
     }
     child.castShadow = true;
+    child.receiveShadow = true;
     for (const m of [child.material].flat()) {
       m.polygonOffset = true;
       m.polygonOffsetFactor = 1;

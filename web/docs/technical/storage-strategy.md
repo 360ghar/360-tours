@@ -45,7 +45,7 @@ Request a private `pano_original` ticket at `POST /tours/{id}/uploads`. PUT byte
 
 The account receipt records the key, file identity, completed parts and digests. Renew part URLs through `uploads/refresh`. Complete with `uploads/complete`, mark the receipt as attaching, then send `scenes/from-uploads`. Keep the receipt after an ambiguous response. Never abort a key after possible attachment. Clear the receipt only after the server acknowledges the matching scene.
 
-A storage configuration error blocks panorama transfer. Other assets such as floor plan images can still use `POST /upload`.
+A storage configuration error blocks the transfer. Never fall back to a public upload. For floor plan images, request a private `floor_plan` ticket for the same tour and complete the transfer. Send `image_url` as `r2://` plus the confirmed object key on create or update. Preview the selected file locally until save. After save, fetch the returned protected owner URL with authentication. The legacy `POST /upload` path is for intentionally public media only.
 
 ## Processing pipeline
 

@@ -12,7 +12,7 @@ describe('Optional verified tour hostname', () => {
   it('forwards only a fixed request to the authorization endpoint', async () => {
     upstream.mockResolvedValueOnce(
       new Response('<iframe></iframe>', {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': 'bad=1' },
+        headers: { 'Content-Type': 'Text/HTML  ; charset=utf-8', 'Set-Cookie': 'bad=1' },
       })
     );
     const request = new Request(owner + path + '?token=ignore', {

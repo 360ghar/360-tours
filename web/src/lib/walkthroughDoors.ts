@@ -30,6 +30,29 @@ function intersects(w: Wall, other: Wall) {
   }
   return lo * hi <= 1e-6 && side(other, w.a) * side(other, w.b) < -1e-6;
 }
+// Membership can only change where the segment crosses a boundary. Split
+// at every edge intersection, including vertices and collinear overlaps.
+function staysInside(w: Wall, polygon: Pair[]): boolean {
+  if (!inside(point(w.a), polygon) || !inside(point(w.b), polygon)) return false;
+  const cuts = [0, 1];
+  const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1];
+  for (let i = 0; i < polygon.length; i++) {
+    const p = polygon[i], q = polygon[(i + 1) % polygon.length];
+    const ex = q[0] - p[0], ez = q[1] - p[1];
+    const px = p[0] - w.a[0], pz = p[1] - w.a[1];
+    const cross = dx * ez - dz * ex;
+    if (Math.abs(cross) < 1e-10) {
+      if (Math.abs(px * dz - pz * dx) < 1e-10) cuts.push(projection(w, p), projection(w, q));
+      continue;
+    }
+    const t = (px * ez - pz * ex) / cross;
+    const u = (px * dz - pz * dx) / cross;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
+  }
+  cuts.sort((a, b) => a - b);
+  return cuts.every((t, i) => !i || inside(point(at(w, (cuts[i - 1] + t) / 2)), polygon));
+}
+
 export function addDoor(plan: Plan, wall: Wall, center: number, partition = false): Plan {
   const len = length(wall);
   if (
@@ -45,11 +68,7 @@ export function addDoor(plan: Plan, wall: Wall, center: number, partition = fals
     throw Error('This floor has reached its wall or opening limit.');
   if (partition) {
     if (
-      !plan.rooms?.some(r =>
-        Array.from({ length: 101 }, (_, i) => point(at(wall, i / 100))).every(p =>
-          inside(p, r.polygon)
-        )
-      ) ||
+      !plan.rooms?.some(r => staysInside(wall, r.polygon)) ||
       walls.some(w => intersects(wall, w))
     )
       throw Error('Keep the partition inside one room and clear of other walls.');

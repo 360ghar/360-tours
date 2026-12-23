@@ -200,7 +200,9 @@ export type TourGenerationResult = Schemas['TourGenerationResult'];
 export type TourGenerationSceneSummary = Schemas['TourGenerationSceneSummary'];
 
 // Owner tools for panorama processing, assembly and geometry review.
-export type SceneFromUpload = Schemas['SceneFromUpload'];
+export type SceneFromUpload = Schemas['SceneFromUpload'] & {
+  provenance: NonNullable<Schemas['SceneFromUpload']['provenance']>;
+};
 export type ScenePreprocessOptions = Schemas['ScenePreprocessOptions'];
 export type SceneBatchDeriveResponse = Schemas['SceneBatchDeriveResponse'];
 export type SceneBatchItem = Schemas['SceneBatchItem'];

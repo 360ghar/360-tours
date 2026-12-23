@@ -1,5 +1,5 @@
 import { MediaImage } from '@/components/features/viewer/MediaImage';
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   Plus,
   Trash2,
@@ -29,7 +29,8 @@ import {
   Badge,
 } from '@/components/ui';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui';
-import { uploadApi } from '@/api';
+import { uploadTourFile } from '@/lib/r2Upload';
+import { accountSignal } from '@/lib/accountStorage';
 import { cn } from '@/utils';
 import { confirm } from '@/stores';
 import {
@@ -42,7 +43,20 @@ import { API_LIMITS } from '@/lib/api/limits.gen';
 import type { FloorPlan, FloorPlanMarkerInput, Scene } from '@/types';
 import { depsChanged } from '@/utils/depsChanged';
 
+// A new upload has no owner preview URL until the floor is saved. Only
+// display the selected file locally and send the confirmed private key.
+function LocalPlanImage({ file, name }: { file: File; name: string }) {
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (image.current) image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={image} alt={name} className="w-full h-full object-contain" />;
+}
+
 interface FloorPlanEditorProps {
+  tourId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The tour's floor plans from the `floor_plans` table. */
@@ -59,6 +73,7 @@ interface FloorPlanEditorProps {
 }
 
 export function FloorPlanEditor({
+  tourId,
   open,
   onOpenChange,
   floorPlans,
@@ -81,12 +96,18 @@ export function FloorPlanEditor({
   const imageRef = useRef<HTMLDivElement>(null);
 
   const selectedFloorPlan = localFloorPlans[selectedFloorIndex];
+  const [previews, setPreviews] = useState<Record<string, File>>({});
+  const transfer = useRef<AbortController | null>(null);
+  useEffect(() => () => transfer.current?.abort(), [tourId, floorPlans, open]);
 
   // Reload the drafts each time the editor opens or the saved plans change.
-  const resetDeps = [floorPlans, open];
+  const resetDeps = [tourId, floorPlans, open];
   const [prevResetDeps, setPrevResetDeps] = useState<unknown[] | null>(null);
   if (depsChanged(prevResetDeps, resetDeps)) {
     setPrevResetDeps(resetDeps);
+    setPreviews({});
+    setIsUploading(false);
+    setUploadError(null);
     if (open) {
       setLocalFloorPlans(floorPlans.map(toDraft));
       setSelectedFloorIndex(index => Math.min(index, Math.max(0, floorPlans.length - 1)));
@@ -176,28 +197,43 @@ export function FloorPlanEditor({
   // Handle image upload
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !selectedFloorPlan) return;
+    if (!file || !selectedFloorPlan || isUploading) return;
+    const input = e.target;
+    const planId = selectedFloorPlan.id;
+    const controller = new AbortController();
+    transfer.current = controller;
+    const signal = AbortSignal.any([controller.signal, accountSignal()]);
 
     setIsUploading(true);
     setUploadProgress(0);
     setUploadError(null);
 
     try {
-      const uploadResult = await uploadApi.uploadFile(file, {
-        folderType: 'generic',
-        visibility: 'public',
-        onProgress: progress => setUploadProgress(progress),
+      if (!tourId || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+        !file.size || file.size > 16 * 1024 ** 2) {
+        throw Error('Choose a JPEG, PNG or WebP floor plan up to 16 MiB.');
+      }
+      const upload = await uploadTourFile(tourId, file, {
+        kind: 'floor_plan',
+        contentType: file.type,
+        signal,
+        onProgress: progress => setUploadProgress(Math.round(progress * 100)),
       });
-
-      updateFloorPlan(selectedFloorIndex, { image_url: uploadResult.public_url });
+      signal.throwIfAborted();
+      const source = 'r2://' + upload.key;
+      setPreviews(previous => ({ ...previous, [source]: file }));
+      setLocalFloorPlans(previous => previous.map(plan =>
+        plan.id === planId ? { ...plan, image_url: source } : plan
+      ));
     } catch (error) {
-      console.error('Failed to upload floor plan image:', error);
-      setUploadError(error instanceof Error ? error.message : 'Failed to upload floor plan image');
+      if (!signal.aborted) setUploadError(error instanceof Error ? error.message : 'Failed to upload floor plan image');
     } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
-      // Reset the input so the same file can be selected again
-      e.target.value = '';
+      if (transfer.current === controller) {
+        transfer.current = null;
+        setIsUploading(false);
+        setUploadProgress(0);
+        input.value = '';
+      }
     }
   };
 
@@ -444,11 +480,17 @@ export function FloorPlanEditor({
                 >
                   {selectedFloorPlan.image_url ? (
                     <>
-                      <MediaImage
-                        src={selectedFloorPlan.image_url}
-                        alt={selectedFloorPlan.name}
-                        className="w-full h-full object-contain"
-                      />
+                      {selectedFloorPlan.image_url.startsWith('r2://') ? (
+                        previews[selectedFloorPlan.image_url] && (
+                          <LocalPlanImage file={previews[selectedFloorPlan.image_url]} name={selectedFloorPlan.name} />
+                        )
+                      ) : (
+                        <MediaImage
+                          src={selectedFloorPlan.image_url}
+                          alt={selectedFloorPlan.name}
+                          className="w-full h-full object-contain"
+                        />
+                      )}
 
                       {/* Markers */}
                       <TooltipProvider>
@@ -539,7 +581,7 @@ export function FloorPlanEditor({
                       )}
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         onChange={handleImageUpload}
                         className="hidden"
                         disabled={isUploading}
@@ -562,7 +604,7 @@ export function FloorPlanEditor({
                           {isUploading ? `Uploading... ${uploadProgress}%` : 'Change Image'}
                           <input
                             type="file"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp"
                             onChange={handleImageUpload}
                             className="hidden"
                             disabled={isUploading}

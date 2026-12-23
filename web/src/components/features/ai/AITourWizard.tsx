@@ -1,3 +1,5 @@
+import { PanoramaSource } from '@/components/features/PanoramaSource';
+import type { SceneFromUpload } from '@/types';
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, FolderOpen, Images } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -104,7 +106,9 @@ function Wizard({
   const attempt = useRef<string | null>(null);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
+  const [provenance, setProvenance] = useState<SceneFromUpload['provenance']>('camera_360');
   const queue = usePanoUploadQueue(tourId, {
+    provenance,
     userId: owner,
     generateTitles: options.generate_titles,
     attach: toursApi.createScenesFromUploads,
@@ -244,6 +248,7 @@ function Wizard({
   }
 
   async function submit(item: PendingAssembly) {
+    if (!item.key || !item.options) throw Error("Check the assembly request before retrying.");
     saveAssembly(owner, item);
     owned.current = item;
     setMessage('Starting assembly…');
@@ -536,16 +541,22 @@ function Wizard({
             </>
           )}
           {step === 'Upload' && queue.rows.length > 0 && (
+            <>
+              <PanoramaSource value={provenance} disabled={queue.isBusy || reading} onChange={source => {
+                setProvenance(source);
+                setConsent(false);
+              }} />
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={consent}
                 onChange={e => setConsent(e.target.checked)}
               />
-              I have permission to upload these photos and consent to processing faces and licence
+              The source above matches these photos. I have permission to upload them and consent to processing faces and licence
               plates for blurring. EXIF location may become public. I can delete the tour and its
               files from My Tours.
             </label>
+            </>
           )}
           {step === 'Details' && (
             <>

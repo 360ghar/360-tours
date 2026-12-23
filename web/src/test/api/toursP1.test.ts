@@ -34,7 +34,7 @@ it('sends declared methods, keys and query parameters and unwraps location', asy
     })
   );
   await toursApi.createTour({ title: 'Kitchen' }, 'draft-key');
-  const items = [{ original_key: 'private/kitchen' }];
+  const items = [{ original_key: 'private/kitchen', provenance: 'camera_360' as const }];
   await toursApi.createScenesFromUploads('t', items);
   await toursApi.preprocessScene('s');
   expect(await toursApi.getTourLocation('t')).toEqual({ latitude: 28 });

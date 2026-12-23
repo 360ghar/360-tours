@@ -13,6 +13,7 @@ export const propertiesApi = {
       owner.throwIfAborted();
       const response = await apiClient.get<CursorPaginatedResponse<Property>>('/properties/me', {
         params: { cursor: cursor ?? undefined, limit: MAX_PAGE_LIMIT },
+        signal: owner,
       });
       owner.throwIfAborted();
       return extractData(response);

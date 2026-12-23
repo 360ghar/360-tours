@@ -9,6 +9,7 @@ it('delivers one tap, discards lost capture and abandons a drag on scene change'
   marker.setPointerCapture = vi.fn();
   const move = vi.fn(),
     tap = vi.fn();
+  marker.addEventListener('click', tap);
   const cleanup = listenForMarkerDrag(container, {} as Viewer, move, tap);
   const send = (name: string, clientX = 0) =>
     marker.dispatchEvent(
@@ -22,6 +23,7 @@ it('delivers one tap, discards lost capture and abandons a drag on scene change'
     );
   send('pointerdown');
   send('pointerup');
+  marker.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   send('lostpointercapture');
   expect(tap).toHaveBeenCalledTimes(1);
   send('pointerdown');

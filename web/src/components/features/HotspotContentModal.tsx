@@ -1,4 +1,4 @@
-import { useMediaSource } from '@/hooks/useMediaSource';
+import { useMediaRequest, useMediaSource } from '@/hooks/useMediaSource';
 import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { ExternalLink, Volume2, VolumeX, Play, Pause } from 'lucide-react';
@@ -176,7 +176,8 @@ function AudioContent({
 
   const content = parseAudioHotspotContent(hotspot.content);
 
-  const audioUrl = useMediaSource(content?.audio_url);
+  const audio = useMediaRequest(content?.audio_url, true);
+  const audioUrl = audio.url;
 
   useEffect(() => {
     if (audioUrl && audioRef.current && content?.autoplay) {
@@ -224,6 +225,8 @@ function AudioContent({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  if (audio.loading) return <p role="status">Loading audio…</p>;
+  if (audio.error) return <p role="alert">{audio.error} <Button variant="outline" onClick={audio.retry}>Retry audio</Button></p>;
   if (!audioUrl) {
     return <p className="text-[var(--color-text-muted)] italic">No audio file configured.</p>;
   }
@@ -322,8 +325,10 @@ function VideoContent({ hotspot }: { hotspot: Hotspot }) {
     }
   }
 
-  const playable = useMediaSource(isEmbed ? undefined : videoUrl);
+  const video = useMediaRequest(isEmbed ? undefined : videoUrl, true);
   const poster = useMediaSource(content?.poster_url);
+  if (video.loading) return <p role="status">Loading video…</p>;
+  if (video.error) return <p role="alert">{video.error} <Button variant="outline" onClick={video.retry}>Retry video</Button></p>;
   if (!videoUrl) {
     return <p className="text-[var(--color-text-muted)] italic">No video configured.</p>;
   }
@@ -345,7 +350,7 @@ function VideoContent({ hotspot }: { hotspot: Hotspot }) {
           />
         ) : (
           <VideoPlayer
-            src={playable}
+            src={video.url}
             poster={poster}
             autoPlay={content?.autoplay ?? undefined}
           />

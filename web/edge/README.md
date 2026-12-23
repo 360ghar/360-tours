@@ -9,7 +9,7 @@ This optional Worker handles only HTTPS GET requests to `/view/{tour-id}`. The m
 3. The owner checks verification again. Confirm that the hostname and its certificate are active and that the tour is public and belongs to the verified account.
 4. After release approval, connect only the dedicated custom hostname route to this Worker. Leave the main site, API and canonical viewer routes unchanged. Disable shared caching and request header logging on the route. An operator must test the actual certificate and routing before sharing a URL.
 
-The Worker builds the protected origin request itself. It sends no browser credentials, query strings or owner-controlled destinations. Authorization failures return an empty 404. The API returns a fixed HTML page with a frame for the canonical tour. If its inline style changes, update the corresponding CSP hash here. Remove the custom hostname route to disconnect it.
+The Worker builds the protected origin request itself. It sends no browser credentials, query strings or owner-controlled destinations. Authorization failures return an empty 404. The API returns a fixed HTML page with a frame for the canonical tour. If its inline style changes, update the corresponding CSP hash in `edge/tour-host.mjs` and rerun the Worker test below. Remove the custom hostname route to disconnect it.
 
 From `web/`, run these local checks.
 

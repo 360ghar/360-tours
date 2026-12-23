@@ -168,3 +168,14 @@ describe('recorded scan camera', () => {
     orbit.dispose();
   });
 });
+
+it('rejects a partition through a narrow recess between sample points', () => {
+  const plan: PlanModelResponse['plan'] = {
+    ...model.plan, walls: [], openings: [],
+    rooms: [{ id: 'notch', polygon: [
+      [0, 0], [8, 0], [8, 4], [4.04, 4], [4.04, 1], [4.01, 1], [4.01, 4], [0, 4],
+    ] }],
+  };
+  expect(() => addDoor(plan, { ...wall, a: [0, 2], b: [8, 2] }, 0.5, true)).toThrow(/inside/);
+  expect(() => addDoor(plan, { ...wall, a: [0, 1], b: [8, 1] }, 0.5, true)).not.toThrow();
+});

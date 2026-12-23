@@ -1,6 +1,53 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Landing Page', () => {
+  test.beforeEach(async ({ page }) => {
+    // This smoke suite runs without a backend. HomePage.test exercises live-shaped listings.
+    await page.route('**/properties/*', route => route.fulfill({ json: { status: 'withdrawn' } }));
+  });
+
+  test('keeps the creation destination through registration', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Create a tour' }).first().click();
+    await expect(page).toHaveURL(/\/register$/);
+    expect(await page.evaluate(() => history.state.usr?.from)).toBe('/tours/create');
+  });
+
+  test('closes the mobile menu with Escape and follows the section links', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const open = page.getByRole('button', { name: 'Open menu' });
+    await open.click();
+    const menu = page.getByRole('navigation', { name: 'Mobile' });
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(open).toBeFocused();
+    await open.click();
+    await menu.getByRole('link', { name: 'Ways to create' }).click();
+    await expect(page.locator('#features')).toBeInViewport();
+    await expect(menu).toBeHidden();
+  });
+
+  test('opens a demo on demand when no listings are available and returns focus', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const demo = page.getByRole('button', { name: 'Open living room demo' });
+    await expect(demo).toBeVisible();
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await demo.focus();
+    await demo.press('Enter');
+    const room = page.getByRole('dialog', { name: 'Living room demo' });
+    await expect(room).toBeVisible();
+    await expect(room.getByRole('button', { name: 'Close demo' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(room).toBeHidden();
+    await expect(demo).toBeFocused();
+    await expect(page.locator('canvas')).toHaveCount(0);
+  });
+
   test('should display the landing page correctly', async ({ page }) => {
     await page.goto('/');
 
@@ -17,7 +64,7 @@ test.describe('Landing Page', () => {
     // Check login link is visible
     const loginLink = page.getByRole('link', { name: /login|sign in/i });
     if (!(await loginLink.first().isVisible())) {
-      const menuButton = page.getByRole('button', { name: /toggle menu/i });
+      const menuButton = page.getByRole('button', { name: /open menu/i });
       if (await menuButton.isVisible()) {
         await menuButton.click();
       }
@@ -40,12 +87,12 @@ test.describe('Landing Page', () => {
       { width: 1280, height: 720 },
       { width: 768, height: 1024 },
       { width: 375, height: 667 },
+      { width: 320, height: 568 },
     ];
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       const overflow = await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth - document.documentElement.clientWidth
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
       );
       expect(
         overflow,

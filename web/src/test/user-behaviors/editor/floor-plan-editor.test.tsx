@@ -1,3 +1,4 @@
+import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '../../test-utils';
 import { FloorPlanEditor } from '@/components/features/FloorPlanEditor';
@@ -7,10 +8,8 @@ import type { FloorPlan, Scene } from '@/types';
 const uploadFileMock = vi.hoisted(() => vi.fn());
 const confirmMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/api', () => ({
-  uploadApi: {
-    uploadFile: (...args: unknown[]) => uploadFileMock(...args),
-  },
+vi.mock('@/lib/r2Upload', () => ({
+  uploadTourFile: (...args: unknown[]) => uploadFileMock(...args),
 }));
 
 // The real confirm() opens the app-wide dialog; here it answers directly.
@@ -34,13 +33,19 @@ const scenes: Scene[] = [
 describe('Floor plan editor behavior', () => {
   beforeEach(() => {
     uploadFileMock.mockReset();
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+      createObjectURL: vi.fn(() => 'blob:floor-preview'),
+      revokeObjectURL: vi.fn(),
+    }));
     confirmMock.mockReset();
     confirmMock.mockResolvedValue(true);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('does not persist a temporary blob URL when floor-plan image upload fails', async () => {
@@ -49,6 +54,7 @@ describe('Floor plan editor behavior', () => {
 
     render(
       <FloorPlanEditor
+        tourId="tour-1"
         open
         onOpenChange={vi.fn()}
         floorPlans={floorPlans}
@@ -79,11 +85,12 @@ describe('Floor plan editor behavior', () => {
   });
 
   it('saves the uploaded image URL and the markers it holds', async () => {
-    uploadFileMock.mockResolvedValue({ public_url: 'https://cdn.example.com/floor.png' });
+    uploadFileMock.mockResolvedValue({ key: 'private/tour-1/floor.png' });
     const onSave = vi.fn().mockResolvedValue(undefined);
 
     render(
       <FloorPlanEditor
+        tourId="tour-1"
         open
         onOpenChange={vi.fn()}
         floorPlans={floorPlans}
@@ -99,8 +106,10 @@ describe('Floor plan editor behavior', () => {
 
     const saveButton = screen.getByRole('button', { name: /save floor plans/i });
     await waitFor(() => expect(saveButton).toBeEnabled());
-    // The image goes up as a generic upload with a folder type, not a `folder` string.
-    expect(uploadFileMock.mock.calls[0][1]).toMatchObject({ folderType: 'generic' });
+    expect(uploadFileMock).toHaveBeenCalledWith('tour-1', expect.any(File), expect.objectContaining({
+      kind: 'floor_plan', contentType: 'image/png', signal: expect.any(AbortSignal),
+    }));
+    expect(screen.getByAltText('Ground Floor')).toHaveAttribute('src', 'blob:floor-preview');
 
     fireEvent.click(saveButton);
 
@@ -108,13 +117,14 @@ describe('Floor plan editor behavior', () => {
     const saved = onSave.mock.calls[0][0] as Array<{ id: string; image_url: string }>;
     expect(saved[0]).toMatchObject({
       id: 'floor-1',
-      image_url: 'https://cdn.example.com/floor.png',
+      image_url: 'r2://private/tour-1/floor.png',
     });
   });
 
   it('hides the generate action when the caller does not offer one', () => {
     render(
       <FloorPlanEditor
+        tourId="tour-1"
         open
         onOpenChange={vi.fn()}
         floorPlans={floorPlans}
@@ -131,6 +141,7 @@ describe('Floor plan editor behavior', () => {
 
     render(
       <FloorPlanEditor
+        tourId="tour-1"
         open
         onOpenChange={vi.fn()}
         floorPlans={floorPlans}

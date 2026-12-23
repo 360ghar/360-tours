@@ -32,12 +32,12 @@ export function useSceneProcessing(tourId: string | undefined, scenes: Scene[]) 
       // A job can finish before the first poll or between two polls. Read the
       // scene again whenever a tracked job disappears, including on first load.
       const previous = client.getQueryData<AIProcessingJob[]>(queryKey);
-      if (!signal.aborted && (!previous || previous.some(j => !open.some(x => x.id === j.id))))
+      if (!signal.aborted && (!open.length || !previous || previous.some(j => !open.some(x => x.id === j.id))))
         void refresh();
       return open;
     },
-    refetchInterval: query =>
-      query.state.data?.length || query.state.status === 'error' ? 4000 : false,
+    // Another client can enqueue processing after an empty poll.
+    refetchInterval: missing.length ? 4000 : false,
   });
   async function retry(sceneId: string) {
     const owner = accountSignal();

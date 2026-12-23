@@ -9,7 +9,7 @@ vi.mock('@/api', () => ({
   toursApi: { preprocessScene: vi.fn() },
 }));
 afterEach(() => vi.useRealTimers());
-it('refreshes after first poll, retry and terminal transition, then stops polling', async () => {
+it('keeps looking for late jobs until every image is present', async () => {
   vi.useFakeTimers();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
@@ -25,7 +25,8 @@ it('refreshes after first poll, retry and terminal transition, then stops pollin
     act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
-  const { result, unmount } = renderHook(() => useSceneProcessing('tour-1', [scene]), {
+  const { result, rerender, unmount } = renderHook((image: string) => useSceneProcessing('tour-1', [{ ...scene, image_url: image }]), {
+    initialProps: '',
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
@@ -40,7 +41,11 @@ it('refreshes after first poll, retry and terminal transition, then stops pollin
   expect(result.current.stateOf(scene.id)).toBe('processing');
   await advance(4010);
   expect(invalidate).toHaveBeenCalledTimes(2);
+  list.mockResolvedValueOnce([job]);
+  await advance(4010);
+  expect(result.current.stateOf(scene.id)).toBe('processing');
+  rerender('https://example.com/done.webp');
   await advance(9000);
-  expect(list).toHaveBeenCalledTimes(3);
+  expect(list).toHaveBeenCalledTimes(4);
   unmount();
 });
