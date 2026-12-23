@@ -1222,7 +1222,7 @@ These flows describe the draft implementation. The verification log lists the ch
 
 ### Phase 5. Optional providers and partners
 
-- Android walkthrough capture needs an allowed device and a successful stationary rotation test. A drift over 10 cm blocks recording. No device is enabled by default. A recorded walk needs at least two seconds, three poses and a change of position. Account changes cancel capture. Motion alone cannot guarantee enough image matches for reconstruction.
+- Android walkthrough capture needs an allowed device and a successful stationary rotation test. A drift over 10 cm blocks recording. No device is enabled by default. For a tracked walk, move forward and turn for at least two seconds. Before a paid upload, the app checks for four or more poses and rejects tracks that cannot show enough movement or rotation. If the walk is too limited, record it again or choose to export the raw MP4 without the pose file. The raw video has no server privacy filter. Account changes cancel capture. Motion alone cannot guarantee enough image matches for reconstruction.
 - Atlas accepts normal photos with consent. The operator must configure a paid, training-disabled account and trusted download hosts. AI drafts keep their provenance.
 - Authorized partner tools on the existing MCP server can return eligible public listing tours. They do not grant draft access. The private camera SDK is an integration point only. No proprietary binaries ship here.
 
