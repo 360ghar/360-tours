@@ -85,8 +85,8 @@ export const authApi = {
    * Logout the current user
    */
   async logout(): Promise<void> {
+    if (lastAccount != null) clearSessionTouch();
     lastAccount = undefined;
-    clearSessionTouch();
     await supabaseAuth.signOut();
   },
 
