@@ -22,7 +22,7 @@ const JOB_TYPE_LABELS: Record<AIJobType, string> = {
   pano_derive: 'Panorama Processing',
   tour_media_purge: 'Media Removal',
   pano_stitch_v3: 'Panorama Stitching',
-  pano_preprocess: 'Panorama Preparation',
+  pano_preprocess: 'Photo Processing',
   floorplan_build: 'Floor Plan Tour Build',
   floorplan_render: 'Floor Plan Rendering',
   video_to_tour: 'Video to Tour',
@@ -85,40 +85,37 @@ export function AIJobStatus({
   }, [job]);
 
   // WebSocket for real-time updates
-  const { state: wsState, isConnected } = useAIJobWebSocket(
-    useWebSocket ? jobId : null,
-    {
-      onUpdate: (update: AIJobUpdate) => {
-        const { status, progress, error_message, result: frameResult } = update.data;
-        // Update the job from the frame. A status outside the enum reads null and is ignored.
-        setJob((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            status: status ?? prev.status,
-            progress: progress ?? prev.progress,
-            error_message: error_message ?? prev.error_message ?? null,
-          };
-        });
+  const { state: wsState, isConnected } = useAIJobWebSocket(useWebSocket ? jobId : null, {
+    onUpdate: (update: AIJobUpdate) => {
+      const { status, progress, error_message, result: frameResult } = update.data;
+      // Update the job from the frame. A status outside the enum reads null and is ignored.
+      setJob(prev => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          status: status ?? prev.status,
+          progress: progress ?? prev.progress,
+          error_message: error_message ?? prev.error_message ?? null,
+        };
+      });
 
-        if (frameResult) {
-          setResult(frameResult);
-        }
-      },
-      onComplete: (wsResult: Record<string, unknown>) => {
-        setResult(wsResult);
-        // Get final job state from API
-        fetchJobStatus();
-      },
-      onError: (errorMsg: string) => {
-        setError(errorMsg);
-        setJob((prev) => {
-          if (!prev) return prev;
-          return { ...prev, status: 'failed', error_message: errorMsg };
-        });
-      },
-    }
-  );
+      if (frameResult) {
+        setResult(frameResult);
+      }
+    },
+    onComplete: (wsResult: Record<string, unknown>) => {
+      setResult(wsResult);
+      // Get final job state from API
+      fetchJobStatus();
+    },
+    onError: (errorMsg: string) => {
+      setError(errorMsg);
+      setJob(prev => {
+        if (!prev) return prev;
+        return { ...prev, status: 'failed', error_message: errorMsg };
+      });
+    },
+  });
 
   const fetchJobStatus = useCallback(async () => {
     try {
@@ -138,7 +135,10 @@ export function AIJobStatus({
         return true; // Stop polling
       }
 
-      if ((response.job.status === 'failed' || response.job.status === 'cancelled') && !terminalCallbackHandledRef.current) {
+      if (
+        (response.job.status === 'failed' || response.job.status === 'cancelled') &&
+        !terminalCallbackHandledRef.current
+      ) {
         terminalCallbackHandledRef.current = true;
         const errorMsg =
           response.job.error_message ||
@@ -152,9 +152,7 @@ export function AIJobStatus({
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to get job status';
       setError(errorMsg);
-      setJob((prev) =>
-        prev ? { ...prev, status: 'failed', error_message: errorMsg } : prev
-      );
+      setJob(prev => (prev ? { ...prev, status: 'failed', error_message: errorMsg } : prev));
       if (!terminalCallbackHandledRef.current) {
         terminalCallbackHandledRef.current = true;
         onError?.(jobRef.current, errorMsg);
@@ -322,8 +320,8 @@ export function AIJobStatus({
                 job.status === 'completed'
                   ? 'success'
                   : job.status === 'failed'
-                  ? 'destructive'
-                  : 'secondary'
+                    ? 'destructive'
+                    : 'secondary'
               }
             >
               {job.status}
@@ -371,7 +369,8 @@ export function AIJobStatus({
       {/* Completion time */}
       {job?.status === 'completed' && job.actual_duration != null && job.actual_duration > 0 && (
         <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-          Completed in {job.actual_duration < 60
+          Completed in{' '}
+          {job.actual_duration < 60
             ? `${Math.round(job.actual_duration)} seconds`
             : `${Math.round(job.actual_duration / 60)} minutes`}
         </p>

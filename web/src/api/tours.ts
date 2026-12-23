@@ -1,6 +1,18 @@
+import { parseApiError } from './errors';
+import type { AIJobResponse } from './ai';
 import { apiClient, extractData } from './client';
 import { clampLimit, fetchAllPages, MAX_PAGE_LIMIT } from './pagination';
 import type {
+  SceneFromUpload,
+  ScenePreprocessOptions,
+  SceneBatchDeriveResponse,
+  TourLocation,
+  TourLocationResponse,
+  TourLocationPatch,
+  ScenePositionsPut,
+  ScenePositionsResponse,
+  PlanModelResponse,
+  TourPropertyLinkResponse,
   Tour,
   TourWorld,
   TourWithScenes,
@@ -37,6 +49,86 @@ export interface TourListParams {
 }
 
 export const toursApi = {
+  async createScenesFromUploads(
+    tourId: string,
+    items: SceneFromUpload[],
+    signal?: AbortSignal
+  ): Promise<SceneBatchDeriveResponse> {
+    if (items.length < 1 || items.length > 50)
+      throw new RangeError('Attach 1 to 50 photos per batch.');
+    return extractData(
+      await apiClient.post<SceneBatchDeriveResponse>(
+        `/tours/${tourId}/scenes/from-uploads`,
+        { items },
+        { signal }
+      )
+    );
+  },
+  async preprocessScene(
+    sceneId: string,
+    options: ScenePreprocessOptions = {}
+  ): Promise<AIJobResponse> {
+    return extractData(
+      await apiClient.post<AIJobResponse>(`/scenes/${sceneId}/preprocess`, options)
+    );
+  },
+  async getTourLocation(tourId: string): Promise<TourLocation | null> {
+    return extractData(await apiClient.get<TourLocationResponse>(`/tours/${tourId}/location`))
+      .location;
+  },
+  async updateTourLocation(tourId: string, patch: TourLocationPatch): Promise<TourLocation | null> {
+    return extractData(
+      await apiClient.patch<TourLocationResponse>(`/tours/${tourId}/location`, patch)
+    ).location;
+  },
+  async putScenePositions(
+    tourId: string,
+    body: ScenePositionsPut
+  ): Promise<ScenePositionsResponse> {
+    return extractData(
+      await apiClient.put<ScenePositionsResponse>(`/tours/${tourId}/scene-positions`, body)
+    );
+  },
+  async confirmScenePositions(
+    tourId: string,
+    sceneIds: string[] | null
+  ): Promise<ScenePositionsResponse> {
+    return extractData(
+      await apiClient.post<ScenePositionsResponse>(`/tours/${tourId}/scene-positions/confirm`, {
+        scene_ids: sceneIds,
+      })
+    );
+  },
+  async getPlanModel(tourId: string, floorIndex = 0): Promise<PlanModelResponse | null> {
+    try {
+      return extractData(
+        await apiClient.get<PlanModelResponse>(`/tours/${tourId}/plan-model`, {
+          params: { floor_index: floorIndex },
+        })
+      );
+    } catch (error) {
+      if (parseApiError(error).code === 'PLAN_MODEL_NOT_FOUND') return null;
+      throw error;
+    }
+  },
+  async confirmPlanModel(tourId: string, floorIndex = 0): Promise<PlanModelResponse> {
+    return extractData(
+      await apiClient.post<PlanModelResponse>(`/tours/${tourId}/plan-model/confirm`, null, {
+        params: { floor_index: floorIndex },
+      })
+    );
+  },
+  async setTourProperty(
+    tourId: string,
+    propertyId: number | null
+  ): Promise<TourPropertyLinkResponse> {
+    return extractData(
+      await apiClient.put<TourPropertyLinkResponse>(`/tours/${tourId}/property`, {
+        property_id: propertyId,
+      })
+    );
+  },
+
   /**
    * One page of the current user's tours. Follow `next_cursor` for more.
    */
@@ -53,9 +145,7 @@ export const toursApi = {
 
   /** Every tour that matches the filters: follows `next_cursor` (a page holds at most 100). */
   async getAllTours(params?: Omit<TourListParams, 'cursor' | 'limit'>): Promise<Tour[]> {
-    return fetchAllPages(cursor =>
-      toursApi.getTours({ ...params, cursor, limit: MAX_PAGE_LIMIT })
-    );
+    return fetchAllPages(cursor => toursApi.getTours({ ...params, cursor, limit: MAX_PAGE_LIMIT }));
   },
 
   /**
@@ -80,8 +170,12 @@ export const toursApi = {
   /**
    * Create a tour. A new tour is always a draft: `status` is not accepted.
    */
-  async createTour(data: TourCreateInput): Promise<Tour> {
-    const response = await apiClient.post<Tour>('/tours', data);
+  async createTour(data: TourCreateInput, key?: string): Promise<Tour> {
+    const response = await apiClient.post<Tour>(
+      '/tours',
+      data,
+      key ? { headers: { 'Idempotency-Key': key } } : undefined
+    );
     return extractData(response);
   },
 
@@ -172,10 +266,7 @@ export const toursApi = {
   },
 
   /** Reorder scenes. Returns the first page of the reordered list. */
-  async reorderScenes(
-    tourId: string,
-    sceneIds: string[]
-  ): Promise<CursorPaginatedResponse<Scene>> {
+  async reorderScenes(tourId: string, sceneIds: string[]): Promise<CursorPaginatedResponse<Scene>> {
     const response = await apiClient.post<CursorPaginatedResponse<Scene>>(
       `/tours/${tourId}/scenes/reorder`,
       { scene_ids: sceneIds }

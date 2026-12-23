@@ -1,3 +1,5 @@
+import { fetchAllPages, MAX_PAGE_LIMIT } from './pagination';
+import type { TourAssembleRequest } from '@/types';
 import { apiClient } from './client';
 import type { components } from '@/lib/api/schema.gen';
 import { API_LIMITS } from '@/lib/api/limits.gen';
@@ -140,6 +142,31 @@ export async function getJobs(options?: {
   return response.data;
 }
 
+/** Persist the key with the request body so a retry cannot start a second paid job. */
+export async function assembleTour(
+  tourId: string,
+  options: TourAssembleRequest = {},
+  key = crypto.randomUUID() as string
+): Promise<AIJobResponse> {
+  return (
+    await apiClient.post<AIJobResponse>(`/ai/tours/${tourId}/assemble`, options, {
+      headers: { 'Idempotency-Key': key },
+    })
+  ).data;
+}
+
+export async function getOpenTourJobs(tourId: string): Promise<AIProcessingJob[]> {
+  // Read pending first so a transition between requests cannot hide a job.
+  const jobs = new Map<string, AIProcessingJob>();
+  for (const status of ['pending', 'processing'] as const) {
+    const rows = await fetchAllPages(cursor =>
+      getJobs({ tour_id: tourId, status, cursor, limit: MAX_PAGE_LIMIT })
+    );
+    for (const job of rows) jobs.set(job.id, job);
+  }
+  return Array.from(jobs.values());
+}
+
 /**
  * Analyze scenes in a tour to detect room types and quality
  */
@@ -196,6 +223,8 @@ export async function cancelJob(jobId: string): Promise<AIJobStatusResponse> {
 
 export const aiApi = {
   generateTour,
+  assembleTour,
+  getOpenTourJobs,
   analyzeScenes,
   suggestHotspots,
   generateDescriptions,

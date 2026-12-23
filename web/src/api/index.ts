@@ -13,7 +13,7 @@ export { usersApi } from './users';
 export { propertiesApi } from './properties';
 export { uploadApi } from './upload';
 export type { UploadOptions, MediaListParams, BatchDeleteResponse } from './upload';
-export { aiApi } from './ai';
+export { aiApi, assembleTour, getOpenTourJobs } from './ai';
 export { customDomainsApi } from './customDomains';
 export type {
   CustomDomainResponse,

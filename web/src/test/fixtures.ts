@@ -6,6 +6,11 @@
  */
 import type {
   FloorPlan,
+  AIProcessingJob,
+  TourAssemblyReport,
+  SceneBatchItem,
+  TourLocation,
+  PlanModelResponse,
   Hotspot,
   Property,
   PublicScene,
@@ -203,6 +208,69 @@ export function makeUser(overrides: Partial<User> = {}): User {
     privacy_settings: {},
     created_at: FIXTURE_TIME,
     updated_at: FIXTURE_TIME,
+    ...overrides,
+  };
+}
+
+export function makeTourLocation(overrides: Partial<TourLocation> = {}): TourLocation {
+  return {
+    latitude: 28.46,
+    longitude: 77.03,
+    heading_deg: 20,
+    source: 'owner',
+    updated_at: FIXTURE_TIME,
+    ...overrides,
+  };
+}
+
+export function makePlanModel(overrides: Partial<PlanModelResponse> = {}): PlanModelResponse {
+  return {
+    id: 'plan-1',
+    tour_id: 'tour-1',
+    floor_index: 0,
+    source: 'panoramas',
+    plan: { schema: 'tours360.plan-model/1', units: 'm' },
+    verified: false,
+    created_at: FIXTURE_TIME,
+    updated_at: FIXTURE_TIME,
+    ...overrides,
+  };
+}
+
+export function makeJob(overrides: Partial<AIProcessingJob> = {}): AIProcessingJob {
+  return {
+    id: 'job-1',
+    tour_id: 'tour-1',
+    scene_id: 'scene-1',
+    job_type: 'pano_preprocess',
+    status: 'pending',
+    progress: 0,
+    created_at: FIXTURE_TIME,
+    actual_duration: null,
+    ...overrides,
+  };
+}
+
+export function makeSceneBatchItem(overrides: Partial<SceneBatchItem> = {}): SceneBatchItem {
+  return {
+    index: 0,
+    original_key: 'private/scene-1',
+    scene: makeScene({ image_url: '', is_processed: false }),
+    job: makeJob(),
+    error: null,
+    ...overrides,
+  };
+}
+
+export function makeAssemblyReport(
+  overrides: Partial<TourAssemblyReport> = {}
+): TourAssemblyReport {
+  return {
+    version: 2,
+    scenes: 1,
+    positions: { status: 'estimated' },
+    hotspots: { source: 'geometry' },
+    plan_model: { status: 'written' },
     ...overrides,
   };
 }
