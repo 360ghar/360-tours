@@ -61,6 +61,17 @@ Dio createApiClient({SupabaseClient? supabase}) {
     InterceptorsWrapper(
       onRequest: (options, handler) {
         final token = client()?.auth.currentSession?.accessToken;
+        if (options.extra['measurement'] == true &&
+            (token == null ||
+                client()?.auth.currentUser?.id != options.extra['account'])) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.cancel,
+            ),
+          );
+          return;
+        }
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
         }
@@ -125,33 +136,31 @@ Dio createApiClient({SupabaseClient? supabase}) {
     ),
   );
 
-  // Best effort only. A telemetry failure must not expire the user's session.
-  if (kReleaseMode &&
-      const bool.fromEnvironment('CUSTOMER_ANALYTICS', defaultValue: true)) {
-    dio.interceptors.add(
-      InterceptorsWrapper(
-        onResponse: (response, handler) {
-          final request = response.requestOptions;
-          handler.next(response);
-          if (request.method == 'GET' &&
-              request.uri.path.contains('/tours') &&
-              request.headers.containsKey('Authorization')) {
-            unawaited(_recordCustomerSession(dio));
-          }
-        },
-      ),
-    );
-  }
   return dio;
 }
 
-Future<void> _recordCustomerSession(Dio dio) async {
+void reportCustomerSession(Dio dio, String? account) {
+  if (!kReleaseMode ||
+      !const bool.fromEnvironment('CUSTOMER_ANALYTICS', defaultValue: true)) {
+    return;
+  }
+  final labels = CampaignTouch.session(account);
+  if (account != null && labels != null) {
+    unawaited(_recordCustomerSession(dio, account, labels));
+  }
+}
+
+Future<void> _recordCustomerSession(
+  Dio dio,
+  String account,
+  Map<String, String> labels,
+) async {
   try {
     await dio.post<void>(
       '/customers/events',
-      options: Options(extra: {'measurement': true}),
+      options: Options(extra: {'measurement': true, 'account': account}),
       data: {
-        ...CampaignTouch.take(),
+        ...labels,
         'product': 'Tours',
         'kind': 'Session',
         'platform': kIsWeb
