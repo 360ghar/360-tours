@@ -37,19 +37,16 @@ abstract final class CampaignTouch {
 
   static void _capture(Uri link) {
     final labels = <String, String>{};
-    for (final key in [
-      'source',
-      'medium',
-      'campaign',
-      'term',
-      'content',
-      'referral',
-    ]) {
+    for (final key in ['source', 'medium', 'campaign', 'content', 'referral']) {
       final value = link.queryParameters[key == 'referral' ? 'ref' : 'utm_$key']
           ?.trim();
       if (value != null &&
           RegExp(r'^[a-zA-Z0-9_ .+-]{1,80}$').hasMatch(value) &&
-          value.replaceAll(RegExp(r'\D'), '').length < 8) {
+          (value.replaceAll(RegExp(r'\D'), '').length < 8 ||
+              (key == 'campaign' &&
+                  RegExp(
+                    r'^[A-Za-z_-]+20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$',
+                  ).hasMatch(value)))) {
         labels[key] = value;
       }
     }
