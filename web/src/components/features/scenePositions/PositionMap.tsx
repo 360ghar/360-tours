@@ -1,3 +1,4 @@
+import { at, length } from '@/lib/walkthroughDoors';
 import type { Scene } from '@/types';
 import type { components } from '@/lib/api/schema.gen';
 import type { PlanPoint } from '@/lib/planGeometry';
@@ -5,6 +6,7 @@ import { isEstimatedPosition } from '@/utils/aiGeometry';
 
 interface Props {
   scenes: Scene[];
+  plan?: components['schemas']['PlanModelData'];
   rooms: components['schemas']['PlanRoom'][];
   view: string;
   scale: number;
@@ -12,7 +14,8 @@ interface Props {
   point: (s: Scene) => PlanPoint | null;
   move: (id: string, point: PlanPoint) => void;
 }
-export function PositionMap({ scenes, rooms, view, scale, locked, point, move }: Props) {
+export function PositionMap({ scenes, rooms, plan, view, scale, locked, point, move }: Props) {
+  const walls = new Map(plan?.walls?.map(w => [w.id, w]));
   return (
     <svg
       viewBox={view}
@@ -45,6 +48,50 @@ export function PositionMap({ scenes, rooms, view, scale, locked, point, move }:
           </g>
         );
       })}
+      <g pointerEvents="none">
+        {plan?.walls?.map(w => (
+          <line
+            key={w.id}
+            x1={w.a[0]}
+            y1={-w.a[1]}
+            x2={w.b[0]}
+            y2={-w.b[1]}
+            stroke="currentColor"
+            strokeWidth={w.thickness_m}
+          />
+        ))}
+        {plan?.openings?.map(o => {
+          const w = walls.get(o.wall_id);
+          if (!w || !length(w)) return null;
+          const a = at(w, o.offset_m / length(w)),
+            b = at(w, (o.offset_m + o.width_m) / length(w));
+          return (
+            <line
+              key={o.id}
+              x1={a[0]}
+              y1={-a[1]}
+              x2={b[0]}
+              y2={-b[1]}
+              stroke={o.kind === 'window' ? '#2563eb' : '#0d9488'}
+              strokeWidth={Math.max(0.15, w.thickness_m)}
+            />
+          );
+        })}
+        {plan?.furniture?.map(f => (
+          <rect
+            key={f.id}
+            fill="#c2410c"
+            opacity=".65"
+            x={-f.width_m / 2}
+            y={-f.depth_m / 2}
+            width={f.width_m}
+            height={f.depth_m}
+            transform={'translate(' + f.x + ' ' + -f.z + ') rotate(' + (f.yaw_deg ?? 0) + ')'}
+          >
+            <title>{f.kind}</title>
+          </rect>
+        ))}
+      </g>
       {scenes.map(s => {
         const value = point(s);
         if (!value) return null;

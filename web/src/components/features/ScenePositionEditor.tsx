@@ -1,3 +1,4 @@
+import { confirm as confirmChange } from '@/stores/confirmStore';
 import { planRequestKey } from '@/lib/planRequest';
 import { PositionMap } from './scenePositions/PositionMap';
 import { useRef, useState } from 'react';
@@ -32,12 +33,14 @@ export interface ScenePositionEditorProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tourId: string;
+  published?: boolean;
   scenes: Scene[];
 }
 export function ScenePositionEditor({
   open,
   onOpenChange,
   tourId,
+  published,
   scenes,
 }: ScenePositionEditorProps) {
   const owner = useAuthStore(s => s.user?.id);
@@ -54,6 +57,7 @@ export function ScenePositionEditor({
           <Positions
             key={JSON.stringify([owner, tourId])}
             owner={owner}
+            published={published}
             tourId={tourId}
             scenes={scenes}
           />
@@ -69,10 +73,12 @@ type Draft = { x: string; z: string };
 function Positions({
   owner,
   tourId,
+  published,
   scenes: initialScenes,
 }: {
   owner?: number;
   tourId: string;
+  published?: boolean;
   scenes: Scene[];
 }) {
   const client = useQueryClient();
@@ -321,6 +327,18 @@ function Positions({
               const version = plan.data?.updated_at;
               if (!version || owner == null) return;
               write.mutate(async () => {
+                if (
+                  published &&
+                  !(await confirmChange({
+                    title: 'Confirm and withdraw this tour?',
+                    message:
+                      'Confirming this floor removes the live release. Publish again to restore access.',
+                    confirmLabel: 'Confirm and withdraw',
+                    destructive: true,
+                  }))
+                )
+                  return;
+                signal.throwIfAborted();
                 try {
                   await toursApi.confirmPlanModel(
                     tourId,
@@ -344,6 +362,7 @@ function Positions({
       )}
       <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
         <PositionMap
+          plan={plan.data?.plan}
           scenes={scenes}
           rooms={rooms}
           view={view}

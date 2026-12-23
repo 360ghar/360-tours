@@ -37,9 +37,9 @@ async function vastuPlan(plan: ViewerPlan, scenes: PublicScene[], signal: AbortS
     poly.forEach(([x, y]) => ctx.lineTo(x, y));
     ctx.closePath();
     ctx.stroke();
-    const label = scenes.find(
-      s => s.floor_index === plan.floor_index && s.room_key === room.id
-    )?.title;
+    const label =
+      scenes.find(s => s.floor_index === plan.floor_index && s.room_key === room.id)?.title ??
+      room.room_type;
     if (label)
       ctx.fillText(
         label,

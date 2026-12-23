@@ -111,14 +111,25 @@ export const toursApi = {
       throw error;
     }
   },
+  async putPlanModel(
+    tourId: string,
+    body: components['schemas']['PlanModelPut'],
+    signal: AbortSignal
+  ): Promise<PlanModelResponse> {
+    return extractData(
+      await apiClient.put<PlanModelResponse>(`/tours/${tourId}/plan-model`, body, { signal })
+    );
+  },
   async confirmPlanModel(
     tourId: string,
     floorIndex = 0,
     expectedUpdatedAt?: string,
-    key?: string
+    key?: string,
+    signal?: AbortSignal
   ): Promise<PlanModelResponse> {
     return extractData(
       await apiClient.post<PlanModelResponse>(`/tours/${tourId}/plan-model/confirm`, null, {
+        signal,
         params: { floor_index: floorIndex, expected_updated_at: expectedUpdatedAt },
         headers: key ? { 'Idempotency-Key': key } : undefined,
       })

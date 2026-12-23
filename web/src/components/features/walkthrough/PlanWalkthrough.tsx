@@ -234,7 +234,12 @@ function Session({
   }, [items, editing, selected]);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest('[role="alertdialog"]'))
+      )
+        return;
       if (mapOpen && !editing) {
         event.preventDefault();
         event.stopPropagation();

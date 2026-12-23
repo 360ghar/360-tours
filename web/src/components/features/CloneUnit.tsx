@@ -51,6 +51,7 @@ export function CloneUnit({ tour }: { tour: string }) {
       if (!existing) {
         const body: components['schemas']['PlanModelPut'] = {
           plan: current.model.plan,
+          expected_updated_at: null,
           source: current.model.source,
           floor_index: 0,
         };

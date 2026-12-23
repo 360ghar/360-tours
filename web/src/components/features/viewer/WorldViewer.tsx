@@ -1,3 +1,5 @@
+import { scanControls, scanEntry } from './scanControls';
+import type { ScanScene } from './scanControls';
 import { readSog } from '@/lib/readSog';
 import { getMedia } from '@/lib/previewMedia';
 import { useEffect, useRef, useState } from 'react';
@@ -112,7 +114,19 @@ async function openModel(
     finished = true;
   }
 }
-export default function WorldViewer({ world }: { world: World }) {
+export default function WorldViewer({
+  world,
+  scenes,
+  singleScan,
+}: {
+  world: World;
+  scenes?: ScanScene[];
+  singleScan?: boolean;
+}) {
+  const entry = singleScan ? scanEntry([world], scenes ?? []) : undefined;
+  const explore = useRef<ReturnType<typeof scanControls> | null>(null);
+  const [walking, walk] = useState(false);
+  const indoor = world.kind === 'splat' && world.provenance === 'video_capture';
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'failed' | 'ready' | 'preview'>('loading');
   const [attempt, retry] = useState(0);
@@ -134,6 +148,7 @@ export default function WorldViewer({ world }: { world: World }) {
       });
       scene.add(new HemisphereLight(0xffffff, 0xb9bec6, 2.4));
       const canvas = renderer;
+      const bounds = new Box3();
       function attach(model: Model) {
         const radius = model.box.getSize(new Vector3()).length() / 2;
         if (cancel.signal.aborted || !Number.isFinite(radius) || !radius) {
@@ -142,14 +157,30 @@ export default function WorldViewer({ world }: { world: World }) {
         }
         release?.();
         release = model.dispose;
-        // Preserve the visitor's viewpoint when replacing the preview.
-        if (controls) return;
+        // A preview may omit entire rooms. Keep the viewpoint but expand the
+        // movement bounds to the complete capture as soon as it is decoded.
+        bounds.copy(model.box);
+        if (controls) {
+          controls.maxDistance = radius * 10;
+          return;
+        }
         const center = model.box.getCenter(new Vector3());
         camera.position.copy(center).add(new Vector3(1, 1, 1.7).multiplyScalar(radius));
         controls = new OrbitControls(camera, canvas.domElement);
         controls.target.copy(center);
         controls.maxDistance = radius * 10;
         controls.update();
+        if (indoor) {
+          explore.current = scanControls(
+            canvas.domElement,
+            camera,
+            controls,
+            bounds,
+            cancel.signal,
+            entry
+          );
+          walk(false);
+        }
         const resize = () => {
           const width = Math.max(root.clientWidth, 1),
             height = Math.max(root.clientHeight, 1);
@@ -160,7 +191,8 @@ export default function WorldViewer({ world }: { world: World }) {
         observer = new ResizeObserver(resize);
         observer.observe(root);
         resize();
-        canvas.setAnimationLoop(() => {
+        canvas.setAnimationLoop(time => {
+          explore.current?.step(time);
           renderer?.render(scene, camera);
         });
       }
@@ -181,6 +213,7 @@ export default function WorldViewer({ world }: { world: World }) {
     });
     return () => {
       cancel.abort();
+      explore.current = null;
       observer?.disconnect();
       renderer?.setAnimationLoop(null);
       controls?.dispose();
@@ -188,10 +221,61 @@ export default function WorldViewer({ world }: { world: World }) {
       renderer?.dispose();
       renderer?.domElement.remove();
     };
-  }, [world, attempt]);
+  }, [world, attempt, entry, indoor]);
   return (
     <>
       <div className="size-full" ref={container} />
+      {indoor && (state === 'ready' || state === 'preview') && (
+        <>
+          <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2 text-sm">
+            <button
+              className="shrink-0 rounded-lg bg-white px-3 py-2 text-slate-900"
+              onClick={() => {
+                explore.current?.switchMode(!walking);
+                walk(!walking);
+              }}
+            >
+              {walking ? 'Orbit model' : 'Explore scan'}
+            </button>
+            {walking && (
+              <p className="pointer-events-none rounded-lg bg-black/70 p-2">
+                Drag to look · WASD to move · Free movement through walls
+              </p>
+            )}
+          </div>
+          {walking && (
+            <div
+              role="group"
+              aria-label="Move through scan"
+              className="absolute bottom-5 right-4 grid grid-cols-3 gap-1"
+            >
+              {(
+                [
+                  ['W', 'Forward', '↑'],
+                  ['A', 'Left', '←'],
+                  ['S', 'Back', '↓'],
+                  ['D', 'Right', '→'],
+                ] as const
+              ).map(([key, name, arrow]) => (
+                <button
+                  className="size-11 touch-none select-none rounded-lg bg-black/75 text-xl first:col-start-2 [&:nth-child(2)]:col-start-1"
+                  key={key}
+                  aria-label={name}
+                  onPointerDown={e => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    explore.current?.hold(e.pointerId, 'Key' + key);
+                  }}
+                  onPointerUp={e => explore.current?.hold(e.pointerId)}
+                  onPointerCancel={e => explore.current?.hold(e.pointerId)}
+                  onLostPointerCapture={e => explore.current?.hold(e.pointerId)}
+                >
+                  {arrow}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
       {state === 'preview' && (
         <div
           role="status"

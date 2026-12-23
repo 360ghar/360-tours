@@ -100,6 +100,7 @@ export function PublicTourPage() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
       // Ignore shortcuts while typing in form fields / contenteditable elements.
       const target = e.target as HTMLElement;
       if (
@@ -300,7 +301,12 @@ export function PublicTourPage() {
     return (
       <main className="h-dvh">
         <ViewerActions tour={playableTour} sessionId={sessionId} />
-        <WorldLayer worlds={readyWorlds(tour)} standalone />
+        <WorldLayer
+          worlds={readyWorlds(tour)}
+          scenes={tour.scenes}
+          plans={tour.plan_models}
+          standalone
+        />
       </main>
     );
   if (sortedScenes.length === 0) {
@@ -357,6 +363,8 @@ export function PublicTourPage() {
         <WorldLayer
           key={tour.release_generation ?? tour.id}
           worlds={readyWorlds(tour)}
+          scenes={tour.scenes}
+          plans={tour.plan_models}
           walkIn={() => setCurrentScene(sortedScenes[0].id)}
           openBuilding={!searchParams.get('scene') && !invitationFor(tour.id)}
         />

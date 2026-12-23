@@ -34,7 +34,7 @@ it('copies confirmed geometry only, then reconciles an ambiguous PUT without rep
   );
   expect(apiClient.put).toHaveBeenCalledWith(
     '/tours/new/plan-model',
-    { plan: model.plan, source: model.source, floor_index: 0 },
+    { plan: model.plan, source: model.source, floor_index: 0, expected_updated_at: null },
     expect.any(Object)
   );
   await userEvent.click(screen.getByRole('button', { name: 'Resume unit copy' }));

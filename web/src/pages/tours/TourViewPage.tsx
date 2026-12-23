@@ -178,6 +178,9 @@ export function TourViewPage() {
               </Tooltip>
             </TooltipProvider>
           )}
+          <Button variant="outline" asChild>
+            <Link to={`/tours/${id}/edit?walkthrough=1`}>Edit walkthrough</Link>
+          </Button>
           <Link to={`/tours/${id}/edit`}>
             <Button>
               <Pencil className="h-4 w-4" />
@@ -271,7 +274,11 @@ export function TourViewPage() {
       <Card>
         <CardContent className="p-0">
           <div className="relative aspect-video min-h-72 overflow-hidden rounded-t-xl">
-            <WorldLayer worlds={readyWorlds(tour)} standalone={!previewScene} />
+            <WorldLayer
+              scenes={tour.scenes}
+              worlds={readyWorlds(tour)}
+              standalone={!previewScene}
+            />
             {previewScene ? (
               <PanoramaViewer
                 scenes={sortedScenes}

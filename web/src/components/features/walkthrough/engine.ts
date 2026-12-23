@@ -447,6 +447,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
   function keyDown(event: KeyboardEvent) {
     if (
       editing ||
+      (event.target instanceof Element && !!event.target.closest('[role="alertdialog"]')) ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||

@@ -56,6 +56,7 @@ function Review({ model }: { model: PlanModelResponse }) {
         </p>
       )}
       <PositionMap
+        plan={model.plan}
         scenes={[]}
         rooms={rooms}
         view={view}
@@ -276,7 +277,12 @@ function Builder({
     clearBuild(user, tour, job);
     setJob(undefined);
     setConsent(false);
-    for (const key of [QUERY_KEYS.TOUR, QUERY_KEYS.SCENES, QUERY_KEYS.TOUR_WORLDS])
+    for (const key of [
+      QUERY_KEYS.TOUR,
+      QUERY_KEYS.SCENES,
+      QUERY_KEYS.TOUR_WORLDS,
+      QUERY_KEYS.PLAN_MODEL,
+    ])
       void client.invalidateQueries({ queryKey: [key, tour] });
     if (success) onDone();
     else setFailure('The build did not finish. Review the settings before starting again.');
@@ -424,6 +430,11 @@ function Builder({
         {planMode && model && !needPlan && (
           <>
             <Review model={model} />
+            {!minimapOnly && (
+              <a className="text-sm underline" href={'/tours/' + tour + '/edit?walkthrough=1'}>
+                Inspect doors and furniture in 3D
+              </a>
+            )}
             <Button
               type="button"
               variant="outline"

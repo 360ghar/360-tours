@@ -5,7 +5,7 @@ import { ScenePositionEditor } from '@/components/features/ScenePositionEditor';
 import { useSceneProcessing } from '@/hooks/useSceneProcessing';
 import { accountSignal } from '@/lib/accountStorage';
 import { replaceHotspot } from '@/lib/hotspotCache';
-import { useParams, useNavigate, useBlocker } from 'react-router-dom';
+import { useParams, useNavigate, useBlocker, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -58,7 +58,7 @@ import {
 import { toursApi } from '@/api';
 import { errorText, parseApiError } from '@/api/errors';
 import { QUERY_KEYS, ROUTES } from '@/constants';
-import { useTourEditorStore } from '@/stores';
+import { useAuthStore, useTourEditorStore } from '@/stores';
 import { PanoramaViewer } from '@/components/features/PanoramaViewer';
 import { ScenePanel } from '@/components/features/ScenePanel';
 import { HotspotPanel } from '@/components/features/HotspotPanel';
@@ -75,7 +75,7 @@ import {
   ConnectRoomsDialog,
 } from '@/components/features/ai';
 import { cn } from '@/utils';
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useCallback, useRef } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { useIsMobile } from '@/hooks';
 import { syncFloorPlans, type FloorPlanDraft } from '@/lib/floorPlanSync';
@@ -90,6 +90,8 @@ import type {
 } from '@/types';
 import type { HotspotSuggestion } from '@/api';
 
+const WalkthroughEditor = lazy(() => import('@/components/features/WalkthroughEditor'));
+
 export function TourEditPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -99,6 +101,10 @@ export function TourEditPage() {
   const isMac = navigator.platform.includes('Mac') || navigator.userAgent.includes('Mac');
 
   // Local state
+  const [params, setParams] = useSearchParams();
+  const viewerId = useAuthStore(s => s.user?.id);
+  const walkthrough = params.get('walkthrough') === '1';
+  const [protectLayout, setProtectLayout] = useState(false);
   const [showPositions, setShowPositions] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -142,14 +148,19 @@ export function TourEditPage() {
   const readyIds = new Set(readyScenes.map(s => s.id));
 
   // Block navigation if there are unsaved changes
+  const layoutLeaving = useRef(false);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      hasUnsavedChanges && currentLocation.pathname !== nextLocation.pathname
+      (!layoutLeaving.current &&
+        protectLayout &&
+        (currentLocation.pathname !== nextLocation.pathname ||
+          currentLocation.search !== nextLocation.search)) ||
+      (hasUnsavedChanges && currentLocation.pathname !== nextLocation.pathname)
   );
 
   // Block browser close/refresh if there are unsaved changes
   useEffect(() => {
-    if (!hasUnsavedChanges) return;
+    if (!hasUnsavedChanges && !protectLayout) return;
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -157,7 +168,7 @@ export function TourEditPage() {
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasUnsavedChanges]);
+  }, [hasUnsavedChanges, protectLayout]);
 
   // Fetch tour data
   const {
@@ -240,6 +251,10 @@ export function TourEditPage() {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (walkthrough) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault();
+        return;
+      }
       // Save should work even inside input fields.
       // Ctrl/Cmd + S to save
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -274,7 +289,14 @@ export function TourEditPage() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentSceneId, hasUnsavedChanges, isPlacingHotspot, setCurrentScene, updateMutation]);
+  }, [
+    walkthrough,
+    currentSceneId,
+    hasUnsavedChanges,
+    isPlacingHotspot,
+    setCurrentScene,
+    updateMutation,
+  ]);
 
   // Publish tour mutation
   const publishMutation = useMutation({
@@ -906,6 +928,24 @@ export function TourEditPage() {
               <TooltipContent>Open tour in new tab</TooltipContent>
             </Tooltip>
 
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={
+                viewerId == null ||
+                viewerId !== tour.user_id ||
+                hasUnsavedChanges ||
+                updateMutation.isPending
+              }
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                layoutLeaving.current = false;
+                next.set('walkthrough', '1');
+                setParams(next, { replace: true });
+              }}
+            >
+              Walkthrough
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setShowPositions(true)}>
               <Map className="h-4 w-4" />
               Positions
@@ -1245,8 +1285,25 @@ export function TourEditPage() {
           </>
         )}
 
+        {walkthrough && viewerId != null && viewerId === tour.user_id && tour.id === id && (
+          <Suspense fallback={<PageLoader message="Opening walkthrough…" />}>
+            <WalkthroughEditor
+              key={tour.id + ':' + tour.user_id}
+              tour={tour}
+              protect={setProtectLayout}
+              close={() => {
+                layoutLeaving.current = true;
+                setProtectLayout(false);
+                const next = new URLSearchParams(params);
+                next.delete('walkthrough');
+                setParams(next, { replace: true });
+              }}
+            />
+          </Suspense>
+        )}
         {currentTour && (
           <ScenePositionEditor
+            published={tour.status === 'published'}
             open={showPositions}
             onOpenChange={setShowPositions}
             tourId={currentTour.id}
