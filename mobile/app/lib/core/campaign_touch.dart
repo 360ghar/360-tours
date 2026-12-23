@@ -7,12 +7,26 @@ abstract final class CampaignTouch {
   static DateTime? _expires;
 
   static String? _account;
+  static Map<String, String>? _attempt;
+  static bool _retry = false;
+
+  static void failed(Map<String, String> attempt) {
+    if (!identical(attempt, _attempt)) return;
+    _attempt = null;
+    _retry = true;
+    if (attempt.isNotEmpty && _expires?.isAfter(DateTime.now()) == true) {
+      _pending = attempt;
+    }
+  }
+
   static void Function()? onCapture;
 
   static void clear() {
     _pending = null;
     _expires = null;
     _account = null;
+    _attempt = null;
+    _retry = false;
   }
 
   static Map<String, String>? session(String? account) {
@@ -22,8 +36,10 @@ abstract final class CampaignTouch {
     }
     if (_account != null && account != _account) clear();
     final tags = take();
-    if (account == _account && tags.isEmpty) return null;
+    if (account == _account && tags.isEmpty && !_retry) return null;
     _account = account;
+    _retry = false;
+    _attempt = tags;
     return tags;
   }
 
@@ -63,6 +79,7 @@ abstract final class CampaignTouch {
       'source',
       () => labels.containsKey('referral') ? 'Referral' : 'Deep link',
     );
+    _attempt = null;
     _pending = labels;
     _expires = DateTime.now().add(const Duration(minutes: 30));
     onCapture?.call();

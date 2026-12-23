@@ -173,6 +173,7 @@ Future<void> _recordCustomerSession(
       },
     );
   } on DioException {
+    CampaignTouch.failed(labels);
     if (kDebugMode) debugPrint('Customer measurement unavailable');
   }
 }
