@@ -1,3 +1,6 @@
+import { PresentRoom } from '@/components/features/viewer/PresentRoom';
+import { applyVariant } from '@/lib/tourGuide';
+import { TourGuide } from '@/components/features/viewer/TourGuide';
 import { ViewerActions } from '@/components/features/viewer/ViewerActions';
 import { readyWorlds } from '@/lib/viewerMedia';
 import { WorldLayer } from '@/components/features/viewer/WorldLayer';
@@ -69,6 +72,9 @@ export function PublicTourPage() {
     sessionId,
     currentSceneId,
   } = usePublicTourViewer('public', id, tour, searchParams);
+  const [style, chooseStyle] = useState({ scope: '', key: '' });
+  const scope = (tour?.release_generation ?? tour?.id ?? '') + ':' + currentScene?.id;
+  const variant = scope === style.scope ? style.key : '';
   const floorPlans = tour?.floor_plans ?? [];
   const branding = viewerSettings?.branding;
   const currentSceneIdForAnalytics = currentScene?.id;
@@ -343,16 +349,37 @@ export function PublicTourPage() {
         </>
       )}
 
+      {currentScene && (
+        <PresentRoom
+          key={'present:' + tour.id + tour.release_generation}
+          scene={currentScene.id}
+          scenes={sortedScenes}
+          navigate={setCurrentScene}
+        />
+      )}
       {/* Viewer */}
       <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
-      <WorldLayer worlds={readyWorlds(tour)} />
+      <WorldLayer
+        key={tour.release_generation ?? tour.id}
+        worlds={readyWorlds(tour)}
+        openBuilding={!searchParams.get('scene')}
+      />
+      {currentScene && (
+        <TourGuide
+          key={scope}
+          scene={currentScene}
+          tour={tour}
+          variant={variant}
+          onVariant={key => chooseStyle({ scope, key })}
+        />
+      )}
       {currentScene && (
         <div ref={viewerWrapRef} className="h-full w-full">
           <PanoramaViewer
-            key={tour.release_generation ?? tour.id}
+            key={(tour.release_generation ?? tour.id) + ':' + variant}
             scenes={sortedScenes}
             plans={tour.plan_models}
-            scene={currentScene}
+            scene={applyVariant(currentScene, variant)}
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}
             onSceneChange={sceneId => setCurrentScene(sceneId)}

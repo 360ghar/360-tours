@@ -1,18 +1,32 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { useEffect, lazy, Suspense, useRef, useState } from 'react';
 import type { PublicTour } from '@/types';
 export type World = NonNullable<PublicTour['worlds']>[number];
 const Viewer = lazy(() => import('./WorldViewer'));
 export function WorldLayer({
   worlds,
   standalone = false,
+  openBuilding = false,
 }: {
   worlds: World[];
   standalone?: boolean;
+  openBuilding?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState('');
   const [open, setOpen] = useState(false);
-  const world = worlds.find(w => w.id === selected) ?? worlds[0];
+  const building = openBuilding
+    ? (worlds.find(w => w.kind === 'massing') ?? worlds.find(w => w.kind === 'exterior'))
+    : undefined;
+  const world = worlds.find(w => w.id === selected) ?? building ?? worlds[0];
+  useEffect(() => {
+    if (building?.id && dialog.current?.showModal) {
+      dialog.current.showModal();
+      setOpen(true);
+    }
+  }, [building?.id]);
+  const timeline = worlds
+    .slice()
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   if (!world) return null;
   const content = (
     <div className="relative size-full overflow-hidden bg-slate-950 text-white">
@@ -23,9 +37,9 @@ export function WorldLayer({
           value={world.id}
           onChange={e => setSelected(e.target.value)}
         >
-          {worlds.map((w, i) => (
+          {timeline.map((w, i) => (
             <option key={w.id} value={w.id}>
-              {i + 1}. {w.kind}
+              {i + 1}. {w.kind} · {new Date(w.created_at).toLocaleDateString()}
             </option>
           ))}
         </select>
@@ -48,7 +62,16 @@ export function WorldLayer({
         <Viewer key={world.id + world.updated_at + world.url} world={world} />
       </Suspense>
       <p className="absolute bottom-4 left-4 rounded-lg bg-black/80 px-3 py-1 text-sm">
-        {world.kind === 'massing' ? '© OpenStreetMap contributors · ' : ''}
+        {world.kind === 'massing' && (
+          <a
+            className="underline"
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            © OpenStreetMap contributors ·{' '}
+          </a>
+        )}
         {world.provenance === 'rendered_from_plan'
           ? 'AI visualisation — artist’s impression'
           : world.provenance === 'ai_generated'

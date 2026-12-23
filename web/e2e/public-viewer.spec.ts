@@ -122,7 +122,6 @@ async function mockPublicTourApi(
   );
 }
 
-
 test.describe('Public Tour Viewer — hermetic (mocked API)', () => {
   test.beforeEach(async ({ page }) => {
     // Fake session so the app boots deterministically without real Supabase.
@@ -316,8 +315,9 @@ test.describe('Embed outbound messages', () => {
 
     const sceneChange = await page.waitForFunction(
       () =>
-        (window as unknown as { __embedMessages: { type: string; data?: { sceneId?: string } }[] })
-          .__embedMessages.find(m => m.type === 'sceneChange' && m.data?.sceneId === 'scene-2'),
+        (
+          window as unknown as { __embedMessages: { type: string; data?: { sceneId?: string } }[] }
+        ).__embedMessages.find(m => m.type === 'sceneChange' && m.data?.sceneId === 'scene-2'),
       undefined,
       { timeout: 15000 }
     );
@@ -342,20 +342,100 @@ test.describe('Embed outbound messages', () => {
   });
 });
 
-test('released tile pyramid, metric minimap and manual room link work together',async({page})=>{
- await installMockAuth(page)
- const tiles={base_url:'https://example.com/r1/tiles',tile_size:512,levels:[{width:1024,cols:2,rows:1}],format:'jpg'}
- const scene={...SCENE_LIVING,position_m:{x:0,y:1,z:0,estimated:true},assets:{tiles},provenance:'ai_edited'}
- const kitchen={...SCENE_KITCHEN,position_m:{x:1,y:1,z:2,estimated:false}}
- await mockPublicTourApi(page,{tour:{...MOCK_TOUR,id:TOUR_ID,status:'published',visibility:'public',floor_plans:[],scenes:[scene,kitchen],plan_models:[{floor_index:0,verified:false,rooms:[{id:'k',polygon:[[0,0],[1,0],[1,1]]}]}]}})
- const tile=page.waitForRequest(r=>r.url().includes('/r1/tiles/0/'))
- await page.goto('/view/'+TOUR_ID)
- await expect(page.getByText('AI edited')).toBeVisible()
- await expect(page.getByLabel('Floor layout and viewing direction')).toBeVisible()
- await tile
- const button=page.getByRole('button',{name:'Go to Kitchen'})
- await expect(button).toHaveCount(1)
- await button.focus()
- await button.press('Enter')
- await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible()
-})
+test('released tile pyramid, metric minimap and manual room link work together', async ({
+  page,
+}) => {
+  await installMockAuth(page);
+  const tiles = {
+    base_url: 'https://example.com/r1/tiles',
+    tile_size: 512,
+    levels: [{ width: 1024, cols: 2, rows: 1 }],
+    format: 'jpg',
+  };
+  const scene = {
+    ...SCENE_LIVING,
+    position_m: { x: 0, y: 1, z: 0, estimated: true },
+    assets: { tiles },
+    provenance: 'ai_edited',
+  };
+  const kitchen = { ...SCENE_KITCHEN, position_m: { x: 1, y: 1, z: 2, estimated: false } };
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      floor_plans: [],
+      scenes: [scene, kitchen],
+      plan_models: [
+        {
+          floor_index: 0,
+          verified: false,
+          rooms: [
+            {
+              id: 'k',
+              polygon: [
+                [0, 0],
+                [1, 0],
+                [1, 1],
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  const tile = page.waitForRequest(r => r.url().includes('/r1/tiles/0/'));
+  await page.goto('/view/' + TOUR_ID);
+  await expect(page.getByText('AI edited')).toBeVisible();
+  await expect(page.getByLabel('Floor layout and viewing direction')).toBeVisible();
+  await tile;
+  const button = page.getByRole('button', { name: 'Go to Kitchen' });
+  await expect(button).toHaveCount(1);
+  await button.focus();
+  await button.press('Enter');
+  await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible();
+});
+
+test('buyer guide streams an answer and switches only to released variants', async ({ page }) => {
+  await installMockAuth(page);
+  const scene = {
+    ...SCENE_LIVING,
+    scene_metadata: { narration_script: 'A sunny welcome' },
+    assets: {
+      variants: [
+        {
+          key: 'stage',
+          label: 'Staged',
+          url: 'https://example.com/staged.jpg',
+          provenance: 'ai_edited',
+        },
+      ],
+    },
+  };
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      floor_plans: [],
+      scenes: [scene, SCENE_KITCHEN],
+    },
+  });
+  await page.route('**/agent/chat*', route =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'event: text_chunk\ndata: {"text":"स्वागत"}\n\nevent: done\ndata: {}\n\n',
+    })
+  );
+  await page.goto('/view/' + TOUR_ID);
+  await page.getByRole('button', { name: 'Guide & styles' }).click();
+  await expect(page.getByText('A sunny welcome')).toBeVisible();
+  await page.getByLabel('Language').selectOption('Hindi');
+  await page.getByLabel('Ask about this property').fill('Tell me about this room');
+  await page.getByRole('button', { name: 'Ask guide' }).click();
+  await expect(page.getByText('स्वागत')).toBeVisible();
+  await page.getByLabel('Room view').selectOption('stage');
+  await expect(page.getByText('AI edited', { exact: true })).toBeVisible();
+});

@@ -1,3 +1,4 @@
+import { RoomReel } from './viewer/RoomReel';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Copy,
@@ -201,6 +202,7 @@ export function ShareModal({
 
           <TabsContent value="link" className="space-y-4 mt-4">
             {owner && open && <RecipientLinks tour={tourId} property={propertyId} />}
+            {owner && open && <RoomReel key={tourId} tour={tourId} />}
             <div className="space-y-2">
               <Label htmlFor="share-tour-link">Share Link</Label>
               <div className="flex gap-2">

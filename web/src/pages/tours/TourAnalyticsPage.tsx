@@ -147,6 +147,7 @@ export function TourAnalyticsPage() {
     enabled: !!id && heatmapExpanded,
   });
 
+  const sceneSeconds = analytics?.scene_seconds;
   const sceneViews = analytics?.scene_views;
   const hotspotClicks = analytics?.hotspot_clicks;
   const deviceBreakdown = analytics?.device_breakdown;
@@ -601,6 +602,19 @@ export function TourAnalyticsPage() {
                 </div>
               )}
             </div>
+            {sceneSeconds && (
+              <details>
+                <summary>Estimated time per room</summary>
+                <dl>
+                  {scenes?.map(s => (
+                    <div key={s.id} className="flex justify-between gap-4 border-b py-2">
+                      <dt>{s.title || 'Scene ' + (s.order_index + 1)}</dt>
+                      <dd>{formatDuration(sceneSeconds[s.id] ?? 0)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
           </CardContent>
         </Card>
       )}
@@ -708,12 +722,7 @@ export function TourAnalyticsPage() {
                           style: { fill: 'var(--color-text-muted)', fontSize: 12 },
                         }}
                       />
-                      <ZAxis
-                        type="number"
-                        dataKey="count"
-                        range={[20, 400]}
-                        name="Interactions"
-                      />
+                      <ZAxis type="number" dataKey="count" range={[20, 400]} name="Interactions" />
                       <RechartsTooltip
                         cursor={{ strokeDasharray: '3 3' }}
                         contentStyle={{

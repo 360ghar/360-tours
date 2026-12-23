@@ -13,6 +13,8 @@ export function publicTourQuery(id: string | undefined) {
   return queryOptions({
     queryKey: ['public-tour', id],
     queryFn: ({ client, queryKey }) =>
+      navigator.doNotTrack === '1' ||
+      (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl ||
       client.getQueryData(queryKey)
         ? toursApi.getPublicTour(id!, { track: false })
         : toursApi.getPublicTour(id!),
@@ -93,6 +95,7 @@ export function usePublicTourViewer(
 
   const { trackEvent, sessionId } = usePublicTourTracking({
     tourId: id,
+    generation: playableTour?.release_generation,
     tourLoaded: !!playableTour,
     currentSceneId: currentScene?.id,
     currentSceneView: sceneViewDirection(currentScene, tour?.settings),
