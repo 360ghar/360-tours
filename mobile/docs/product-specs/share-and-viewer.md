@@ -63,3 +63,11 @@ Plan: `docs/exec-plans/active/ws7-store-readiness.md` (W1).
 - `app/lib/core/env.dart`
 - `app/lib/core/deep_links.dart`, `app/lib/core/deep_link_coordinator.dart`, `app/lib/core/app_deep_links.dart`
 - `app/android/app/src/main/AndroidManifest.xml`, `app/ios/Runner/Info.plist`, `app/ios/Runner/Runner.entitlements`
+
+## Recipient links
+
+A signed-in owner can create a separate WhatsApp link and view or revoke
+active links. The app sends only a request UUID to the share-links endpoint.
+Delivery uses the OS share sheet if WhatsApp is unavailable. The generic
+link and QR remain separate. A forwarded link does not prove the recipient’s
+identity. A restricted tour cannot mint or reuse links.

@@ -1289,6 +1289,12 @@ abstract class AppLocalizations {
   /// **'Capture details are unreadable. This preview stays on your phone.'**
   String get cloudLog;
 
+  /// No description provided for @cloudModeration.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing is paused for review. Your preview is still private.'**
+  String get cloudModeration;
+
   /// No description provided for @cloudPrivacy.
   ///
   /// In en, this message translates to:

@@ -764,6 +764,10 @@ class AppLocalizationsHi extends AppLocalizations {
       'कैप्चर की जानकारी पढ़ी नहीं जा सकी। यह प्रीव्यू आपके फ़ोन पर रहेगा।';
 
   @override
+  String get cloudModeration =>
+      'समीक्षा पूरी होने तक साझा करना बंद है। आपका प्रीव्यू अभी निजी है।';
+
+  @override
   String get cloudPrivacy => 'गोपनीयता की जाँच पूरी नहीं हो सकी।';
 
   @override

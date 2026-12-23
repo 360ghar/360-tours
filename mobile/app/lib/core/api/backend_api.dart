@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../models/api_dtos.dart';
 import '../models/capture_session_dtos.dart';
 import '../models/intake_dtos.dart';
+import '../models/recipient_link.dart';
 import '../models/wire_enums.dart';
 import '../models/wire_object.dart';
 import 'api_exception.dart';
@@ -128,6 +129,28 @@ class BackendApi extends _ApiTransport with _PipelineApi {
   Future<TourDto> publishTour(String tourId) => _send(
     () => _dio.post<dynamic>('/tours/$tourId/publish'),
     (data) => TourDto.fromJson(asJsonMap(data, 'tour')),
+  );
+
+  Future<RecipientLink> createRecipientLink(String tourId, String requestId) =>
+      _send(
+        () => _dio.post<dynamic>(
+          '/tours/$tourId/share-links',
+          data: {'request_id': requestId},
+        ),
+        (data) {
+          final link = RecipientLink.fromJson(asJsonMap(data, 'share link'));
+          if (link.revokedAt != null) {
+            throw const FormatException('Link revoked');
+          }
+          return link;
+        },
+      );
+
+  Future<List<RecipientLink>> recipientLinks(String tourId) =>
+      _listAll('/tours/$tourId/share-links', RecipientLink.fromJson);
+
+  Future<void> revokeRecipientLink(String tourId, String linkId) => _sendVoid(
+    () => _dio.delete<dynamic>('/tours/$tourId/share-links/$linkId'),
   );
 
   Future<void> deleteTour(String tourId) =>

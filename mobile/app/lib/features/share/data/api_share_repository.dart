@@ -2,6 +2,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/backend_api.dart';
 import '../../../core/models/models.dart';
+import '../../../core/models/wire_enums.dart';
 import '../../../core/repositories/repositories.dart';
 import '../../../core/storage/guided_preview.dart';
 
@@ -55,7 +56,15 @@ class ApiShareRepository implements ShareRepository {
           asset.ownerId,
           () => _api.publishTour(tourId),
         );
-        if (tour.id != tourId) throw StateError('Unexpected tour');
+        if (tour.id != tourId ||
+            tour.restricted ||
+            tour.status != TourStatus.published ||
+            !const {
+              TourVisibility.public,
+              TourVisibility.unlisted,
+            }.contains(tour.visibility)) {
+          throw StateError('Tour unavailable');
+        }
         code = tour.shortCode;
       } catch (e) {
         throw SharePublishException(
@@ -68,7 +77,7 @@ class ApiShareRepository implements ShareRepository {
       }
       // Publish always mints a short code. Without one there is no link to
       // give: an error, not an empty link.
-      if (code == null) {
+      if (code == null || code.isEmpty) {
         throw SharePublishException(
           'The server published the tour but sent no share link. Try again.',
         );

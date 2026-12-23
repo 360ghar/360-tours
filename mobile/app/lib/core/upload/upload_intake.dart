@@ -372,12 +372,14 @@ extension _IntakePipeline on UploadQueue {
     if (await _roomPrivacyPending(asset, null)) return _Step.idle;
     final detail = await _verifiedGallery(job, items);
     var tour = detail.tour;
+    if (tour.restricted) throw const _PipelineFailure('TOUR_UNDER_MODERATION');
     if (tour.status != TourStatus.published) {
       if (await _roomPrivacyPending(asset, detail)) return _Step.idle;
       await _active(job);
       tour = await _api.publishTour(job.identifier('tourId'));
     }
-    if (tour.id != job['tourId'] ||
+    if (tour.restricted ||
+        tour.id != job['tourId'] ||
         tour.status != TourStatus.published ||
         tour.visibility != TourVisibility.unlisted ||
         (tour.shortCode ?? '').isEmpty) {

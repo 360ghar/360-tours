@@ -120,6 +120,7 @@ class TourDto {
     required this.status,
     required this.visibility,
     required this.shortCode,
+    this.moderationStatus,
     this.propertyId,
     this.sourceMode,
   });
@@ -131,6 +132,9 @@ class TourDto {
 
   /// Set when the tour is published. The public link is `/v/{short_code}`.
   final String? shortCode;
+  final String? moderationStatus;
+  bool get restricted =>
+      !const {null, 'none', 'approved'}.contains(moderationStatus);
 
   /// The listing this tour shows (`property_id`), or null when unlinked.
   final int? propertyId;
@@ -142,6 +146,7 @@ class TourDto {
     status: TourStatus.fromJson(_required(j, 'status', 'tour')),
     visibility: TourVisibility.fromJson(_required(j, 'visibility', 'tour')),
     shortCode: _optStr(j, 'short_code'),
+    moderationStatus: j.optional<String>('moderation_status'),
     propertyId: (j['property_id'] as num?)?.toInt(),
     sourceMode: TourSourceMode.fromJson(j.optional<String>('source_mode')),
   );
@@ -153,6 +158,7 @@ class TourDto {
     'status': status?.toJson(),
     'visibility': visibility?.toJson(),
     'short_code': shortCode,
+    'moderation_status': ?moderationStatus,
     'property_id': propertyId,
     'source_mode': sourceMode?.wire,
   };

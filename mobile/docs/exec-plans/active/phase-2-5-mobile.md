@@ -1,0 +1,28 @@
+# Phase 2 through 5 mobile
+
+Use Flutter 3.50.4. Keep release publication and payment behind server checks.
+Use simulated cameras and fake network adapters for local validation.
+
+## Progress
+
+- Phase 2. Owner detail and publication check moderation, visibility and the
+  current short code. A new tracked link uses one request UUID while retrying
+  a failed network request. Opens are per link. Revocation calls the owner
+  endpoint. The WhatsApp action falls back to the OS share sheet. Verified
+  241 contract, intake, recovery and sharing cases. A live send is out of scope.
+- Phase 3. Import RoomPlan into a new private draft. Show the parsed floor to
+  the owner and bind confirmation to the exact updated_at value. Include
+  a map option with explicit coordinates and a zero-based unit floor.
+- Phase 4. Preserve multipart receipts for a private MP4. Validate recording
+  timing, pose geometry and drone coordinates. Use one build request key and
+  poll a confirmed job instead of submitting again.
+- Phase 5. Gate the Android position test behind an explicit model allowlist.
+  Keep Quick available. No automatic mode decision or proprietary SDK binary.
+
+## Gates
+
+Run Flutter tests and analysis, docs and architecture checks. Keep Android
+camera, physical ARKit interruption during a shutter, recording and re-anchor,
+and the comparative M5 tests pending real hardware. Keep the M5 table blank.
+Use synthetic data and fake transports. Hosted provider, storage and billing
+checks require a separate approved run.

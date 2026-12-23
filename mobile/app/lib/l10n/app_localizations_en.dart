@@ -770,6 +770,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Capture details are unreadable. This preview stays on your phone.';
 
   @override
+  String get cloudModeration =>
+      'Sharing is paused for review. Your preview is still private.';
+
+  @override
   String get cloudPrivacy => 'The privacy check could not finish.';
 
   @override

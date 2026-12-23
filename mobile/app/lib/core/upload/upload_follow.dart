@@ -41,18 +41,6 @@ extension _CaptureFollow on UploadQueue {
         if (main != null && main['step'] != 'done') {
           throw StateError('Tour processing is incomplete');
         }
-        final rooms = await _getRooms?.call(asset.id) ?? [];
-        if (!privateMain &&
-            !gallery &&
-            !containsGuidedRoom(rooms) &&
-            !jobs.any(
-              (j) =>
-                  j['assetId'] == asset.id &&
-                  j['kind'] == 'room' &&
-                  (j['privatePano'] == true || j['step'] != 'done'),
-            )) {
-          return;
-        }
         if (await _roomPrivacyPending(asset, null)) {
           throw StateError('Room processing is incomplete');
         }
@@ -81,7 +69,15 @@ extension _CaptureFollow on UploadQueue {
         } else {
           detail = await _api.getTour(asset.remoteTourId!);
         }
+        if (detail.tour.restricted) {
+          throw StateError('Tour sharing is unavailable during moderation.');
+        }
         if (detail.tour.id != asset.remoteTourId ||
+            (asset.shareCode != null &&
+                !const {
+                  TourVisibility.public,
+                  TourVisibility.unlisted,
+                }.contains(detail.tour.visibility)) ||
             (detail.tour.status == TourStatus.draft &&
                 detail.tour.shortCode != null) ||
             (asset.shareCode != null &&
@@ -329,6 +325,9 @@ extension _CaptureFollow on UploadQueue {
       );
     } else {
       var tour = detail.tour;
+      if (tour.restricted) {
+        throw const _PipelineFailure('TOUR_UNDER_MODERATION');
+      }
       if (job['shareDraft'] == true && tour.status != TourStatus.published) {
         if (tour.status != TourStatus.draft || tour.shortCode != null) {
           throw const _PipelineFailure('VISIBILITY_CHANGED');
@@ -370,7 +369,8 @@ extension _CaptureFollow on UploadQueue {
           throw const _PipelineFailure('VISIBILITY_CHANGED');
         }
         tour = await _api.publishTour(id);
-        if (tour.id != id ||
+        if (tour.restricted ||
+            tour.id != id ||
             tour.status != TourStatus.published ||
             tour.visibility != TourVisibility.unlisted) {
           throw const _PipelineFailure('BAD_RESPONSE');

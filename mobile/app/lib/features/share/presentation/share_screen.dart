@@ -11,6 +11,7 @@ import '../../../core/storage/guided_preview.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../assets/presentation/asset_providers.dart';
 import '../domain/embed_code.dart';
+import 'recipient_links.dart';
 
 final shareLinkProvider = FutureProvider.autoDispose.family<ShareLink, String>((
   ref,
@@ -215,6 +216,10 @@ class _Body extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 14),
+        RecipientLinks(
+          key: ValueKey((asset.ownerId, asset.remoteTourId)),
+          asset: asset,
+        ),
         // QR — rendered by the backend, no extra dependency.
         Container(
           padding: const EdgeInsets.all(20),

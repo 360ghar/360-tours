@@ -494,6 +494,7 @@
   "cloudStorage": "Upload storage is unavailable. Try again later.",
   "cloudTimeout": "Processing is taking longer than expected. Check again.",
   "cloudLog": "Capture details are unreadable. This preview stays on your phone.",
+  "cloudModeration": "Sharing is paused for review. Your preview is still private.",
   "cloudPrivacy": "The privacy check could not finish.",
   "cloudChanged": "This tour changed elsewhere. Your edits are safe.",
   "cloudFailure": "Couldn’t finish refining this panorama.",
