@@ -1,3 +1,4 @@
+import { buildingRequest } from '@/lib/buildingDraft';
 import { parseApiError } from '@/api/errors';
 import { apiClient } from '@/api/client';
 import type { components } from '@/lib/api/schema.gen';
@@ -58,6 +59,7 @@ export function buildBody(
       daylight: data.has('daylight'),
     };
   }
+  if (mode === 'map') return buildingRequest(data);
   function number(name: string, max: number) {
     const field = String(data.get(name) ?? '').trim(),
       value = Number(field);
@@ -66,30 +68,7 @@ export function buildBody(
     return value;
   }
   function pin() {
-    return { lat: number('lat', mode === 'map' ? 85 : 90), lng: number('lng', 180) };
-  }
-  if (mode === 'map') {
-    const floors = number('floors', 200),
-      unit_floor = number('unit', 200) - 1;
-    if (
-      !Number.isInteger(floors) ||
-      !Number.isInteger(unit_floor) ||
-      unit_floor < 0 ||
-      unit_floor >= floors
-    )
-      throw Error('Choose a floor inside the building.');
-    const points = String(data.get('footprint') ?? '').trim();
-    const footprint = points
-      ? points.split(/\n/).map(line => {
-          const parts = line.trim().split(/[ ,]+/).map(Number);
-          if (parts.length !== 2 || !parts.every(n => Number.isFinite(n) && Math.abs(n) <= 1000))
-            throw Error('Use one x,z coordinate pair per line.');
-          return parts as [number, number];
-        })
-      : undefined;
-    if (footprint && (!planArea(footprint) || footprint.length > 150))
-      throw Error('Check the building outline.');
-    return { kind: 'massing', floors, unit_floor, ...pin(), footprint };
+    return { lat: number('lat', 90), lng: number('lng', 180) };
   }
   if (!file || !(file.duration > 0 && file.duration <= 600))
     throw Error('Use a video up to ten minutes long.');
@@ -139,6 +118,24 @@ export function clearBuild(user: number, tour: string, job: string) {
   if (currentBuild(user, tour)?.job?.job_id === job)
     removeAccountItem('aiPendingJob', user, 'build:' + tour);
 }
+// An ambiguous POST must be replayed byte for byte. Coordinates stay in
+// memory only, scoped to the current account, tour and pending receipt.
+const retryDrafts = new WeakMap<AbortSignal, Map<string, Schema['Massing']>>();
+function rememberDraft(signal: AbortSignal, key: string, body: Schema['Massing']) {
+  let entries = retryDrafts.get(signal);
+  if (!entries) {
+    entries = new Map();
+    retryDrafts.set(signal, entries);
+    signal.addEventListener('abort', () => retryDrafts.delete(signal), { once: true });
+  }
+  entries.set(key, body);
+}
+export function pendingBuilding(user: number, tour: string) {
+  const receipt = currentBuild(user, tour);
+  if (!receipt || receipt.job || !receipt.id) return undefined;
+  return { draft: retryDrafts.get(accountSignal())?.get([user, tour, receipt.id].join(':')) };
+}
+
 export async function submitBuild(
   user: number,
   tour: string,
@@ -162,6 +159,8 @@ export async function submitBuild(
     suffix = 'build:' + scope;
   writeAccountItem('aiPendingJob', user, JSON.stringify({ id, hash }), suffix);
   if (currentBuild(user, scope)?.id !== id) throw Error('Enable browser storage before building.');
+  const retryKey = [user, tour, id].join(':');
+  if ('kind' in body && body.kind === 'massing') rememberDraft(signal, retryKey, body);
   try {
     const { data } = await apiClient.post<Schema['BuildReceipt'] | Schema['Queued']>(
       '/tours/' +
@@ -192,5 +191,8 @@ export async function submitBuild(
     )
       removeAccountItem('aiPendingJob', user, suffix);
     throw error;
+  } finally {
+    const pending = currentBuild(user, scope);
+    if (pending?.id !== id || pending.job) retryDrafts.get(signal)?.delete(retryKey);
   }
 }

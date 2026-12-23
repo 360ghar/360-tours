@@ -20,6 +20,8 @@ import {
 import { planViewBox } from '@/lib/planGeometry';
 import { PositionMap } from './scenePositions/PositionMap';
 import { AIJobStatus } from './ai/AIJobStatus';
+import { BuildingForm } from './building/BuildingForm';
+import type { Massing } from '@/lib/buildingDraft';
 import { Input, Button } from '@/components/ui';
 import type { PlanModelResponse } from '@/types';
 
@@ -68,18 +70,10 @@ function Review({ model }: { model: PlanModelResponse }) {
     </section>
   );
 }
-function Pin({ map = false }: { map?: boolean }) {
+function Pin() {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <Input
-        label="Latitude"
-        name="lat"
-        type="number"
-        min={map ? -85 : -90}
-        max={map ? 85 : 90}
-        step="any"
-        required
-      />
+      <Input label="Latitude" name="lat" type="number" min={-90} max={90} step="any" required />
       <Input label="Longitude" name="lng" type="number" min={-180} max={180} step="any" required />
     </div>
   );
@@ -87,10 +81,12 @@ function Pin({ map = false }: { map?: boolean }) {
 export function WorldBuilder({
   tour,
   mode,
+  propertyId,
   onDone,
 }: {
   tour: string;
   mode: BuildMode;
+  propertyId?: number | null;
   onDone: () => void;
 }) {
   const user = useAuthStore(s => s.user?.id);
@@ -98,7 +94,8 @@ export function WorldBuilder({
     <p>Sign in to build.</p>
   ) : (
     <Builder
-      key={user + ':' + tour + ':' + mode}
+      key={[user, tour, mode, mode === 'map' ? propertyId : null].join(':')}
+      propertyId={propertyId}
       user={user}
       tour={tour}
       mode={mode}
@@ -110,11 +107,13 @@ function Builder({
   tour,
   user,
   mode,
+  propertyId,
   onDone,
 }: {
   tour: string;
   user: number;
   mode: BuildMode;
+  propertyId?: number | null;
   onDone: () => void;
 }) {
   const client = useQueryClient();
@@ -122,6 +121,7 @@ function Builder({
   const [progress, setProgress] = useState<number>();
   const [store] = useState(() => accountResumeStore(user));
   const [video, setVideo] = useState('phone');
+  const [mapReview, setMapReview] = useState<Massing>();
   const [approved, approve] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [file, setFile] = useState<File>();
@@ -140,7 +140,8 @@ function Builder({
   });
   const model = plan.data;
   const version = planMode ? (model?.updated_at ?? 'new') : mode;
-  const consent = approved === version;
+  const needsReview = mode === 'map' && !mapReview;
+  const consent = !needsReview && approved === version;
   function setConsent(value: boolean) {
     approve(value ? version : undefined);
   }
@@ -247,7 +248,13 @@ function Builder({
         clip = { key: uploaded.key, duration: seconds };
       }
       signal.throwIfAborted();
-      const result = await submitBuild(user, tour, buildBody(mode, data, model, clip));
+      const body = buildBody(mode, data, model, clip);
+      if (mode === 'map' && (!mapReview || JSON.stringify(body) !== JSON.stringify(mapReview))) {
+        setConsent(false);
+        setMapReview(undefined);
+        throw Error('The building details changed. Review them again.');
+      }
+      const result = await submitBuild(user, tour, body);
       signal.throwIfAborted();
       if (file) store.clear(fileFingerprint(tour, file));
       setJob(result.job_id);
@@ -276,6 +283,7 @@ function Builder({
     if (!job || owner.aborted) return;
     clearBuild(user, tour, job);
     setJob(undefined);
+    setMapReview(undefined);
     setConsent(false);
     for (const key of [
       QUERY_KEYS.TOUR,
@@ -341,29 +349,18 @@ function Builder({
           </>
         )}
         {mode === 'map' && (
-          <>
-            <Pin map />
-            <div className="grid grid-cols-2 gap-2">
-              <Input type="number" name="floors" label="Floors" min={1} max={200} required />
-              <Input
-                type="number"
-                label="Unit floor (ground = 1)"
-                name="unit"
-                min={1}
-                max={200}
-                required
-              />
-            </div>
-            <label>
-              Building outline in metres, one x,z pair per line. Leave blank to use OpenStreetMap.
-              <textarea
-                name="footprint"
-                rows={5}
-                placeholder={'0,0\n20,0\n20,10\n0,10'}
-                className="block w-full rounded border p-3"
-              />
-            </label>
-          </>
+          <BuildingForm
+            tour={tour}
+            user={user}
+            propertyId={propertyId}
+            review={mapReview}
+            onReview={request => {
+              if (submit.isError) submit.reset();
+              setFailure(undefined);
+              setMapReview(request);
+              setConsent(false);
+            }}
+          />
         )}
         {mode === 'video' && (
           <>
@@ -473,15 +470,18 @@ function Builder({
             <input
               type="checkbox"
               required
+              disabled={needsReview}
               checked={consent}
               name={mode === 'atlas' ? 'atlasConsent' : undefined}
               onChange={e => setConsent(e.target.checked)}
             />{' '}
             {mode === 'atlas'
               ? 'I authorise the paid transfer of these photos and notes to Atlas for AI processing with model training disabled. I have permission to share these materials.'
-              : confirm
-                ? 'I checked the room layout and dimensions.'
-                : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
+              : mode === 'map'
+                ? 'I checked the pin, floor, outline source and scale. I have permission to use these details and consent to processing and applicable credit charges.'
+                : confirm
+                  ? 'I checked the room layout and dimensions.'
+                  : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
           </label>
         )}
         {submit.isError && (

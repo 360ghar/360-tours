@@ -219,7 +219,12 @@ export function TourViewPage() {
               )}
             </div>
             {build && (
-              <WorldBuilder mode={build} tour={tour.id} onDone={() => setBuild(undefined)} />
+              <WorldBuilder
+                mode={build}
+                tour={tour.id}
+                propertyId={tour.property_id}
+                onDone={() => setBuild(undefined)}
+              />
             )}
           </CardContent>
         </Card>

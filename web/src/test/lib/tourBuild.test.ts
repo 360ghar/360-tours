@@ -35,7 +35,13 @@ it('requires current confirmed geometry before building', () => {
 });
 it('maps first floor to index zero and rejects a floor above the roof', () => {
   const data = new FormData();
-  for (const [key, v] of Object.entries({ lat: '0', lng: '77', floors: '4', unit: '1' }))
+  for (const [key, v] of Object.entries({
+    lat: '0',
+    lng: '77',
+    floors: '4',
+    unit: '1',
+    outlineSource: 'osm',
+  }))
     data.set(key, v);
   expect(buildBody('map', data)).toEqual({
     kind: 'massing',

@@ -1,5 +1,6 @@
 import { useAuthStore } from '@/stores';
-import { makeUser } from '@/test/fixtures';
+import { makeUser, makeProperty } from '@/test/fixtures';
+import { propertiesApi } from '@/api/properties';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, within, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -126,9 +127,47 @@ describe('TourCreatePage manual upload', () => {
       expect.any(String)
     );
     expect(toursApi.getWorlds).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: /permission/ })).toBeDisabled();
+    for (const [name, value] of [
+      ['Latitude', '0'],
+      ['Longitude', '77'],
+      ['Floors', '5'],
+      ['Unit floor (ground = 1)', '1'],
+    ]) {
+      await userEvent.type(screen.getByLabelText(name), value);
+    }
+    await userEvent.click(screen.getByLabelText('Use OpenStreetMap'));
+    await userEvent.click(screen.getByRole('button', { name: 'Review building' }));
     await userEvent.click(screen.getByRole('checkbox', { name: /permission/ }));
     expect(screen.getByRole('button', { name: 'Start build' })).toBeEnabled();
   });
+  it.each(['linked', 'failed', 'wrong-tour'] as const)(
+    'uses the saved link for a map draft (%s)',
+    async result => {
+      const listings = vi
+        .spyOn(propertiesApi, 'getMyProperties')
+        .mockResolvedValue([makeProperty({ id: 42 })]);
+      const link = vi.mocked(toursApi.setTourProperty);
+      if (result === 'failed') link.mockRejectedValueOnce(Error('Link failed'));
+      else
+        link.mockResolvedValueOnce({
+          tour_id: result === 'linked' ? 'tour-new' : 'other',
+          property_id: 42,
+        });
+      try {
+        renderPage('/tours/create?property_id=42');
+        await userEvent.click(screen.getByRole('button', { name: 'Create from Map/building' }));
+        await userEvent.type(screen.getByLabelText('Tour Title'), 'Map draft');
+        await userEvent.click(screen.getByRole('button', { name: 'Continue to Upload' }));
+        await screen.findByRole('button', { name: 'Review building' });
+        if (result === 'linked')
+          expect(await screen.findByText('Linked property #42')).toBeVisible();
+        else expect(listings).not.toHaveBeenCalled();
+      } finally {
+        listings.mockRestore();
+      }
+    }
+  );
   it('allows a ready world alone and still waits for pending files', async () => {
     vi.mocked(toursApi.getWorlds).mockResolvedValue([
       {

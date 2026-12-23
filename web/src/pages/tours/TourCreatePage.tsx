@@ -100,7 +100,11 @@ function DraftPage() {
       owner.throwIfAborted();
       if (propertyId != null) {
         try {
-          await toursApi.setTourProperty(tour.id, propertyId);
+          const link = await toursApi.setTourProperty(tour.id, propertyId);
+          owner.throwIfAborted();
+          if (link.tour_id !== tour.id || link.property_id !== propertyId)
+            throw Error('Link changed.');
+          return { ...tour, property_id: link.property_id };
         } catch {
           owner.throwIfAborted();
           toast('warning', 'Draft saved. Link the property again in tour settings.');
@@ -388,6 +392,7 @@ function DraftPage() {
           <CardContent className="p-6">
             <WorldBuilder
               tour={createdTour.id}
+              propertyId={createdTour.property_id}
               mode={mode}
               onDone={() => navigate('/tours/' + createdTour.id)}
             />
