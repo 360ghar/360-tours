@@ -1,0 +1,399 @@
+import { useRef, useState, useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toursApi } from '@/api/tours';
+import { errorText, parseApiError } from '@/api/errors';
+import { useAuthStore } from '@/stores';
+import { QUERY_KEYS } from '@/constants';
+import { accountSignal } from '@/lib/accountStorage';
+import { accountResumeStore, uploadTourFile, fileFingerprint } from '@/lib/r2Upload';
+import {
+  buildBody,
+  clearBuild,
+  currentBuild,
+  parsePlan,
+  planArea,
+  submitBuild,
+  type BuildMode,
+} from '@/lib/tourBuild';
+import { planViewBox } from '@/lib/planGeometry';
+import { PositionMap } from './scenePositions/PositionMap';
+import { AIJobStatus } from './ai/AIJobStatus';
+import { Input, Button } from '@/components/ui';
+import type { PlanModelResponse } from '@/types';
+
+function duration(file: File) {
+  return new Promise<number>((resolve, reject) => {
+    const el = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    function finish() {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      if (el.duration > 0 && el.duration <= 600) resolve(el.duration);
+      else reject(Error('Choose a playable video up to ten minutes long.'));
+    }
+    const timer = setTimeout(finish, 20000);
+    el.preload = 'metadata';
+    el.onloadedmetadata = finish;
+    el.onerror = finish;
+    el.src = url;
+  });
+}
+function Review({ model }: { model: PlanModelResponse }) {
+  const rooms = model.plan.rooms ?? [];
+  const view = planViewBox(rooms.flatMap(r => r.polygon.map(([x, z]) => ({ x, z }))));
+  const area = rooms.reduce((sum, r) => sum + planArea(r.polygon), 0);
+  const declared = model.plan.declared_carpet_area_m2;
+  return (
+    <section>
+      <h3>
+        {model.verified ? 'Confirmed' : 'Estimated'} · {rooms.length} rooms · {area.toFixed(1)} m²
+      </h3>
+      {declared != null && (
+        <p>
+          Declared carpet area {declared} m². Difference {Math.abs(declared - area).toFixed(1)} m².
+        </p>
+      )}
+      <PositionMap
+        scenes={[]}
+        rooms={rooms}
+        view={view}
+        scale={Math.max(...view.split(' ').slice(2).map(Number)) / 22}
+        locked
+        point={() => null}
+        move={() => {}}
+      />
+    </section>
+  );
+}
+function Pin({ map = false }: { map?: boolean }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Input
+        label="Latitude"
+        name="lat"
+        type="number"
+        min={map ? -85 : -90}
+        max={map ? 85 : 90}
+        step="any"
+        required
+      />
+      <Input label="Longitude" name="lng" type="number" min={-180} max={180} step="any" required />
+    </div>
+  );
+}
+export function WorldBuilder({
+  tour,
+  mode,
+  onDone,
+}: {
+  tour: string;
+  mode: BuildMode;
+  onDone: () => void;
+}) {
+  const user = useAuthStore(s => s.user?.id);
+  return user == null ? (
+    <p>Sign in to build.</p>
+  ) : (
+    <Builder
+      key={user + ':' + tour + ':' + mode}
+      user={user}
+      tour={tour}
+      mode={mode}
+      onDone={onDone}
+    />
+  );
+}
+function Builder({
+  tour,
+  user,
+  mode,
+  onDone,
+}: {
+  tour: string;
+  user: number;
+  mode: BuildMode;
+  onDone: () => void;
+}) {
+  const client = useQueryClient();
+  const [job, setJob] = useState(() => currentBuild(user, tour)?.job?.job_id);
+  const [progress, setProgress] = useState<number>();
+  const [video, setVideo] = useState('phone');
+  const [approved, approve] = useState<string>();
+  const [failure, setFailure] = useState<string>();
+  const [file, setFile] = useState<File>();
+  const [replacing, replace] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const owner = accountSignal();
+  const planMode = mode === 'floor_plan';
+  const planKey = [QUERY_KEYS.PLAN_MODEL, tour, 0];
+  const plan = useQuery({
+    queryKey: planKey,
+    queryFn: () => toursApi.getPlanModel(tour, 0),
+    enabled: planMode && !job,
+  });
+  const model = plan.data;
+  const version = planMode ? (model?.updated_at ?? 'new') : mode;
+  const consent = approved === version;
+  function setConsent(value: boolean) {
+    approve(value ? version : undefined);
+  }
+  const needPlan = planMode && (!model || replacing);
+  const needFile = mode === 'video' || needPlan;
+  const confirm = planMode && !needPlan && !model?.verified;
+  const submit = useMutation({
+    mutationFn: async (data: FormData) => {
+      const controller = new AbortController();
+      active.current = controller;
+      const signal = AbortSignal.any([owner, controller.signal]);
+      signal.throwIfAborted();
+      if (confirm && model) {
+        const updated = await toursApi.confirmPlanModel(tour, model.floor_index, model.updated_at);
+        signal.throwIfAborted();
+        client.setQueryData(planKey, updated);
+        setConsent(false);
+        return;
+      }
+      let clip;
+      const store = accountResumeStore(user);
+      if (needFile) {
+        if (!file) throw Error('Choose a file.');
+        const json = planMode && file.name.toLowerCase().endsWith('.json');
+        const contentType = json ? 'application/json' : file.type;
+        const formats = planMode
+          ? ['image/jpeg', 'image/png', 'image/webp', 'application/json']
+          : ['video/mp4', 'video/quicktime'];
+        if (
+          !formats.includes(contentType) ||
+          !file.size ||
+          file.size > (planMode ? 16 * 1024 ** 2 : 4 * 1024 ** 3)
+        )
+          throw Error('Check the file type and size.');
+        const seconds = planMode ? 0 : await duration(file);
+        const poses = data.get('poses');
+        if (poses instanceof File && poses.size) {
+          if (poses.size > 8 * 1024 ** 2) throw Error('Keep the pose file below 8 MiB.');
+          data.set('poseData', await poses.text());
+        }
+        signal.throwIfAborted();
+        setProgress(0);
+        const uploaded = await uploadTourFile(tour, file, {
+          kind: json ? 'roomplan' : planMode ? 'floor_plan' : 'video',
+          contentType,
+          signal,
+          retainForScene: true,
+          resume: store,
+          onProgress: setProgress,
+        });
+        signal.throwIfAborted();
+        if (planMode) {
+          const parsed = await parsePlan(tour, {
+            source: json ? 'roomplan' : 'image',
+            input_key: uploaded.key,
+            expected_updated_at: model?.updated_at,
+            area_m2: data.get('area') ? Number(data.get('area')) : undefined,
+          });
+          signal.throwIfAborted();
+          store.clear(fileFingerprint(tour, file));
+          client.setQueryData(planKey, parsed);
+          replace(false);
+          setFile(undefined);
+          setConsent(false);
+          return;
+        }
+        clip = { key: uploaded.key, duration: seconds };
+      }
+      signal.throwIfAborted();
+      const result = await submitBuild(user, tour, buildBody(mode, data, model, clip));
+      signal.throwIfAborted();
+      if (file) store.clear(fileFingerprint(tour, file));
+      setJob(result.job_id);
+    },
+    onError: e => {
+      if (!owner.aborted && parseApiError(e).code === 'PLAN_MODEL_CHANGED') {
+        setConsent(false);
+        void plan.refetch();
+      }
+    },
+    onSettled: () => {
+      active.current = null;
+      setProgress(undefined);
+    },
+  });
+  function finish(success: boolean) {
+    if (!job || owner.aborted) return;
+    clearBuild(user, tour, job);
+    setJob(undefined);
+    setConsent(false);
+    for (const key of [QUERY_KEYS.TOUR, QUERY_KEYS.SCENES, QUERY_KEYS.TOUR_WORLDS])
+      void client.invalidateQueries({ queryKey: [key, tour] });
+    if (success) onDone();
+    else setFailure('The build did not finish. Review the settings before starting again.');
+  }
+  if (job)
+    return (
+      <AIJobStatus
+        jobId={job}
+        onComplete={() => finish(true)}
+        onCancel={() => finish(false)}
+        onError={j => {
+          if (j?.status === 'failed' || j?.status === 'cancelled') finish(false);
+        }}
+      />
+    );
+  if (planMode && plan.isError)
+    return <Button onClick={() => void plan.refetch()}>Retry loading the plan</Button>;
+  return (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        if (!active.current && consent) submit.mutate(new FormData(e.currentTarget));
+      }}
+    >
+      {failure && <p role="alert">{failure}</p>}
+      <fieldset disabled={submit.isPending || (planMode && plan.isFetching)} className="grid gap-4">
+        {mode === 'map' && (
+          <>
+            <Pin map />
+            <div className="grid grid-cols-2 gap-2">
+              <Input type="number" name="floors" label="Floors" min={1} max={200} required />
+              <Input
+                type="number"
+                label="Unit floor (ground = 1)"
+                name="unit"
+                min={1}
+                max={200}
+                required
+              />
+            </div>
+            <label>
+              Building outline in metres, one x,z pair per line. Leave blank to use OpenStreetMap.
+              <textarea
+                name="footprint"
+                rows={5}
+                placeholder={'0,0\n20,0\n20,10\n0,10'}
+                className="block w-full rounded border p-3"
+              />
+            </label>
+          </>
+        )}
+        {mode === 'video' && (
+          <>
+            <label>
+              Video type{' '}
+              <select
+                name="video"
+                className="rounded border p-2"
+                value={video}
+                onChange={e => {
+                  setConsent(false);
+                  setVideo(e.target.value);
+                }}
+              >
+                <option value="phone">Phone walkthrough</option>
+                <option value="360">360° video</option>
+                <option value="drone">Drone exterior</option>
+              </select>
+            </label>
+            {video === 'drone' && <Pin />}
+            {video === 'phone' && (
+              <Input
+                label="Optional camera poses (JSON)"
+                type="file"
+                name="poses"
+                accept=".json"
+                onChange={() => setConsent(false)}
+              />
+            )}
+          </>
+        )}
+        {needFile && (
+          <Input
+            label={
+              planMode
+                ? 'Floor drawing or RoomPlan JSON, up to 16 MiB'
+                : 'MP4 or MOV, up to 4 GiB and 10 minutes'
+            }
+            type="file"
+            required
+            accept={planMode ? '.png,.jpg,.jpeg,.webp,.json' : '.mp4,.mov'}
+            onChange={e => {
+              setConsent(false);
+              setFile(e.target.files?.[0]);
+            }}
+          />
+        )}
+        {needPlan && (
+          <Input
+            label="Declared carpet area (m², optional)"
+            type="number"
+            name="area"
+            step="any"
+            min={0.01}
+            max={1000000}
+          />
+        )}
+        {planMode && model && !needPlan && (
+          <>
+            <Review model={model} />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setConsent(false);
+                replace(true);
+              }}
+            >
+              Replace plan
+            </Button>
+            {model.verified && (
+              <>
+                <label>
+                  Style{' '}
+                  <select name="style" className="rounded border p-2">
+                    <option value="modern">Modern</option>
+                    <option value="minimal">Minimal</option>
+                    <option value="premium">Premium</option>
+                  </select>
+                </label>
+                <label>
+                  <input type="checkbox" name="daylight" defaultChecked /> Daylight
+                </label>
+              </>
+            )}
+          </>
+        )}
+        <label>
+          <input
+            type="checkbox"
+            required
+            checked={consent}
+            onChange={e => setConsent(e.target.checked)}
+          />{' '}
+          {confirm
+            ? 'I checked the room layout and dimensions.'
+            : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
+        </label>
+        {submit.isError && (
+          <p role="alert">
+            {errorText(
+              submit.error,
+              submit.error instanceof Error
+                ? submit.error.message
+                : 'Could not complete the request.'
+            )}
+          </p>
+        )}
+        <Button type="submit" disabled={!consent}>
+          {needPlan ? 'Read plan' : confirm ? 'Confirm plan' : 'Start build'}
+        </Button>
+      </fieldset>
+      {progress !== undefined && <progress aria-label="File upload" value={progress} max={1} />}
+      {progress !== undefined && progress < 1 && (
+        <Button type="button" onClick={() => active.current?.abort()}>
+          Pause upload
+        </Button>
+      )}
+    </form>
+  );
+}

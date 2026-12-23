@@ -107,8 +107,7 @@ describe('TourCreatePage manual upload', () => {
     ]);
     for (const name of ['Video', 'Floor plan', 'Map/building']) {
       const card = within(screen.getByRole('region', { name }));
-      expect(card.getByText('Coming soon')).toBeVisible();
-      expect(card.queryByRole('button')).toBeNull();
+      expect(card.getByRole('button', { name: 'Create from ' + name })).toBeEnabled();
       expect(card.queryByRole('link')).toBeNull();
     }
     await userEvent.click(screen.getByRole('button', { name: 'Build with AI' }));
@@ -116,6 +115,20 @@ describe('TourCreatePage manual upload', () => {
     expect(toursApi.getWorlds).not.toHaveBeenCalled();
   });
 
+  it('creates a map draft and requires consent before processing', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Create from Map/building' }));
+    await userEvent.type(screen.getByLabelText('Tour Title'), 'Map draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to Upload' }));
+    expect(await screen.findByRole('button', { name: 'Start build' })).toBeDisabled();
+    expect(toursApi.createTour).toHaveBeenCalledWith(
+      expect.objectContaining({ source_mode: 'map' }),
+      expect.any(String)
+    );
+    expect(toursApi.getWorlds).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /permission/ }));
+    expect(screen.getByRole('button', { name: 'Start build' })).toBeEnabled();
+  });
   it('allows a ready world alone and still waits for pending files', async () => {
     vi.mocked(toursApi.getWorlds).mockResolvedValue([
       {

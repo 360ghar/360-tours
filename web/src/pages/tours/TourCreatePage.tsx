@@ -13,7 +13,6 @@ import {
   Smartphone,
 } from 'lucide-react';
 import {
-  Badge,
   Card,
   CardContent,
   CardHeader,
@@ -32,6 +31,8 @@ import { resolveTourSettings } from '@/utils/tourSettings';
 import { parsePropertyId, PROPERTY_ID_PARAM } from '@/utils/appLinks';
 import { PanoUploadList } from '@/components/features/PanoUploadList';
 import type { Tour } from '@/types';
+import { WorldBuilder } from '@/components/features/WorldBuilder';
+import type { BuildMode } from '@/lib/tourBuild';
 import { AITourWizard } from '@/components/features';
 
 import { useAuthStore } from '@/stores';
@@ -51,12 +52,13 @@ function DraftPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const attempt = useRef<{ body: string; key: string } | null>(null);
+  const [mode, setMode] = useState<BuildMode | 'upload'>('upload');
   const [step, setStep] = useState<'choose' | 'info' | 'upload'>('choose');
   const [createdTour, setCreatedTour] = useState<Tour | null>(null);
   const worlds = useQuery({
     queryKey: [QUERY_KEYS.TOUR_WORLDS, createdTour?.id],
     queryFn: () => toursApi.getWorlds(createdTour!.id),
-    enabled: step === 'upload' && !!createdTour,
+    enabled: mode === 'upload' && step === 'upload' && !!createdTour,
   });
   const [showAIWizard, setShowAIWizard] = useState(false);
 
@@ -91,9 +93,10 @@ function DraftPage() {
   // Create tour mutation
   const createMutation = useMutation({
     mutationFn: async (data: TourFormData) => {
-      const body = JSON.stringify(data);
+      const payload = mode === 'upload' ? data : { ...data, source_mode: mode };
+      const body = JSON.stringify(payload);
       if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() };
-      const tour = await toursApi.createTour(data, attempt.current.key);
+      const tour = await toursApi.createTour(payload, attempt.current.key);
       owner.throwIfAborted();
       if (propertyId != null) {
         try {
@@ -167,7 +170,8 @@ function DraftPage() {
             <p className="text-[var(--color-text-muted)]">
               {step === 'choose' && 'Choose how to add content'}
               {step === 'info' && 'Step 1: Tour Information'}
-              {step === 'upload' && 'Step 2: Upload Scenes'}
+              {step === 'upload' &&
+                (mode === 'upload' ? 'Step 2: Upload Scenes' : 'Step 2: Build your tour')}
             </p>
           </div>
         </div>
@@ -228,7 +232,10 @@ function DraftPage() {
               <Button
                 className="min-h-11 flex-1 px-3"
                 variant="outline"
-                onClick={() => setStep('info')}
+                onClick={() => {
+                  setMode('upload');
+                  setStep('info');
+                }}
               >
                 Upload only
               </Button>
@@ -264,7 +271,16 @@ function DraftPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
                   <Icon className="h-5 w-5" />
                 </div>
-                <Badge variant="secondary">Coming soon</Badge>
+                <Button
+                  type="button"
+                  aria-label={'Create from ' + name}
+                  onClick={() => {
+                    setMode(id === 'video' ? 'video' : id === 'plan' ? 'floor_plan' : 'map');
+                    setStep('info');
+                  }}
+                >
+                  Start
+                </Button>
               </div>
               <h2 id={id + '-heading'} className="font-semibold text-[var(--color-text-primary)]">
                 {name}
@@ -329,7 +345,11 @@ function DraftPage() {
               </div>
 
               <div className="flex items-center justify-end gap-4">
-                <Button type="button" variant="outline" onClick={() => setStep('choose')}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep(createdTour ? 'upload' : 'choose')}
+                >
                   Back
                 </Button>
                 <Button
@@ -345,7 +365,7 @@ function DraftPage() {
       )}
 
       {/* Step 2: Upload */}
-      {createdTour && (
+      {createdTour && mode === 'upload' && (
         <Card hidden={step !== 'upload'}>
           <CardHeader>
             <CardTitle>Upload 360° Images</CardTitle>
@@ -363,6 +383,17 @@ function DraftPage() {
         </Card>
       )}
 
+      {createdTour && mode !== 'upload' && step === 'upload' && (
+        <Card>
+          <CardContent className="p-6">
+            <WorldBuilder
+              tour={createdTour.id}
+              mode={mode}
+              onDone={() => navigate('/tours/' + createdTour.id)}
+            />
+          </CardContent>
+        </Card>
+      )}
       <AITourWizard
         propertyId={propertyId}
         open={showAIWizard}

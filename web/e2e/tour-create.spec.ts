@@ -83,7 +83,7 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     });
   });
 
-  test('shows five choices and marks unavailable ones', async ({ page }) => {
+  test('offers all five choices', async ({ page }) => {
     await page.goto('/tours/create');
     await expect(page.getByRole('heading', { level: 2 })).toHaveText([
       'Capture with the app',
@@ -92,7 +92,7 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
       'Floor plan',
       'Map/building',
     ]);
-    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(3);
+    await expect(page.getByRole('button', { name: /^Create from / })).toHaveCount(3);
   });
 
   test('walks the three-step wizard: chooser → info → upload', async ({ page }) => {

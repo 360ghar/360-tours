@@ -1,3 +1,5 @@
+import { WorldBuilder } from '@/components/features/WorldBuilder';
+import type { BuildMode } from '@/lib/tourBuild';
 import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { readyWorlds } from '@/lib/viewerMedia';
 import { WorldLayer } from '@/components/features/viewer/WorldLayer';
@@ -30,6 +32,7 @@ import type { Hotspot } from '@/types';
 export function TourViewPage() {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
+  const [build, setBuild] = useState<BuildMode>();
   const [shareOpen, setShareOpen] = useState(false);
   // The scene currently shown in the hero preview (navigation hotspots switch
   // it); defaults to the first scene. Info hotspots open the content modal.
@@ -159,6 +162,35 @@ export function TourViewPage() {
         </div>
       </div>
 
+      {tour.status === 'draft' && (
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Add or resume a build</span>
+              {build ? (
+                <Button variant="outline" onClick={() => setBuild(undefined)}>
+                  Close builder
+                </Button>
+              ) : (
+                <>
+                  <Button variant="outline" onClick={() => setBuild('video')}>
+                    Video
+                  </Button>
+                  <Button variant="outline" onClick={() => setBuild('floor_plan')}>
+                    Floor plan
+                  </Button>
+                  <Button variant="outline" onClick={() => setBuild('map')}>
+                    Map/building
+                  </Button>
+                </>
+              )}
+            </div>
+            {build && (
+              <WorldBuilder mode={build} tour={tour.id} onDone={() => setBuild(undefined)} />
+            )}
+          </CardContent>
+        </Card>
+      )}
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
