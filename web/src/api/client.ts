@@ -80,6 +80,7 @@ type ExtendedRequestConfig = InternalAxiosRequestConfig & {
   _rateLimitRetryCount?: number;
   _serverRetryCount?: number;
   _skipAuthExpiry?: boolean;
+  _measurementAccount?: string;
 };
 
 function getBearerToken(headers: InternalAxiosRequestConfig['headers'] | undefined): string | null {
@@ -167,6 +168,15 @@ apiClient.interceptors.request.use(
     // trigger the refresh → sign-out → hard-redirect cascade on a public page.
     if (isPublicApiPath(config.url)) {
       extendedRequest._skipAuthExpiry = true;
+      return config;
+    }
+
+    if (extendedRequest._measurementAccount) {
+      const session = supabaseAuth.getSession();
+      if (!session?.access_token || session.user?.id !== extendedRequest._measurementAccount) {
+        throw new axios.CanceledError('Account changed');
+      }
+      config.headers.Authorization = 'Bearer ' + session.access_token;
       return config;
     }
 

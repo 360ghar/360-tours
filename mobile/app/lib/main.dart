@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'core/api/api_client.dart';
 import 'core/api/backend_api.dart';
 import 'core/app_deep_links.dart';
+import 'core/campaign_touch.dart';
 import 'core/env.dart';
 import 'core/models/models.dart';
 import 'core/providers.dart';
@@ -47,7 +48,8 @@ Future<void> main() async {
 
   final docs = await getApplicationDocumentsDirectory();
   final store = LocalStore(docs);
-  final api = BackendApi(createApiClient());
+  final dio = createApiClient();
+  final api = BackendApi(dio);
 
   // Wire the object graph once, here — everything else uses providers.
   late final LocalAssetRepository assets;
@@ -87,9 +89,13 @@ Future<void> main() async {
   // Reclaim capture folders of sessions that were never saved.
   unawaited(sweepOrphanedCaptures(store: store));
 
+  CampaignTouch.onCapture = () =>
+      reportCustomerSession(dio, auth.currentUser?.id);
+  reportCustomerSession(dio, auth.currentUser?.id);
   resumeUploads(auth.currentUser);
   var sweptFor = auth.currentUser?.id;
   auth.authStateChanges().listen((user) {
+    reportCustomerSession(dio, user?.id);
     if (user == null) {
       // Signed out (or the session could not be refreshed): drop the cached
       // server data of the account that was here.

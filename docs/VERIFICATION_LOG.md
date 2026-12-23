@@ -2149,3 +2149,7 @@ The orchestrator ran these checks itself after the lanes finished. They are newe
 | 360ghar-admin-dashboard | `54ff5df` | `typecheck`, `lint`, `test`, `build` | PASS | 683 tests in 111 files; OpenAPI copy equals the backend copy |
 
 Open item found in P0 and moved to P1 (backend): `GET /admin/tours/jobs?user_id=9876543210` returns 500 (DataError: `ai_jobs.user_id` and `tour_entitlements.user_id` are INTEGER). The admin form now limits the input; the backend must answer 422.
+
+### Customer attribution
+
+The web landing-label and referrer tests passed. The mobile deep-link and campaign suites passed 50 cases, covering account changes, repeated sessions and warm links. Static analysis passed on changed mobile files using the local Flutter toolchain. Live release-mode submission and signed-in device sessions still need validation against a migrated environment.

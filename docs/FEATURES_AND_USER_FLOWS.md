@@ -1199,3 +1199,9 @@ The mobile `viewer` and `share` features load web routes at runtime over WebView
 - **Persistence:** all app data lives in JSON collections under the app documents dir (`assets`, `rooms`, `upload_queue`), written atomically (tmp file + rename) and streamed via `LocalStore.watch`.
 - **Local store format:** each collection file is `{"schemaVersion": 1, "items": [...]}`. A corrupt, wrong-shape or newer-schema file is renamed `.corrupt-<ts>` (newest 3 kept). One unreadable record moves to `<collection>_quarantine` (newest 50 kept) and the rest of the list still loads. The asset repository filters by `ownerId` on the raw record before it parses, and an unknown status fails closed. `recoverQuarantined` runs at start and after sign-in and restores quarantined records and files that this build can read; data that is still unreadable stays quarantined with no screen to list it. Sign-out empties the image caches and keeps the local store (TD-023).
 - At startup, `sweepOrphanedCaptures` checks capture folders at least 24 hours old. It keeps files linked to saved or quarantined assets and rooms. It skips cleanup when a collection is marked corrupt.
+
+### Customer attribution
+
+The web entry captures allowlisted campaign tags in the current tab for 30 minutes. The authenticated profile flow reports the session to the shared customer API. Production tracking respects browser Do Not Track and Global Privacy Control. The mobile link handler reports a recognized link’s campaign tags and landing category immediately for signed-in users. Otherwise it keeps them in memory for up to 30 minutes and reports them on sign-in. Release builds can opt out with `--dart-define=CUSTOMER_ANALYTICS=false`. Measurement failure leaves sign-in and navigation intact.
+
+See `web/src/lib/customerTouch.ts`, `web/src/api/auth.ts`, `mobile/app/lib/core/deep_link_coordinator.dart` and `mobile/app/lib/core/api/api_client.dart`.
