@@ -53,9 +53,8 @@ export function ScenePositionEditor({
           <Positions
             key={JSON.stringify([owner, tourId])}
             owner={owner}
-            hasHiddenEstimates={scenes.some(s => !s.image_url && isEstimatedPosition(s))}
             tourId={tourId}
-            scenes={scenes.filter(s => !!s.image_url)}
+            scenes={scenes}
           />
         )}
       </DialogContent>
@@ -69,15 +68,18 @@ type Draft = { x: string; z: string };
 function Positions({
   owner,
   tourId,
-  scenes,
-  hasHiddenEstimates,
+  scenes: initialScenes,
 }: {
-  hasHiddenEstimates: boolean;
   owner?: number;
   tourId: string;
   scenes: Scene[];
 }) {
   const client = useQueryClient();
+  const sceneList = useQuery({
+    queryKey: [QUERY_KEYS.SCENES, tourId],
+    queryFn: () => toursApi.getScenes(tourId),
+  });
+  const scenes = (sceneList.data ?? initialScenes).filter(s => !!s.image_url);
   const planKey = [QUERY_KEYS.PLAN_MODEL, tourId, 0];
   const locationKey = [QUERY_KEYS.TOUR_LOCATION, tourId];
   const plan = useQuery({ queryKey: planKey, queryFn: () => toursApi.getPlanModel(tourId, 0) });
@@ -135,7 +137,13 @@ function Positions({
     );
   });
   const invalid = dirty.some(s => !bounded(edits[s.id].x, 1000) || !bounded(edits[s.id].z, 1000));
-  const canConfirm = !locked && !dirty.length;
+  const canConfirm =
+    !locked &&
+    !dirty.length &&
+    plan.isSuccess &&
+    plan.fetchStatus === 'idle' &&
+    sceneList.isSuccess &&
+    sceneList.fetchStatus === 'idle';
   const fields = (s: Scene): Draft | undefined =>
     edits[s.id] ??
     (s.position_m ? { x: String(s.position_m.x), z: String(s.position_m.z) } : undefined);
@@ -156,15 +164,14 @@ function Positions({
       setEdits({});
     });
   }
-  function confirm(ids: string[] | null) {
+  function confirm(ids: string[]) {
     write.mutate(async () => {
       try {
-        if (!ids) await toursApi.confirmScenePositions(tourId, null);
-        else
-          for (let offset = 0; offset < ids.length; offset += 200) {
-            signal.throwIfAborted();
-            await toursApi.confirmScenePositions(tourId, ids.slice(offset, offset + 200));
-          }
+        // A null selection would also confirm estimates added after the owner reviewed this list.
+        for (let offset = 0; offset < ids.length; offset += 200) {
+          signal.throwIfAborted();
+          await toursApi.confirmScenePositions(tourId, ids.slice(offset, offset + 200));
+        }
       } finally {
         await refresh();
       }
@@ -247,12 +254,13 @@ function Positions({
   }
   return (
     <>
-      {(plan.isError || location.isError) && (
+      {(plan.isError || sceneList.isError || location.isError) && (
         <p role="alert">
           Some layout data could not be loaded.{' '}
           <Button
             variant="outline"
             onClick={() => {
+              void sceneList.refetch();
               void plan.refetch();
               void location.refetch();
             }}
@@ -307,13 +315,22 @@ function Positions({
         <div className="flex items-center gap-2">
           <EstimatedBadge />
           <Button
-            disabled={!canConfirm}
-            onClick={() =>
+            disabled={!canConfirm || !plan.data.updated_at}
+            onClick={() => {
+              const version = plan.data?.updated_at;
+              if (!version) return;
               write.mutate(async () => {
-                await toursApi.confirmPlanModel(tourId, 0);
+                try {
+                  await toursApi.confirmPlanModel(tourId, 0, version);
+                } catch (error) {
+                  if (!signal.aborted && parseApiError(error).code === 'PLAN_MODEL_CHANGED') {
+                    await client.invalidateQueries({ queryKey: planKey });
+                  }
+                  throw error;
+                }
                 await refresh();
-              })
-            }
+              });
+            }}
           >
             Confirm plan
           </Button>
@@ -397,7 +414,7 @@ function Positions({
           <Button
             variant="outline"
             disabled={!canConfirm}
-            onClick={() => confirm(hasHiddenEstimates ? estimated.map(s => s.id) : null)}
+            onClick={() => confirm(estimated.map(s => s.id))}
           >
             Confirm all
           </Button>

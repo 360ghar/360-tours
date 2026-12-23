@@ -42,7 +42,7 @@ it('sends declared methods, keys and query parameters and unwraps location', asy
   await toursApi.putScenePositions('t', positions);
   await toursApi.confirmScenePositions('t', null);
   await toursApi.getPlanModel('t');
-  await toursApi.confirmPlanModel('t', 2);
+  await toursApi.confirmPlanModel('t', 2, '2026-05-01T17:26:00.123456+00:00');
   await toursApi.setTourProperty('t', null);
   await aiApi.assembleTour('t', { hotspots: false }, 'same-key');
   expect(calls).toEqual([
@@ -54,7 +54,12 @@ it('sends declared methods, keys and query parameters and unwraps location', asy
     ['PUT', '/tours/t/scene-positions', positions, null],
     ['POST', '/tours/t/scene-positions/confirm', { scene_ids: null }, null],
     ['GET', '/tours/t/plan-model?floor_index=0', null, null],
-    ['POST', '/tours/t/plan-model/confirm?floor_index=2', null, null],
+    [
+      'POST',
+      '/tours/t/plan-model/confirm?floor_index=2&expected_updated_at=2026-05-01T17:26:00.123456%2B00:00',
+      null,
+      null,
+    ],
     ['PUT', '/tours/t/property', { property_id: null }, null],
     ['POST', '/ai/tours/t/assemble', { hotspots: false }, 'same-key'],
   ]);

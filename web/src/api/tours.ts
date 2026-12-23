@@ -111,10 +111,14 @@ export const toursApi = {
       throw error;
     }
   },
-  async confirmPlanModel(tourId: string, floorIndex = 0): Promise<PlanModelResponse> {
+  async confirmPlanModel(
+    tourId: string,
+    floorIndex = 0,
+    expectedUpdatedAt?: string
+  ): Promise<PlanModelResponse> {
     return extractData(
       await apiClient.post<PlanModelResponse>(`/tours/${tourId}/plan-model/confirm`, null, {
-        params: { floor_index: floorIndex },
+        params: { floor_index: floorIndex, expected_updated_at: expectedUpdatedAt },
       })
     );
   },
