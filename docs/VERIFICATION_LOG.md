@@ -2179,3 +2179,27 @@ the ledger. No migrations ran.
 ### Public tour viewer on narrow screens
 
 The Chromium public viewer test checks that the tour heading remains visible and the scene label and thumbnail strip sit outside the panorama at 320, 360 and 374 CSS pixels. It verifies top-left branding and opens the information hotspot using a mocked two-scene tour. The landscape case checks that the viewer fits at 640 × 320.
+
+## Tours v2 Phases 2 to 5 — orchestrator reruns, 2026-12-23
+
+This checkpoint covers six draft branches. Each row records its own run. Counts overlap and must not be added. The production checks and device tests below are separate.
+
+| Area | Evidence observed locally |
+| --- | --- |
+| Backend contracts | The OpenAPI generator and docs contract check passed. All four client copies match byte for byte. The 353 paths keep every previous path. A first contract run found streaming responses declared as generic responses. All four response-model and 13 publication tests then passed. The optional plan retry headers did not add paths. |
+| Backend execution | Ruff passed. A fresh mypy cache caught a nullable clock result. The corrected run passed. The 224-test selection includes provider fakes, pricing, models and signed retry dispatch. A separate 42-test run includes 28 GPU queue checks, 10 local Moto checks and four co-view checks. The 41-test rerun also covers substitution of an equal-length source object, stale evidence and the route baseline. |
+| GPU package | 106 passed after correcting a local HTTP proxy bypass entry that contained a bracketed IPv6 address. These are CPU and fixture tests. The fake Modal API verifies request binding and paid retry reservations separately. |
+| Web | Type checking, lint, build and all 981 tests passed in the integration run. The merge of the narrow viewer and the later plan retry changes also received focused checks. Browser checks covered the 320 px layout, a guest joining a host, and actual Spark decoding before the download finished. Browser sockets were simulated. Redis protocol checks ran separately on loopback. |
+| Capture | Local analysis, 1,199 tests with three opt-in skips, 11 plugin tests, the docs harness and architecture checks passed. The architecture check reported 11 soft warnings. Follow-up checks cover owner changes and resuming a private world import. |
+| VR | Type checking, 161 tests, the production build and a Wrangler dry run passed. A synthetic 32,768-point SOG showed a 4,096-point preview after 70,844 bytes. The combined file used 334,574 bytes instead of 263,769 bytes. No headset frame rate was measured. |
+| Admin | Both type checks, lint, build and 727 tests passed. The default commit hook also passed all 727. Tests cover the cached read that supplied a grant, approval revisions, revoked access and private media errors. |
+| Website | Lint, types, 1,357 tests with one skip and the Astro build passed. The local prerender server needed a proxy bypass on localhost. A Chromium fixture mounted the listing gallery at 375 px and 1,280 px and checked delayed loading, sandboxing and absent media. |
+| Main app | Analysis and all 258 API contract tests passed after synchronizing the MCP catalog, operation list, requests and progress text. The gallery tests use a fake image cache. |
+
+### Scope of verification
+
+The local Docker migration check matched the models with the existing allowlist. A read-only HTTPS comparison of the approved project migration ledger found 82 recorded versions and two pending SQL files out of 84. Both `20261217000200_tour_request_keys.sql` and `20261218000000_tour_publication.sql` need a new preview before merge. No migration ran on the hosted project.
+
+The synthetic five-room Blender fixture produced preview panoramas, depth maps and a Draco GLB. The video preparation checks covered 58 phone frames and five 360 images expanded to 30 views. The synthetic export test used 8,192 points. These do not measure reconstruction accuracy on a real flat. The 111 seed floor plans and reviewed reference labels are absent. No score is available. The checked-out backend also lacks private seed JSON for five seed-shape cases.
+
+NOT-RUN on this Linux host or without separate authorization are iOS builds, device work, headset performance, 8K GPU rendering, paid training and the 60-minute and USD 3 cost check. Native Android builds require the licensed SDK. No live provider, hosted object-store, domain, signing, store or release operation is part of this evidence. The Android allowlist is empty. Inspection of released evidence does not replace Google consent or trusted device verification.
