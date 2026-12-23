@@ -33,6 +33,19 @@ void main() {
     CampaignTouch.failed(event);
     expect(CampaignTouch.session('B'), isEmpty);
   });
+  test('campaign dates must exist in the calendar', () {
+    CampaignTouch.capture(
+      Uri.parse('https://example.org/view/42?utm_campaign=launch_2026-02-31'),
+    );
+    expect(CampaignTouch.take(), {
+      'landing': 'Tour viewer',
+      'source': 'Deep link',
+    });
+    CampaignTouch.capture(
+      Uri.parse('https://example.org/view/42?utm_campaign=launch_2028-02-29'),
+    );
+    expect(CampaignTouch.take()['campaign'], 'launch_2028-02-29');
+  });
   test('logout and account switches clear unconsumed touches', () {
     CampaignTouch.session('A');
     CampaignTouch.capture(Uri.parse('https://example.org/?utm_source=private'));

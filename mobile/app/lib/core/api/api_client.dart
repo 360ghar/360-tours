@@ -80,7 +80,8 @@ Dio createApiClient({SupabaseClient? supabase}) {
       onResponse: (response, handler) {
         // A successful authed request means the session is healthy again;
         // allow the next expiry episode to signal once more.
-        if (response.requestOptions.headers.containsKey('Authorization') &&
+        if (response.requestOptions.extra['measurement'] != true &&
+            response.requestOptions.headers.containsKey('Authorization') &&
             _authExpiredSignaled) {
           _authExpiredSignaled = false;
           _authExpired.add(false);

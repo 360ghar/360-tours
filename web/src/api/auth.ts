@@ -1,4 +1,4 @@
-import { clearSessionTouch, recordSession } from '../lib/customerTouch';
+import { recordSession } from '../lib/customerTouch';
 import { apiClient } from './client';
 import { supabaseAuth, type SupabaseSession } from '@/lib/supabaseAuth';
 import type { User, AuthTokens, LoginCredentials } from '@/types';
@@ -47,11 +47,15 @@ function tokensFromSession(session: SupabaseSession): AuthTokens {
   };
 }
 
-let lastAccount: User['id'] | undefined;
 function reportSession(user: User) {
-  if (lastAccount != null && lastAccount !== user.id) clearSessionTouch();
-  lastAccount = user.id;
-  void recordSession(tags => apiClient.post('/customers/events',{...tags,kind:'Session',platform:'web',product:'Tours'},{_skipAuthExpiry:true} as Record<string,unknown>));
+  if (!import.meta.env.PROD) return;
+  const account = user.supabase_user_id;
+  const session = supabaseAuth.getSession();
+  if (!account || session?.user?.id !== account) return;
+  void recordSession(account, tags =>
+    apiClient.post('/customers/events', { ...tags, kind: 'Session', platform: 'web', product: 'Tours' },
+      { _skipAuthExpiry: true, _measurementAccount: account } as Record<string, unknown>)
+  );
 }
 
 async function completeAuthSession(session: SupabaseSession): Promise<{
@@ -85,8 +89,6 @@ export const authApi = {
    * Logout the current user
    */
   async logout(): Promise<void> {
-    if (lastAccount != null) clearSessionTouch();
-    lastAccount = undefined;
     await supabaseAuth.signOut();
   },
 

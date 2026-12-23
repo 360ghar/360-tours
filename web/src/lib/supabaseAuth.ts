@@ -1,3 +1,4 @@
+import { clearSessionTouch } from './customerTouch';
 import { createClient, type AuthChangeEvent, type Session } from '@supabase/supabase-js';
 import { STORAGE_KEYS, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/constants';
 import { mapSupabaseAuthError, type AuthErrorContext } from '@/lib/authErrors';
@@ -178,6 +179,8 @@ export const supabaseAuth = {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (cachedSession && (event === 'SIGNED_OUT' ||
+          (session && cachedSession.user?.id !== session.user?.id))) clearSessionTouch();
       cachedSession = normalizeSession(session);
       listener(mapEvent(event), cachedSession);
     });
@@ -241,6 +244,7 @@ export const supabaseAuth = {
   },
 
   async signOut(): Promise<void> {
+    if (cachedSession) clearSessionTouch();
     if (!supabase) return;
     await supabase.auth.signOut();
     cachedSession = null;
