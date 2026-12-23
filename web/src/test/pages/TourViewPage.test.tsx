@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TourViewPage } from '@/pages/tours/TourViewPage';
@@ -73,6 +73,24 @@ describe('TourViewPage draft preview', () => {
     renderView('/tours/tour-1?scene=chosen');
     expect(await screen.findByTestId('panorama-viewer')).toHaveTextContent('chosen');
     expect(screen.queryByText('Pending kitchen')).toBeNull();
+  });
+
+  it('previews disconnected rooms and excludes unfinished rooms from the selector', async () => {
+    vi.mocked(toursApi.getScenes).mockResolvedValue([
+      scene,
+      makeScene({
+        id: 'k',
+        title: 'Kitchen',
+        image_url: 'https://example.com/k.jpg',
+        hotspots: [],
+      }),
+      makeScene({ id: 'pending', title: 'Pending', image_url: '' }),
+    ]);
+    renderView();
+    const select = await screen.findByRole('combobox', { name: 'Preview room' });
+    expect(screen.queryByRole('option', { name: 'Pending' })).toBeNull();
+    fireEvent.change(select, { target: { value: 'k' } });
+    expect(screen.getByTestId('panorama-viewer')).toHaveTextContent('k');
   });
 
   it('plays a draft on the owner view and does not show Tour Not Found', async () => {

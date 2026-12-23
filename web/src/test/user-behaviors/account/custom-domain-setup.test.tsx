@@ -35,6 +35,17 @@ describe('Custom domain setup behavior', () => {
     api.deleteDomain.mockReset();
   });
 
+  it('reports verified ownership independently from routing and certificates', () => {
+    renderDomainSetup({
+      currentDomain: 'tours.example.com',
+      verificationStatus: 'verified',
+      sslStatus: 'pending',
+    });
+    expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
+    expect(screen.getByText(/SSL pending/i)).toBeVisible();
+    expect(screen.getByText(/hosting provider/i)).toBeVisible();
+    expect(screen.queryByText(/provisioning SSL/i)).toBeNull();
+  });
   it('accepts and normalizes valid branded subdomains', async () => {
     const props = renderDomainSetup();
 
@@ -99,6 +110,7 @@ describe('Custom domain setup behavior', () => {
     });
     expect(await screen.findByText('_360ghar-verify.tours.example.com')).toBeInTheDocument();
     expect(screen.getByText('360ghar-verify-server-issued')).toBeInTheDocument();
+    expect(screen.queryByText(/custom.360viewer.app|CNAME|automatically check/i)).toBeNull();
   });
 
   it('loads and displays the server-issued TXT challenge from the custom-domain API', async () => {

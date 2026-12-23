@@ -85,12 +85,15 @@ export function SettingsPage() {
       const previous = notifications;
       const updated = { ...notifications, [key]: value };
       setNotifications(updated);
-      notificationMutation.mutate({ [key]: value }, {
-        onError: (error: Error) => {
-          setNotifications(previous);
-          toast('error', error.message || 'Failed to update notifications.', { title: 'Error' });
-        },
-      });
+      notificationMutation.mutate(
+        { [key]: value },
+        {
+          onError: (error: Error) => {
+            setNotifications(previous);
+            toast('error', error.message || 'Failed to update notifications.', { title: 'Error' });
+          },
+        }
+      );
     },
     [notifications, notificationMutation, toast]
   );
@@ -201,7 +204,7 @@ export function SettingsPage() {
             <Globe className="h-5 w-5 text-[var(--color-text-muted)]" />
             <CardTitle>Custom Domains</CardTitle>
           </div>
-          <CardDescription>Serve your tours from your own branded URL</CardDescription>
+          <CardDescription>Verify domain ownership and review certificate status</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -218,7 +221,7 @@ export function SettingsPage() {
               </p>
             ) : publishedTourCount > 0 ? (
               <p className="text-sm text-[var(--color-text-muted)]">
-                Your custom domain applies to{' '}
+                Your account has{' '}
                 <span className="font-medium text-[var(--color-text-primary)]">
                   {publishedTourCount} published tour{publishedTourCount === 1 ? '' : 's'}
                 </span>
@@ -226,8 +229,7 @@ export function SettingsPage() {
               </p>
             ) : (
               <p className="text-sm text-[var(--color-text-muted)]">
-                You have no published tours yet. Publish a tour first, then connect a custom
-                domain.
+                You have no published tours yet. You can still verify domain ownership.
               </p>
             )}
             {isDomainsError && (
@@ -243,8 +245,12 @@ export function SettingsPage() {
                 {domains.map(d => (
                   <li key={d.id} className="flex items-center justify-between gap-3 text-sm">
                     <span>
-                      <span className="font-medium text-[var(--color-text-primary)]">{d.domain}</span>{' '}
-                      <span className="text-[var(--color-text-muted)]">{d.verification_status}</span>
+                      <span className="font-medium text-[var(--color-text-primary)]">
+                        {d.domain}
+                      </span>{' '}
+                      <span className="text-[var(--color-text-muted)]">
+                        {d.verification_status}
+                      </span>
                     </span>
                     <Button variant="outline" size="sm" onClick={() => openDomainDialog(d.id)}>
                       Manage

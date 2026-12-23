@@ -90,9 +90,7 @@ describe('SettingsPage', () => {
     render(<SettingsPage />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/You have no published tours yet/)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/You have no published tours yet/)).toBeInTheDocument();
     });
   });
 
@@ -105,12 +103,8 @@ describe('SettingsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Set up custom domain' }));
 
-    expect(
-      await screen.findByRole('heading', { name: 'Custom Domain Setup' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Connect your own domain to serve tours from your branded URL.')
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Custom Domain Setup' })).toBeInTheDocument();
+    expect(screen.getByText('Verify domain ownership with a DNS TXT record.')).toBeInTheDocument();
   });
 
   it('removes a domain that was added in the same dialog by its created id', async () => {
@@ -130,7 +124,9 @@ describe('SettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Set up custom domain' }));
     await userEvent.type(await screen.findByLabelText('Your Domain'), 'tours.example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Add Domain' }));
-    await waitFor(() => expect(customDomainsApi.createDomain).toHaveBeenCalledWith('tours.example.com'));
+    await waitFor(() =>
+      expect(customDomainsApi.createDomain).toHaveBeenCalledWith('tours.example.com')
+    );
 
     const remove = (await screen.findAllByRole('button', { name: 'Remove Domain' }))[0];
     await waitFor(() => expect(remove).toBeEnabled());

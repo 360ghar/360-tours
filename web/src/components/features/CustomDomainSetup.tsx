@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   Globe,
-  Check,
   AlertCircle,
   Copy,
   RefreshCw,
@@ -56,11 +55,6 @@ interface CustomDomainSetupProps {
 
 // DNS record info for verification
 const DNS_RECORDS = {
-  cname: {
-    type: 'CNAME',
-    name: 'tours',
-    value: 'custom.360viewer.app',
-  },
   verification: {
     type: 'TXT',
     name: 'Server-issued TXT host',
@@ -125,7 +119,7 @@ export function CustomDomainSetup({
   const activeDomain = currentDomain || localDomain;
   const activeDomainId = currentDomainId || localDomainId;
   const txtRecordName = verificationTxtRecordName || localTxtRecordName;
-  const txtRecordValue = verificationTxtRecordValue || verificationToken || localTxtRecordValue;
+  const txtRecordValue = verificationTxtRecordValue || localTxtRecordValue || verificationToken;
   const displayVerificationStatus = localVerificationStatus || verificationStatus;
   const displaySslStatus = localSslStatus || sslStatus;
   const hasVerificationChallenge = Boolean(txtRecordName && txtRecordValue);
@@ -245,7 +239,7 @@ export function CustomDomainSetup({
   const handleRemove = async () => {
     const shouldRemove = await confirm({
       title: 'Remove custom domain',
-      message: `Remove ${activeDomain || domain} from this account? Tours will return to the default domain.`,
+      message: `Remove ${activeDomain || domain} from this account? Your DNS records will stay in place.`,
       confirmLabel: 'Remove domain',
       cancelLabel: 'Keep domain',
       destructive: true,
@@ -327,8 +321,8 @@ export function CustomDomainSetup({
         if (displayVerificationStatus === 'verified') {
           return (
             <Badge variant="warning">
-              <RefreshCw className="h-3 w-3 mr-1 animate-spin" />
-              Provisioning SSL
+              <Clock className="h-3 w-3 mr-1" />
+              SSL pending
             </Badge>
           );
         }
@@ -363,9 +357,7 @@ export function CustomDomainSetup({
             <Globe className="h-5 w-5" />
             Custom Domain Setup
           </DialogTitle>
-          <DialogDescription>
-            Connect your own domain to serve tours from your branded URL.
-          </DialogDescription>
+          <DialogDescription>Verify domain ownership with a DNS TXT record.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6 py-4">
@@ -409,28 +401,9 @@ export function CustomDomainSetup({
                 </Alert>
               )}
 
-              {/* Benefits */}
-              <div className="rounded-lg bg-[var(--color-surface-elevated)] p-4">
-                <h4 className="font-medium mb-3">Benefits of Custom Domain</h4>
-                <ul className="space-y-2 text-sm text-[var(--color-text-muted)]">
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-[var(--color-success-500)]" />
-                    Brand recognition with your own URL
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-[var(--color-success-500)]" />
-                    Free SSL certificate included
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-[var(--color-success-500)]" />
-                    Professional appearance for clients
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-[var(--color-success-500)]" />
-                    SEO benefits for your domain
-                  </li>
-                </ul>
-              </div>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                This step checks ownership only. Hosting and HTTPS require separate setup.
+              </p>
             </div>
           ) : (
             <>
@@ -439,14 +412,16 @@ export function CustomDomainSetup({
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <p className="font-medium">{activeDomain}</p>
-                    <a
-                      href={`https://${activeDomain}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-[var(--color-primary-500)] hover:underline flex items-center gap-1"
-                    >
-                      Visit site <ExternalLink className="h-3 w-3" />
-                    </a>
+                    {displayVerificationStatus === 'verified' && displaySslStatus === 'active' && (
+                      <a
+                        href={`https://${activeDomain}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm text-[var(--color-primary-500)] hover:underline flex items-center gap-1"
+                      >
+                        Visit site <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
                   </div>
                   <div className="flex flex-col gap-1 items-end">
                     {getVerificationStatusBadge()}
@@ -496,8 +471,8 @@ export function CustomDomainSetup({
                   <Alert variant="destructive" className="mt-4">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      We could not find the required DNS records. Confirm both records below, then
-                      check verification again.
+                      We could not find the required TXT record. Check the host and value below,
+                      then check verification again.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -506,8 +481,7 @@ export function CustomDomainSetup({
                   <Alert variant="destructive" className="mt-4">
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
-                      SSL provisioning failed. Keep the DNS records in place and check verification
-                      again, or remove the domain and reconnect it.
+                      SSL setup failed. Ask your hosting provider to check the certificate.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -518,8 +492,7 @@ export function CustomDomainSetup({
                 <div className="space-y-4">
                   <h4 className="font-medium">DNS Configuration Required</h4>
                   <p className="text-sm text-[var(--color-text-muted)]">
-                    Add the following DNS records to your domain registrar to verify ownership and
-                    point your domain to our servers.
+                    Add this TXT record to your DNS provider to verify ownership.
                   </p>
 
                   {!hasVerificationChallenge && (
@@ -533,50 +506,13 @@ export function CustomDomainSetup({
                     </Alert>
                   )}
 
-                  {/* CNAME Record */}
-                  <div className="rounded-lg border border-[var(--color-border)] overflow-hidden">
-                    <div className="bg-[var(--color-surface-elevated)] px-4 py-2 border-b border-[var(--color-border)]">
-                      <span className="font-medium text-sm">1. CNAME Record</span>
-                    </div>
-                    <div className="p-4 space-y-3">
-                      <div className="grid grid-cols-3 gap-4 text-sm">
-                        <div>
-                          <Label className="text-xs text-[var(--color-text-muted)]">Type</Label>
-                          <p className="font-mono">{DNS_RECORDS.cname.type}</p>
-                        </div>
-                        <div>
-                          <Label className="text-xs text-[var(--color-text-muted)]">
-                            Name/Host
-                          </Label>
-                          <p className="font-mono">{activeDomain.split('.')[0]}</p>
-                        </div>
-                        <div>
-                          <Label className="text-xs text-[var(--color-text-muted)]">Value</Label>
-                          <div className="flex items-center gap-2">
-                            <p className="font-mono text-sm truncate">{DNS_RECORDS.cname.value}</p>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              onClick={() =>
-                                void handleCopy('CNAME value', DNS_RECORDS.cname.value)
-                              }
-                              aria-label="Copy CNAME value"
-                            >
-                              <Copy className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
                   {/* TXT Record */}
                   <div className="rounded-lg border border-[var(--color-border)] overflow-hidden">
                     <div className="bg-[var(--color-surface-elevated)] px-4 py-2 border-b border-[var(--color-border)]">
-                      <span className="font-medium text-sm">2. TXT Record (Verification)</span>
+                      <span className="font-medium text-sm">TXT Record (Verification)</span>
                     </div>
                     <div className="p-4 space-y-3">
-                      <div className="grid grid-cols-3 gap-4 text-sm">
+                      <div className="grid gap-4 text-sm sm:grid-cols-[auto_1fr_1fr]">
                         <div>
                           <Label className="text-xs text-[var(--color-text-muted)]">Type</Label>
                           <p className="font-mono">{DNS_RECORDS.verification.type}</p>
@@ -585,14 +521,14 @@ export function CustomDomainSetup({
                           <Label className="text-xs text-[var(--color-text-muted)]">
                             Name/Host
                           </Label>
-                          <p className="font-mono">
+                          <p className="font-mono break-all">
                             {txtRecordName || DNS_RECORDS.verification.name}
                           </p>
                         </div>
                         <div>
                           <Label className="text-xs text-[var(--color-text-muted)]">Value</Label>
                           <div className="flex items-center gap-2">
-                            <p className="font-mono text-sm truncate">
+                            <p className="font-mono text-sm break-all">
                               {txtRecordValue || DNS_RECORDS.verification.value}
                             </p>
                             <Button
@@ -614,32 +550,22 @@ export function CustomDomainSetup({
                     <Clock className="h-4 w-4" />
                     <AlertDescription>
                       {hasVerificationChallenge
-                        ? "DNS changes can take up to 48 hours to propagate. We'll automatically check for verification periodically."
+                        ? 'DNS updates can take time. After adding the record, select Check Verification to check it again.'
                         : 'Use Check Verification to refresh the server-issued TXT challenge, then add it to DNS before checking again.'}
                     </AlertDescription>
                   </Alert>
                 </div>
               )}
 
-              {/* Verified success message */}
-              {displayVerificationStatus === 'verified' && displaySslStatus === 'active' && (
-                <Alert variant="success">
+              {displayVerificationStatus === 'verified' && (
+                <Alert>
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertDescription>
-                    Your custom domain is fully configured and active. All your tours are now
-                    accessible at{' '}
-                    <a
-                      href={`https://${activeDomain}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium underline"
-                    >
-                      {activeDomain}
-                    </a>
+                    Ownership verified. Confirm routing and certificate setup with your hosting
+                    provider before sharing a branded link.
                   </AlertDescription>
                 </Alert>
               )}
-
               {error && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />

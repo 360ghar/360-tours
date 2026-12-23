@@ -208,6 +208,22 @@ export function TourViewPage() {
       {(tour.moderation_status === 'none' || tour.moderation_status === 'approved') && (
         <CloneUnit key={tour.id} tour={tour.id} />
       )}
+      {previewScene && sortedScenes && sortedScenes.length > 1 && (
+        <label className="flex flex-wrap items-center gap-2">
+          Preview room
+          <select
+            className="max-w-full rounded border p-2"
+            value={previewScene.id}
+            onChange={event => setPreviewSceneId(event.target.value)}
+          >
+            {sortedScenes.map((scene, index) => (
+              <option key={scene.id} value={scene.id}>
+                {scene.title || 'Scene ' + (index + 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {previewScene && <StreetViewExport tour={tour} scene={previewScene.id} />}
       {previewScene && tour.status === 'draft' && <StageRoom scene={previewScene} />}
       {previewScene && !!previewScene.assets?.variants?.length && (
