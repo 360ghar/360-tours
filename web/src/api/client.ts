@@ -165,6 +165,24 @@ async function tryRefreshToken(): Promise<string | null> {
   }
 }
 
+/** Stop only this request's wait. Other callers may still need the same refresh. */
+async function waitForToken(config: ExtendedRequestConfig, pending: Promise<string | null>) {
+  const { signal } = config;
+  if (!signal) return pending;
+  let cancel!: () => void;
+  const cancelled = new Promise<never>((_, reject) => {
+    cancel = () => reject(new axios.CanceledError('Request cancelled', config));
+  });
+  signal.addEventListener?.('abort', cancel, { once: true });
+  if (signal.aborted) cancel();
+  try {
+    // The race also handles a late token rejection after cancellation.
+    return await Promise.race([cancelled, pending]);
+  } finally {
+    signal.removeEventListener?.('abort', cancel);
+  }
+}
+
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT,
@@ -218,7 +236,7 @@ apiClient.interceptors.request.use(
     // requests don't race getSession() and go out without a Bearer token.
     let accessToken = supabaseAuth.getTokens()?.access_token ?? null;
     if (!accessToken) {
-      accessToken = await supabaseAuth.getAccessToken();
+      accessToken = await waitForToken(extendedRequest, supabaseAuth.getAccessToken());
     }
     checkRequest(extendedRequest);
     if (accessToken) {
@@ -286,7 +304,7 @@ apiClient.interceptors.response.use(
 
         let newToken: string | null = null;
         try {
-          newToken = await tryRefreshToken();
+          newToken = await waitForToken(extendedRequest, tryRefreshToken());
         } catch (refreshError) {
           if (axios.isCancel(refreshError)) throw refreshError;
           // refresh failed, fall through to sign-out

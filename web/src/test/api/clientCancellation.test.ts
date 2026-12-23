@@ -5,7 +5,7 @@ import { toursApi } from '@/api/tours';
 
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(() => ({ user: { id: 'original' } })),
-  getTokens: vi.fn(() => ({ access_token: 'token' })),
+  getTokens: vi.fn<() => { access_token: string } | null>(() => ({ access_token: 'token' })),
   getAccessToken: vi.fn<() => Promise<string | null>>(),
   signOut: vi.fn(async () => {}),
 }));
@@ -112,7 +112,7 @@ it.each([0, 503, 429, 401])(
     await vi.advanceTimersByTimeAsync(1001);
     expect(settled).toHaveBeenCalledExactlyOnceWith([]);
     expect(adapter).toHaveBeenCalledTimes(2);
-    if (status !== 401) expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
+    expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
     expect(auth.signOut).not.toHaveBeenCalled();
   }
 );
@@ -151,4 +151,95 @@ it('skips token lookup if a request is cancelled before its interceptor runs', a
   await expectCancelled(settled);
   expect(auth.getTokens).not.toHaveBeenCalled();
   expect(auth.getAccessToken).not.toHaveBeenCalled();
+});
+
+it('cancels one 401 waiter immediately without cancelling the shared refresh', async () => {
+  const first = new AbortController();
+  const second = new AbortController();
+  const removedFirst = vi.spyOn(first.signal, 'removeEventListener');
+  const removedSecond = vi.spyOn(second.signal, 'removeEventListener');
+  let finish!: (token: string) => void;
+  auth.getAccessToken.mockReturnValueOnce(
+    new Promise(resolve => {
+      finish = resolve;
+    })
+  );
+  const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+    if (config.headers.Authorization !== 'Bearer fresh') throw failure(config, 401);
+    return {
+      config,
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      data: { items: [], has_more: false, next_cursor: null },
+    };
+  });
+  apiClient.defaults.adapter = adapter;
+  const cancelled = read(first.signal);
+  const surviving = read(second.signal);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adapter).toHaveBeenCalledTimes(2);
+    expect(auth.getAccessToken).toHaveBeenCalledOnce();
+    first.abort();
+    await expectCancelled(cancelled);
+    expect(removedFirst).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
+    expect(removedSecond).not.toHaveBeenCalled();
+    expect(surviving).not.toHaveBeenCalled();
+  } finally {
+    auth.getTokens.mockReturnValueOnce({ access_token: 'fresh' });
+    finish('fresh');
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(surviving).toHaveBeenCalledExactlyOnceWith([]);
+  expect(removedSecond).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
+  expect(adapter).toHaveBeenCalledTimes(3);
+  expect(adapter.mock.calls[2][0].signal).toBe(second.signal);
+  expect(auth.getAccessToken).toHaveBeenCalledOnce();
+  await expectCancelled(cancelled);
+});
+
+it.each(['initial lookup', '401 refresh'])(
+  'stops waiting for %s and absorbs a later rejection without expiring the session',
+  async phase => {
+    const owner = new AbortController();
+    const remove = vi.spyOn(owner.signal, 'removeEventListener');
+    if (phase === 'initial lookup') auth.getTokens.mockReturnValueOnce(null);
+    let fail!: (error: Error) => void;
+    auth.getAccessToken.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      throw failure(config, 401);
+    });
+    apiClient.defaults.adapter = adapter;
+    const settled = read(owner.signal);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(auth.getAccessToken).toHaveBeenCalledOnce();
+      owner.abort();
+      await expectCancelled(settled);
+      expect(remove).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
+    } finally {
+      fail(new Error('Late token failure'));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    await expectCancelled(settled);
+    expect(adapter).toHaveBeenCalledTimes(phase === 'initial lookup' ? 0 : 1);
+  }
+);
+
+it('cleans up when the initial token lookup rejects before an abort', async () => {
+  const owner = new AbortController();
+  const remove = vi.spyOn(owner.signal, 'removeEventListener');
+  const error = new Error('Token unavailable');
+  auth.getTokens.mockReturnValueOnce(null);
+  auth.getAccessToken.mockRejectedValueOnce(error);
+  const settled = read(owner.signal);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settled).toHaveBeenCalledExactlyOnceWith(error);
+  expect(remove).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
+  expect(auth.signOut).not.toHaveBeenCalled();
 });
