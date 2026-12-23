@@ -172,9 +172,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
           file = recording;
           input = Walkthrough.input(data);
         default:
-          final plan = mode == 'roomplan';
-          final ext = plan ? 'json' : 'mp4';
-          input = plan
+          input = mode == 'roomplan'
               ? const WorldInput.roomPlan()
               : WorldInput.video(
                   mode,
@@ -188,23 +186,23 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
           } else {
             final files = await FilePicker.pickFiles(
               type: FileType.custom,
-              allowedExtensions: [ext],
+              allowedExtensions: input.extensions,
               compressionQuality: 0,
             );
-            if (files.length != 1) return;
+            if (!authorized(owner) || files.length != 1) return;
             final picked = files.single;
-            if (!picked.name.toLowerCase().endsWith('.$ext') ||
-                (picked.lengthSync() ?? 0) > (plan ? 16 << 20 : 4 << 30)) {
+            final type = input.sourceFor(picked.name);
+            if ((picked.lengthSync() ?? 0) > type.maxBytes) {
               throw const FormatException('Size or type');
             }
             temp = await Directory.systemTemp.createTemp('world-');
-            file = File('${temp.path}/input.$ext');
+            file = File('${temp.path}/input.${type.name}');
             var total = 0;
             await picked
                 .readAsByteStream()
                 .map<List<int>>((chunk) {
                   total += chunk.length;
-                  if (total > (plan ? 16 << 20 : 4 << 30)) {
+                  if (!authorized(owner) || total > type.maxBytes) {
                     throw const FormatException('Too large');
                   }
                   return chunk;
@@ -231,9 +229,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
       }
       final id = await queue.submitWorld(owner, input, source: file);
       walk.pending = null;
-      if (mounted && authorized(owner)) {
-        context.replace('/asset/$id');
-      }
+      if (mounted && authorized(owner)) context.replace('/asset/$id');
     } on Object {
       if (authorized(owner)) {
         setState(
@@ -316,7 +312,10 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
             field('Longitude'),
           ],
           if (const {'360', 'drone', 'phone'}.contains(mode)) ...[
-            const Text('MP4 only. Up to 4 GiB. Duration 2 to 600 seconds.'),
+            if (mode == 'phone')
+              Text(AppLocalizations.of(context).capturePhoneFilesGuide)
+            else
+              const Text('MP4 only. Up to 4 GiB. Duration 2 to 600 seconds.'),
             field('Duration in seconds'),
           ],
           if (mode == 'record')

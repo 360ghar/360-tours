@@ -77,6 +77,10 @@ class AppLocalizationsHi extends AppLocalizations {
       'प्रकाशन की पुष्टि नहीं हुई। अपना कनेक्शन जाँचकर फिर से कोशिश करें।';
 
   @override
+  String get capturePhoneFilesGuide =>
+      'Files से MOV या MP4 चुनें (2–600 सेकंड, अधिकतम 4 GiB)। iPhone में Photos से Share → Save to Files चुनें। मूल वीडियो में मौजूद आवाज़ और मेटाडेटा भी अपलोड होंगे, लेकिन कैमरा ट्रैकिंग के बिना। ट्रैकिंग के लिए ऐप में ARKit से रिकॉर्ड करें।';
+
+  @override
   String get captureWalkShortcut => 'वॉकथ्रू रिकॉर्ड करें';
 
   @override

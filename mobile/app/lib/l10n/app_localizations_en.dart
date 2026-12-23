@@ -77,6 +77,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not verify the release. Check your connection and try again.';
 
   @override
+  String get capturePhoneFilesGuide =>
+      'Choose MOV or MP4 from Files (2–600 seconds, up to 4 GiB). On iPhone, use Share → Save to Files in Photos. The original uploads with any audio and metadata, without camera tracking. For tracking, record in the app with ARKit.';
+
+  @override
   String get captureWalkShortcut => 'Record a walkthrough';
 
   @override

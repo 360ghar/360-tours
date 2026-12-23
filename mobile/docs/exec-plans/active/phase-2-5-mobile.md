@@ -13,7 +13,7 @@ Use simulated cameras and fake network adapters for local validation.
 - Phase 3. Import RoomPlan into a new private draft. Show the parsed floor to
   the owner and bind confirmation to the exact updated_at value. Include
   a map option with explicit coordinates and a zero-based unit floor.
-- Phase 4. Preserve multipart receipts for a private MP4. Validate recording
+- Phase 4. Preserve multipart receipts for private video. Validate recording
   timing, pose geometry and drone coordinates. Use one build request key and
   poll a confirmed job instead of submitting again.
 - Phase 5. Gate the Android position test behind an explicit model allowlist.
@@ -111,3 +111,17 @@ cover measured phone poses across a multipart retry, both browser targets,
 public playback and sharing, failure and timeout recovery and eager touch
 dispatch. Real camera, browser authentication, WebGL and multitouch checks
 remain required on supported phones.
+
+## Existing iPhone video
+
+The document picker now accepts MOV for untracked phone imports. The
+server already accepts QuickTime and the worker demuxes it directly.
+Keep the original bytes, extension and MIME type across local copies,
+multipart retries and app restarts. The account purge removes the owned
+private copy. The source selected by the user stays in Files.
+
+Run `flutter test test/world_transfer_test.dart test/world_screen_test.dart
+test/world_recovery_test.dart test/l10n_test.dart` from `mobile/app`.
+Check localised guidance, rejection of wrong types, consent, owner isolation
+and MP4 jobs from an earlier version. A device and a real cloud build
+remain necessary for release acceptance.

@@ -2,11 +2,43 @@ import 'dart:math' as math;
 
 import 'wire_object.dart';
 
+enum WorldSource {
+  mp4('video/mp4', 4 << 30),
+  mov('video/quicktime', 4 << 30),
+  json('application/json', 16 << 20);
+
+  const WorldSource(this.mime, this.maxBytes);
+  final String mime;
+  final int maxBytes;
+
+  static List<WorldSource> allowed(String mode, WireObject fields) =>
+      switch (mode) {
+        'floor_plan' => const [json],
+        'video'
+            when fields['video_mode'] == 'phone' &&
+                !fields.containsKey('poses') =>
+          const [mp4, mov],
+        'video' => const [mp4],
+        _ => const [],
+      };
+}
+
 class WorldInput {
   const WorldInput._(this.mode, this.fields, {this.insufficientMotion = false});
   final bool insufficientMotion;
   final String mode;
   final WireObject fields;
+  List<String> get extensions =>
+      WorldSource.allowed(mode, fields).map((s) => s.name).toList();
+
+  WorldSource sourceFor(String name) {
+    final lower = name.toLowerCase();
+    return WorldSource.allowed(mode, fields).firstWhere(
+      (type) => lower.endsWith('.${type.name}'),
+      orElse: () => throw const FormatException('Wrong file type'),
+    );
+  }
+
   const WorldInput.roomPlan() : this._('floor_plan', const {});
 
   factory WorldInput.map(int floors, int unitFloor, num lat, num lng) {

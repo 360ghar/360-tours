@@ -129,7 +129,7 @@ than four poses (six distinct pairs are required), a position box diagonal
 under 25 cm, or a rotation box too small for a 5° turn. The bounds consider
 every measured pose, including frames the encoder or worker might drop.
 Passing this conservative check does not guarantee reconstruction.
-Untracked MP4 imports do not use these checks.
+Untracked MP4 and MOV imports do not use these checks.
 
 A clip blocked by the motion check stays on this screen for the recording
 owner. Export requires an explicit tap and opens the system share sheet
@@ -152,3 +152,20 @@ Before release, check a low-light recording with dropped frames on physical
 hardware. Compare decoded presentation timestamps against the submitted
 poses, confirm no display rotation metadata, and test interruption and
 account change. A synthetic video test cannot validate AVAssetWriter output.
+
+### Phone video from Files
+
+For an existing iPhone video, choose **Share → Save to Files** in Photos.
+In My Assets, select **Create a private model → Phone video**, enter the
+duration in seconds and read the consent notice before choosing the file.
+Round a fractional duration up to avoid understating the clip length.
+The system document picker accepts MOV and MP4 (2–600 seconds, up to 4 GiB).
+The private upload contains the original file including any audio or
+metadata. No additional Photos permission is needed. An imported clip has
+no measured camera track. Reconstruction and metric dimensions are not
+guaranteed. For measured camera poses, select **Record an ARKit walkthrough**
+and record in the app.
+
+Use real device checks for iCloud download, free space during copying,
+portrait orientation and the codecs in the intended release. The file
+extension alone cannot establish that a video is decodable.

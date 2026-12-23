@@ -2,14 +2,12 @@ part of 'upload_queue.dart';
 
 /// A world has its own unpublished draft. No automatic publish or re-bill.
 extension WorldUploads on UploadQueue {
-  File _inputFile(String id, String extension) {
+  File _inputFile(String id, WorldSource type) {
     final root = _capturesRoot;
-    if (root == null ||
-        !RegExp(r'^[0-9a-f-]{36}$').hasMatch(id) ||
-        !const {'mp4', 'json'}.contains(extension)) {
+    if (root == null || !RegExp(r'^[0-9a-f-]{36}$').hasMatch(id)) {
       throw const FormatException('No safe input folder');
     }
-    final file = File('${root.parent.path}/world-inputs/$id.$extension');
+    final file = File('${root.parent.path}/world-inputs/$id.${type.name}');
     if (!isSafeCapturePath(file.path, root.parent)) {
       throw const FormatException('Unsafe input');
     }
@@ -101,18 +99,15 @@ extension WorldUploads on UploadQueue {
     };
     File? local;
     if (mode != 'map') {
-      final plan = mode == 'floor_plan';
-      final ext = plan ? 'json' : 'mp4';
-      if (source == null || !source.path.toLowerCase().endsWith('.$ext')) {
-        throw const FormatException('Wrong file type');
-      }
+      if (source == null) throw const FormatException('Missing input');
+      final type = input.sourceFor(source.path);
       final size = await source.length();
-      if (size <= 0 || size > (plan ? 16 << 20 : 4 << 30)) {
+      if (size <= 0 || size > type.maxBytes) {
         throw const FormatException('File size outside upload limits');
       }
-      local = _inputFile(id, ext);
+      local = _inputFile(id, type);
       await local.parent.create(recursive: true);
-      job['source'] = {'sizeBytes': size};
+      job['source'] = {'sizeBytes': size, 'extension': type.name};
     }
     if (!_owns(owner) || _disposed) {
       throw StateError('Owner changed');
@@ -208,6 +203,22 @@ extension WorldUploads on UploadQueue {
     unawaited(pump());
   }
 
+  WorldSource _sourceType(WireObject job) {
+    final mode = job.identifier('mode');
+    final item = job.field<WireObject>('source');
+    // Older queues stored MP4 or RoomPlan without a file type.
+    final ext =
+        item.optional<String>('extension') ??
+        (mode == 'floor_plan' ? 'json' : 'mp4');
+    return WorldSource.allowed(
+      mode,
+      job.field<WireObject>('request'),
+    ).firstWhere(
+      (type) => type.name == ext,
+      orElse: () => throw const _PipelineFailure('WORLD_INPUT_INCOMPLETE'),
+    );
+  }
+
   Future<_Step> _worldStep(WireObject job, ScanAsset asset) async {
     final mode = job.identifier('mode');
     final key = job.identifier('flowId');
@@ -225,10 +236,7 @@ extension WorldUploads on UploadQueue {
         throw const _PipelineFailure('WORLD_INPUT_INCOMPLETE');
       }
       if (mode != 'map') {
-        final file = _inputFile(
-          asset.id,
-          mode == 'floor_plan' ? 'json' : 'mp4',
-        );
+        final file = _inputFile(asset.id, _sourceType(job));
         final item = job.field<WireObject>('source');
         if (asset.framePaths.singleOrNull != file.path ||
             !file.existsSync() ||
@@ -261,7 +269,8 @@ extension WorldUploads on UploadQueue {
       case 'worldUpload':
         final plan = mode == 'floor_plan';
         final item = job.field<WireObject>('source');
-        final file = _inputFile(asset.id, plan ? 'json' : 'mp4');
+        final type = _sourceType(job);
+        final file = _inputFile(asset.id, type);
         if (asset.framePaths.singleOrNull != file.path ||
             !file.existsSync() ||
             file.lastModifiedSync().millisecondsSinceEpoch !=
@@ -273,8 +282,8 @@ extension WorldUploads on UploadQueue {
           item,
           file: file,
           kind: plan ? TourUploadKind.roomplan : TourUploadKind.video,
-          filename: plan ? 'room.json' : 'walkthrough.mp4',
-          contentType: plan ? 'application/json' : 'video/mp4',
+          filename: plan ? 'room.json' : 'walkthrough.${type.name}',
+          contentType: type.mime,
           size: item.field<int>('sizeBytes'),
         );
         if (item['uploaded'] == true) {

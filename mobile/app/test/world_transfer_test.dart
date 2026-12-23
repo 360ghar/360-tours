@@ -7,20 +7,57 @@ import 'package:tours360/core/api/backend_api.dart';
 import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/models/world_input.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
+import 'package:tours360/features/settings/data/local_account_purge.dart';
 import 'package:tours360/features/worlds/data/walkthrough.dart';
 
 import 'contract/support.dart';
 import 'fakes.dart';
 
 void main() {
-  for (final mode in ['360', 'RoomPlan', 'phone']) {
+  test(
+    'only untracked phone video accepts QuickTime in the picker and queue',
+    () {
+      final imported = WorldInput.video('phone', 3);
+      expect(imported.extensions, ['mp4', 'mov']);
+      expect(imported.sourceFor('IMG_0123.MOV'), WorldSource.mov);
+      for (final name in [
+        'clip.mov.exe',
+        'notmov',
+        'x.webm',
+        'img.heic',
+        'x.json',
+        'x.m4v',
+      ]) {
+        expect(() => imported.sourceFor(name), throwsFormatException);
+      }
+      for (final input in [
+        WorldInput.video('360', 3),
+        WorldInput.video('drone', 3, lat: 0, lng: 0),
+        const WorldInput.roomPlan(),
+      ]) {
+        expect(() => input.sourceFor('x.mov'), throwsFormatException);
+      }
+    },
+  );
+  for (final mode in ['360', 'RoomPlan', 'phone', 'MOV', 'MP4']) {
     final plan = mode == 'RoomPlan';
+    final mov = mode == 'MOV';
+    final mime = plan
+        ? 'application/json'
+        : mov
+        ? 'video/quicktime'
+        : 'video/mp4';
     test(
       'private $mode resumes at second part and verifies delivery',
       () async {
         final root = Directory.systemTemp.createTempSync();
         addTearDown(() => root.deleteSync(recursive: true));
-        final source = File('${root.path}/sample.${plan ? "json" : "mp4"}')
+        final ext = plan
+            ? 'json'
+            : mov
+            ? 'MOV'
+            : 'mp4';
+        final source = File('${root.path}/sample.$ext')
           ..writeAsBytesSync([1, 2, 3, 4]);
         final store = InMemoryStore();
         final storage = FakeR2Transfer();
@@ -57,7 +94,12 @@ void main() {
             });
           }
           if (o.path.endsWith('/complete')) {
-            return jsonBody({'key': 'private', 'kind': kind, 'size_bytes': 4});
+            return jsonBody({
+              'key': 'private',
+              'kind': kind,
+              'size_bytes': 4,
+              'content_type': mime,
+            });
           }
           if (o.path.contains('/plan-model/')) {
             return jsonBody({
@@ -144,20 +186,38 @@ void main() {
                 'qw': math.cos(i / 200),
               },
         ];
-        final id = await queue.submitWorld('owner', switch (mode) {
+        final input = switch (mode) {
           'RoomPlan' => const WorldInput.roomPlan(),
+          'MOV' || 'MP4' => WorldInput.video('phone', 4),
           'phone' => Walkthrough.input({
             'path': source.path,
             'duration_s': 4.0,
             'poses': sidecar,
           }),
           _ => WorldInput.video('360', 25),
-        }, source: source);
+        };
+        if (mode == 'phone') {
+          expect(input.extensions, ['mp4']);
+          await expectLater(
+            queue.submitWorld(
+              'owner',
+              input,
+              source: File('${root.path}/camera.mov'),
+            ),
+            throwsFormatException,
+          );
+          expect(await store.readAll('upload_queue'), isEmpty);
+        }
+        final id = await queue.submitWorld('owner', input, source: source);
         await queue.pump();
         await queue.dispose();
         final row = (await store.readAll('upload_queue')).single;
         expect(jsonEncode(row), isNot(contains('secret')));
         expect(row['source']['etags'], {'1': '"tag-0"'});
+        if (mode == 'MP4') {
+          // Legacy video jobs did not journal their source extension.
+          row['source'].remove('extension');
+        }
         row.remove('nextRetryAt');
         await store.upsert('upload_queue', row);
         storage.onPut = null;
@@ -191,6 +251,38 @@ void main() {
           plan ? version : 'private',
         );
         expect(build.headers['Idempotency-Key'], row['flowId']);
+        final ticket = adapter.requests.singleWhere(
+          (r) => r.path.endsWith('/uploads'),
+        );
+        final refresh = adapter.requests.singleWhere(
+          (r) => r.path.endsWith('/refresh'),
+        );
+        expect(ticket.data['content_type'], mime);
+        expect(refresh.data['content_type'], mime);
+        if (!plan) {
+          expect(
+            ticket.data['filename'],
+            mov ? 'walkthrough.mov' : 'walkthrough.mp4',
+          );
+        }
+        if (mov || mode == 'MP4') {
+          expect(build.data['video_mode'], 'phone');
+          expect(build.data.containsKey('poses'), isFalse);
+          final privateFile = File(asset!.framePaths.single);
+          expect(privateFile.path, endsWith(mov ? '.mov' : '.mp4'));
+          expect(privateFile.readAsBytesSync(), source.readAsBytesSync());
+          await store.upsert('assets', asset!.toJson());
+          final purge = LocalAccountPurge(
+            store,
+            capturesRoot: Directory('${root.path}/captures'),
+            purgeCaches: () async {},
+          );
+          await purge.purge('other');
+          expect(privateFile.existsSync(), isTrue);
+          await purge.purge('owner');
+          expect(privateFile.existsSync(), isFalse);
+          expect(source.existsSync(), isTrue);
+        }
         if (mode == 'phone') {
           expect(build.data, {
             'kind': 'splat',

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,57 @@ import 'package:tours360/features/worlds/presentation/world_screen.dart';
 import 'support/l10n_app.dart';
 
 void main() {
+  for (final language in ['en', 'hi']) {
+    testWidgets(
+      'iOS distinguishes Files import from tracked recording ($language)',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        try {
+          await tester.pumpWidget(
+            localizedApp(
+              home: const WorldScreen(),
+              locale: Locale(language),
+              overrides: [activeOwnerIdProvider.overrideWith((ref) => 'owner')],
+            ),
+          );
+          await tester.tap(find.byType(DropdownButton<String>));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Phone video').last);
+          await tester.pumpAndSettle();
+          final help = find.textContaining('MOV');
+          expect(help, findsOneWidget);
+          final text = tester.widget<Text>(help).data!;
+          for (final term in [
+            'MP4',
+            'Files',
+            'Photos',
+            'ARKit',
+            language == 'en' ? 'without' : 'बिना',
+          ]) {
+            expect(text, contains(term));
+          }
+          expect(find.byType(TextFormField), findsOneWidget);
+          await tester.tap(find.byType(DropdownButton<String>));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Record an ARKit walkthrough').last);
+          await tester.pumpAndSettle();
+          expect(help, findsNothing);
+          expect(find.byType(TextFormField), findsNothing);
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Open camera'),
+                )
+                .onPressed,
+            isNull,
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+  }
+
   testWidgets('changing owner clears consent and typed input before access', (
     tester,
   ) async {

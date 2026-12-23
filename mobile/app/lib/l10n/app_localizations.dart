@@ -215,6 +215,12 @@ abstract class AppLocalizations {
   /// **'Could not verify the release. Check your connection and try again.'**
   String get cloudWorldOffline;
 
+  /// No description provided for @capturePhoneFilesGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose MOV or MP4 from Files (2–600 seconds, up to 4 GiB). On iPhone, use Share → Save to Files in Photos. The original uploads with any audio and metadata, without camera tracking. For tracking, record in the app with ARKit.'**
+  String get capturePhoneFilesGuide;
+
   /// No description provided for @captureWalkShortcut.
   ///
   /// In en, this message translates to:

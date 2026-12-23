@@ -129,3 +129,13 @@ status, published status and public or unlisted visibility. Also check
 pending local room privacy work. Share only the existing short_code.
 The mobile release check performs no publication write. The public embed
 uses the tour id and receives no owner media URL.
+
+### Private phone uploads
+
+Only untracked phone imports accept both MOV (`video/quicktime`) and MP4
+(`video/mp4`). Preserve the selected container and its MIME type when
+creating and refreshing a ticket and checking completion. Journal the
+extension with the private source. Missing extensions on older records
+default to MP4 for videos or JSON for RoomPlan. Never infer ARKit poses
+from a file import. Tracked phone recordings, 360 video and drone uploads
+continue to require MP4.
