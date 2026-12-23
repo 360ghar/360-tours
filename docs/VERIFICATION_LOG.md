@@ -2156,4 +2156,4 @@ The web landing-label and referrer tests passed. The mobile deep-link and campai
 
 ### Public tour viewer on narrow screens
 
-The Chromium public viewer test checks that the tour heading remains visible and the scene label and thumbnail strip sit outside the panorama at 320, 360 and 374 CSS pixels. It opens the information hotspot using a mocked two-scene tour.
+The Chromium public viewer test checks that the tour heading remains visible and the scene label and thumbnail strip sit outside the panorama at 320, 360 and 374 CSS pixels. It verifies top-left branding and opens the information hotspot using a mocked two-scene tour. The landscape case checks that the viewer fits at 640 × 320.

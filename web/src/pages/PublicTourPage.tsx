@@ -336,7 +336,7 @@ export function PublicTourPage() {
       {currentScene && (
         <div ref={viewerWrapRef} className="min-h-0 w-full flex-1 sm:h-full">
           <PanoramaViewer
-            className="max-sm:[&_.viewer-container]:min-h-0!"
+            className="[&_.viewer-container]:min-h-0!"
             scene={currentScene}
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}
@@ -575,7 +575,9 @@ export function PublicTourPage() {
       {branding?.show_watermark !== false && (
         <div
           className={cn(
-            'pointer-events-none z-10 shrink-0 px-3 pb-1 text-right text-xs text-white/50 sm:absolute sm:p-0',
+            'pointer-events-none z-10 shrink-0 px-3 pb-1 text-xs text-white/50 sm:absolute sm:p-0',
+            branding?.watermark_position?.startsWith('top-') && 'max-sm:order-[-2]',
+            branding?.watermark_position?.endsWith('-left') ? 'text-left' : 'text-right',
             watermarkPositionClass(branding?.watermark_position, 'page')
           )}
         >
