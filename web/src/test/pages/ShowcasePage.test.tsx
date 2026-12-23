@@ -93,7 +93,20 @@ describe('Illustrated listing tours', () => {
     expect(createEngine).not.toHaveBeenCalled();
   });
 
+  it.each(showcaseListings)('accepts a complete final page for $id', async listing => {
+    vi.stubGlobal('fetch', async () => Response.json(showcasePage([listing])));
+    expect(await getShowcaseProperty(listing.id)).toMatchObject({ id: listing.id });
+  });
+
+  const finalPage = showcasePage([showcaseListings[0]]);
   it.each([
+    { reason: 'missing has_more', body: { items: finalPage.items, next_cursor: null } },
+    { reason: 'missing next_cursor', body: { items: finalPage.items, has_more: false } },
+    { reason: 'null has_more', body: { ...finalPage, has_more: null } },
+    { reason: 'numeric has_more', body: { ...finalPage, has_more: 0 } },
+    { reason: 'string has_more', body: { ...finalPage, has_more: 'false' } },
+    { reason: 'empty cursor', body: { ...finalPage, next_cursor: '' } },
+    { reason: 'unexpected cursor', body: { ...finalPage, next_cursor: 'next' } },
     { reason: 'missing envelope', body: showcaseListings[0] },
     { reason: 'invalid items', body: { ...showcasePage([]), items: '114' } },
     { reason: 'empty result', body: showcasePage([]) },

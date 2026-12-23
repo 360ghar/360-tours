@@ -53,8 +53,8 @@ export async function getShowcaseProperty(
     if (
       !Array.isArray(page?.items) ||
       page.items.length !== 1 ||
-      page.has_more ||
-      page.next_cursor != null
+      page.has_more !== false ||
+      page.next_cursor !== null
     )
       return null;
     const [listing] = page.items;

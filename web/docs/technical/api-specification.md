@@ -379,11 +379,11 @@ Response (200): `Hotspot`
 
 ## Floor plans (MVP)
 
-See the [FloorPlan schema](../00-conventions.md). For new or replacement images, use a private upload for the same tour.
+To create or replace a [floor plan image](../00-conventions.md), use a still **JPEG, PNG or WebP up to 16 MiB**. The image must fit within 12,000 pixels per side and 32 million pixels overall. The general `floor_plan` upload limit is 50 MiB. The editor and the create and update endpoints enforce the smaller image limit.
 
-The upload API accepts raster images and PDFs up to **50 MiB** for `floor_plan` tickets. The web editor and the floor plan create and update endpoints accept only **JPEG, PNG or WebP up to 16 MiB** for the saved plan image. The attachment must be a still image with at most 12,000 pixels per side and 32 million pixels overall.
+**PDFs cannot be attached.** If the drawing is a PDF, export the page as a supported image before requesting a ticket. Use the exported image throughout this workflow.
 
-1. Request a ticket at `POST /api/v1/tours/{tour_id}/uploads`. Send all four required fields using the original filename, MIME type and exact file size in bytes.
+1. Request a private ticket for the same tour at `POST /api/v1/tours/{tour_id}/uploads`. Send the image filename, MIME type and exact size in bytes.
 
    ```json
    {
@@ -394,8 +394,9 @@ The upload API accepts raster images and PDFs up to **50 MiB** for `floor_plan` 
    }
    ```
 
-2. PUT the original bytes to the ticket's `url` with its signed headers, including the matching `Content-Type`. Keep the API bearer token off the storage request. Confirm the transfer at `POST /api/v1/tours/{tour_id}/uploads/complete` with `{ "key": "<ticket-key>" }` as the JSON body.
-3. Set `image_url` to `r2://` followed by the confirmed object key. Preview the selected file locally until you save. If the private upload fails, retry it without falling back to a public upload.
+2. PUT the image bytes to the ticket's `url` with the signed headers, including `Content-Type: image/png` for this example. Keep the API bearer token off the storage request.
+3. Confirm the transfer at `POST /api/v1/tours/{tour_id}/uploads/complete` with `{ "key": "<ticket-key>" }`. Retry failed transfers privately.
+4. Preview the image locally until save. For `image_url`, prepend `r2://` to the confirmed image key returned by the API. The examples below use illustrative PNG keys.
 
 For private images, the owner receives a protected HTTPS `image_url` in the saved `FloorPlan` and subsequent reads. Fetch the returned `/api/v1/tours/{tour_id}/preview/media/{token}` URL on the configured API origin with the owner's bearer token, then display the response blob. Revoke its object URL when the preview closes or the account changes. Public viewers use the media URLs from the published tour without credentials.
 
@@ -414,7 +415,7 @@ Request:
 {
   "name": "Ground Floor",
   "floor_number": 1,
-  "image_url": "r2://<confirmed-object-key>",
+  "image_url": "r2://t/0123456789abcdef01234567/plans/0123456789abcdef0123456789abcdef.png",
   "markers": [{ "scene_id": "string", "x": 50, "y": 20, "label": "Lobby" }]
 }
 ```
@@ -428,7 +429,7 @@ Returns the saved `FloorPlan` (201) with the owner preview URL for the uploaded 
 Omit `image_url` to keep the current image. To replace it, complete a new private upload and send its key.
 
 ```json
-{ "name": "Updated Name", "image_url": "r2://<new-confirmed-object-key>" }
+{ "name": "Updated Name", "image_url": "r2://t/0123456789abcdef01234567/plans/abcdef0123456789abcdef0123456789.png" }
 ```
 
 Returns the updated `FloorPlan` (200) with the owner preview URL for the private image.
