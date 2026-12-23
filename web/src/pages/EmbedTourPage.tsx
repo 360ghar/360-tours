@@ -1,3 +1,5 @@
+import { applyVariant } from '@/lib/tourGuide';
+import { TourGuide } from '@/components/features/viewer/TourGuide';
 import { ViewerActions } from '@/components/features/viewer/ViewerActions';
 import { readyWorlds } from '@/lib/viewerMedia';
 import { WorldLayer } from '@/components/features/viewer/WorldLayer';
@@ -54,6 +56,13 @@ export function EmbedTourPage() {
   const minimalChrome = parseBooleanParam(searchParams.get('minimal')) ?? false;
   const autoHideControls = parseBooleanParam(searchParams.get('autohide')) ?? false;
   const editMode = searchParams.get('editmode') === '1';
+  const modelDialog = useRef<HTMLDialogElement>(null);
+  const buyerControls = !minimalChrome && !editMode;
+  const modelOnly =
+    !!playableTour && !currentScene && readyWorlds(playableTour).length > 0 && !editMode;
+  const [style, chooseStyle] = useState({ scope: '', key: '' });
+  const scope = JSON.stringify([id, playableTour?.release_generation, currentScene?.id]);
+  const variant = buyerControls && style.scope === scope ? style.key : '';
 
   // When public/embed.js loaded us it appends the embedding page's `origin` param,
   // which we validate and prefer as the targetOrigin — this keeps outbound tour
@@ -134,7 +143,7 @@ export function EmbedTourPage() {
   }, [id]);
 
   useEffect(() => {
-    if (!playableTour || !initialScene || hasPostedReadyRef.current) return;
+    if (!playableTour || (!initialScene && !modelOnly) || hasPostedReadyRef.current) return;
     hasPostedReadyRef.current = true;
     postMessage({
       type: 'ready',
@@ -144,11 +153,10 @@ export function EmbedTourPage() {
         title: playableTour.title,
         sceneCount: sortedScenes.length,
         scene_count: sortedScenes.length,
-        currentSceneId: initialScene,
-        current_scene_id: initialScene,
+        ...(initialScene ? { currentSceneId: initialScene, current_scene_id: initialScene } : {}),
       },
     });
-  }, [playableTour, sortedScenes.length, initialScene, id, postMessage]);
+  }, [playableTour, sortedScenes.length, initialScene, id, postMessage, modelOnly]);
 
   // Notify parent on scene change (scene_view analytics handled by usePublicTourTracking)
   useEffect(() => {
@@ -185,12 +193,14 @@ export function EmbedTourPage() {
       switch (command.type) {
         case 'goToScene':
           if (sortedScenes.some(scene => scene.id === command.sceneId)) {
+            modelDialog.current?.close();
             setCurrentScene(command.sceneId);
           }
           break;
         case 'nextScene':
           if (currentScene?.id) {
             if (currentIndex < sortedScenes.length - 1) {
+              modelDialog.current?.close();
               setCurrentScene(sortedScenes[currentIndex + 1].id);
             }
           }
@@ -198,6 +208,7 @@ export function EmbedTourPage() {
         case 'previousScene':
           if (currentScene?.id) {
             if (currentIndex > 0) {
+              modelDialog.current?.close();
               setCurrentScene(sortedScenes[currentIndex - 1].id);
             }
           }
@@ -305,6 +316,7 @@ export function EmbedTourPage() {
       hasPostedTourErrorRef.current ||
       tourError ||
       isLoadingTour ||
+      modelOnly ||
       currentScene
     )
       return;
@@ -315,7 +327,7 @@ export function EmbedTourPage() {
       tour_id: id!,
       data: { message: 'Tour not available' },
     });
-  }, [currentScene, id, isLoadingTour, postMessage, tourError]);
+  }, [currentScene, id, isLoadingTour, postMessage, tourError, modelOnly]);
 
   if (isLoadingTour) {
     return (
@@ -337,7 +349,7 @@ export function EmbedTourPage() {
     );
   }
 
-  if (playableTour && !currentScene && readyWorlds(playableTour).length)
+  if (playableTour && modelOnly)
     return (
       <main className="h-dvh">
         <ViewerActions tour={playableTour} sessionId={sessionId} />
@@ -366,12 +378,27 @@ export function EmbedTourPage() {
       <MetaTags noindex title="Embedded tour" />
       {/* Viewer */}
       <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
-      <WorldLayer worlds={readyWorlds(tour)} />
-      <PanoramaViewer
+      <WorldLayer
         key={tour.release_generation ?? tour.id}
+        worlds={readyWorlds(tour)}
+        dialogRef={modelDialog}
+        openBuilding={buyerControls && !searchParams.get('scene')}
+        walkIn={() => setCurrentScene(sortedScenes[0].id)}
+      />
+      {buyerControls && !!currentScene.assets?.variants?.length && (
+        <TourGuide
+          key={scope}
+          scene={currentScene}
+          tour={tour}
+          variant={variant}
+          onVariant={key => chooseStyle({ scope, key })}
+        />
+      )}
+      <PanoramaViewer
+        key={(tour.release_generation ?? tour.id) + ':' + variant}
         scenes={sortedScenes}
         plans={tour.plan_models}
-        scene={currentScene}
+        scene={applyVariant(currentScene, variant)}
         hotspots={currentScene.hotspots || []}
         tourSettings={viewerSettings}
         onSceneChange={sceneId => setCurrentScene(sceneId)}

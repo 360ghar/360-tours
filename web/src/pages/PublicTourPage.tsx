@@ -357,6 +357,7 @@ export function PublicTourPage() {
         <WorldLayer
           key={tour.release_generation ?? tour.id}
           worlds={readyWorlds(tour)}
+          walkIn={() => setCurrentScene(sortedScenes[0].id)}
           openBuilding={!searchParams.get('scene') && !invitationFor(tour.id)}
         />
         {currentScene && (

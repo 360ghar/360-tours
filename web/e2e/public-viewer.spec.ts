@@ -398,26 +398,36 @@ test('released tile pyramid, metric minimap and manual room link work together',
   await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible();
 });
 
+const releaseBase = 'https://example.com/api/v1/public/tours/' + TOUR_ID + '/media/g/';
+const staged = {
+  key: 'stage',
+  label: 'Staged',
+  url: releaseBase + 'b'.repeat(32),
+  provenance: 'ai_edited',
+};
+async function releaseImages(page: Page) {
+  await page.route(releaseBase + '*', route =>
+    route.fulfill({
+      body: TINY_PNG,
+      contentType: 'image/png',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  );
+}
 test('buyer guide streams an answer and switches only to released variants', async ({ page }) => {
   await installMockAuth(page);
   const scene = {
     ...SCENE_LIVING,
     scene_metadata: { narration_script: 'A sunny welcome' },
-    assets: {
-      variants: [
-        {
-          key: 'stage',
-          label: 'Staged',
-          url: 'https://example.com/staged.jpg',
-          provenance: 'ai_edited',
-        },
-      ],
-    },
+    image_url: releaseBase + 'a'.repeat(32),
+    assets: { variants: [staged] },
   };
+  await releaseImages(page);
   await mockPublicTourApi(page, {
     tour: {
       ...MOCK_TOUR,
       id: TOUR_ID,
+      release_generation: 'g',
       status: 'published',
       visibility: 'public',
       floor_plans: [],
@@ -747,3 +757,81 @@ test('short landscape viewer fits the panorama inside the viewport', async ({ pa
   if (!viewer) throw new Error('Panorama is hidden');
   expect(viewer.y + viewer.height).toBeLessThanOrEqual(320);
 });
+
+async function galleryTour(page: Page) {
+  await installMockAuth(page);
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      release_generation: 'g',
+      scenes: [
+        {
+          ...SCENE_LIVING,
+          image_url: releaseBase + 'a'.repeat(32),
+          assets: {
+            variants: [staged, { ...staged, key: 'old', url: 'https://example.com/original.jpg' }],
+          },
+        },
+        SCENE_KITCHEN,
+      ],
+      worlds: [
+        {
+          id: 'tower',
+          kind: 'massing',
+          format: 'glb',
+          url: 'https://example.com/tower.glb',
+          status: 'ready',
+          provenance: 'map_data',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    },
+  });
+  await releaseImages(page);
+  await page.route('**/tower.glb', route =>
+    route.fulfill({
+      contentType: 'model/gltf-binary',
+      body: triangleModel(),
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  );
+}
+test('gallery embed opens at the building, shows only released styles and respects scene commands', async ({
+  page,
+}) => {
+  await galleryTour(page);
+  await page.goto('/embed/' + TOUR_ID);
+  const model = page.getByRole('dialog', { name: '3D tour' });
+  await expect(model).toBeVisible();
+  await model.getByRole('button', { name: 'Walk in' }).click();
+  await expect(page.locator('[data-marker-id="hs-info-1"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Guide & styles' }).click();
+  const styles = page.getByLabel('Room view');
+  await expect(styles.locator('option')).toHaveCount(2);
+  const requested = page.waitForRequest(staged.url);
+  await styles.selectOption('stage');
+  await requested;
+  await expect(page.getByText('AI edited', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Tour guide' })).not.toBeVisible();
+  await page.getByRole('button', { name: '3D', exact: true }).click();
+  await expect(model).toBeVisible();
+  await page.evaluate(() => window.postMessage({ type: 'goToScene', sceneId: 'scene-2' }, '*'));
+  await expect(model).not.toBeVisible();
+  await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible();
+});
+for (const mode of ['minimal=1', 'editmode=1', 'scene=scene-2']) {
+  test('gallery embed keeps the panorama visible for ' + mode, async ({ page }) => {
+    await galleryTour(page);
+    await page.goto('/embed/' + TOUR_ID + '?' + mode);
+    await expect(
+      page.locator(
+        mode.startsWith('scene=') ? '[data-marker-id="hs-kitchen"]' : '[data-marker-id="hs-info-1"]'
+      )
+    ).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '3D tour' })).not.toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guide & styles' })).toHaveCount(0);
+  });
+}

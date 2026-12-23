@@ -140,3 +140,30 @@ export function readyWorlds(tour: Pick<PublicTour, 'worlds'>) {
     w => w.status === 'ready' && w.url?.trim() && ['glb', 'spz', 'rad', 'sog'].includes(w.format)
   );
 }
+
+// Public variants must be siblings of the released panorama. Never let a
+// stale selection turn an owner preview, original or retired URL into a request.
+export function releasedRoom(
+  scene: PublicScene,
+  tour: string,
+  generation?: string | null
+): PublicScene {
+  const variants = scene.assets?.variants;
+  if (!variants?.length) return scene;
+  const base = scene.image_url.slice(0, scene.image_url.lastIndexOf('/') + 1);
+  const current =
+    !!generation &&
+    scene.tour_id === tour &&
+    base.endsWith('/api/v1/public/tours/' + tour + '/media/' + generation + '/');
+  return {
+    ...scene,
+    assets: {
+      ...scene.assets,
+      variants: current
+        ? variants.filter(
+            v => v.url.startsWith(base) && /^[a-f0-9]{32}$/.test(v.url.slice(base.length))
+          )
+        : [],
+    },
+  };
+}

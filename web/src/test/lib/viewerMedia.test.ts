@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { tilePanorama, measurementPoint, distance, sceneLabel } from '@/lib/viewerMedia';
+import {
+  releasedRoom,
+  tilePanorama,
+  measurementPoint,
+  distance,
+  sceneLabel,
+} from '@/lib/viewerMedia';
 import { makePublicScene } from '../fixtures';
 const tiles = {
   base_url: 'https://example.test/r/tiles',
@@ -63,4 +69,31 @@ describe('released media', () => {
     expect(sceneLabel({ provenance: 'ai_edited', verified_capture: true })).toBe('AI edited');
     expect(sceneLabel({ provenance: 'rendered_from_plan' })).toMatch(/artist/);
   });
+});
+
+it('allows only alternate media from this room’s current release gateway', () => {
+  const base = 'https://example.com/api/v1/public/tours/tour-1/media/g/';
+  const good = {
+    key: 's',
+    label: 'Staged',
+    provenance: 'ai_edited' as const,
+    url: base + 'a'.repeat(32),
+  };
+  const room = makePublicScene({
+    image_url: base + 'b'.repeat(32),
+    assets: {
+      variants: [
+        good,
+        ...[
+          'https://other.com/f.jpg',
+          good.url.replace('/g/', '/retired/'),
+          base + '../original',
+          good.url + '?private=1',
+        ].map(url => ({ ...good, url })),
+      ],
+    },
+  });
+  expect(releasedRoom(room, 'tour-1', 'g').assets?.variants).toEqual([good]);
+  expect(releasedRoom(room, 'wrong', 'g').assets?.variants).toEqual([]);
+  expect(releasedRoom(room, 'tour-1').assets?.variants).toEqual([]);
 });

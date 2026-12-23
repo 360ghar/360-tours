@@ -1,3 +1,4 @@
+import { releasedRoom } from '@/lib/viewerMedia';
 import { queryOptions } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
 import { toursApi } from '@/api';
@@ -66,9 +67,13 @@ export function usePublicTourViewer(
   const { selectedId, setCurrentScene } = useSceneSelection(route, id, start);
   const playableTour = tour && isPlayablePublicTour(tour) ? tour : undefined;
   const scenes = playableTour?.scenes;
+  const release = playableTour?.release_generation;
   const sortedScenes = useMemo(
-    () => [...(scenes ?? [])].sort((a, b) => a.order_index - b.order_index),
-    [scenes]
+    () =>
+      (scenes ?? [])
+        .map(scene => releasedRoom(scene, id ?? '', release))
+        .sort((a, b) => a.order_index - b.order_index),
+    [scenes, id, release]
   );
   const validId = (candidate?: string | null) =>
     candidate && sortedScenes.some(scene => scene.id === candidate) ? candidate : undefined;

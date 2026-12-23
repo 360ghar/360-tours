@@ -6,28 +6,35 @@ export function WorldLayer({
   worlds,
   standalone = false,
   openBuilding = false,
+  dialogRef,
+  walkIn,
 }: {
   worlds: World[];
   standalone?: boolean;
   openBuilding?: boolean;
+  dialogRef?: React.RefObject<HTMLDialogElement | null>;
+  walkIn?: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const internal = useRef<HTMLDialogElement>(null);
+  const dialog = dialogRef ?? internal;
   const [selected, setSelected] = useState('');
-  const [open, setOpen] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [dismissed, setDismissed] = useState<string>();
   const building = openBuilding
     ? (worlds.find(w => w.kind === 'massing') ?? worlds.find(w => w.kind === 'exterior'))
     : undefined;
   const world = worlds.find(w => w.id === selected) ?? building ?? worlds[0];
+  const open = manual || (!!building && building.id !== dismissed);
   useEffect(() => {
-    if (building?.id && dialog.current?.showModal) {
-      dialog.current.showModal();
-      setOpen(true);
-    }
-  }, [building?.id]);
+    const modal = dialog.current;
+    if (open && !modal?.open) modal?.showModal?.();
+    else if (!open && modal?.open) modal.close();
+  }, [dialog, open]);
   const timeline = worlds
     .slice()
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   if (!world) return null;
+  const outside = world.kind === 'massing' || world.kind === 'exterior';
   const content = (
     <div className="relative size-full overflow-hidden bg-slate-950 text-white">
       <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-center justify-between gap-2">
@@ -46,9 +53,12 @@ export function WorldLayer({
         {!standalone && (
           <button
             className="rounded-lg bg-white px-3 py-2 text-black"
-            onClick={() => dialog.current?.close()}
+            onClick={() => {
+              if (outside) walkIn?.();
+              dialog.current?.close();
+            }}
           >
-            {['massing', 'exterior'].includes(world.kind) ? 'Walk in' : 'Back to 360°'}
+            {outside ? 'Walk in' : 'Back to 360°'}
           </button>
         )}
       </div>
@@ -85,17 +95,17 @@ export function WorldLayer({
     <>
       <button
         className="absolute right-4 top-24 z-20 rounded-full bg-black/80 px-4 py-2 text-white ring-1 ring-white/40"
-        onClick={() => {
-          setOpen(true);
-          dialog.current?.showModal();
-        }}
+        onClick={() => setManual(true)}
       >
         3D
       </button>
       <dialog
         aria-label="3D tour"
         ref={dialog}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setManual(false);
+          setDismissed(building?.id);
+        }}
         className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none bg-black p-0"
       >
         {open && content}

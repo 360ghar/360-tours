@@ -3,6 +3,7 @@
 This document defines the public tour player and embedding experience.
 
 Related docs:
+
 - Viewer requirements: `../technical/360-viewer-implementation.md`
 - Hotspots: `hotspots-interactivity.md`
 - Floor plans: `floor-plan-integration.md`
@@ -31,6 +32,7 @@ Related docs:
 Embed is delivered as an iframe URL pointing at the embed viewer.
 
 Example:
+
 ```html
 <iframe
   src="https://app.example.com/embed/tours/{tour_id}?navbar=true&branding=false"
@@ -61,6 +63,7 @@ In edit mode, navigation-type hotspot clicks do **not** change scene — the hos
 ### postMessage API
 
 Outgoing events:
+
 - `ready`
 - `sceneChange` (payload: `scene_id`)
 - `hotspotClick` (payload: `hotspot_id`, `type`)
@@ -69,6 +72,7 @@ Outgoing events:
 - `error` (payload: `message`)
 
 Incoming commands:
+
 - `goToScene` (payload: `scene_id`)
 - `nextScene`
 - `previousScene`
@@ -80,6 +84,7 @@ Incoming commands:
 - Advanced embed customizations (theme injection, custom UI modules).
 
 **Document Links**:
+
 - [Hotspots & Interactivity](hotspots-interactivity.md) ← Previous
 - [Floor Plan Integration](floor-plan-integration.md) → Next
 
@@ -98,3 +103,7 @@ Ready GLB, SOG, RAD and SPZ models use a separate 3D viewer. Mixed tours with an
 A self-contained SOG may include a small preview as its first archive member. When the response arrives in parts, the viewer can show the preview while the remaining detail downloads. It keeps the camera and controls when replacing the preview. A complete response may go straight to full detail. Spark selects detail locally without fetching extra pages or requesting another URL. The 64 MiB download limit and 2 MiB preview limit apply to SOG data. Close the model or select another date to cancel the download.
 
 The integration fixture uses synthetic 512 and 1,024 point clouds. Both were encoded with splat-transform 3.13.1 using SOG version 2, then stored without compression or data descriptors in the same order as the export service. The browser regression holds back the final bytes until the preview appears.
+
+Gallery embeds with a building and rooms open at the building. Choose **Walk in** for the first room. An explicit scene link, minimal mode or hotspot editing starts in the panorama. Valid parent navigation commands close the model and show the requested scene. A viewable 3D-only embed reports `ready` with zero scenes and omits the current scene ID. The hotspot editor still requires a room.
+
+In a standard embed, **Guide & styles** appears when the selected room has released alternatives. The player accepts only variants from the same tour and release as the base panorama. Changing styles removes the base view’s measurement data and capture badge.

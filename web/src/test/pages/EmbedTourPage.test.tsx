@@ -165,6 +165,36 @@ describe('EmbedTourPage postMessage', () => {
     });
   });
 
+  it('reports a playable world-only embed as ready without inventing a room', async () => {
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue({
+      ...mockTour,
+      scenes: [],
+      worlds: [
+        {
+          id: 'tower',
+          tour_id: 'tour-1',
+          kind: 'massing',
+          format: 'glb',
+          url: 'https://example.com/tower.glb',
+          status: 'ready',
+          provenance: 'map_data',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    renderPage();
+    await waitFor(() =>
+      expect(
+        messageListener.mock.calls.some(
+          ([e]) =>
+            e.data?.type === 'ready' && e.data.data.sceneCount === 0 && !e.data.data.currentSceneId
+        )
+      ).toBe(true)
+    );
+    expect(messageListener.mock.calls.some(([e]) => e.data?.type === 'tour_error')).toBe(false);
+  });
+
   it('posts tour_error when the tour exists but has zero scenes', async () => {
     vi.mocked(toursApi.getPublicTour).mockResolvedValue({ ...mockTour, scenes: [] });
 
