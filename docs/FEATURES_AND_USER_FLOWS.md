@@ -1204,11 +1204,11 @@ These flows describe the draft implementation. The verification log lists the ch
 1. Link an owned property, prepare scenes or a world, and request publication. A flagged draft waits for review. A ready model requires human review. An administrator inspects protected media and can reject or approve the reviewed revision.
 2. The latest eligible release or manual selection supplies the property gallery. An external tour stays intact. An unpublish invalidates the release and its media URLs in locked delivery mode. The listing can then fall back to another eligible release. This requires a private origin and a cache cutover. It cannot recall files already copied.
 3. Create a recipient link, then share it through WhatsApp. The consented viewer session supplies attribution. A recipient can request contact, a visit or an eligible stay. These remain separate actions.
-4. Follow scene links, turn in the minimap or measure using depth when available. The viewer uses tiles for scenes that provide them. Open the lazy 3D view for a ready GLB or Gaussian model. The XR viewer limits the splat budget. Use a supported flat view when immersive playback is unavailable.
+4. Follow scene links, turn in the minimap or measure using depth when available. The viewer uses tiles for scenes that provide them. Open the lazy 3D view for a ready GLB or Gaussian model. The XR viewer limits the splat budget. Use a supported flat view when immersive playback is unavailable. Gallery embeds can open the building and show the current released style variants. An explicit scene link keeps its target.
 
 ### Phase 3. Review a plan or build a shell
 
-1. Upload a dimensioned plan or import a RoomPlan capture. Check each room, door, scale and declared area. Confirmation applies to that revision. An edit requires a new confirmation.
+1. Upload a dimensioned plan or import a RoomPlan capture. Consent to a LiDAR scan before recording. Upload uses a separate consent. If a scan has no usable floor geometry, export it locally. Check each room, door, scale and declared area. Confirmation applies to that revision. An edit requires a new confirmation.
 2. Select a finish and daylight setting. The worker renders from the room positions, joins rooms at doors and saves a dollhouse. The tour carries the artist's impression label. A builder can reuse a unit layout for another draft.
 3. Enter the map anchor and selected floor. Use an OpenStreetMap footprint or supply a local outline. A building-only tour can open without a panorama. With a unit, use Walk in to enter the first scene.
 4. When data is available, compare carpet area, heading and Vastu. The assistant accepts English, Hindi and Hinglish. Browser speech output depends on installed voices. Owners can inspect room time and heatmaps.
@@ -1216,13 +1216,13 @@ These flows describe the draft implementation. The verification log lists the ch
 ### Phase 4. Use video or review changes
 
 1. Resume a private phone, 360 or drone upload. The worker checks the object version, redacts frames and builds a scene. A drone exterior needs an anchor. A phone track can supply metric scale. Generated views remain estimates.
-2. Keep the original when staging or decluttering a room. The visitor can select a labelled AI edit. Inspect each option before release. Compare dated models and export a reel on a browser that supports MP4 recording.
+2. Choose a room from the scene grid, even if it has no navigation link. Keep the original when staging or decluttering a room. The visitor can select a labelled AI edit. Inspect each option before release. Compare dated models and export a reel on a browser that supports MP4 recording.
 3. A signed-in host starts a live session. A guest opens the temporary invitation and explicitly joins. Only scene changes are shared. Leaving, expiry or withdrawal of the release ends the session. Keep the invitation private.
-4. A verified-capture badge requires an independent operator decision tied to the exact release. Google publication also requires OAuth and specific owner consent. Custom domain ownership needs DNS verification and separate host routing.
+4. A verified-capture badge requires an independent operator decision tied to the exact release. Google publication also requires OAuth and specific owner consent. For a custom domain, retain the TXT record and recheck verification after the operator provisions TLS and routing. The [optional hostname Worker](../web/edge/README.md) handles `/view/{tour-id}`. An inactive certificate, missing release or different owner blocks the request.
 
 ### Phase 5. Optional providers and partners
 
-- Android walkthrough capture needs an allowed device and a successful stationary rotation test. A drift over 10 cm blocks recording. No device is enabled by default.
+- Android walkthrough capture needs an allowed device and a successful stationary rotation test. A drift over 10 cm blocks recording. No device is enabled by default. A recorded walk needs at least two seconds, three poses and a change of position. Account changes cancel capture. Motion alone cannot guarantee enough image matches for reconstruction.
 - Atlas accepts normal photos with consent. The operator must configure a paid, training-disabled account and trusted download hosts. AI drafts keep their provenance.
 - Authorized partner tools on the existing MCP server can return eligible public listing tours. They do not grant draft access. The private camera SDK is an integration point only. No proprietary binaries ship here.
 
