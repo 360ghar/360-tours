@@ -1,6 +1,6 @@
+import { ViewerActions } from '@/components/features/viewer/ViewerActions';
 import { readyWorlds } from '@/lib/viewerMedia';
 import { WorldLayer } from '@/components/features/viewer/WorldLayer';
-import type { ViewerPlan } from '@/components/features/viewer/RoomTools';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -45,6 +45,7 @@ export function EmbedTourPage() {
     fullscreenEnabled,
     toggleFullscreen,
     trackEvent,
+    sessionId,
     initialScene,
   } = usePublicTourViewer('embed', id, tour, searchParams);
   const floorPlans = tour?.floor_plans ?? [];
@@ -339,6 +340,7 @@ export function EmbedTourPage() {
   if (playableTour && !currentScene && readyWorlds(playableTour).length)
     return (
       <main className="h-dvh">
+        <ViewerActions tour={playableTour} sessionId={sessionId} />
         <WorldLayer worlds={readyWorlds(playableTour)} standalone />
       </main>
     );
@@ -363,11 +365,12 @@ export function EmbedTourPage() {
     >
       <MetaTags noindex title="Embedded tour" />
       {/* Viewer */}
+      <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
       <WorldLayer worlds={readyWorlds(tour)} />
       <PanoramaViewer
-        key={(tour as { release_generation?: string }).release_generation ?? tour.id}
+        key={tour.release_generation ?? tour.id}
         scenes={sortedScenes}
-        plans={(tour as { plan_models?: ViewerPlan[] }).plan_models}
+        plans={tour.plan_models}
         scene={currentScene}
         hotspots={currentScene.hotspots || []}
         tourSettings={viewerSettings}

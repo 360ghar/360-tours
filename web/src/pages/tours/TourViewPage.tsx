@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { readyWorlds } from '@/lib/viewerMedia';
 import { WorldLayer } from '@/components/features/viewer/WorldLayer';
 
@@ -230,14 +231,14 @@ export function TourViewPage() {
               <Card key={scene.id} className="overflow-hidden">
                 <div className="aspect-video overflow-hidden bg-[var(--color-surface)]">
                   {scene.thumbnail_url ? (
-                    <img
+                    <MediaImage
                       src={scene.thumbnail_url}
                       alt={scene.title || 'Scene'}
                       loading="lazy"
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <img
+                    <MediaImage
                       src={scene.image_url}
                       alt={scene.title || 'Scene'}
                       loading="lazy"
@@ -310,6 +311,8 @@ export function TourViewPage() {
 
       {/* Share Modal */}
       <ShareModal
+        owner
+        propertyId={tour.property_id}
         open={shareOpen}
         onOpenChange={setShareOpen}
         tourId={id!}

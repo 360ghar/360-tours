@@ -198,6 +198,15 @@ export const toursApi = {
 
   async publishTour(id: string): Promise<Tour> {
     const response = await apiClient.post<Tour>(`/tours/${id}/publish`);
+    if (response.status === 202 || response.data.status !== 'published') {
+      throw Object.assign(new Error('Publication is awaiting review.'), {
+        response: {
+          data: {
+            error: { code: 'TOUR_UNDER_MODERATION', message: 'Publication is awaiting review.' },
+          },
+        },
+      });
+    }
     return extractData(response);
   },
 

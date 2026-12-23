@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useMemo, useState } from 'react';
 import { Map, ChevronUp, ChevronDown, X, Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from '@/components/ui';
@@ -160,7 +161,7 @@ export function FloorPlanOverlay({
         {/* Floor Plan Image with Markers */}
         <div className="relative flex-1 p-2" style={{ height: 'calc(100% - 72px)' }}>
           <div className="relative w-full h-full rounded overflow-hidden bg-[var(--color-surface)]">
-            <img
+            <MediaImage
               src={currentFloorPlan.image_url}
               alt={currentFloorPlan.name}
               className="w-full h-full object-contain"

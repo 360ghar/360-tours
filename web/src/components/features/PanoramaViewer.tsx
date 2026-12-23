@@ -1,3 +1,5 @@
+import { mediaHeaders } from '@/lib/previewMedia';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { ManualTour, manualLinks } from './viewer/ManualTour';
 import { EquirectangularTilesAdapter } from '@photo-sphere-viewer/equirectangular-tiles-adapter';
 import { tilePanorama } from '@/lib/viewerMedia';
@@ -481,6 +483,7 @@ function ReadyPanorama({
           },
         ]);
       const viewer = new Viewer({
+        requestHeaders: mediaHeaders,
         container,
         ...(tiled
           ? {
@@ -979,7 +982,7 @@ function ReadyPanorama({
         <RoomTools key={source.key} scene={scene} plans={plans} viewer={readyViewer} />
       )}
       {isPanoramaLoading && scene.thumbnail_url && !panoramaError && (
-        <img
+        <MediaImage
           key={scene.id}
           src={scene.thumbnail_url}
           className="pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover blur-sm"

@@ -271,6 +271,8 @@ export function TourEditPage() {
         editorState.updateTourDraft({ status: 'draft' });
         editorState.markAsSaved();
       }
+      queryClient.removeQueries({ queryKey: ['public-tour', id] });
+      setShowShare(false);
       toast('success', 'Your tour has been set to draft.', { title: 'Tour unpublished' });
     },
     onError: error => {
@@ -1284,6 +1286,8 @@ export function TourEditPage() {
 
         {id && (
           <ShareModal
+            owner
+            propertyId={tour.property_id}
             open={showShare}
             onOpenChange={setShowShare}
             tourId={id}

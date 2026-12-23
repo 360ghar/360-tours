@@ -1,3 +1,4 @@
+import { getMedia } from '@/lib/previewMedia';
 import { useEffect, useRef, useState } from 'react';
 import {
   Box3,
@@ -25,7 +26,7 @@ function disposeModel(model: Object3D) {
   });
 }
 async function openModel(world: World, renderer: WebGLRenderer, scene: Scene, signal: AbortSignal) {
-  const response = await fetch(world.url!, { signal, cache: 'no-store' });
+  const response = await getMedia(world.url!, signal);
   if (!response.ok) throw Error('Model unavailable');
   const bytes = await response.arrayBuffer();
   signal.throwIfAborted();

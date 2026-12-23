@@ -1,3 +1,4 @@
+import { getMedia } from '@/lib/previewMedia';
 import type { PublicScene, PublicTour } from '@/types';
 import { normalizeYaw } from '@/utils/coordinates';
 type Coverage = NonNullable<PublicScene['assets']>['coverage'];
@@ -106,7 +107,7 @@ export async function loadDepth(
 ): Promise<DepthMap> {
   const { decode } = await import('fast-png');
   async function load(src: string, depth: number) {
-    const response = await fetch(src, { signal, cache: 'no-store' });
+    const response = await getMedia(src, signal);
     if (!response.ok) throw Error('Map unavailable');
     const bytes = await response.arrayBuffer();
     const header = new DataView(bytes);

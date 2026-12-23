@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { parseApiError } from '@/api/errors';
 import type { useSceneProcessing } from '@/hooks/useSceneProcessing';
 import { describeSceneFailure, sceneProcessingState } from '@/lib/sceneState';
@@ -133,7 +134,7 @@ function SortableSceneItem({
       {/* Thumbnail */}
       <div className="aspect-video overflow-hidden rounded-t-lg bg-[var(--color-surface)]">
         {ready && scene.image_url ? (
-          <img
+          <MediaImage
             src={scene.thumbnail_url || scene.image_url}
             alt={scene.title || `Scene ${index + 1}`}
             loading="lazy"

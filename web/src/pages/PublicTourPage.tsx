@@ -1,6 +1,6 @@
+import { ViewerActions } from '@/components/features/viewer/ViewerActions';
 import { readyWorlds } from '@/lib/viewerMedia';
 import { WorldLayer } from '@/components/features/viewer/WorldLayer';
-import type { ViewerPlan } from '@/components/features/viewer/RoomTools';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -66,6 +66,7 @@ export function PublicTourPage() {
     fullscreenEnabled,
     toggleFullscreen,
     trackEvent,
+    sessionId,
     currentSceneId,
   } = usePublicTourViewer('public', id, tour, searchParams);
   const floorPlans = tour?.floor_plans ?? [];
@@ -268,7 +269,7 @@ export function PublicTourPage() {
     );
   }
 
-  if (!tour || !playableTour) {
+  if (tourError || !tour || !playableTour) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black">
         <div className="text-center text-white">
@@ -290,6 +291,7 @@ export function PublicTourPage() {
   if (!sortedScenes.length && readyWorlds(tour).length)
     return (
       <main className="h-dvh">
+        <ViewerActions tour={playableTour} sessionId={sessionId} />
         <WorldLayer worlds={readyWorlds(tour)} standalone />
       </main>
     );
@@ -342,13 +344,14 @@ export function PublicTourPage() {
       )}
 
       {/* Viewer */}
+      <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
       <WorldLayer worlds={readyWorlds(tour)} />
       {currentScene && (
         <div ref={viewerWrapRef} className="h-full w-full">
           <PanoramaViewer
-            key={(tour as { release_generation?: string }).release_generation ?? tour.id}
+            key={tour.release_generation ?? tour.id}
             scenes={sortedScenes}
-            plans={(tour as { plan_models?: ViewerPlan[] }).plan_models}
+            plans={tour.plan_models}
             scene={currentScene}
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}

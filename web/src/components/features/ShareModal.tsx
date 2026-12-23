@@ -37,7 +37,10 @@ import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { generateQRCodeDataURL, downloadQRCodePNG, downloadQRCodeSVG } from '@/utils/qrCode';
 import { useToast } from '@/hooks/useToast';
 
+import { RecipientLinks } from './viewer/RecipientLinks';
 interface ShareModalProps {
+  owner?: boolean;
+  propertyId?: number | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tourId: string;
@@ -51,6 +54,8 @@ export function ShareModal({
   onOpenChange,
   tourId,
   tourTitle,
+  owner,
+  propertyId,
   tourDescription,
   onTrackShare,
 }: ShareModalProps) {
@@ -195,6 +200,7 @@ export function ShareModal({
           </TabsList>
 
           <TabsContent value="link" className="space-y-4 mt-4">
+            {owner && open && <RecipientLinks tour={tourId} property={propertyId} />}
             <div className="space-y-2">
               <Label htmlFor="share-tour-link">Share Link</Label>
               <div className="flex gap-2">

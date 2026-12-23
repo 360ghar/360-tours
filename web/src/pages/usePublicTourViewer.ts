@@ -12,7 +12,18 @@ export function publicTourQuery(id: string | undefined) {
   // The server counts the view at fetch time, once per viewer per 30 minutes.
   return queryOptions({
     queryKey: ['public-tour', id],
-    queryFn: () => toursApi.getPublicTour(id!),
+    queryFn: ({ client, queryKey }) =>
+      client.getQueryData(queryKey)
+        ? toursApi.getPublicTour(id!, { track: false })
+        : toursApi.getPublicTour(id!),
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+    refetchInterval: query =>
+      (query.state.data as { release_generation?: string } | undefined)?.release_generation
+        ? 60000
+        : false,
     enabled: !!id,
   });
 }
@@ -80,7 +91,7 @@ export function usePublicTourViewer(
     void request?.catch(() => undefined);
   }, [fullscreenEnabled]);
 
-  const { trackEvent } = usePublicTourTracking({
+  const { trackEvent, sessionId } = usePublicTourTracking({
     tourId: id,
     tourLoaded: !!playableTour,
     currentSceneId: currentScene?.id,
@@ -100,5 +111,6 @@ export function usePublicTourViewer(
     fullscreenEnabled,
     toggleFullscreen,
     trackEvent,
+    sessionId,
   };
 }

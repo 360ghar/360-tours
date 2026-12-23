@@ -11,13 +11,8 @@ import {
 import { planViewBox, normalizeDeg } from '@/lib/planGeometry';
 import { viewerPositionToDegrees } from '@/utils/coordinates';
 import type { PublicScene } from '@/types';
-export interface ViewerPlan {
-  floor_index: number;
-  verified: boolean;
-  north_deg?: number | null;
-  rooms?: { id: string; polygon: number[][] }[];
-  walls?: { a: number[]; b: number[] }[];
-}
+import type { components } from '@/lib/api/schema.gen';
+export type ViewerPlan = components['schemas']['PublicPlanModel'];
 function Minimap({
   plan,
   scene,

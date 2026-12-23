@@ -24,6 +24,8 @@ const JOB_TYPE_LABELS: Record<AIJobType, string> = {
   pano_stitch_v3: 'Panorama Stitching',
   pano_preprocess: 'Photo Processing',
   floorplan_build: 'Floor Plan Tour Build',
+  floorplan_parse: 'Floor Plan Analysis',
+  building_massing: 'Building Model',
   floorplan_render: 'Floor Plan Rendering',
   video_to_tour: 'Video to Tour',
   video_to_world: 'Video to 3D World',

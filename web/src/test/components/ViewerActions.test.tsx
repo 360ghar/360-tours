@@ -1,0 +1,56 @@
+import { it, vi, expect, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '../test-utils';
+import { makePublicTour, makeUser } from '../fixtures';
+import { useAuthStore } from '@/stores';
+import { ViewerActions } from '@/components/features/viewer/ViewerActions';
+import { RecipientLinks } from '@/components/features/viewer/RecipientLinks';
+import { clearRecipient, takeRecipientUrl } from '@/lib/recipient';
+import { publication } from '@/api/tourPublication';
+import { toursApi } from '@/api/tours';
+vi.mock('@/api/tourPublication', () => ({
+  publication: { list: vi.fn(), link: vi.fn(), feature: vi.fn(), revoke: vi.fn() },
+}));
+beforeEach(() => {
+  clearRecipient();
+  useAuthStore.setState({ user: makeUser() });
+  vi.clearAllMocks();
+});
+it('attributes an open only after consent to the same tour generation', () => {
+  const code = 'a'.repeat(32);
+  history.replaceState(null, '', '/view/t?scene=s&share_code=' + code);
+  takeRecipientUrl();
+  expect(location.search).toBe('?scene=s');
+  const track = vi.spyOn(toursApi, 'trackEvent').mockResolvedValue(undefined);
+  const tour = { ...makePublicTour({ id: 't' }), release_generation: 'release' };
+  render(<ViewerActions tour={tour} sessionId="visit" />);
+  expect(track).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Allow'));
+  expect(track).toHaveBeenCalledWith('t', {
+    session_id: 'visit',
+    share_code: code,
+    release_generation: 'release',
+    event_type: 'session_start',
+  });
+  expect(screen.queryByText('Allow')).toBeNull();
+});
+it('retains the same request UUID across a lost recipient link response', async () => {
+  vi.mocked(publication.list).mockResolvedValue({
+    items: [],
+    limit: 10,
+    next_cursor: null,
+    has_more: false,
+    total: 0,
+  });
+  vi.mocked(publication.link).mockRejectedValue(Error('timeout'));
+  render(<RecipientLinks tour="t" />);
+  fireEvent.click(screen.getByText('WhatsApp recipient links'));
+  const create = screen.getByText('Create a link');
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
+  await screen.findByRole('alert');
+  fireEvent.click(create);
+  await waitFor(() => expect(publication.link).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(publication.link).mock.calls[1]).toEqual(
+    vi.mocked(publication.link).mock.calls[0]
+  );
+});
