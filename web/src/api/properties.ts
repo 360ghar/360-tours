@@ -68,7 +68,7 @@ export const buildingApi = {
   },
   async filing(choice: ProjectChoice, signal: AbortSignal) {
     const { data } = await apiClient.get<Schema['ProjectDetailResponse']>(
-      '/data-hub/projects/' + encodeURIComponent(choice.slug),
+      `/data-hub/projects/${encodeURIComponent(choice.slug)}`,
       { signal }
     );
     const row = filing.parse(data);
