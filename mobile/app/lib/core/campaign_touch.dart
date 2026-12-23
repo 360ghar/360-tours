@@ -26,6 +26,16 @@ abstract final class CampaignTouch {
   }
 
   static void capture(Uri link) {
+    try {
+      _capture(link);
+    } on FormatException {
+      // A malformed query must never block navigation.
+    } on ArgumentError {
+      // Invalid percent escapes are not campaign labels.
+    }
+  }
+
+  static void _capture(Uri link) {
     final labels = <String, String>{};
     for (final key in [
       'source',
