@@ -305,6 +305,7 @@ export function PublicTourPage() {
           worlds={readyWorlds(tour)}
           scenes={tour.scenes}
           plans={tour.plan_models}
+          location={tour.location}
           standalone
         />
       </main>
@@ -365,6 +366,7 @@ export function PublicTourPage() {
           worlds={readyWorlds(tour)}
           scenes={tour.scenes}
           plans={tour.plan_models}
+          location={tour.location}
           walkIn={() => setCurrentScene(sortedScenes[0].id)}
           openBuilding={!searchParams.get('scene') && !invitationFor(tour.id)}
         />

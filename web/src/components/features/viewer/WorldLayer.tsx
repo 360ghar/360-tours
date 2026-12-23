@@ -1,13 +1,29 @@
 import { useEffect, lazy, Suspense, useRef, useState } from 'react';
-import { Walkthrough } from '../Walkthrough';
+import { Walkthrough } from '@/components/features/Walkthrough';
 import type { ScanScene } from './scanControls';
 import type { PublicTour } from '@/types';
 export type World = NonNullable<PublicTour['worlds']>[number];
 const Viewer = lazy(() => import('./WorldViewer'));
+function modelLabel(kind: World['kind']) {
+  switch (kind) {
+    case 'massing':
+      return 'Building';
+    case 'exterior':
+      return 'Exterior';
+    case 'splat':
+      return '3D scan';
+    case 'dollhouse':
+      return 'Dollhouse';
+    default:
+      return '3D model';
+  }
+}
+
 export function WorldLayer({
   worlds,
   scenes,
   plans,
+  location,
   standalone = false,
   openBuilding = false,
   dialogRef,
@@ -16,6 +32,7 @@ export function WorldLayer({
   worlds: World[];
   scenes?: ScanScene[];
   plans?: PublicTour['plan_models'];
+  location?: PublicTour['location'];
   standalone?: boolean;
   openBuilding?: boolean;
   dialogRef?: React.RefObject<HTMLDialogElement | null>;
@@ -26,9 +43,10 @@ export function WorldLayer({
   const [selected, setSelected] = useState('');
   const [manual, setManual] = useState(false);
   const [dismissed, setDismissed] = useState<string>();
-  const building = openBuilding
-    ? (worlds.find(w => w.kind === 'massing') ?? worlds.find(w => w.kind === 'exterior'))
-    : undefined;
+  const building =
+    openBuilding || standalone
+      ? (worlds.find(w => w.kind === 'massing') ?? worlds.find(w => w.kind === 'exterior'))
+      : undefined;
   const floors = (plans ?? [])
     .filter(p => p.verified && p.walls.length > 0 && p.rooms.some(r => r.polygon.length >= 3))
     .sort((a, b) => a.floor_index - b.floor_index);
@@ -50,7 +68,7 @@ export function WorldLayer({
   if (!world && !floor) return null;
   const outside = world?.kind === 'massing' || world?.kind === 'exterior';
   const content = (
-    <div className="relative flex flex-col size-full overflow-hidden bg-slate-950 text-white">
+    <div className="relative flex flex-col size-full overflow-hidden bg-slate-950 font-sans text-white">
       <div className="flex shrink-0 items-center justify-between gap-2 p-2 text-sm">
         <select
           aria-label="3D model"
@@ -65,7 +83,7 @@ export function WorldLayer({
           ))}
           {timeline.map((w, i) => (
             <option key={w.id} value={w.id}>
-              {i + 1}. {w.kind} · {new Date(w.created_at).toLocaleDateString()}
+              {i + 1}. {modelLabel(w.kind)} · {new Date(w.created_at).toLocaleDateString()}
             </option>
           ))}
         </select>
@@ -97,6 +115,10 @@ export function WorldLayer({
             <Viewer
               key={world.id + world.updated_at + world.url}
               world={world}
+              context={
+                world.kind === 'massing' ? { worlds, location, plan_models: plans } : undefined
+              }
+              select={setSelected}
               scenes={scenes}
               singleScan={
                 worlds.filter(w => w.kind === 'splat' && w.provenance === 'video_capture')
@@ -105,18 +127,8 @@ export function WorldLayer({
             />
           )}
         </Suspense>
-        {world && (
+        {world && !(world.kind === 'massing' && world.provenance === 'map_data') && (
           <p className="absolute bottom-4 left-4 rounded-lg bg-black/80 px-3 py-1 text-sm">
-            {world.kind === 'massing' && (
-              <a
-                className="underline"
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noreferrer"
-              >
-                © OpenStreetMap contributors ·{' '}
-              </a>
-            )}
             {world.provenance === 'rendered_from_plan'
               ? 'AI visualisation — artist’s impression'
               : world.provenance === 'ai_generated'

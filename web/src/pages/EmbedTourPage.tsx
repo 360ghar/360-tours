@@ -357,6 +357,7 @@ export function EmbedTourPage() {
           worlds={readyWorlds(playableTour)}
           scenes={playableTour.scenes}
           plans={playableTour.plan_models}
+          location={playableTour.location}
           standalone
         />
       </main>
@@ -389,6 +390,7 @@ export function EmbedTourPage() {
         worlds={readyWorlds(tour)}
         scenes={tour.scenes}
         plans={tour.plan_models}
+        location={tour.location}
         dialogRef={modelDialog}
         openBuilding={buyerControls && !searchParams.get('scene')}
         walkIn={() => setCurrentScene(sortedScenes[0].id)}
