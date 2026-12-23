@@ -261,6 +261,7 @@ export function SettingsPage() {
             )}
             <Button onClick={() => openDomainDialog(null)}>Set up custom domain</Button>
             <CustomDomainSetup
+              key={domainSetupOpen ? (selectedDomainId ?? 'new') : 'closed'}
               open={domainSetupOpen}
               onOpenChange={next => {
                 setDomainSetupOpen(next);

@@ -169,15 +169,19 @@ export function CustomDomainSetup({
     setLocalTxtRecordName(response.txt_record_name);
     setLocalTxtRecordValue(response.txt_record_value);
     setLocalVerificationStatus(response.is_verified ? 'verified' : 'pending');
-    if (response.is_verified) {
-      // The server sets ssl_status to `pending` on verify; `provisioning` is not a wire value.
-      setLocalSslStatus('pending');
-    }
+    setLocalSslStatus(response.is_verified ? 'pending' : 'none');
   };
 
-  const loadServerVerificationChallenge = async (domainId: string) => {
-    const verification = await customDomainsApi.verifyDomain(domainId);
+  const refreshVerification = async (domainId: string, verify?: typeof onVerifyDomain) => {
+    const verification = verify ? await verify() : await customDomainsApi.verifyDomain(domainId);
     applyVerificationResponse(verification);
+    if (!verification?.is_verified || !domainId) return;
+    const current = await customDomainsApi.getDomain(domainId);
+    if (current.id !== domainId || current.domain !== verification.domain) {
+      throw new Error('Domain changed. Reopen settings to check its status.');
+    }
+    setLocalVerificationStatus(current.verification_status);
+    setLocalSslStatus(current.ssl_status);
   };
 
   const handleAddDomain = async () => {
@@ -200,11 +204,11 @@ export function CustomDomainSetup({
 
       if (createdDomain?.id) {
         try {
-          await loadServerVerificationChallenge(createdDomain.id);
+          await refreshVerification(createdDomain.id);
         } catch {
           setLocalTxtRecordName('');
           setLocalTxtRecordValue('');
-          setError('Domain added, but the server verification challenge is not available yet.');
+          setError('Domain added. Use Check Verification to refresh ownership and SSL status.');
         }
       }
     } catch (err) {
@@ -223,11 +227,10 @@ export function CustomDomainSetup({
     setIsVerifying(true);
     setError(null);
 
+    // Suppress old sharing instructions until both checks succeed.
+    setLocalSslStatus('none');
     try {
-      const verification = onVerifyDomain
-        ? await onVerifyDomain()
-        : await customDomainsApi.verifyDomain(activeDomainId);
-      applyVerificationResponse(verification);
+      await refreshVerification(activeDomainId, onVerifyDomain);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed');
     } finally {
@@ -418,32 +421,17 @@ export function CustomDomainSetup({
                   </div>
                 </div>
 
-                {displayVerificationStatus !== 'verified' && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleVerify}
-                      isLoading={isVerifying || isLoading}
-                      disabled={isBusy || !canCheckVerification}
-                    >
-                      <RefreshCw className="h-4 w-4" />
-                      Check Verification
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleRemove}
-                      isLoading={isRemoving || isLoading}
-                      disabled={isBusy || !canRemoveDomain}
-                      className="text-[var(--color-error-500)]"
-                    >
-                      Remove Domain
-                    </Button>
-                  </div>
-                )}
-
-                {displayVerificationStatus === 'verified' && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleVerify}
+                    isLoading={isVerifying || isLoading}
+                    disabled={isBusy || !canCheckVerification}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Check Verification
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -454,7 +442,7 @@ export function CustomDomainSetup({
                   >
                     Remove Domain
                   </Button>
-                )}
+                </div>
 
                 {displayVerificationStatus === 'failed' && (
                   <Alert variant="destructive" className="mt-4">

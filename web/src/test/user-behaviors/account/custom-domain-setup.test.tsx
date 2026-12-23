@@ -8,6 +8,7 @@ vi.mock('@/api/customDomains', () => ({
   customDomainsApi: {
     createDomain: vi.fn(),
     verifyDomain: vi.fn(),
+    getDomain: vi.fn(),
     deleteDomain: vi.fn(),
   },
 }));
@@ -32,6 +33,7 @@ describe('Custom domain setup behavior', () => {
   beforeEach(() => {
     api.createDomain.mockReset();
     api.verifyDomain.mockReset();
+    api.getDomain.mockReset();
     api.deleteDomain.mockReset();
   });
 
@@ -56,6 +58,51 @@ describe('Custom domain setup behavior', () => {
     });
     expect(screen.getByText('https://tours.example.com/view/{released-tour-id}')).toBeVisible();
     expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
+  });
+  it('refreshes a pending certificate and withdraws the branded path on TLS or DNS revocation', async () => {
+    const host = {
+      id: 'domain-1',
+      user_id: 1,
+      domain: 'tours.example.com',
+      verification_status: 'verified',
+      ssl_status: 'active',
+      created_at: '',
+      updated_at: '',
+    } satisfies CustomDomainResponse;
+    const challenge = {
+      domain: host.domain,
+      is_verified: true,
+      txt_record_name: '_verify.tours.example.com',
+      txt_record_value: 'challenge',
+    };
+    api.verifyDomain.mockResolvedValue(challenge);
+    api.getDomain
+      .mockResolvedValueOnce(host)
+      .mockResolvedValueOnce({ ...host, ssl_status: 'failed' })
+      .mockResolvedValueOnce(host);
+    renderDomainSetup({
+      currentDomainId: host.id,
+      currentDomain: host.domain,
+      verificationStatus: 'verified',
+      sslStatus: 'pending',
+      onVerifyDomain: undefined,
+    });
+    const check = () =>
+      fireEvent.click(screen.getByRole('button', { name: /check verification/i }));
+    check();
+    expect(await screen.findByText(/released-tour-id/)).toBeVisible();
+    expect(api.verifyDomain).toHaveBeenCalledWith(host.id);
+    expect(api.getDomain).toHaveBeenCalledWith(host.id);
+    check();
+    expect(await screen.findByText(/SSL Failed/)).toBeVisible();
+    expect(screen.queryByText(/released-tour-id/)).toBeNull();
+    check();
+    expect(await screen.findByText(/released-tour-id/)).toBeVisible();
+    api.verifyDomain.mockResolvedValueOnce({ ...challenge, is_verified: false });
+    check();
+    expect(await screen.findByText('DNS Configuration Required')).toBeVisible();
+    expect(screen.queryByText(/released-tour-id/)).toBeNull();
+    expect(screen.queryByText('SSL Active')).toBeNull();
   });
   it('accepts and normalizes valid branded subdomains', async () => {
     const props = renderDomainSetup();

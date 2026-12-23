@@ -22,7 +22,11 @@ export const customDomainsApi = {
     return extractData(response);
   },
 
-  /** Sets `ssl_status` to `pending` and returns the DNS record to publish. */
+  async getDomain(domainId: string): Promise<CustomDomainResponse> {
+    return extractData(await apiClient.get<CustomDomainResponse>(`/custom-domains/${domainId}`));
+  },
+
+  /** Verification returns the TXT challenge and ownership result, without TLS status. */
   async verifyDomain(domainId: string): Promise<CustomDomainVerificationResponse> {
     const response = await apiClient.post<CustomDomainVerificationResponse>(
       `/custom-domains/${domainId}/verify`
