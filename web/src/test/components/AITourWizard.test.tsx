@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, userEvent, waitFor } from '../test-utils';
 import { AITourWizard } from '@/components/features/ai/AITourWizard';
 import { useAuthStore, useUIStore } from '@/stores';
-import { readAccountItem, writeAccountItem } from '@/lib/accountStorage';
-import { cleanup, fireEvent } from '@testing-library/react';
+import { accountSignal, purgeAccountStorage, readAccountItem, writeAccountItem } from '@/lib/accountStorage';
+import { act, cleanup, fireEvent } from '@testing-library/react';
 import { makeUser } from '@/test/fixtures';
 
 const aiApiMock = vi.hoisted(() => ({
@@ -277,10 +277,37 @@ describe('AITourWizard job result', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /sketch plan/i }));
 
-    await waitFor(() => expect(generateFloorPlanMock).toHaveBeenCalledWith('tour-1'));
+    await waitFor(() =>
+      expect(generateFloorPlanMock).toHaveBeenCalledWith('tour-1', accountSignal())
+    );
     expect(await screen.findByText('Added')).toBeInTheDocument();
     // The wizard stays open so the user can read the result before completing.
     expect(screen.getByRole('button', { name: /open the editor/i })).toBeInTheDocument();
+  });
+
+  it('drops the review and its pending sketch before the auth store reports the next user', async () => {
+    const owner = accountSignal();
+    aiApiMock.getJobStatus.mockResolvedValue({ job: job('completed'), result: generatedResult });
+    let finish!: () => void;
+    generateFloorPlanMock.mockImplementation(
+      () =>
+        new Promise<void>(resolve => {
+          finish = resolve;
+        })
+    );
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: /sketch plan/i }));
+    expect(generateFloorPlanMock).toHaveBeenCalledWith('tour-1', owner);
+
+    act(() => purgeAccountStorage());
+    expect(owner.aborted).toBe(true);
+    expect(screen.queryByText('Lakeside Villa')).toBeNull();
+    expect(screen.queryByRole('button', { name: /open the editor/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /sketch plan/i })).toBeNull();
+    act(() => useAuthStore.setState({ user: makeUser({ id: USER_ID + 1 }) }));
+    await act(async () => finish());
+    expect(screen.queryByText('Added')).toBeNull();
+    expect(useUIStore.getState().toasts).toHaveLength(0);
   });
 
   it('keeps the review step usable when the plan cannot be sketched', async () => {

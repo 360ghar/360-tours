@@ -1,6 +1,6 @@
 import { PanoramaSource } from '@/components/features/PanoramaSource';
 import type { SceneFromUpload } from '@/types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Sparkles, FolderOpen, Images } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -24,7 +24,7 @@ import { usePanoUploadQueue } from '@/hooks/usePanoUploadQueue';
 import { filesFromList, filesFromDataTransfer } from '@/lib/folderFiles';
 import { SCENE_UPLOAD_ACCEPT_ATTRIBUTE } from '@/lib/sceneUpload';
 import { sceneProcessingState, describeSceneFailure } from '@/lib/sceneState';
-import { accountSignal } from '@/lib/accountStorage';
+import { accountGeneration, accountSignal } from '@/lib/accountStorage';
 import {
   readAssembly,
   saveAssembly,
@@ -54,7 +54,16 @@ const wait = () => new Promise<void>(resolve => window.setTimeout(resolve, 3000)
 
 export function AITourWizard(props: AITourWizardProps) {
   const owner = useAuthStore(s => s.user?.id);
-  return props.open && owner != null ? <Wizard key={owner} owner={owner} {...props} /> : null;
+  // Discard the old result and its sketch action even if storage is purged
+  // before the auth store reports a different user (or the same user returns).
+  const generation = useSyncExternalStore(notify => {
+    const signal = accountSignal();
+    signal.addEventListener('abort', notify);
+    return () => signal.removeEventListener('abort', notify);
+  }, accountGeneration);
+  return props.open && owner != null ? (
+    <Wizard key={`${owner}:${generation}`} owner={owner} {...props} />
+  ) : null;
 }
 
 function Wizard({
@@ -89,7 +98,7 @@ function Wizard({
   const [busy, setBusy] = useState(!!initial);
   const [reading, setReading] = useState(false);
   const [pending, setPending] = useState(initial);
-  const session = accountSignal();
+  const [session] = useState(accountSignal);
   const owned = useRef(initial);
   function ownReceipt() {
     const current = readAssembly(owner);
@@ -599,7 +608,7 @@ function Wizard({
               </p>
             </>
           )}
-          {step === 'Review' && result && <AssemblyReview result={result} />}
+          {step === 'Review' && result && <AssemblyReview result={result} owner={session} />}
           {pending?.cancel &&
             !pending.jobId &&
             !busy &&

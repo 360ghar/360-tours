@@ -5,23 +5,30 @@ import { Badge, Button, Label, ScrollArea } from '@/components/ui';
 import { toursApi, type GeneratedTourSummary } from '@/api';
 import { useToast } from '@/hooks';
 
-export function AssemblyReview({ result }: { result: GeneratedTourSummary }) {
+export function AssemblyReview({
+  result,
+  owner,
+}: {
+  result: GeneratedTourSummary;
+  owner: AbortSignal;
+}) {
   const { error: toastError } = useToast();
   const [isSketchingPlan, setIsSketchingPlan] = useState(false);
   const [hasSketch, setHasSketch] = useState(false);
   const report = result.assembly;
   const handleSketchFloorPlan = async () => {
-    if (!result) return;
+    if (!result || owner.aborted) return;
     setIsSketchingPlan(true);
     try {
-      await toursApi.generateFloorPlan(result.tour_id);
-      setHasSketch(true);
+      await toursApi.generateFloorPlan(result.tour_id, owner);
+      if (!owner.aborted) setHasSketch(true);
     } catch (err) {
+      if (owner.aborted) return;
       toastError(err instanceof Error ? err.message : 'Could not sketch a floor plan.', {
         title: 'Floor plan failed',
       });
     } finally {
-      setIsSketchingPlan(false);
+      if (!owner.aborted) setIsSketchingPlan(false);
     }
   };
 

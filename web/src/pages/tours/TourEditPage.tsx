@@ -191,9 +191,10 @@ export function TourEditPage() {
   });
 
   // Floor plans come from the floor_plans table only (every page of the cursor list)
+  const floorPlanOwner = accountSignal();
   const { data: floorPlans } = useQuery({
-    queryKey: [QUERY_KEYS.FLOOR_PLANS, id],
-    queryFn: () => toursApi.getFloorPlans(id!),
+    queryKey: [QUERY_KEYS.FLOOR_PLANS, id, viewerId],
+    queryFn: ({ signal }) => toursApi.getFloorPlans(id!, AbortSignal.any([floorPlanOwner, signal])),
     enabled: !!id,
   });
 
@@ -565,27 +566,21 @@ export function TourEditPage() {
   // Floor plans are rows of the floor_plans table: write them through the
   // floor-plan routes, never through `settings`.
   const handleFloorPlansSave = useCallback(
-    async (drafts: FloorPlanDraft[]) => {
-      if (!id) return;
-      setIsSavingSettings(true);
+    async (drafts: FloorPlanDraft[], signal: AbortSignal) => {
+      if (!id || signal.aborted) return;
       try {
-        await syncFloorPlans(id, floorPlans ?? [], drafts);
+        await syncFloorPlans(id, floorPlans ?? [], drafts, signal);
+        if (signal.aborted) return;
         toast('success', 'Floor plan navigation has been updated.', { title: 'Floor plans saved' });
-      } catch (error) {
-        toast(
-          'error',
-          error instanceof Error ? error.message : 'Could not save floor plans. Please try again.',
-          { title: 'Failed to save floor plans' }
-        );
-        throw error;
       } finally {
-        setIsSavingSettings(false);
-        // Show what the server stored, including any partial result.
-        queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.FLOOR_PLANS, id] });
-        invalidateTourPublication(queryClient, id);
+        // Reload partial writes only for the account that initiated the save.
+        if (!signal.aborted) {
+          void queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.FLOOR_PLANS, id, viewerId] });
+          invalidateTourPublication(queryClient, id);
+        }
       }
     },
-    [id, floorPlans, queryClient, toast]
+    [id, floorPlans, viewerId, queryClient, toast]
   );
 
   const handleApplySceneAnalysis = useCallback(
@@ -627,20 +622,19 @@ export function TourEditPage() {
 
   // Draws a plan from the tour's analyzed rooms and doorway links. The server
   // owns the layout, so refetch rather than guessing at the new row.
-  const handleGenerateFloorPlan = useCallback(async () => {
-    if (!id) return;
-    try {
-      await toursApi.generateFloorPlan(id);
-      await queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.FLOOR_PLANS, id] });
+  const handleGenerateFloorPlan = useCallback(
+    async (signal: AbortSignal) => {
+      if (!id || signal.aborted) return;
+      await toursApi.generateFloorPlan(id, signal);
+      if (signal.aborted) return;
+      await queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.FLOOR_PLANS, id, viewerId] });
+      if (signal.aborted) return;
       toast('success', 'An estimated floor plan was added. Move the markers to fine-tune it.', {
         title: 'Floor plan generated',
       });
-    } catch (error) {
-      toast('error', errorText(error, 'Could not generate a floor plan. Please try again.'), {
-        title: 'Generation failed',
-      });
-    }
-  }, [id, queryClient, toast]);
+    },
+    [id, viewerId, queryClient, toast]
+  );
   // AI doorway linking rewrites the tour's navigation hotspots, which the
   // editor reads through the scenes query, so refresh that and the tour itself.
   const handleRoomsConnected = useCallback(() => {
@@ -1029,8 +1023,9 @@ export function TourEditPage() {
               </Button>
             )}
 
-            {/* More Actions Dropdown */}
-            <DropdownMenu>
+            {/* Let the selected dialog own the pointer lock. Two overlapping
+                modal locks can leave the editor inert after the dialog closes. */}
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="More tour actions">
                   <MoreVertical className="h-4 w-4" />

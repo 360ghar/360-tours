@@ -1,7 +1,8 @@
 import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '../../test-utils';
-import { purgeAccountStorage } from '@/lib/accountStorage';
+import { accountSignal, purgeAccountStorage } from '@/lib/accountStorage';
+import { useUIStore } from '@/stores';
 import { FloorPlanEditor } from '@/components/features/FloorPlanEditor';
 import { makeFloorPlan, makeScene } from '@/test/fixtures';
 import type { FloorPlan, Scene } from '@/types';
@@ -341,6 +342,36 @@ describe('Floor plan editor behavior', () => {
     view.unmount();
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:floor-preview'));
     expect(uploadFileMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps a failed save open and lets the active owner retry', async () => {
+    const onSave = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValue(undefined);
+    const onOpenChange = vi.fn();
+    useUIStore.getState().clearToasts();
+    render(
+      <FloorPlanEditor
+        tourId="tour-1"
+        open
+        onOpenChange={onOpenChange}
+        floorPlans={[makeFloorPlan()]}
+        scenes={scenes}
+        onSave={onSave}
+      />
+    );
+
+    const save = screen.getByRole('button', { name: 'Save Floor Plans' });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(useUIStore.getState().toasts.at(-1)?.title).toBe('Failed to save floor plans')
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onSave).toHaveBeenLastCalledWith(expect.any(Array), accountSignal());
   });
 
   it('hides the generate action when the caller does not offer one', () => {

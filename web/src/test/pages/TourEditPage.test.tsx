@@ -8,7 +8,8 @@ import { TourEditPage } from '@/pages/tours/TourEditPage';
 import { aiApi, toursApi } from '@/api';
 import { useTourEditorStore } from '@/stores/tourEditorStore';
 import { DEFAULT_TOUR_SETTINGS } from '@/constants';
-import { makeHotspot, makeScene, makeTourWithScenes } from '@/test/fixtures';
+import { accountSignal, purgeAccountStorage } from '@/lib/accountStorage';
+import { makeFloorPlan, makeHotspot, makeScene, makeTourWithScenes } from '@/test/fixtures';
 import type { Scene, TourWithScenes } from '@/types';
 
 vi.mock('@/api', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/api', () => ({
     getTour: vi.fn(),
     getScenes: vi.fn(),
     getFloorPlans: vi.fn(),
+    generateFloorPlan: vi.fn(),
     createFloorPlan: vi.fn(),
     updateFloorPlan: vi.fn(),
     deleteFloorPlan: vi.fn(),
@@ -254,6 +256,82 @@ describe('TourEditPage save and publish contract', () => {
     renderEditor();
     await screen.findByTestId('toolbar');
 
-    await waitFor(() => expect(toursApi.getFloorPlans).toHaveBeenCalledWith('tour-1'));
+    await waitFor(() =>
+      expect(toursApi.getFloorPlans).toHaveBeenCalledWith('tour-1', expect.any(AbortSignal))
+    );
+    const signal = vi.mocked(toursApi.getFloorPlans).mock.calls[0][1];
+    act(() => purgeAccountStorage());
+    expect(signal.aborted).toBe(true);
+  });
+
+  it.each(['resolve', 'reject'])(
+    'drops an in-flight generation on account change (%s)',
+    async outcome => {
+      const owner = accountSignal();
+      let finish!: () => void;
+      vi.mocked(toursApi.generateFloorPlan)
+        .mockReset()
+        .mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              finish = () =>
+                outcome === 'resolve' ? resolve(makeFloorPlan()) : reject(new Error('Old account'));
+            })
+        );
+      useUIStore.getState().clearToasts();
+      renderEditor();
+      await userEvent.click(await screen.findByRole('button', { name: 'More tour actions' }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Floor Plans' }));
+      await userEvent.click(await screen.findByTestId('generate-floor-plan'));
+      expect(toursApi.generateFloorPlan).toHaveBeenCalledWith('tour-1', owner);
+      expect(screen.getByRole('button', { name: 'Save Floor Plans' })).toBeDisabled();
+      act(() => purgeAccountStorage());
+      expect(owner.aborted).toBe(true);
+      await act(async () => finish());
+      expect(toursApi.getFloorPlans).toHaveBeenCalledTimes(1);
+      expect(useUIStore.getState().toasts).toHaveLength(0);
+      expect(screen.getByTestId('generate-floor-plan')).toBeEnabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByTestId('floor-plan-editor')).toBeNull());
+      await userEvent.click(screen.getByRole('button', { name: 'More tour actions' }));
+      expect(await screen.findByRole('menuitem', { name: 'Floor Plans' })).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+    }
+  );
+
+  it('discards a late save without refreshing the next account or closing its editor', async () => {
+    const owner = accountSignal();
+    const plan = makeFloorPlan();
+    vi.mocked(toursApi.getFloorPlans).mockResolvedValue([plan]);
+    let finish!: () => void;
+    vi.mocked(toursApi.updateFloorPlan)
+      .mockReset()
+      .mockImplementation(
+        () =>
+          new Promise(resolve => {
+            finish = () => resolve(plan);
+          })
+      );
+    useUIStore.getState().clearToasts();
+    renderEditor();
+    await userEvent.click(await screen.findByRole('button', { name: 'More tour actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Floor Plans' }));
+    await userEvent.type(await screen.findByDisplayValue(plan.name), ' East');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Floor Plans' }));
+    expect(toursApi.updateFloorPlan).toHaveBeenCalledWith(
+      'tour-1',
+      plan.id,
+      { name: plan.name + ' East' },
+      owner
+    );
+    act(() => purgeAccountStorage());
+    expect(owner.aborted).toBe(true);
+    await act(async () => finish());
+    expect(toursApi.getFloorPlans).toHaveBeenCalledTimes(1);
+    expect(toursApi.getTour).toHaveBeenCalledTimes(1);
+    expect(useUIStore.getState().toasts).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Save Floor Plans' })).toBeEnabled();
+    expect(screen.queryByDisplayValue(plan.name + ' East')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   });
 });

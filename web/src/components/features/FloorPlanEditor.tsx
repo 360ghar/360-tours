@@ -32,6 +32,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { uploadTourFile } from '@/lib/r2Upload';
 import { checkFloorPlanImage } from '@/lib/floorPlanImage';
 import { accountSignal } from '@/lib/accountStorage';
+import { errorText } from '@/api/errors';
+import { useToast } from '@/hooks/useToast';
 import { cn } from '@/utils';
 import { confirm } from '@/stores';
 import {
@@ -64,12 +66,12 @@ interface FloorPlanEditorProps {
   floorPlans: FloorPlan[];
   scenes: Scene[];
   /** Receives the edited list; the caller writes it through the floor-plan routes. */
-  onSave: (floorPlans: FloorPlanDraft[]) => void | Promise<void>;
+  onSave: (floorPlans: FloorPlanDraft[], signal: AbortSignal) => void | Promise<void>;
   /**
    * Draws a schematic plan from the tour's analyzed rooms and doorway links and
    * writes it through the floor-plan routes. Omit to hide the action.
    */
-  onGenerate?: () => void | Promise<void>;
+  onGenerate?: (signal: AbortSignal) => void | Promise<void>;
   isLoading?: boolean;
 }
 
@@ -83,6 +85,7 @@ export function FloorPlanEditor({
   onGenerate,
   isLoading = false,
 }: FloorPlanEditorProps) {
+  const { error: toastError } = useToast();
   const [localFloorPlans, setLocalFloorPlans] = useState<FloorPlanDraft[]>(() =>
     floorPlans.map(toDraft)
   );
@@ -138,7 +141,7 @@ export function FloorPlanEditor({
   // Ask the caller to draw a plan from the tour, then let the refreshed query
   // replace the drafts. Unsaved edits would be lost, so confirm first.
   const handleGenerate = () => {
-    if (!onGenerate) return;
+    if (!onGenerate || isGenerating || isSaving || isUploading || account.aborted) return;
     void (async () => {
       const isDirty = JSON.stringify(localFloorPlans) !== JSON.stringify(floorPlans.map(toDraft));
       if (
@@ -154,7 +157,13 @@ export function FloorPlanEditor({
       if (account.aborted) return;
       setIsGenerating(true);
       try {
-        await onGenerate();
+        await onGenerate(account);
+      } catch (error) {
+        if (!account.aborted) {
+          toastError(errorText(error, 'Could not generate a floor plan. Please try again.'), {
+            title: 'Generation failed',
+          });
+        }
       } finally {
         if (!account.aborted) setIsGenerating(false);
       }
@@ -343,12 +352,18 @@ export function FloorPlanEditor({
   const validationError = floorPlanValidationError(localFloorPlans);
 
   const handleSave = async () => {
-    if (account.aborted || isUploading || isSaving || validationError) return;
+    if (account.aborted || isUploading || isGenerating || isSaving || validationError) return;
 
     setIsSaving(true);
     try {
-      await onSave(localFloorPlans);
+      await onSave(localFloorPlans, account);
       if (!account.aborted) onOpenChange(false);
+    } catch (error) {
+      if (!account.aborted) {
+        toastError(errorText(error, 'Could not save floor plans. Please try again.'), {
+          title: 'Failed to save floor plans',
+        });
+      }
     } finally {
       if (!account.aborted) setIsSaving(false);
     }
@@ -492,6 +507,7 @@ export function FloorPlanEditor({
                   className="w-full"
                   onClick={handleGenerate}
                   isLoading={isGenerating}
+                  disabled={isUploading || isSaving}
                   data-testid="generate-floor-plan"
                 >
                   <Sparkles className="h-4 w-4" />

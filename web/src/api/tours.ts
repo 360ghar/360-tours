@@ -326,18 +326,24 @@ export const toursApi = {
 
   // ─── Floor plans: the floor_plans table is the only source ────────────
   /** Every floor plan of a tour: follows `next_cursor`. */
-  async getFloorPlans(tourId: string): Promise<FloorPlan[]> {
+  async getFloorPlans(tourId: string, signal: AbortSignal): Promise<FloorPlan[]> {
     return fetchAllPages(async cursor => {
+      signal.throwIfAborted();
       const response = await apiClient.get<CursorPaginatedResponse<FloorPlan>>(
         `/tours/${tourId}/floor-plans`,
-        { params: { limit: MAX_PAGE_LIMIT, cursor: cursor ?? undefined } }
+        { signal, params: { limit: MAX_PAGE_LIMIT, cursor: cursor ?? undefined } }
       );
+      signal.throwIfAborted();
       return extractData(response);
     });
   },
 
-  async createFloorPlan(tourId: string, data: FloorPlanCreateInput): Promise<FloorPlan> {
-    const response = await apiClient.post<FloorPlan>(`/tours/${tourId}/floor-plans`, data);
+  async createFloorPlan(
+    tourId: string,
+    data: FloorPlanCreateInput,
+    signal: AbortSignal
+  ): Promise<FloorPlan> {
+    const response = await apiClient.post<FloorPlan>(`/tours/${tourId}/floor-plans`, data, { signal });
     return extractData(response);
   },
   /**
@@ -345,8 +351,12 @@ export const toursApi = {
    * links. Deterministic and instant (no AI call at this point); generating
    * again replaces the previous AI-estimated plan instead of adding another.
    */
-  async generateFloorPlan(tourId: string): Promise<FloorPlan> {
-    const response = await apiClient.post<FloorPlan>(`/tours/${tourId}/floor-plans/generate`);
+  async generateFloorPlan(tourId: string, signal: AbortSignal): Promise<FloorPlan> {
+    const response = await apiClient.post<FloorPlan>(
+      `/tours/${tourId}/floor-plans/generate`,
+      undefined,
+      { signal }
+    );
     return extractData(response);
   },
 
@@ -354,17 +364,19 @@ export const toursApi = {
   async updateFloorPlan(
     tourId: string,
     floorPlanId: string,
-    data: FloorPlanUpdateInput
+    data: FloorPlanUpdateInput,
+    signal: AbortSignal
   ): Promise<FloorPlan> {
     const response = await apiClient.put<FloorPlan>(
       `/tours/${tourId}/floor-plans/${floorPlanId}`,
-      data
+      data,
+      { signal }
     );
     return extractData(response);
   },
 
-  async deleteFloorPlan(tourId: string, floorPlanId: string): Promise<void> {
-    await apiClient.delete(`/tours/${tourId}/floor-plans/${floorPlanId}`);
+  async deleteFloorPlan(tourId: string, floorPlanId: string, signal: AbortSignal): Promise<void> {
+    await apiClient.delete(`/tours/${tourId}/floor-plans/${floorPlanId}`, { signal });
   },
 
   // ─── Public tour API (anonymous: no Bearer token) ─────────────────────
