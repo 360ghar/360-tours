@@ -20,7 +20,7 @@ Backend is the shared 360Ghar FastAPI monolith (`../../360ghar-backend`, i.e. a 
 - **Client state:** `zustand 5` (6 stores — see below)
 - **Styling:** Tailwind CSS v4 (CSS-based config via `@tailwindcss/vite`, **no `tailwind.config.ts`**) + Radix UI primitives, composed with `class-variance-authority` + `clsx` + `tailwind-merge` (`cn()`)
 - **Forms:** `react-hook-form 7` + `@hookform/resolvers` + `zod 4`
-- **360° rendering:** `@photo-sphere-viewer/core 5.15` + `markers-plugin`, `gyroscope-plugin`, `stereo-plugin` (no VirtualTourPlugin)
+- **360° rendering:** `@photo-sphere-viewer/core 5.15.1` with matching markers, gyroscope, stereo, virtual tour and equirectangular tiles packages
 - **HTTP:** `axios 1.18`
 - **Other runtime:** `@dnd-kit/*` (drag-and-drop), `react-dropzone`, `recharts`, `date-fns`, `react-day-picker`, `qrcode`, `lucide-react`
 - **Realtime:** in-app WebSocket hooks (`useWebSocket`, `useAIJobWebSocket`) for AI jobs + notifications
@@ -161,7 +161,7 @@ Clients: `authApi` (`/auth/identifier-status`, `/auth/last-method`, `/users/me`)
 
 ## 360° Viewer — Photo-Sphere-Viewer (`src/components/features/PanoramaViewer.tsx`)
 
-Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, markers added after `isViewerReady` — PSV drops pre-ready markers), `GyroscopePlugin` + `StereoPlugin` (conditional on `tourSettings.enable_vr`). **No VirtualTourPlugin** — scene-to-scene navigation is parent-driven via `onHotspotClick`/`onSceneChange`; `setPanorama` transitions run through a serialized queue to avoid in-flight aborts.
+Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, markers added after `isViewerReady` — PSV drops pre-ready markers), `GyroscopePlugin` + `StereoPlugin` (conditional on `tourSettings.enable_vr`). For positioned scenes, `ManualTour` extends `VirtualTourPlugin` in manual mode. The plugin and marker fallback use the same React selection and serialized panorama transitions. Tiled scenes use `EquirectangularTilesAdapter`. See [the web plan](docs/plans/2026-12-23-tours-v2-web.md) for depth and model playback.
 
 **Enter VR (headset).** Only `PublicTourPage` shows the link "Enter VR". It opens the `360-vr` app at `${VITE_VR_BASE_URL}/t/{tour.id}` in a new tab. It shows when `useImmersiveVrSupport()` is true (`utils/webxr.ts`, `navigator.xr.isSessionSupported('immersive-vr')`, checked again on each `navigator.xr` `devicechange` event), `readVrBaseUrl()` is set, and `enable_vr` is not `false`. A click tracks `vr_enter` with `{mode: 'headset'}` (no `vr_exit`). The web app starts no WebXR session; `PanoramaViewer` has no WebXR check. The stereo toggle is named "Enter VR mode"; query both by exact name.
 
