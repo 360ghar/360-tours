@@ -12,7 +12,9 @@ export type LandingMode = keyof typeof landingModes;
 const key = 'tour-home-view';
 
 export function landingModeFrom(value: string | null): LandingMode | null {
-  return value && Object.hasOwn(landingModes, value) ? (value as LandingMode) : null;
+  return value && Object.prototype.hasOwnProperty.call(landingModes, value)
+    ? (value as LandingMode)
+    : null;
 }
 function savedMode() {
   try {

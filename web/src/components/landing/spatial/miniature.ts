@@ -129,7 +129,8 @@ export function apartment(scene: T.Scene, renderer: T.WebGLRenderer) {
     for (const gap of (plan.openings ?? [])
       .filter(g => g.wall_id === w.id)
       .sort((a, b) => a.offset_m - b.offset_m)) {
-      const s = gap.offset_m - gap.width_m / 2,
+      // Plan openings start at their offset along wall A → B.
+      const s = gap.offset_m,
         e = s + gap.width_m;
       draw(start, s);
       if (gap.kind === 'window') {

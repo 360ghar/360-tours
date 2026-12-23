@@ -71,6 +71,25 @@ describe('API Client', () => {
       }
     });
 
+    it('keeps an anonymous identifier probe alive across session restoration', async () => {
+      const session = supabaseAuth.getSession as Mock;
+      session.mockReturnValue(null);
+      try {
+        const probe = apiClient.post('/auth/identifier-status', { identifier: 'a@example.org' }, {
+          adapter: async config => {
+            session.mockReturnValue({ user: { id: 'restored' } });
+            return { status: 200, statusText: 'OK', headers: {}, config, data: {} };
+          },
+        });
+        const response = await probe;
+        expect(response.config.headers.Authorization).toBeUndefined();
+        expect(supabaseAuth.getAccessToken).not.toHaveBeenCalled();
+        expect(supabaseAuth.getTokens).not.toHaveBeenCalled();
+      } finally {
+        session.mockReset();
+      }
+    });
+
     it('adds Authorization header when access token is available', async () => {
       (supabaseAuth.getAccessToken as Mock).mockResolvedValue('test-access-token');
 

@@ -71,7 +71,7 @@ class _RecipientLinksState extends ConsumerState<RecipientLinks> {
                 result.status == ShareResultStatus.unavailable) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(AppLocalizations.of(context).shareUnavailable),
+                  content: Text(AppLocalizations.of(context).cloudShareUnavailable),
                 ),
               );
             }

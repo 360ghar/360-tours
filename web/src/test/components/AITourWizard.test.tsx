@@ -3,7 +3,7 @@ import { render, screen, userEvent, waitFor } from '../test-utils';
 import { AITourWizard } from '@/components/features/ai/AITourWizard';
 import { useAuthStore, useUIStore } from '@/stores';
 import { readAccountItem, writeAccountItem } from '@/lib/accountStorage';
-import { fireEvent } from '@testing-library/react';
+import { cleanup, fireEvent } from '@testing-library/react';
 import { makeUser } from '@/test/fixtures';
 
 const aiApiMock = vi.hoisted(() => ({
@@ -92,6 +92,7 @@ describe('AITourWizard job result', () => {
   });
 
   afterEach(() => {
+    cleanup();
     sessionStorage.clear();
     useAuthStore.setState({ user: null, isAuthenticated: false });
   });
@@ -133,6 +134,24 @@ describe('AITourWizard job result', () => {
     expect(screen.getByText(/s3.*failed/)).toBeInTheDocument();
     expect(screen.getByText(/Estimated floor plan/)).toBeInTheDocument();
   });
+  it('locks the chosen source until the last selected photo is removed', async () => {
+    sessionStorage.clear();
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    const source = screen.getByRole('combobox', { name: /Panorama source/ });
+    await userEvent.selectOptions(source, 'phone_stitch');
+    const input = document.querySelector('input[type=file]')!;
+    const photos = ['a.jpg', 'b.jpg'].map(name => new File(['abc'], name, { type: 'image/jpeg' }));
+    fireEvent.change(input, { target: { files: photos } });
+    expect(source).toBeDisabled();
+    expect(source).toHaveValue('phone_stitch');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    expect(source).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(source).toBeEnabled();
+    await userEvent.selectOptions(source, 'camera_360');
+    expect(source).toHaveValue('camera_360');
+  });
+
   it('requires new consent after adding a file or dropping a folder', async () => {
     sessionStorage.clear();
     render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);

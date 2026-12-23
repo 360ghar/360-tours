@@ -148,17 +148,6 @@ function AudioContent({
   const [duration, setDuration] = useState(0);
   const [internalMuted, setInternalMuted] = useState(false);
 
-  // Cleanup audio on unmount
-  useEffect(() => {
-    const el = audioRef.current;
-    return () => {
-      if (el) {
-        el.pause();
-        el.src = '';
-      }
-    };
-  }, []);
-
   const isControlled = controlledMuted !== undefined;
   const isMuted = isControlled ? (controlledMuted as boolean) : internalMuted;
 
@@ -167,17 +156,18 @@ function AudioContent({
     if (!isControlled) setInternalMuted(next);
   };
 
-  // Keep the audio element in sync with the (possibly controlled) mute state.
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.muted = isMuted;
-    }
-  }, [isMuted]);
-
   const content = parseAudioHotspotContent(hotspot.content);
 
   const audio = useMediaRequest(content?.audio_url, true);
   const audioUrl = audio.url;
+
+  // Private audio mounts only once the authenticated preview has resolved.
+  useEffect(() => {
+    const element = audioRef.current;
+    return () => {
+      element?.pause();
+    };
+  }, [audioUrl]);
 
   useEffect(() => {
     if (audioUrl && audioRef.current && content?.autoplay) {
@@ -239,7 +229,9 @@ function AudioContent({
 
       <div className="rounded-lg bg-[var(--color-surface-elevated)] p-4">
         <audio
+          key={audioUrl}
           ref={audioRef}
+          muted={isMuted}
           src={audioUrl}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}

@@ -98,6 +98,17 @@ class InMemoryStore extends LocalStore {
     return written;
   }
 
+  @override
+  Future<void> deleteWhere(
+    String collection,
+    bool Function(Map<String, dynamic> row) matches,
+  ) async {
+    await _beforeWrite(collection);
+    final current = await readAll(collection);
+    final kept = current.where((row) => !matches(row)).toList();
+    if (kept.length != current.length) await writeAll(collection, kept);
+  }
+
   /// Deletes for which this returns true throw, as a failed write would.
   bool Function(String collection, String id)? refuseDelete;
 

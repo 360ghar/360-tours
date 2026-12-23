@@ -90,17 +90,34 @@ class LocalAccountPurge {
     // No remote callbacks: deleteAsset then touches only this phone.
     final repo = LocalAssetRepository(_store, capturesRoot: _root);
     // The raw owner field, so a record that does not parse goes too.
-    final ids = [
-      for (final raw in await _store.readAll('assets'))
+    final assets = await _store.readAll('assets');
+    final ids = {
+      for (final raw in assets)
         if (raw['ownerId'] == ownerId && raw['id'] is String)
           raw['id'] as String,
-    ];
-    for (final id in ids) {
+    };
+    // Duplicate IDs in damaged storage make an ID-only delete unsafe. Keep
+    // shared rooms and files for the remaining owner and the orphan sweep.
+    final shared = {
+      for (final raw in assets)
+        if (raw['ownerId'] != ownerId && ids.contains(raw['id']))
+          raw['id'] as String,
+    };
+    if (shared.isNotEmpty) {
+      await _step(
+        'shared asset IDs',
+        () => _store.deleteWhere(
+          'assets',
+          (row) => row['ownerId'] == ownerId && shared.contains(row['id']),
+        ),
+      );
+    }
+    for (final id in ids.difference(shared)) {
       await _step('asset $id', () => repo.deleteAsset(id));
     }
     await _step(
       'set-aside assets',
-      () => _deleteQuarantined(repo, ownerId, ids.toSet(), setAside),
+      () => _deleteQuarantined(repo, ownerId, ids, setAside),
     );
   }
 
@@ -137,14 +154,21 @@ class LocalAccountPurge {
       }
       if (a['captureLogDir'] case final String dir) folders.add(dir);
     }
+    // Use the raw owner IDs from both collections, even when getAsset
+    // moved a corrupt record into quarantine during this purge.
+    await _step(
+      'owned upload jobs',
+      () => repo.deleteOwnedUploadJobs(ownerId, assetIds),
+    );
     if (keepAssets.length != assets.length) {
       await _store.writeAll('assets_quarantine', keepAssets);
     }
+    final removedIds = assetIds.difference({...await _liveAssetIds()});
     final rooms = await _store.readAll('rooms_quarantine');
     final keepRooms = <Map<String, dynamic>>[];
     for (final entry in rooms) {
       final r = recordOf(entry);
-      if (r == null || !assetIds.contains(r['assetId'])) {
+      if (r == null || !removedIds.contains(r['assetId'])) {
         keepRooms.add(entry);
         continue;
       }
@@ -161,8 +185,8 @@ class LocalAccountPurge {
     if (keepRooms.length != rooms.length) {
       await _store.writeAll('rooms_quarantine', keepRooms);
     }
-    // The live rooms and upload jobs of a set-aside asset.
-    for (final id in assetIds.difference({...await _liveAssetIds()})) {
+    // The live rooms of a set-aside asset without a remaining live record.
+    for (final id in removedIds) {
       await _step('set-aside asset $id', () => repo.deleteAsset(id));
     }
   }

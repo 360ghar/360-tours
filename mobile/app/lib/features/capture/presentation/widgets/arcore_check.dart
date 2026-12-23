@@ -7,7 +7,14 @@ import '../../../../core/permissions/permission_rationale.dart';
 import '../../domain/arcore_gate.dart';
 
 class ArCoreCheck extends StatefulWidget {
-  const ArCoreCheck({super.key});
+  const ArCoreCheck({
+    super.key,
+    this.allowlist = const String.fromEnvironment('ARCORE_ALLOWLIST'),
+    this.permissions = const PluginPermissionGate(),
+  });
+  final String allowlist;
+  final PermissionGate permissions;
+
   @override
   State<ArCoreCheck> createState() => _ArCoreCheckState();
 }
@@ -16,9 +23,7 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
   static const ar = PanoArCore();
   int _generation = 0;
   bool _measuring = false;
-  static final gate = ArCoreGate(
-    const String.fromEnvironment('ARCORE_ALLOWLIST'),
-  );
+  Future<void>? _cancelling;
   bool checking = false;
   String status =
       'Turn at least 45° in place for three seconds. No video is saved.';
@@ -33,7 +38,7 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _generation++;
-    if (_measuring) unawaited(cancel());
+    if (_measuring && _cancelling == null) unawaited(cancel());
     super.dispose();
   }
 
@@ -41,7 +46,13 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!checking || state != AppLifecycleState.paused) return;
     _generation++;
-    if (_measuring) unawaited(cancel());
+    if (_measuring) {
+      // Keep this tile busy until the native measurement and its cancellation
+      // have both settled. A stale completion cannot consume a new tap.
+      _cancelling ??= cancel();
+      setState(() => status = 'Stopping position check…');
+      return;
+    }
     setState(() {
       checking = false;
       status = 'Check interrupted. Tap to try again.';
@@ -59,6 +70,8 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
   Future<void> start() async {
     if (checking || _measuring) return;
     final generation = ++_generation;
+    final gate = ArCoreGate(widget.allowlist);
+    var started = false;
     bool active() => mounted && _generation == generation;
     setState(() {
       checking = true;
@@ -72,10 +85,10 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
         result = 'This device is outside the tested model list.';
       } else if (await requestCameraWithRationale(
             context,
-            const PluginPermissionGate(),
+            widget.permissions,
           ) &&
           active()) {
-        _measuring = true;
+        started = _measuring = true;
         final sample = await ar.measure(device);
         if (sample != null && gate.accepts(device, sample)) {
           result = 'Position check passed. Drift stayed within 10 cm.';
@@ -84,10 +97,14 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
     } on Exception {
       result = 'Camera or Google Play Services for AR unavailable.';
     } finally {
-      if (generation == _generation || !checking) _measuring = false;
-      if (active()) {
+      if (started) {
+        if (_cancelling case final pending?) await pending;
+        _cancelling = null;
+        _measuring = false;
+      }
+      if (mounted && (active() || started)) {
         setState(() {
-          status = result;
+          status = active() ? result : 'Check interrupted. Tap to try again.';
           checking = false;
         });
       }

@@ -100,7 +100,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get intakeRetryStop => 'Retry cancellation';
 
   @override
-  String get shareUnavailable => 'Sharing is unavailable on this device.';
+  String get cloudShareUnavailable => 'Sharing is unavailable on this device.';
 
   @override
   String get cloudWorldReady =>

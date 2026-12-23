@@ -42,6 +42,7 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
   const { rows, isBusy, doneCount, skippedCount } = queue;
   const pending = rows.filter(r => r.status === 'queued').length;
   const busy = isBusy || reading;
+  const hasBatch = pending > 0 || isBusy || rows.some(row => row.retryable);
   useEffect(() => {
     onBusy?.(busy);
   }, [busy, onBusy]);
@@ -76,6 +77,14 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
   }
   return (
     <div className="space-y-4">
+      <PanoramaSource
+        value={provenance}
+        disabled={reading || hasBatch}
+        onChange={source => {
+          setProvenance(source);
+          setConsent(false);
+        }}
+      />
       <div
         onDragOver={e => e.preventDefault()}
         onDrop={drop}
@@ -170,12 +179,7 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
               </li>
             ))}
           </ul>
-          {(pending > 0 || isBusy || rows.some(r => r.retryable)) && (
-            <>
-              <PanoramaSource value={provenance} disabled={busy} onChange={source => {
-                setProvenance(source);
-                setConsent(false);
-              }} />
+          {hasBatch && (
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
@@ -187,7 +191,6 @@ function Selection({ tourId, readyWorld, onContinue, onBack, onBusy }: Props) {
               plates for blurring. EXIF location may become public. I can delete the tour and its
               files from My Tours.
             </label>
-            </>
           )}
           {!busy && !pending && !doneCount && <p>No scenes were uploaded</p>}
         </>

@@ -257,11 +257,11 @@ abstract class AppLocalizations {
   /// **'Retry cancellation'**
   String get intakeRetryStop;
 
-  /// No description provided for @shareUnavailable.
+  /// No description provided for @cloudShareUnavailable.
   ///
   /// In en, this message translates to:
   /// **'Sharing is unavailable on this device.'**
-  String get shareUnavailable;
+  String get cloudShareUnavailable;
 
   /// No description provided for @cloudWorldReady.
   ///

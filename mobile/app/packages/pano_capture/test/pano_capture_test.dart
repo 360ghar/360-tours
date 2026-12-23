@@ -111,6 +111,7 @@ class _FakeApi extends PanoCaptureHostApi {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('one optional map anchor crosses the codec without a fix', () async {
     final api = _FakeApi();
     final capture = PanoCapture(hostApi: api);

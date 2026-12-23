@@ -347,6 +347,21 @@ class LocalStore {
     return written;
   }
 
+  /// Match and remove rows under the same lock. A job ID can be reused by
+  /// another account while a previous owner's deletion is in progress.
+  Future<void> deleteWhere(
+    String collection,
+    bool Function(Map<String, dynamic> row) matches,
+  ) {
+    return _runLocked(collection, () async {
+      final current = await readAll(collection);
+      final kept = current.where((row) => !matches(row)).toList();
+      if (kept.length != current.length) {
+        await _writeAllUnlocked(collection, kept);
+      }
+    });
+  }
+
   Future<void> delete(String collection, String id) {
     return _runLocked(collection, () async {
       final items = List<Map<String, dynamic>>.from(await readAll(collection));

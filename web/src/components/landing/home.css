@@ -1209,7 +1209,12 @@
 }
 @media (max-width: 360px) {
   .tour-home > header .home-view {
-    max-width: 84px;
+    padding-inline: 6px;
+    font-size: 11px;
+    max-width: 96px;
+  }
+  .tour-home > header .font-display {
+    font-size: 16px;
   }
   .tour-home > header .home-view span {
     overflow: hidden;

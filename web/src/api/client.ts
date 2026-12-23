@@ -107,16 +107,13 @@ function getBearerToken(headers: InternalAxiosRequestConfig['headers'] | undefin
 }
 
 /**
- * True for backend paths that are anonymous by design (`/public/*`, e.g.
- * `/public/tours/:id`, `/public/tours/:id/events`, like endpoints). These
- * requests must never carry a Bearer token and a 401/403 on them is a content
- * problem, not a session-expiry problem — otherwise a signed-in visitor on a
- * public tour could be force-logged-out by a stale session.
+ * The login probe and public tour requests can run during session restoration.
+ * They skip account pinning, bearer token lookup and session expiry handling.
  */
 function isPublicApiPath(url: string | undefined): boolean {
   if (!url) return false;
   const path = url.split(/[?#]/, 1)[0];
-  return path.startsWith('/public/');
+  return path.startsWith('/public/') || path === '/auth/identifier-status';
 }
 
 /**

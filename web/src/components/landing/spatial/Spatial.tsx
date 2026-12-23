@@ -12,6 +12,7 @@ export function Spatial({
   const canvas = useRef<HTMLCanvasElement>(null),
     indicator = useRef<HTMLElement>(null),
     active = useRef<ReturnType<typeof import('./stage').mount> | null>(null);
+  const [ready, setReady] = useState(false);
   const [top, setTop] = useState(false),
     [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -24,7 +25,9 @@ export function Spatial({
     void import('./stage')
       .then(({ mount }) => {
         if (disposed) return;
-        active.current = mount(target, image, indicator.current, fail);
+        active.current = mount(target, image, indicator.current, fail, () => {
+          if (!disposed) setReady(true);
+        });
       })
       .catch(fail);
     return () => {
@@ -44,26 +47,29 @@ export function Spatial({
               : 'Apartment model. Drag or use arrow keys to rotate.'
           }
           ref={canvas}
-          tabIndex={0}
+          tabIndex={ready ? 0 : -1}
+          aria-busy={!ready}
         />
       )}
       {children}
       {!failed && (
-        <div className="rotor">
-          <button onClick={() => active.current?.turn(-1)} aria-label="Turn left">
+        <div className="rotor" style={{ visibility: ready ? 'visible' : 'hidden' }}>
+          <button disabled={!ready} onClick={() => active.current?.turn(-1)} aria-label="Turn left">
             <ArrowLeft />
           </button>
           <span>
             <i ref={indicator} />
             {image ? 'Drag to look around' : 'Drag to rotate'}
           </span>
-          <button onClick={() => active.current?.turn(1)} aria-label="Turn right">
+          <button disabled={!ready} onClick={() => active.current?.turn(1)} aria-label="Turn right">
             <ArrowRight />
           </button>
         </div>
       )}
       {!image && !failed && (
         <button
+          disabled={!ready}
+          style={{ visibility: ready ? 'visible' : 'hidden' }}
           className="flat"
           aria-pressed={top}
           onClick={() => {

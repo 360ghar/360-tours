@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/providers.dart';
+import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 import 'package:tours360/features/capture/data/capture_providers.dart';
 import 'package:tours360/features/capture/data/capture_session_store.dart';
@@ -260,6 +261,65 @@ void main() {
       await expectOwnerPurged();
       expect(cachePurges, 1);
     });
+
+    test(
+      'a corrupt duplicate cannot delete a live foreign asset or job',
+      () async {
+        final foreign = guidedAsset('same', other, '${root.path}/foreign');
+        await store.writeAll('assets', [
+          foreign.toJson(),
+          {'id': 'same', 'ownerId': owner},
+        ]);
+        await store.writeAll('upload_queue', [
+          {'id': 'other', 'assetId': 'same', 'ownerId': other},
+          {'id': 'mine', 'assetId': 'same', 'ownerId': owner},
+        ]);
+        await purgeOf().purge(owner);
+        expect(await store.readAll('assets'), [foreign.toJson()]);
+        expect(await ids('upload_queue'), ['other']);
+        expect(exists('${root.path}/foreign'), isTrue);
+      },
+    );
+
+    test(
+      'corrupt and quarantined assets purge only matching owned jobs',
+      () async {
+        final disk = LocalStore(docs);
+        await disk.writeAll('assets', [
+          {'id': 'corrupt', 'ownerId': owner},
+        ]);
+        await disk.writeAll('assets_quarantine', [
+          {
+            'id': 'q',
+            'record': {'id': 'held', 'ownerId': owner},
+          },
+        ]);
+        final keep = [
+          {'id': 'same-id', 'assetId': 'corrupt', 'ownerId': other},
+          {'id': 'foreign', 'assetId': 'held', 'ownerId': other},
+          {'id': 'ownerless', 'assetId': 'held'},
+          {'id': 'unrelated', 'assetId': 'different', 'ownerId': owner},
+        ];
+        await disk.writeAll('upload_queue', [
+          {
+            'id': 'same-id',
+            'assetId': 'corrupt',
+            'ownerId': owner,
+            'kind': 'world',
+          },
+          {'id': 'intake-held', 'assetId': 'held', 'ownerId': owner},
+          ...keep,
+        ]);
+        await LocalAccountPurge(
+          disk,
+          capturesRoot: root,
+          purgeCaches: () async {},
+        ).purge(owner);
+        expect(await disk.readAll('assets'), isEmpty);
+        expect(await disk.readAll('assets_quarantine'), isEmpty);
+        expect(await LocalStore(docs).readAll('upload_queue'), keep);
+      },
+    );
 
     test('set-aside records of the owner go with their files; those of '
         'another account stay (review F18)', () async {

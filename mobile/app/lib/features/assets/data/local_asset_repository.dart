@@ -199,21 +199,25 @@ class LocalAssetRepository implements AssetRepository {
   @override
   Future<void> deleteAsset(String id) => _remove(id, _currentOwnerId?.call());
 
+  /// Account deletion can identify owned assets from their raw records,
+  /// even when a malformed record cannot be decoded as a ScanAsset.
+  Future<void> deleteOwnedUploadJobs(
+    String ownerId,
+    Set<String> assetIds,
+  ) async {
+    if (ownerId.trim().isEmpty || assetIds.isEmpty) return;
+    await _store.deleteWhere(
+      _uploadQueue,
+      (row) => row['ownerId'] == ownerId && assetIds.contains(row['assetId']),
+    );
+  }
+
   Future<void> _deleteLocal(String id, ScanAsset? asset) async {
     await _store.delete(_assets, id);
     // Drop this asset's upload jobs BEFORE deleting local files, so the queue
     // stops reading them. A job mid-read may already be in flight, but no
     // future pump will pick it up again.
-    final jobs = await _store.readAll(_uploadQueue);
-    for (final job in jobs) {
-      if (asset == null ||
-          asset.ownerId.isEmpty ||
-          job['assetId'] != id ||
-          job['ownerId'] != asset.ownerId) {
-        continue;
-      }
-      await _store.delete(_uploadQueue, job['id'] as String);
-    }
+    if (asset != null) await deleteOwnedUploadJobs(asset.ownerId, {id});
     // Drop this asset's rooms too; keep their panorama paths for the file
     // cleanup below.
     final rooms = await _store.readAll(_rooms);

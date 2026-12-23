@@ -80,8 +80,17 @@ and decide how to start a tour of their own.
    The steps show the plan, model and phone view of the same apartment.
    Each step links to its example. **Create a tour** opens registration or,
    for a signed-in user, the editor for a new tour.
-5. Check the public layout on a phone and desktop. Verify the selected view,
-   keyboard navigation, registration link and fallback demo.
+5. Use the header theme control to switch between system, light and
+   dark. Reload the page. The browser retains the choice. In system
+   mode the theme follows a change in the device setting.
+6. On small screens, open the navigation menu with Enter or Space.
+   Use Tab to reach its links. Escape closes the menu and returns focus
+   to the button. A section link closes the menu and scrolls to the
+   section. Verify the desktop links and the same sections at phone width.
+7. Drag the model or use the arrow keys. Select **Top view**, then **3D
+   model**. With reduced motion enabled, select each Open House chapter
+   by button. With WebGL unavailable, verify the still view and check
+   that no rotation controls remain active.
 
 `HomePage.tsx` composes `HeroSection`, `FeaturedTours`, `HowItWorks`,
 `FeaturesGrid` and `PricingSection`. Metadata and structured data

@@ -101,7 +101,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get intakeRetryStop => 'फिर से रोकें';
 
   @override
-  String get shareUnavailable => 'इस डिवाइस पर शेयर नहीं कर सकते।';
+  String get cloudShareUnavailable => 'इस डिवाइस पर शेयर नहीं कर सकते।';
 
   @override
   String get cloudWorldReady =>

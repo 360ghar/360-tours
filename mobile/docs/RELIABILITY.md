@@ -69,8 +69,9 @@ For a lost single PUT response, try completion by key before replacing
 the ticket. Check the returned key, kind, size and any returned content
 type. Keep confirmation and frame registration as separate checkpoints.
 Reconcile uncertain completion before aborting an unused upload.
-A ticket may omit optional headers and part lists. Reject a supplied
-value with the wrong type. If a private transfer receipt cannot be
+A single PUT ticket may omit `parts`. A multipart ticket must include a
+nonempty `parts` list. Headers are optional. Reject a supplied value with
+the wrong type. If a private transfer receipt cannot be
 decoded, retain the pending deletion for recovery.
 
 ### Guided captures
@@ -124,7 +125,7 @@ The ladder serves the legacy capture flow only. A guided capture (iOS and Androi
 
 **Private metadata.** `CaptureSidecars` writes `map_anchor.json` by atomic rename before the camera opens. The host has three seconds, with a Dart timeout at 3.5 seconds. No fix produces null coordinates. Only the first three good pose readings over at least 50 ms can anchor a heading. The first must be within 1.5 seconds of the north attitude. Movement over 3°, tilt above 60°, a heading error over 30° or excessive delay leaves the heading empty. The first saved frame commits the matched heading. Suspending before a frame drops the pending bearing. Neither suspend nor recovery re-reads GPS.
 
-Save writes `cloud_meta.json` from the recorded mode, platform and yaw origin before persisting or queuing an asset. A write failure leaves the session available for retry. Both sidecars stay outside capture log v1.
+Save writes `cloud_meta.json` from the recorded mode, platform, yaw origin and planned target count before persisting or queuing an asset. A write failure leaves the session available for retry. Both sidecars stay outside capture log v1.
 
 Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) keeps each session in its own folder `<docs>/captures/<epochMs>/` (`session.json` (capture log v1), `frames/`, `preview/`, `stitch/`) and a progress record `GuidedSessionRecord` in `CaptureSessionStore` under `active_guided:<owner>`. Legacy capture uses `active:<owner>`. Read previous device-wide records only for a matching owner. Never offer records with missing or blank owners. The capture entry can remove these locally after an explicit tap. `session.json` and the record are written after each accepted photo. Before the first accepted photo, the record also gets the yaw origin and the pivot anchor, so a kill between the `session.json` write and the record save keeps that photo (step 4). `writeSessionJson` writes `session.json` atomically (a flushed temporary file, then a rename), so a kill during the write keeps the last good log.
 

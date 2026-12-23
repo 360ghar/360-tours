@@ -1,3 +1,4 @@
+import { watchMedia } from '@/lib/mediaPreference';
 import * as T from 'three';
 import { apartment } from './miniature';
 
@@ -5,7 +6,8 @@ export function mount(
   canvas: HTMLCanvasElement,
   image: string | undefined,
   indicator: HTMLElement | null,
-  unavailable: () => void
+  unavailable: () => void,
+  onReady: () => void
 ) {
   const model = !image;
   const scene = new T.Scene();
@@ -90,8 +92,11 @@ export function mount(
     }
     if (indicator) indicator.style.transform = 'rotate(' + (heading + scroll * 0.28) + 'rad)';
     renderer.render(scene, camera);
-    canvas.style.opacity = '1';
-    canvas.dataset.ready = 'true';
+    if (!canvas.dataset.ready) {
+      canvas.style.opacity = '1';
+      canvas.dataset.ready = 'true';
+      onReady();
+    }
   }
   function invalidate() {
     if (!gone && onScreen && !schedule) schedule = requestAnimationFrame(frame);
@@ -168,7 +173,7 @@ export function mount(
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('lostpointercapture', end);
   window.addEventListener('scroll', watch, { passive: true });
-  media.addEventListener('change', watch);
+  const stopWatchingMotion = watchMedia(media, watch);
   resize();
   watch();
   return {
@@ -183,7 +188,8 @@ export function mount(
       io.disconnect();
       cancelAnimationFrame(schedule);
       window.removeEventListener('scroll', watch);
-      media.removeEventListener('change', watch);
+      stopWatchingMotion();
+      delete canvas.dataset.ready;
       canvas.removeEventListener('webglcontextlost', unavailable);
       canvas.removeEventListener('keydown', key);
       canvas.removeEventListener('pointerdown', start);

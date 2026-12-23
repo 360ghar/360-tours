@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '../test-utils';
+import { render, screen, waitFor } from '../test-utils';
+import { API_BASE_URL } from '@/constants/config';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { sanitizeHotspotHtml } from '@/components/features/hotspotHtmlSanitizer';
 import type { Hotspot } from '@/types';
@@ -25,6 +26,38 @@ function makeCustomHotspot(html: string): Hotspot {
     updated_at: '2026-07-01T00:00:00Z',
   };
 }
+
+it('mutes private audio before autoplay when the preview resolves', async () => {
+  const hotspot: Hotspot = {
+    ...makeCustomHotspot(''),
+    type: 'audio',
+    content: { audio_url: API_BASE_URL + '/tours/t/preview/media/token', autoplay: true },
+  };
+  const playedMuted: boolean[] = [];
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: HTMLMediaElement) {
+    playedMuted.push(this.muted);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('clip')));
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: () => 'blob:clip',
+    revokeObjectURL: vi.fn(),
+  }));
+  const props = { hotspot, open: true, onOpenChange: vi.fn() };
+  const { rerender, unmount } = render(<HotspotContentModal {...props} muted />);
+  try {
+    expect(screen.getByText('Loading audio…')).toBeInTheDocument();
+    await waitFor(() => expect(playedMuted).toEqual([true]));
+    const player = document.querySelector('audio')!;
+    expect(player.src).toBe('blob:clip');
+    rerender(<HotspotContentModal {...props} muted={false} />);
+    expect(player.muted).toBe(false);
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
 
 describe('HotspotContentModal HTML sanitization', () => {
   it('removes unsafe HTML while preserving basic rich text, links, and images', () => {

@@ -218,6 +218,29 @@ describe('TourCreatePage manual upload', () => {
     expect(screen.queryByRole('button', { name: 'Continue to Editor' })).not.toBeInTheDocument();
   });
 
+  it('keeps the selected source through retries and unlocks it for the next batch', async () => {
+    vi.mocked(toursApi.createScenesFromUploads).mockRejectedValueOnce(Error('Interrupted'));
+    renderPage();
+    await reachUploadStep();
+    const source = screen.getByRole('combobox', { name: /Panorama source/ });
+    await userEvent.selectOptions(source, 'phone_stitch');
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, pngFile('phone.png'));
+    expect(source).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
+    const retry = await screen.findByRole('button', { name: 'Retry failed uploads' });
+    expect(source).toBeDisabled();
+    await userEvent.click(retry);
+    await waitFor(() => expect(source).toBeEnabled());
+    expect(vi.mocked(toursApi.createScenesFromUploads).mock.calls.map(([, rows]) => rows[0].provenance))
+      .toEqual(['phone_stitch', 'phone_stitch']);
+    await userEvent.selectOptions(source, 'camera_360');
+    await userEvent.upload(input, pngFile('camera.png'));
+    expect(source).toBeDisabled();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+  });
+
   it('creates a scene for a valid panorama and then allows Continue to Editor', async () => {
     renderPage();
     await reachUploadStep();

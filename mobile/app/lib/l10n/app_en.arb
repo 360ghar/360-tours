@@ -39,7 +39,7 @@
   "cloudWorldMapCredit": "© OpenStreetMap contributors",
   "intakeCancelProblem": "Could not stop the upload. Retry cancellation.",
   "intakeRetryStop": "Retry cancellation",
-  "shareUnavailable": "Sharing is unavailable on this device.",
+  "cloudShareUnavailable": "Sharing is unavailable on this device.",
   "cloudWorldReady": "Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.",
   "cloudWorldReview": "Review in browser",
   "cloudWorldEdit": "Edit walkthrough",

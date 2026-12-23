@@ -461,6 +461,16 @@ function Wizard({
         </DialogHeader>
         <div className="min-h-0 space-y-4 overflow-y-auto p-1">
           {step === 'Upload' && (
+            <PanoramaSource
+              value={provenance}
+              disabled={queue.isBusy || reading || queue.rows.length > 0}
+              onChange={source => {
+                setProvenance(source);
+                setConsent(false);
+              }}
+            />
+          )}
+          {step === 'Upload' && (
             <div
               className="rounded-xl border-2 border-dashed border-[var(--color-border)] p-6 text-center"
               onDragOver={e => e.preventDefault()}
@@ -541,11 +551,6 @@ function Wizard({
             </>
           )}
           {step === 'Upload' && queue.rows.length > 0 && (
-            <>
-              <PanoramaSource value={provenance} disabled={queue.isBusy || reading} onChange={source => {
-                setProvenance(source);
-                setConsent(false);
-              }} />
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
@@ -556,7 +561,6 @@ function Wizard({
               plates for blurring. EXIF location may become public. I can delete the tour and its
               files from My Tours.
             </label>
-            </>
           )}
           {step === 'Details' && (
             <>

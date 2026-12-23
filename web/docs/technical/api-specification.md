@@ -124,7 +124,7 @@ Response (200):
 
 ## Uploads (MVP)
 
-Uploads support a direct upload flow:
+For private floor plan images, follow [Floor plans](#floor-plans-mvp). Reserve the following upload routes for intentionally public media.
 
 1. **Direct upload** (recommended): Client uploads via multipart form to the backend, which stores to Cloudinary.
 
@@ -379,13 +379,19 @@ Response (200): `Hotspot`
 
 ## Floor plans (MVP)
 
-Floor plan schema is defined in `../00-conventions.md`.
+See the [FloorPlan schema](../00-conventions.md). For new or replacement images, use a private upload for the same tour.
+
+1. Request a ticket with `kind: "floor_plan"` at `POST /api/v1/tours/{tour_id}/uploads`. Use a JPEG, PNG or WebP up to 16 MiB.
+2. PUT the bytes to the signed storage URL without the API bearer token. Confirm the transfer at `POST /api/v1/tours/{tour_id}/uploads/complete`.
+3. Set `image_url` to `r2://` followed by the confirmed object key. Preview the selected file locally until you save. If the private upload fails, retry it without falling back to a public upload.
+
+For private images, the owner receives a protected HTTPS `image_url` in the saved `FloorPlan` and subsequent reads. Fetch the returned `/api/v1/tours/{tour_id}/preview/media/{token}` URL on the configured API origin with the owner's bearer token, then display the response blob. Revoke its object URL when the preview closes or the account changes. Public viewers use the media URLs from the published tour without credentials.
 
 ### List floor plans
 
 `GET /api/v1/tours/{tour_id}/floor-plans`
 
-Response (200): array of `FloorPlan`.
+Returns a `CursorPage` of `FloorPlan` (200) in floor number order. Follow `next_cursor` for subsequent pages.
 
 ### Create floor plan
 
@@ -396,23 +402,24 @@ Request:
 {
   "name": "Ground Floor",
   "floor_number": 1,
-  "image_url": "https://... (uploaded image URL)",
+  "image_url": "r2://<confirmed-object-key>",
   "markers": [{ "scene_id": "string", "x": 50, "y": 20, "label": "Lobby" }]
 }
 ```
 
-Response (201): `FloorPlan`
+Returns the saved `FloorPlan` (201) with the owner preview URL for the uploaded image.
 
 ### Update floor plan
 
 `PUT /api/v1/tours/{tour_id}/floor-plans/{floor_plan_id}`
 
-Request:
+Omit `image_url` to keep the current image. To replace it, complete a new private upload and send its key.
+
 ```json
-{ "name": "Updated Name", "markers": [...] }
+{ "name": "Updated Name", "image_url": "r2://<new-confirmed-object-key>" }
 ```
 
-Response (200): `FloorPlan`
+Returns the updated `FloorPlan` (200) with the owner preview URL for the private image.
 
 ### Replace markers (bulk)
 

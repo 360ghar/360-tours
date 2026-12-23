@@ -555,7 +555,7 @@ Tasks run in order. T1–T4 need no backend. T5–T8 need the backend P1 contrac
 3. `features/capture/data/map_anchor_store.dart`: read once per session (skip when `map_anchor.json` exists, so resume does not read again), write atomically (temp file + rename).
 4. Read the anchor once before start (D13, D14). Save the timestamp and pair the heading at the origin. Drop late data when the owner or session changes.
 5. Android manifest (`app/android/app/src/main/AndroidManifest.xml`): `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `<uses-feature android:name="android.hardware.location.gps" android:required="false"/>`. The plugin manifest declares `CAMERA` and `<uses-feature android:name="android.hardware.camera" android:required="false"/>`.
-6. `cloud_meta.json` (Interfaces): `saveGuidedCapture` writes it from the record (yaw origin, app mode, log mode, lens, pose source) before it clears the record; a write failure fails the save (the record stays, as for other save errors).
+6. `cloud_meta.json` (Interfaces): `saveGuidedCapture` writes it from the record (yaw origin, app mode, log mode, lens, pose source, target count) before it clears the record; a write failure fails the save (the record stays, as for other save errors).
 7. Tests: bearing rule cases (Interfaces); heading at yaw origin with wrap-around (359° + 2° turn); pitch > 60° → null; `MapAnchor` JSON round trip; controller test with the fake plugin: one `readMapAnchor` call, file written, permission denied → capture continues and no file has a location; `saveGuidedCapture` writes `cloud_meta.json` with the record values.
 
 ### T4 — Gallery pick and local panorama check (no upload)
@@ -775,7 +775,9 @@ are recorded in Outcomes.
     cloud_meta.json  {"schema":"tours360.capture-cloud/1","app_mode":"precise"|"quick",
                       "log_mode":"arkit_main"|"motion_ultrawide","lens":"wide"|"ultra_wide",
                       "pose_source":"arkit"|"coremotion"|"game_rotation_vector",
-                      "yaw_origin_raw_deg":<double>}
+                      "yaw_origin_raw_deg":<double>,"target_count":<int>}
+
+`target_count` is the length of the saved capture plan. Each target needs exactly one frame. For an older standalone asset only, use its separately recorded plan size if the field is absent. If neither count is available, recapture the room.
 
 `heading_deg` is the bearing of app yaw 0 (D13). A reader rejects another `schema`.
 

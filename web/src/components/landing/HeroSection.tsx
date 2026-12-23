@@ -1,3 +1,4 @@
+import { watchMedia } from '@/lib/mediaPreference';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -170,9 +171,9 @@ function OpenHouse({ home }: { home: ShowcaseProperty }) {
   );
   useEffect(() => {
     const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
     const update = () => setStill(media.matches);
-    media?.addEventListener?.('change', update);
-    return () => media?.removeEventListener?.('change', update);
+    return watchMedia(media, update);
   }, []);
   useEffect(() => {
     const host = el.current;
