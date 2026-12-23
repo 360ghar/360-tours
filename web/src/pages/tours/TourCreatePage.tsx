@@ -52,7 +52,7 @@ function DraftPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const attempt = useRef<{ body: string; key: string } | null>(null);
-  const [mode, setMode] = useState<BuildMode | 'upload'>('upload');
+  const [mode, setMode] = useState<Exclude<BuildMode, 'atlas'> | 'upload'>('upload');
   const [step, setStep] = useState<'choose' | 'info' | 'upload'>('choose');
   const [createdTour, setCreatedTour] = useState<Tour | null>(null);
   const worlds = useQuery({

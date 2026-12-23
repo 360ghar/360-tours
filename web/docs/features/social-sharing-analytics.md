@@ -70,3 +70,7 @@ Owners can create, inspect and revoke WhatsApp links in Share. A recipient must 
 On browsers with MP4 MediaRecorder and canvas capture, **Make MP4 reel** creates a vertical video from the first ten available public rooms, with room titles and provenance. Keep the tab visible. Images must be readable through CORS. Downloaded copies remain accessible to their holders after unpublishing.
 
 Linked listings support authenticated callback, visit and stay requests with the originating tour ID. Owners can choose the featured tour in the recipient-link panel.
+
+## Optional Street View publication
+
+Configure a browser OAuth client ID in `VITE_GOOGLE_STREET_VIEW_CLIENT_ID` only when the Street View integration is available. The owner preview offers export solely for an approved, published, public tour and a released scene with server-verified capture. It stays unavailable while trusted capture evidence cannot be issued. No script loads before the owner explicitly agrees to share the panorama, location and capture time publicly. Google authorisation uses the Street View Publish scope. The client sends the temporary access token to the export endpoint once and never saves it. If confirmation fails, check Google before retrying. Unpublishing in 360 Tours cannot remove a Google copy.

@@ -1,3 +1,4 @@
+import { StreetViewExport } from '@/components/features/StreetViewExport';
 import { CloneUnit } from '@/components/features/CloneUnit';
 import { WorldBuilder } from '@/components/features/WorldBuilder';
 import type { BuildMode } from '@/lib/tourBuild';
@@ -33,7 +34,7 @@ import type { Hotspot } from '@/types';
 export function TourViewPage() {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
-  const [build, setBuild] = useState<BuildMode>(() =>
+  const [build, setBuild] = useState<BuildMode | undefined>(() =>
     params.get('review') === 'plan' ? 'floor_plan' : undefined
   );
   const [shareOpen, setShareOpen] = useState(false);
@@ -202,6 +203,7 @@ export function TourViewPage() {
       {(tour.moderation_status === 'none' || tour.moderation_status === 'approved') && (
         <CloneUnit key={tour.id} tour={tour.id} />
       )}
+      {previewScene && <StreetViewExport tour={tour} scene={previewScene.id} />}
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
