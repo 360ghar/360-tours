@@ -1,3 +1,4 @@
+import { makePlanModel } from '../fixtures';
 import { it, vi, expect } from 'vitest';
 import { atlasFiles, buildBody, submitBuild, planArea } from '@/lib/tourBuild';
 import { apiClient } from '@/api/client';
@@ -5,6 +6,24 @@ vi.mock('@/api/client', () => ({ apiClient: { post: vi.fn() } }));
 it('requires current confirmed geometry before building', () => {
   const fields = new FormData();
   expect(() => buildBody('floor_plan', fields)).toThrow(/Confirm/);
+  const plan = makePlanModel({ verified: true });
+  plan.plan.rooms = [
+    {
+      id: 'room',
+      polygon: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+    },
+  ];
+  expect(() => buildBody('floor_plan', fields, plan)).toThrow(/walls/);
+  plan.plan.walls = [{ id: 'wall', a: [0, 0], b: [1, 0], thickness_m: 0.14 }];
+  expect(buildBody('floor_plan', fields, plan)).toMatchObject({
+    kind: 'dollhouse',
+    expected_updated_at: plan.updated_at,
+  });
   expect(
     planArea([
       [0, 0],

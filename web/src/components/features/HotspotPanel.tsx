@@ -1,3 +1,4 @@
+import { invalidateTourPublication } from '@/lib/tourMediaCache';
 import { EstimatedBadge } from './EstimatedBadge';
 import { isEstimatedHotspot } from '@/utils/aiGeometry';
 import { replaceHotspot } from '@/lib/hotspotCache';
@@ -68,6 +69,7 @@ export function HotspotPanel({ sceneId, hotspots, scenes, className, onClose }: 
     mutationFn: (id: string) => toursApi.deleteHotspot(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES] });
+      invalidateTourPublication(queryClient, tourId);
       selectHotspot(null);
       toast('success', 'The hotspot has been removed.', { title: 'Hotspot deleted' });
     },

@@ -47,6 +47,14 @@ describe('TourSettingsPanel', () => {
       ]);
   }
 
+  it('keeps the embed tab but withholds links and code until the tour is shareable', async () => {
+    mockProperties();
+    render(<Harness tour={baseTour} />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Embed' }));
+    expect(screen.queryByLabelText('Copy share link')).toBeNull();
+    expect(screen.queryByText('Responsive Embed')).toBeNull();
+    expect(screen.getByText(/Publish the tour to share it/)).toBeVisible();
+  });
   async function openPicker() {
     const picker = screen.getByRole('combobox', { name: 'Link to property' });
     await waitFor(() => expect(picker).toBeEnabled());

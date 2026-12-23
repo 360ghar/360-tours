@@ -1,3 +1,5 @@
+import { invalidateTourPublication } from '@/lib/tourMediaCache';
+import { ownerShareBlock, moderationBlock } from '@/utils/publicTour';
 import { resolveTourSettings } from '@/utils/tourSettings';
 import { ScenePositionEditor } from '@/components/features/ScenePositionEditor';
 import { useSceneProcessing } from '@/hooks/useSceneProcessing';
@@ -78,7 +80,14 @@ import { useToast } from '@/hooks/useToast';
 import { useIsMobile } from '@/hooks';
 import { syncFloorPlans, type FloorPlanDraft } from '@/lib/floorPlanSync';
 import { API_LIMITS } from '@/lib/api/limits.gen';
-import type { BrandingSettings, Hotspot, HotspotCreateInput, TourUpdateInput } from '@/types';
+import type {
+  BrandingSettings,
+  Hotspot,
+  HotspotCreateInput,
+  TourUpdateInput,
+  TourWithScenes,
+  Tour,
+} from '@/types';
 import type { HotspotSuggestion } from '@/api';
 
 export function TourEditPage() {
@@ -106,7 +115,9 @@ export function TourEditPage() {
   );
   const [showHotspotEditor, setShowHotspotEditor] = useState(false);
   const [editingHotspot, setEditingHotspot] = useState<Hotspot | null>(null);
-  const [showShare, setShowShare] = useState(false);
+  const [shareId, setShareId] = useState<string>();
+  const showShare = !!id && shareId === id;
+  const setShowShare = (open: boolean) => setShareId(open ? id : undefined);
   const [mobilePanel, setMobilePanel] = useState<'scenes' | 'hotspots' | null>(null);
   // True while any settings-style save (settings dialog, branding, floor
   // plans) is in flight; surfaces a saving state on the panel's Save button.
@@ -149,10 +160,16 @@ export function TourEditPage() {
   }, [hasUnsavedChanges]);
 
   // Fetch tour data
-  const { data: tour, isLoading } = useQuery({
+  const {
+    data: tour,
+    isLoading,
+    isError: tourError,
+  } = useQuery({
     queryKey: [QUERY_KEYS.TOUR, id],
     queryFn: () => toursApi.getTour(id!),
     enabled: !!id,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: showShare || showSettings ? 60000 : false,
   });
 
   // Fetch scenes (every page of the cursor list)
@@ -171,6 +188,30 @@ export function TourEditPage() {
 
   const processing = useSceneProcessing(id, scenes ?? []);
 
+  const shareBlock = tourError ? 'Refresh the tour to check sharing.' : ownerShareBlock(tour);
+  const review = moderationBlock(tour);
+  if (shareId && (shareId !== id || shareBlock)) setShareId(undefined);
+
+  // Keep owner projection URLs and scene data intact when applying a mutation receipt.
+  const refreshPublication = useCallback(
+    (saved: Tour) => {
+      if (saved.id !== id) return;
+      queryClient.setQueryData<TourWithScenes>([QUERY_KEYS.TOUR, id], old =>
+        old?.id === saved.id && old.user_id === saved.user_id
+          ? {
+              ...old,
+              status: saved.status,
+              visibility: saved.visibility,
+              is_public: saved.is_public,
+              moderation_status: saved.moderation_status,
+            }
+          : old
+      );
+      invalidateTourPublication(queryClient, id);
+    },
+    [id, queryClient]
+  );
+
   // Update tour mutation
   const updateMutation = useMutation({
     mutationFn: () => {
@@ -184,9 +225,9 @@ export function TourEditPage() {
         settings: currentTour.settings ?? undefined,
       });
     },
-    onSuccess: () => {
+    onSuccess: saved => {
       markAsSaved();
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
+      refreshPublication(saved);
       toast('success', 'Your changes have been saved successfully.', { title: 'Tour saved' });
     },
     onError: error => {
@@ -238,21 +279,27 @@ export function TourEditPage() {
   // Publish tour mutation
   const publishMutation = useMutation({
     mutationFn: () => toursApi.publishTour(id!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
+    onSuccess: saved => {
+      refreshPublication(saved);
       // Sync the toolbar immediately instead of waiting for the refetch:
       // publish only succeeds from a clean state (blocked while unsaved
       // changes exist), so patch the store's status without dirtying the
       // draft, then mark as saved so the badge stays accurate.
       const editorState = useTourEditorStore.getState();
       if (editorState.currentTour?.id === id && !editorState.hasUnsavedChanges) {
-        editorState.updateTourDraft({ status: 'published' });
+        editorState.updateTourDraft({ status: saved.status, visibility: saved.visibility });
         editorState.markAsSaved();
       }
-      toast('success', 'Your tour is now live and can be shared.', { title: 'Tour published' });
-      setShowShare(true);
+      const blocked = ownerShareBlock(saved);
+      if (blocked) toast('warning', blocked);
+      else {
+        toast('success', 'Your tour is now live and can be shared.', { title: 'Tour published' });
+        setShowShare(true);
+      }
     },
     onError: error => {
+      // A 409 can also mean the review moved the draft into moderation.
+      invalidateTourPublication(queryClient, id);
       toast('error', errorText(error, 'Something went wrong. Please try again.'), {
         title: 'Failed to publish',
       });
@@ -262,8 +309,8 @@ export function TourEditPage() {
   // Unpublish tour mutation
   const unpublishMutation = useMutation({
     mutationFn: () => toursApi.unpublishTour(id!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
+    onSuccess: saved => {
+      refreshPublication(saved);
       // Same immediate toolbar sync as publish; skipped when the user has
       // local draft edits so the save flow stays authoritative.
       const editorState = useTourEditorStore.getState();
@@ -332,12 +379,12 @@ export function TourEditPage() {
           property_id: saved.property_id,
         });
         markAsSaved();
-        queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
+        refreshPublication(saved);
       } finally {
         setIsSavingSettings(false);
       }
     },
-    [currentTour, id, queryClient, updateTourDraft, markAsSaved]
+    [currentTour, refreshPublication, updateTourDraft, markAsSaved]
   );
 
   // After a partial save, a retry must not overwrite newer settings on another device.
@@ -501,7 +548,7 @@ export function TourEditPage() {
         setIsSavingSettings(false);
         // Show what the server stored, including any partial result.
         queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.FLOOR_PLANS, id] });
-        queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.TOUR, id] });
+        invalidateTourPublication(queryClient, id);
       }
     },
     [id, floorPlans, queryClient, toast]
@@ -755,11 +802,13 @@ export function TourEditPage() {
     previouslyReady.current = firstReady;
   }, [currentSceneId, currentScene, firstReady, setCurrentScene]);
 
-  const publishDisabledReason = hasUnsavedChanges
-    ? 'Save changes before publishing.'
-    : !readyScenes.length && !tour?.worlds?.some(w => w.status === 'ready')
-      ? 'Add a ready scene or a ready 3D world before publishing.'
-      : null;
+  const publishDisabledReason =
+    review ??
+    (hasUnsavedChanges
+      ? 'Save changes before publishing.'
+      : !readyScenes.length && !tour?.worlds?.some(w => w.status === 'ready')
+        ? 'Add a ready scene or a ready 3D world before publishing.'
+        : null);
 
   if (isLoading) {
     return <PageLoader message="Loading tour..." />;
@@ -808,6 +857,9 @@ export function TourEditPage() {
                 </Badge>
                 {hasUnsavedChanges && <Badge variant="warning">Unsaved changes</Badge>}
               </div>
+              {shareBlock && (tour.status === 'published' || review) && (
+                <p role="status">{shareBlock}</p>
+              )}
               <p className="text-sm text-[var(--color-text-muted)]">
                 {currentTour?.scenes?.length || 0} scenes
                 <span className="mx-2">•</span>
@@ -879,7 +931,7 @@ export function TourEditPage() {
               Save
             </Button>
 
-            {currentTour?.status === 'published' && (
+            {!shareBlock && currentTour?.status === 'published' && (
               <Button
                 variant="outline"
                 size="sm"
@@ -937,10 +989,12 @@ export function TourEditPage() {
                   <ExternalLink className="h-4 w-4" />
                   Open in New Tab
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowSettings(true)}>
-                  <Share2 className="h-4 w-4" />
-                  Share & Embed
-                </DropdownMenuItem>
+                {!shareBlock && (
+                  <DropdownMenuItem onClick={() => setShowShare(true)}>
+                    <Share2 className="h-4 w-4" />
+                    Share & Embed
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => setShowBranding(true)}>
                   <Palette className="h-4 w-4" />
                   Branding
@@ -1205,6 +1259,7 @@ export function TourEditPage() {
             open={showSettings}
             onOpenChange={setShowSettings}
             tour={currentTour}
+            shareBlock={shareBlock}
             scenes={readyScenes}
             onSave={handleSettingsSave}
             isLoading={isSavingSettings}
@@ -1287,8 +1342,8 @@ export function TourEditPage() {
         {id && (
           <ShareModal
             owner
-            propertyId={tour.property_id}
-            open={showShare}
+            propertyId={tour.visibility === 'public' ? tour.property_id : null}
+            open={showShare && !shareBlock}
             onOpenChange={setShowShare}
             tourId={id}
             tourTitle={currentTour?.title || tour.title}

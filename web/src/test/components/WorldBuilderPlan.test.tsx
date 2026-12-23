@@ -20,7 +20,26 @@ vi.mock('@/lib/r2Upload', () => ({
 }));
 vi.mock('@/components/features/ai/AIJobStatus', () => ({ AIJobStatus: () => null }));
 const plan = makePlanModel({ tour_id: 't' });
-const latest = makePlanModel({ tour_id: 't', updated_at: '2026-07-01T00:00:00Z', verified: true });
+const latest = makePlanModel({
+  tour_id: 't',
+  plan: {
+    ...plan.plan,
+    rooms: [
+      {
+        id: 'living',
+        polygon: [
+          [0, 0],
+          [3, 0],
+          [3, 3],
+          [0, 3],
+        ],
+      },
+    ],
+    walls: [{ id: 'wall', a: [0, 0], b: [3, 0], thickness_m: 0.14 }],
+  },
+  updated_at: '2026-07-01T00:00:00Z',
+  verified: true,
+});
 const conflict = (code: string) => ({ response: { status: 409, data: { error: { code } } } });
 beforeEach(() => {
   vi.resetAllMocks();
@@ -141,4 +160,20 @@ it('does not refetch or publish a late parse reply after an account change', asy
   await waitFor(() => expect(screen.getByRole('button', { name: 'Read plan' })).toBeEnabled());
   expect(toursApi.getPlanModel).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/Estimated ·/)).toBeNull();
+});
+
+it('allows minimap confirmation but requires a replacement before building a room-only estimate', async () => {
+  const estimate = { ...latest, plan: { ...latest.plan, walls: [] } };
+  vi.mocked(toursApi.getPlanModel)
+    .mockResolvedValueOnce({ ...estimate, verified: false })
+    .mockResolvedValue(estimate);
+  vi.mocked(toursApi.confirmPlanModel).mockResolvedValue(estimate);
+  show();
+  await submit('Confirm plan');
+  await screen.findByText(/Confirmed ·/);
+  expect(screen.queryByRole('button', { name: 'Start build' })).toBeNull();
+  expect(screen.queryByLabelText(/credit charges/)).toBeNull();
+  expect(screen.getByText(/minimap.*walls/i)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Replace plan' }));
+  expect(await screen.findByLabelText(/Floor drawing/)).toBeEnabled();
 });

@@ -1,15 +1,38 @@
 import type { Tour } from '@/types';
 
-/**
- * A tour is playable on `/view/:id` and `/embed/:id` only when it is published
- * and not private. Drafts, archives, and private tours must not render as a
- * public viewer even if the API payload leaks through.
- */
-export function isPlayablePublicTour(
-  tour: Pick<Tour, 'status' | 'visibility'> | null | undefined
-): boolean {
-  if (!tour) return false;
-  if (tour.status !== 'published') return false;
-  if (tour.visibility === 'private') return false;
-  return true;
+type Publication = Pick<Tour, 'status' | 'visibility' | 'moderation_status'>;
+
+// Public payloads omit moderation entirely. The backend filters them before projection.
+// Unlisted releases use is_public=false and are intended to work by direct link.
+export function moderationBlock(tour?: Publication | null) {
+  switch (tour?.moderation_status) {
+    case 'flagged':
+      return 'Under review. Sharing is unavailable until approval.';
+    case 'rejected':
+      return 'Publication rejected. Sharing is unavailable.';
+    case undefined:
+    case 'none':
+    case 'approved':
+      return null;
+    default:
+      return 'Publication status is unavailable.';
+  }
+}
+export function isPlayablePublicTour(tour: Publication | null | undefined): boolean {
+  return (
+    tour?.status === 'published' &&
+    (tour.visibility === 'public' || tour.visibility === 'unlisted') &&
+    !moderationBlock(tour)
+  );
+}
+
+// A signed-in request for someone else's tour can return the anonymous projection.
+export function ownerShareBlock(tour?: Publication & Partial<Pick<Tour, 'user_id'>>) {
+  if (!tour || !Number.isInteger(tour.user_id)) return 'Only the owner can manage sharing.';
+  const review = moderationBlock(tour);
+  if (review) return review;
+  if (tour.status !== 'published') return 'Publish the tour to share it.';
+  return isPlayablePublicTour(tour)
+    ? null
+    : 'Choose Unlisted or Public in settings to share this tour.';
 }

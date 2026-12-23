@@ -54,3 +54,27 @@ it('retains the same request UUID across a lost recipient link response', async 
     vi.mocked(publication.link).mock.calls[0]
   );
 });
+
+it('allows revoking existing links during a release hold without creating or distributing any', async () => {
+  const record = {
+    id: 'old',
+    code: 'abc123',
+    opens: 2,
+    created_at: '2026-01-01T00:00:00Z',
+    revoked_at: null,
+    url: 'https://example.com/v/abc123',
+  };
+  const page = { items: [record], limit: 10, total: 1, next_cursor: null, has_more: false };
+  vi.mocked(publication.list)
+    .mockResolvedValueOnce(page)
+    .mockResolvedValue({ ...page, items: [{ ...record, revoked_at: record.created_at }] });
+  render(<RecipientLinks tour="held" property={7} revokeOnly />);
+  fireEvent.click(screen.getByText('Manage previous recipient links'));
+  const revoke = await screen.findByRole('button', { name: 'Revoke' });
+  expect(screen.queryByText('Create a link')).toBeNull();
+  expect(screen.queryByText('Feature on property')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+  fireEvent.click(revoke);
+  await screen.findByText('Revoked');
+  expect(publication.revoke).toHaveBeenCalledWith('held', 'old');
+});

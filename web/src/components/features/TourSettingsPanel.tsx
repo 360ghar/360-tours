@@ -1,3 +1,4 @@
+import { ownerShareBlock } from '@/utils/publicTour';
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -68,7 +69,19 @@ export interface TourSettingsSave {
 interface TourSettingsPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  tour: Pick<Tour, 'id' | 'title' | 'description' | 'visibility' | 'settings' | 'property_id'>;
+  shareBlock?: string | null;
+  tour: Pick<
+    Tour,
+    | 'status'
+    | 'moderation_status'
+    | 'user_id'
+    | 'id'
+    | 'title'
+    | 'description'
+    | 'visibility'
+    | 'settings'
+    | 'property_id'
+  >;
   scenes: Scene[];
   onSave: (save: TourSettingsSave) => void;
   isLoading?: boolean;
@@ -109,6 +122,7 @@ export function TourSettingsPanel({
   open,
   onOpenChange,
   tour,
+  shareBlock = ownerShareBlock(tour),
   scenes,
   onSave,
   isLoading = false,
@@ -484,102 +498,108 @@ export function TourSettingsPanel({
               </div>
             </TabsContent>
 
-            <TabsContent value="embed" className="m-0 space-y-4">
-              <div className="space-y-2">
-                <Label>Share Link</Label>
-                <div className="flex gap-2">
-                  <Input readOnly value={shareUrl} className="font-mono text-sm" />
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => void copyLink(shareUrl)}
-                    aria-label={copiedLink ? 'Share link copied' : 'Copy share link'}
-                  >
-                    {copiedLink ? (
-                      <Check className="h-4 w-4 text-[var(--color-success-500)]" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+            {shareBlock ? (
+              <TabsContent value="embed">
+                <p role="status">{shareBlock}</p>
+              </TabsContent>
+            ) : (
+              <TabsContent value="embed" className="m-0 space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="embed-width">Width</Label>
-                  <Input
-                    id="embed-width"
-                    value={embedOptions.width}
-                    onChange={e =>
-                      setEmbedOptions(prev => ({
-                        ...prev,
-                        width: e.target.value,
-                      }))
-                    }
-                    placeholder="100% or 800"
-                  />
+                  <Label>Share Link</Label>
+                  <div className="flex gap-2">
+                    <Input readOnly value={shareUrl} className="font-mono text-sm" />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => void copyLink(shareUrl)}
+                      aria-label={copiedLink ? 'Share link copied' : 'Copy share link'}
+                    >
+                      {copiedLink ? (
+                        <Check className="h-4 w-4 text-[var(--color-success-500)]" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="embed-height">Height</Label>
-                  <Input
-                    id="embed-height"
-                    type="number"
-                    min={200}
-                    value={typeof embedOptions.height === 'number' ? embedOptions.height : 500}
-                    onChange={e =>
-                      setEmbedOptions(prev => ({
-                        ...prev,
-                        height: parseInt(e.target.value, 10) || 500,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
 
-              <div className="space-y-2">
-                <Label>Embed Code</Label>
-                <div className="relative">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="embed-width">Width</Label>
+                    <Input
+                      id="embed-width"
+                      value={embedOptions.width}
+                      onChange={e =>
+                        setEmbedOptions(prev => ({
+                          ...prev,
+                          width: e.target.value,
+                        }))
+                      }
+                      placeholder="100% or 800"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="embed-height">Height</Label>
+                    <Input
+                      id="embed-height"
+                      type="number"
+                      min={200}
+                      value={typeof embedOptions.height === 'number' ? embedOptions.height : 500}
+                      onChange={e =>
+                        setEmbedOptions(prev => ({
+                          ...prev,
+                          height: parseInt(e.target.value, 10) || 500,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Embed Code</Label>
+                  <div className="relative">
+                    <Textarea
+                      readOnly
+                      value={embedCode}
+                      className="font-mono text-xs min-h-[120px] resize-none"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="absolute right-2 top-2"
+                      onClick={() => void copyEmbed(embedCode)}
+                    >
+                      {copiedEmbed ? (
+                        <>
+                          <Check className="h-3 w-3" />
+                          Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    Paste this code into your site HTML to embed the tour.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Responsive Embed</Label>
                   <Textarea
                     readOnly
-                    value={embedCode}
-                    className="font-mono text-xs min-h-[120px] resize-none"
+                    value={generateResponsiveCode(tour.id, embedOptions)}
+                    className="font-mono text-xs min-h-[100px] resize-none"
                   />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="absolute right-2 top-2"
-                    onClick={() => void copyEmbed(embedCode)}
-                  >
-                    {copiedEmbed ? (
-                      <>
-                        <Check className="h-3 w-3" />
-                        Copied!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        Copy
-                      </>
-                    )}
-                  </Button>
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    Use this code for responsive 16:9 embeds.
+                  </p>
                 </div>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Paste this code into your site HTML to embed the tour.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Responsive Embed</Label>
-                <Textarea
-                  readOnly
-                  value={generateResponsiveCode(tour.id, embedOptions)}
-                  className="font-mono text-xs min-h-[100px] resize-none"
-                />
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Use this code for responsive 16:9 embeds.
-                </p>
-              </div>
-            </TabsContent>
+              </TabsContent>
+            )}
           </div>
         </Tabs>
 

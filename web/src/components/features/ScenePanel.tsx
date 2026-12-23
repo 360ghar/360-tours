@@ -1,3 +1,4 @@
+import { invalidateTourPublication } from '@/lib/tourMediaCache';
 import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { parseApiError } from '@/api/errors';
 import type { useSceneProcessing } from '@/hooks/useSceneProcessing';
@@ -245,6 +246,7 @@ export function ScenePanel({
     mutationFn: (sceneId: string) => toursApi.deleteScene(sceneId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES, tourId] });
+      invalidateTourPublication(queryClient, tourId);
       toast('success', 'The scene has been removed from the tour.', { title: 'Scene deleted' });
     },
     onError: error => {

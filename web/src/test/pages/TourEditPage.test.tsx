@@ -160,6 +160,22 @@ describe('TourEditPage save and publish contract', () => {
     expect(body.settings).not.toHaveProperty('floor_plans');
   });
 
+  it('withholds sharing and embed controls from a flagged published tour', async () => {
+    vi.mocked(toursApi.getTour).mockResolvedValue({
+      ...draftTour,
+      status: 'published',
+      visibility: 'public',
+      moderation_status: 'flagged',
+    });
+    renderEditor();
+    await screen.findByTestId('toolbar');
+    await waitFor(() =>
+      expect(useTourEditorStore.getState().currentTour?.status).toBe('published')
+    );
+    expect(screen.queryByTestId('share-button')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'More tour actions' }));
+    expect(screen.queryByText('Share & Embed')).toBeNull();
+  });
   it('publishes two ready rooms without a second spatial job', async () => {
     vi.mocked(toursApi.getScenes).mockResolvedValue([scene, makeScene({ id: 'second' })]);
     renderEditor();

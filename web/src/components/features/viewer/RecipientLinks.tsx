@@ -6,20 +6,21 @@ import { accountSignal } from '@/lib/accountStorage';
 import { useAuthStore } from '@/stores';
 import { Button } from '@/components/ui';
 
-export function RecipientLinks({ tour, property }: { tour: string; property?: number | null }) {
+type LinkOptions = { tour: string; property?: number | null; revokeOnly?: boolean };
+export function RecipientLinks({ tour, property, revokeOnly }: LinkOptions) {
   const owner = useAuthStore(s => s.user?.id);
   if (owner == null) return null;
-  return <Links key={owner + ':' + tour} tour={tour} property={property} owner={owner} />;
+  return (
+    <Links
+      key={owner + ':' + tour}
+      tour={tour}
+      property={property}
+      owner={owner}
+      revokeOnly={revokeOnly}
+    />
+  );
 }
-function Links({
-  tour,
-  property,
-  owner,
-}: {
-  tour: string;
-  property?: number | null;
-  owner: number;
-}) {
+function Links({ tour, property, owner, revokeOnly }: LinkOptions & { owner: number }) {
   const key = useRef<string | null>(null);
   const signal = accountSignal();
   const [open, setOpen] = useState(false);
@@ -58,20 +59,27 @@ function Links({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        WhatsApp recipient links
+        {revokeOnly ? 'Manage previous recipient links' : 'WhatsApp recipient links'}
       </button>
       {open && (
         <>
-          <p>
-            Create one link per recipient. Opens count consenting sessions, including forwarded
-            links.
-          </p>
-          <Button disabled={busy} onClick={create}>
-            Create a link
-          </Button>
+          {revokeOnly ? (
+            <p>Revoke links you no longer want to work when the tour is available again.</p>
+          ) : (
+            <>
+              <p>
+                Create one link per recipient. Opens count consenting sessions, including forwarded
+                links.
+              </p>
+              <Button disabled={busy} onClick={create}>
+                Create a link
+              </Button>
+            </>
+          )}
           {links.isError && (
             <button onClick={() => void links.refetch()}>Retry loading links</button>
           )}
+          {links.data?.pages[0]?.items.length === 0 && <p>No recipient links yet.</p>}
           <ul className="max-h-40 overflow-auto">
             {links.data?.pages
               .flatMap(page => page.items)
@@ -85,14 +93,16 @@ function Links({
                     'Revoked'
                   ) : (
                     <>
-                      <a
-                        className="underline"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        href={'https://wa.me/?text=' + encodeURIComponent(link.url)}
-                      >
-                        WhatsApp
-                      </a>
+                      {!revokeOnly && (
+                        <a
+                          className="underline"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          href={'https://wa.me/?text=' + encodeURIComponent(link.url)}
+                        >
+                          WhatsApp
+                        </a>
+                      )}
                       <button
                         className="underline"
                         disabled={busy}
@@ -118,7 +128,7 @@ function Links({
           )}
         </>
       )}
-      {property != null && (
+      {!revokeOnly && property != null && (
         <div className="flex flex-wrap gap-2">
           {[tour, null].map(id => (
             <Button

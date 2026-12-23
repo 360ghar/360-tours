@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TourViewPage } from '@/pages/tours/TourViewPage';
 import { toursApi } from '@/api';
-import { DEFAULT_TOUR_SETTINGS } from '@/constants';
+import { DEFAULT_TOUR_SETTINGS, QUERY_KEYS } from '@/constants';
 import { makeScene, makeTourWithScenes } from '@/test/fixtures';
 import type { Scene, TourWithScenes } from '@/types';
 
 vi.mock('@/api', () => ({
+  propertiesApi: { getMyProperties: vi.fn(async () => []) },
   aiApi: { getOpenTourJobs: vi.fn(async () => []) },
   toursApi: {
     getTour: vi.fn(),
@@ -23,7 +24,8 @@ vi.mock('@/components/features/PanoramaViewer', () => ({
 }));
 
 vi.mock('@/components/features/ShareModal', () => ({
-  ShareModal: () => null,
+  ShareModal: ({ open, propertyId }: { open: boolean; propertyId: number | null }) =>
+    open ? <div role="dialog">{propertyId ? 'Gallery enabled' : 'Direct link'}</div> : null,
 }));
 
 vi.mock('@/components/features/HotspotContentModal', () => ({
@@ -47,7 +49,7 @@ function renderView(path = '/tours/tour-1') {
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
 
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -56,6 +58,7 @@ function renderView(path = '/tours/tour-1') {
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return queryClient;
 }
 
 describe('TourViewPage draft preview', () => {
@@ -64,6 +67,52 @@ describe('TourViewPage draft preview', () => {
     vi.mocked(toursApi.getScenes).mockReset().mockResolvedValue([scene]);
   });
 
+  it.each([
+    ['private', 'approved', false],
+    ['public', 'flagged', false],
+    ['unlisted', 'rejected', false],
+    ['public', 'none', true],
+    ['unlisted', 'approved', true],
+  ] as const)(
+    'checks %s and %s before offering owner sharing',
+    async (visibility, moderation_status, allowed) => {
+      vi.mocked(toursApi.getTour).mockResolvedValue({
+        ...draftTour,
+        status: 'published',
+        visibility,
+        moderation_status,
+      });
+      renderView();
+      const button = await screen.findByRole('button', { name: 'Share' });
+      if (allowed) expect(button).toBeEnabled();
+      else expect(button).toBeDisabled();
+    }
+  );
+  it('closes sharing on a moderation change and restricts gallery actions to public tours', async () => {
+    const live: TourWithScenes = {
+      ...draftTour,
+      status: 'published',
+      visibility: 'unlisted',
+      moderation_status: 'approved',
+      property_id: 7,
+    };
+    vi.mocked(toursApi.getTour).mockResolvedValue(live);
+    const client = renderView();
+    const share = await screen.findByRole('button', { name: 'Share' });
+    fireEvent.click(share);
+    expect(screen.getByRole('dialog')).toHaveTextContent('Direct link');
+    act(() => {
+      client.setQueryData([QUERY_KEYS.TOUR, live.id], { ...live, moderation_status: 'flagged' });
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => {
+      client.setQueryData([QUERY_KEYS.TOUR, live.id], { ...live, visibility: 'public' });
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Gallery enabled');
+  });
   it('opens the linked ready room and excludes missing images', async () => {
     vi.mocked(toursApi.getScenes).mockResolvedValue([
       makeScene({ id: 'missing', image_url: '', title: 'Pending kitchen' }),

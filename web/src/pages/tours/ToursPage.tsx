@@ -1,3 +1,4 @@
+import { ownerShareBlock } from '@/utils/publicTour';
 import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -455,7 +456,7 @@ function TourCard({ tour, propertyTitle, onEdit, onDelete, onDuplicate }: TourCa
                     <Copy className="h-4 w-4" />
                     Duplicate
                   </button>
-                  {tour.status === 'published' && (
+                  {!ownerShareBlock(tour) && (
                     <a
                       href={`/view/${tour.id}`}
                       target="_blank"

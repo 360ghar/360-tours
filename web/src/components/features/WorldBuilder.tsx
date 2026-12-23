@@ -146,6 +146,9 @@ function Builder({
   const needPlan = planMode && (!model || replacing === model.updated_at);
   const needFile = mode === 'video' || needPlan;
   const confirm = planMode && !needPlan && !model?.verified;
+  const minimapOnly =
+    planMode && !needPlan && (!model?.plan.walls?.length || !model.plan.rooms?.length);
+  const blocked = minimapOnly && !confirm;
   const submit = useMutation({
     mutationFn: async (data: FormData) => {
       const controller = new AbortController();
@@ -295,7 +298,8 @@ function Builder({
     <form
       onSubmit={e => {
         e.preventDefault();
-        if (!active.current && consent) submit.mutate(new FormData(e.currentTarget));
+        if (!active.current && consent && !blocked && !(planMode && plan.isFetching))
+          submit.mutate(new FormData(e.currentTarget));
       }}
     >
       {failure && <p role="alert">{failure}</p>}
@@ -430,7 +434,13 @@ function Builder({
             >
               Replace plan
             </Button>
-            {model.verified && (
+            {minimapOnly && (
+              <p role="status">
+                This estimate works for the minimap. Replace the plan with a drawing or RoomPlan
+                containing rooms and walls to build a 3D tour.
+              </p>
+            )}
+            {model.verified && !blocked && (
               <>
                 <label>
                   Style{' '}
@@ -447,20 +457,22 @@ function Builder({
             )}
           </>
         )}
-        <label>
-          <input
-            type="checkbox"
-            required
-            checked={consent}
-            name={mode === 'atlas' ? 'atlasConsent' : undefined}
-            onChange={e => setConsent(e.target.checked)}
-          />{' '}
-          {mode === 'atlas'
-            ? 'I authorise the paid transfer of these photos and notes to Atlas for AI processing with model training disabled. I have permission to share these materials.'
-            : confirm
-              ? 'I checked the room layout and dimensions.'
-              : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
-        </label>
+        {!blocked && (
+          <label>
+            <input
+              type="checkbox"
+              required
+              checked={consent}
+              name={mode === 'atlas' ? 'atlasConsent' : undefined}
+              onChange={e => setConsent(e.target.checked)}
+            />{' '}
+            {mode === 'atlas'
+              ? 'I authorise the paid transfer of these photos and notes to Atlas for AI processing with model training disabled. I have permission to share these materials.'
+              : confirm
+                ? 'I checked the room layout and dimensions.'
+                : 'I have permission to use these materials and consent to processing and applicable credit charges. Remove personal information before uploading.'}
+          </label>
+        )}
         {submit.isError && (
           <p role="alert">
             {running
@@ -473,15 +485,17 @@ function Builder({
                 )}
           </p>
         )}
-        <Button type="submit" disabled={!consent}>
-          {needPlan
-            ? running
-              ? 'Check import'
-              : 'Read plan'
-            : confirm
-              ? 'Confirm plan'
-              : 'Start build'}
-        </Button>
+        {!blocked && (
+          <Button type="submit" disabled={!consent}>
+            {needPlan
+              ? running
+                ? 'Check import'
+                : 'Read plan'
+              : confirm
+                ? 'Confirm plan'
+                : 'Start build'}
+          </Button>
+        )}
       </fieldset>
       {progress !== undefined && <progress aria-label="File upload" value={progress} max={1} />}
       {progress !== undefined && progress < 1 && (

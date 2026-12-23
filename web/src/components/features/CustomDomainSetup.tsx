@@ -541,11 +541,12 @@ export function CustomDomainSetup({
                     Ownership verified. Keep the TXT record in place.
                     {displaySslStatus === 'active' ? (
                       <p>
-                        To share a released tour, use its ID in{' '}
+                        For a published public tour you own, use its ID in{' '}
                         <code className="break-all">
                           {'https://' + activeDomain + '/view/{released-tour-id}'}
                         </code>
-                        . Test the link before sharing it.
+                        . Use the standard share link for unlisted tours. Test the link before
+                        sharing it.
                       </p>
                     ) : (
                       <p>

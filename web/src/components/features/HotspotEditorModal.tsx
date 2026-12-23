@@ -1,3 +1,4 @@
+import { invalidateTourPublication } from '@/lib/tourMediaCache';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Info, Volume2, Play, Link, Code, Upload } from 'lucide-react';
@@ -225,6 +226,7 @@ function HotspotEditorModalForm({
       toursApi.createHotspot(sceneId, data),
     onSuccess: createdHotspot => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES] });
+      invalidateTourPublication(queryClient, scenes.find(s => s.id === sceneId)?.tour_id);
       // Select the new hotspot so the user sees it highlighted in the viewer
       // and in the HotspotPanel immediately after saving.
       useTourEditorStore.getState().selectHotspot(createdHotspot.id);
@@ -244,6 +246,7 @@ function HotspotEditorModalForm({
       toursApi.updateHotspot(id, data),
     onSuccess: (updatedHotspot, variables) => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES] });
+      invalidateTourPublication(queryClient, scenes.find(s => s.id === sceneId)?.tour_id);
       // Keep the edited hotspot selected after saving.
       useTourEditorStore.getState().selectHotspot(variables.id || updatedHotspot.id);
       toast('success', 'Your changes have been saved.', { title: 'Hotspot updated' });

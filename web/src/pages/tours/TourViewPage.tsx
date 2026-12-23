@@ -1,3 +1,5 @@
+import { RecipientLinks } from '@/components/features/viewer/RecipientLinks';
+import { ownerShareBlock } from '@/utils/publicTour';
 import { HostPanel } from '@/components/features/viewer/CoViewPanel';
 import { StageRoom } from '@/components/features/StageRoom';
 import { applyVariant } from '@/lib/tourGuide';
@@ -40,19 +42,29 @@ export function TourViewPage() {
   const [build, setBuild] = useState<BuildMode | undefined>(() =>
     params.get('review') === 'plan' ? 'floor_plan' : undefined
   );
-  const [shareOpen, setShareOpen] = useState(false);
+  const [shareId, setShareId] = useState<string>();
+  const shareOpen = !!id && shareId === id;
+  const setShareOpen = (open: boolean) => setShareId(open ? id : undefined);
   // The scene currently shown in the hero preview (navigation hotspots switch
   // it); defaults to the first scene. Info hotspots open the content modal.
   const [style, chooseStyle] = useState({ scene: '', key: '' });
   const [previewSceneId, setPreviewSceneId] = useState<string | undefined>(undefined);
   const [previewHotspot, setPreviewHotspot] = useState<Hotspot | null>(null);
 
-  const { data: tour, isLoading: isLoadingTour } = useQuery({
+  const {
+    data: tour,
+    isLoading: isLoadingTour,
+    isError: tourError,
+  } = useQuery({
     queryKey: [QUERY_KEYS.TOUR, id],
     queryFn: () => toursApi.getTour(id!),
     enabled: !!id,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: shareOpen ? 60000 : false,
   });
 
+  const shareBlock = tourError ? 'Refresh the tour to check sharing.' : ownerShareBlock(tour);
+  if (shareId && (shareId !== id || shareBlock)) setShareId(undefined);
   const { data: scenes, isLoading: isLoadingScenes } = useQuery({
     queryKey: [QUERY_KEYS.SCENES, id],
     queryFn: () => toursApi.getScenes(id!),
@@ -124,6 +136,10 @@ export function TourViewPage() {
                 {tour.status}
               </Badge>
             </div>
+            {shareBlock &&
+              (tour.status === 'published' ||
+                tour.moderation_status === 'flagged' ||
+                tour.moderation_status === 'rejected') && <p role="status">{shareBlock}</p>}
             {propertyTitle && (
               <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-text-secondary)]">
                 <Building2 className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
@@ -142,7 +158,7 @@ export function TourViewPage() {
               Analytics
             </Button>
           </Link>
-          {tour.status === 'published' ? (
+          {!shareBlock ? (
             <Button variant="outline" onClick={() => setShareOpen(true)}>
               <Share2 className="h-4 w-4" />
               Share
@@ -152,13 +168,13 @@ export function TourViewPage() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span tabIndex={0}>
-                    <Button variant="outline" disabled title="Publish the tour to share it">
+                    <Button variant="outline" disabled title={shareBlock}>
                       <Share2 className="h-4 w-4" />
                       Share
                     </Button>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>Publish the tour to share it</TooltipContent>
+                <TooltipContent>{shareBlock}</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           )}
@@ -243,7 +259,7 @@ export function TourViewPage() {
           </select>
         </label>
       )}
-      {previewScene && (
+      {previewScene && !shareBlock && (
         <HostPanel
           key={'lead:' + tour.id}
           tour={tour}
@@ -402,11 +418,12 @@ export function TourViewPage() {
         </CardContent>
       </Card>
 
+      {shareBlock && Number.isInteger(tour.user_id) && <RecipientLinks tour={tour.id} revokeOnly />}
       {/* Share Modal */}
       <ShareModal
         owner
-        propertyId={tour.property_id}
-        open={shareOpen}
+        propertyId={tour.visibility === 'public' ? tour.property_id : null}
+        open={shareOpen && !shareBlock}
         onOpenChange={setShareOpen}
         tourId={id!}
         tourTitle={tour.title}

@@ -57,6 +57,7 @@ describe('Custom domain setup behavior', () => {
       sslStatus: 'active',
     });
     expect(screen.getByText('https://tours.example.com/view/{released-tour-id}')).toBeVisible();
+    expect(screen.getByText(/standard share link for unlisted tours/)).toBeVisible();
     expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
   });
   it('refreshes a pending certificate and withdraws the branded path on TLS or DNS revocation', async () => {

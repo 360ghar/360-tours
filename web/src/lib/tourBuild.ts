@@ -47,6 +47,8 @@ export function buildBody(
 ): Payload {
   if (mode === 'floor_plan') {
     if (!plan?.verified) throw Error('Confirm the current plan first.');
+    if (!plan.plan.rooms?.length || !plan.plan.walls?.length)
+      throw Error('Replace the plan with one containing rooms and walls.');
     const style = data.get('style');
     return {
       kind: 'dollhouse',
