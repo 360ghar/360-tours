@@ -5,6 +5,7 @@ import { authApi } from '@/api';
 import { useAuthStore } from '@/stores';
 import { setLastAuthMethod } from '@/lib/lastAuthMethod';
 import { ROUTES } from '@/constants';
+import { authDestination } from '@/lib/authReturn';
 import { mapSupabaseAuthError } from '@/lib/authErrors';
 import { PageLoader } from '@/components/ui';
 
@@ -29,7 +30,8 @@ export function AuthCallbackPage() {
 
   useEffect(() => {
     if (safeNextRef.current === null) {
-      safeNextRef.current = consumeOAuthNext(searchParams.get('next'), ROUTES.DASHBOARD);
+      safeNextRef.current =
+        authDestination(consumeOAuthNext(searchParams.get('next'), ROUTES.DASHBOARD)) ?? ROUTES.DASHBOARD;
     }
   }, [searchParams]);
 
@@ -47,12 +49,12 @@ export function AuthCallbackPage() {
       if (errorParam) {
         navigate(
           `${ROUTES.LOGIN}?error=${encodeURIComponent(errorParam)}`,
-          { replace: true }
+          { replace: true, state: { from: safeNext } }
         );
         return;
       }
       if (!code) {
-        navigate(`${ROUTES.LOGIN}?error=auth`, { replace: true });
+        navigate(`${ROUTES.LOGIN}?error=auth`, { replace: true, state: { from: safeNext } });
         return;
       }
 
@@ -70,7 +72,7 @@ export function AuthCallbackPage() {
         clearAuth();
         navigate(
           `${ROUTES.LOGIN}?error=${encodeURIComponent(mapSupabaseAuthError(err))}`,
-          { replace: true }
+          { replace: true, state: { from: safeNext } }
         );
       }
     }

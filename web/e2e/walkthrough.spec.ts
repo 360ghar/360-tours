@@ -1,5 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
-import { cursorPage, installMockAuth, MOCK_SCENES, MOCK_TOUR, TINY_PNG } from './fixtures/mockAuth';
+import {
+  cursorPage,
+  fakeJwt,
+  MOCK_STAFF_USER,
+  installMockAuth,
+  MOCK_SCENES,
+  MOCK_TOUR,
+  TINY_PNG,
+} from './fixtures/mockAuth';
 
 const floor = {
   schema: 'tours360.plan-model/1',
@@ -47,6 +55,10 @@ const path = '/tours/tour-1/edit?walkthrough=1';
 const tour = { ...MOCK_TOUR, scenes: MOCK_SCENES };
 async function routes(page: Page, conflict = false, published = false) {
   await installMockAuth(page);
+  return tourRoutes(page, conflict, published);
+}
+
+async function tourRoutes(page: Page, conflict = false, published = false) {
   await page.route(/\.(jpg|jpeg|png|webp)(\?.*)?$/i, route =>
     route.fulfill({ body: TINY_PNG, contentType: 'image/png' })
   );
@@ -261,4 +273,56 @@ test('a contour-only estimate directs the owner to add a measured plan', async (
     '/tours/tour-1?review=plan'
   );
   await expect(page.getByTestId('plan-walkthrough')).toHaveCount(0);
+});
+
+test('signed-out mobile editor handoff survives registration and password recovery detours', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 375, height: 660 });
+  // No seeded browser session. The actual Supabase client handles the local token response.
+  await tourRoutes(page);
+  await page.route('**/api/v1/auth/identifier-status', route =>
+    route.fulfill({
+      json: { exists: true, verified: true, has_password: true, next_step: 'password' },
+    })
+  );
+  await page.route('**/auth/v1/token?*', route =>
+    route.fulfill({
+      json: {
+        access_token: fakeJwt(),
+        refresh_token: fakeJwt(),
+        expires_in: 3600,
+        token_type: 'bearer',
+        user: {
+          id: MOCK_STAFF_USER.supabase_user_id,
+          email: MOCK_STAFF_USER.email,
+          role: 'authenticated',
+        },
+      },
+    })
+  );
+  await page.route('**/api/v1/users/me', route => route.fulfill({ json: MOCK_STAFF_USER }));
+  await page.route(/\/api\/v1\/(auth\/last-method|customers\/events)$/, route =>
+    route.fulfill({ status: 204 })
+  );
+  await page.goto(path);
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole('link', { name: 'Sign up' }).click();
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  async function identify() {
+    await page.getByRole('tab', { name: 'Email' }).click();
+    await page.getByPlaceholder('Email address').fill(MOCK_STAFF_USER.email);
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  }
+  await identify();
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await page.getByRole('link', { name: 'Back to sign in' }).click();
+  await identify();
+  await page.getByPlaceholder('Password', { exact: true }).fill('fixture-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/\/tours\/tour-1\/edit\?walkthrough=1$/);
+  await expect(page.getByTestId('plan-walkthrough').locator('canvas')).toBeVisible({
+    timeout: 50000,
+  });
 });

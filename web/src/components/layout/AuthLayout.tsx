@@ -1,8 +1,10 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { ROUTES } from '@/constants';
+import { authReturnPath } from '@/lib/authReturn';
 
 export function AuthLayout() {
   const location = useLocation();
+  const from = authReturnPath(location);
   const isLogin = location.pathname === ROUTES.LOGIN;
 
   return (
@@ -30,6 +32,7 @@ export function AuthLayout() {
                 Don't have an account?{' '}
                 <Link
                   to={ROUTES.REGISTER}
+                  state={{ from }}
                   className="font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]"
                 >
                   Sign up
@@ -40,6 +43,7 @@ export function AuthLayout() {
                 Already have an account?{' '}
                 <Link
                   to={ROUTES.LOGIN}
+                  state={{ from }}
                   className="font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]"
                 >
                   Sign in

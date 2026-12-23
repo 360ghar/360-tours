@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { authReturnPath } from '@/lib/authReturn';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, CheckCircle, KeyRound, Mail } from 'lucide-react';
@@ -21,6 +22,7 @@ type ResetStep = 'request' | 'verify' | 'reset' | 'success';
 
 export function ForgotPasswordPage() {
   const location = useLocation();
+  const from = authReturnPath(location);
   const [step, setStep] = useState<ResetStep>('request');
   // Pre-fill identifier and channel from route state (e.g. passed from LoginPage).
   const routeState = location.state as { identifier?: string; channel?: 'phone' | 'email' } | null;
@@ -187,7 +189,7 @@ export function ForgotPasswordPage() {
           Your password has been updated for{' '}
           <span className="font-medium text-[var(--color-text-primary)]">{identifier}</span>
         </p>
-        <Link to={ROUTES.LOGIN}>
+        <Link to={ROUTES.LOGIN} state={{ from }}>
           <Button variant="outline" className="mt-8 w-full">
             <ArrowLeft className="h-4 w-4" />
             Back to sign in
@@ -201,6 +203,7 @@ export function ForgotPasswordPage() {
     <div className="animate-fade-in">
       <Link
         to={ROUTES.LOGIN}
+        state={{ from }}
         className="inline-flex items-center gap-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
       >
         <ArrowLeft className="h-4 w-4" />
