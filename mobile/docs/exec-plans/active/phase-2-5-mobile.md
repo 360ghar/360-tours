@@ -81,3 +81,11 @@ its own token on an account change. Run
 `flutter test test/walkthrough_test.dart test/world_build_test.dart`.
 Test the native Finish button, permission dialogs, interruption, storage
 exhaustion and sign-out on real devices before enabling a release.
+
+## Long build recovery
+
+A local polling timeout leaves the server job intact. Retry restarts the
+owner's wait for that same receipt. A completed response at the timeout
+boundary still requires the expected ready world. A server failure stays
+terminal. The three polling cases in `test/world_recovery_test.dart` check
+that no retry posts another build or requests another credit reservation.

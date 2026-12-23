@@ -469,6 +469,10 @@ class UploadQueue {
           }.contains(job['lastError'])) {
         return;
       }
+      // An explicit retry extends only the wait for the existing receipt.
+      if (job['kind'] == 'world' && job['lastStep'] == 'worldPoll') {
+        job.remove('pollCount');
+      }
       job
         ..['step'] =
             job['lastStep'] == 'csFollow' && job['processorFailed'] == true

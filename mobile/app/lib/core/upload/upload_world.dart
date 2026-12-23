@@ -275,10 +275,12 @@ extension WorldUploads on UploadQueue {
             state.jobType != expected) {
           throw const _PipelineFailure('BAD_RESPONSE');
         }
-        if ((job.optional<int>('pollCount') ?? 0) > 240) {
-          throw const _PipelineFailure('TIMEOUT');
+        if (!state.isTerminal) {
+          if ((job.optional<int>('pollCount') ?? 0) > 240) {
+            throw const _PipelineFailure('TIMEOUT');
+          }
+          return _waitPrivate(job);
         }
-        if (!state.isTerminal) return _waitPrivate(job);
         if (state.status != AIJobStatus.completed) {
           throw const _PipelineFailure('WORLD_BUILD_FAILED');
         }

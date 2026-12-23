@@ -65,6 +65,96 @@ void main() {
   Future<Map<String, dynamic>> job() async =>
       (await store.readAll('upload_queue')).single;
 
+  for (final initial in ['processing', 'completed', 'failed']) {
+    test(
+      'world poll limit with $initial never repeats the paid build',
+      () async {
+        asset = asset.copyWith(remoteTourId: 'T');
+        await seed('worldPoll');
+        await store.upsert(
+          'upload_queue',
+          (await job())
+            ..remove('request')
+            ..addAll({
+              'jobId': 'J',
+              'worldId': 'W',
+              'worldKind': 'dollhouse',
+              'pollCount': 241,
+            }),
+        );
+        var status = initial;
+        final adapter = FakeAdapter((r) {
+          if (r.path == '/ai/jobs/J') {
+            return jsonBody({
+              'job': {
+                'id': 'J',
+                'tour_id': 'T',
+                'job_type': 'floorplan_build',
+                'status': status,
+                'progress': status == 'completed' ? 100 : 80,
+              },
+            });
+          }
+          if (r.path == '/tours/T') {
+            return jsonBody({
+              'id': 'T',
+              'worlds': [
+                {
+                  'id': 'W',
+                  'tour_id': 'T',
+                  'status': 'ready',
+                  'url': 'https://media.invalid/world',
+                  'job_id': 'J',
+                  'kind': 'dollhouse',
+                },
+              ],
+            });
+          }
+          throw StateError('Unexpected request');
+        });
+        final queue = open(adapter);
+        await queue.pump();
+        if (initial == 'processing') {
+          expect((await job())['lastError'], 'TIMEOUT');
+          expect(asset.status, AssetStatus.failed);
+          owner = 'B';
+          await queue.retry(id);
+          await queue.pump();
+          expect(adapter.requests, hasLength(1));
+          expect((await job())['pollCount'], 241);
+          owner = 'A';
+          await queue.retry(id);
+          await queue.pump();
+          final waiting = await job();
+          expect(waiting['step'], 'worldPoll');
+          expect(waiting['pollCount'], 1);
+          expect(asset.status, AssetStatus.processing3d);
+          expect(waiting.remove('nextPollAt'), isNotNull);
+          await store.upsert('upload_queue', waiting);
+          status = 'completed';
+          await queue.pump();
+        }
+        final row = await job();
+        expect(row['flowId'], flow);
+        expect(row['jobId'], 'J');
+        expect(row['worldId'], 'W');
+        if (initial == 'failed') {
+          expect(row['lastError'], 'WORLD_BUILD_FAILED');
+          expect(asset.status, AssetStatus.failed);
+          await queue.retry(id);
+          await queue.pump();
+        } else {
+          expect(row['step'], 'done');
+          expect(asset.status, AssetStatus.ready);
+        }
+        expect(adapter.requests.map((r) => '${r.method} ${r.path}'), [
+          'GET /ai/jobs/J',
+          if (initial == 'processing') ...['GET /ai/jobs/J', 'GET /ai/jobs/J'],
+          if (initial != 'failed') 'GET /tours/T',
+        ]);
+      },
+    );
+  }
   test('no private copy or asset when the first journal write fails', () async {
     final original = File('${root.path}/scan.json')..writeAsStringSync('room');
     store.refuseUpsert = (collection, item) => collection == 'upload_queue';
