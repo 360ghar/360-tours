@@ -1,17 +1,6 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { useDropzone } from 'react-dropzone';
-import {
-  Sparkles,
-  Upload,
-  X,
-  ArrowRight,
-  ArrowLeft,
-  Check,
-  AlertCircle,
-  Loader2,
-  Route,
-  Map,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Sparkles, FolderOpen, Images } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Dialog,
   DialogContent,
@@ -22,801 +11,667 @@ import {
   Button,
   Input,
   Textarea,
-  Switch,
   Label,
-  ScrollArea,
   Progress,
-  Badge,
 } from '@/components/ui';
-import { cn } from '@/utils';
-import { useToast } from '@/hooks';
-import { confirm, useAuthStore } from '@/stores';
-import { AIJobStatus } from './AIJobStatus';
 import { aiApi, toursApi, readTourGenerationResult, type GeneratedTourSummary } from '@/api';
-import { removeAccountItem, readAccountItem, writeAccountItem } from '@/lib/accountStorage';
-import { API_LIMITS } from '@/lib/api/limits.gen';
+import { errorText, parseApiError } from '@/api/errors';
+import { QUERY_KEYS } from '@/constants';
+import { useAuthStore, confirm } from '@/stores';
+import { usePanoUploadQueue } from '@/hooks/usePanoUploadQueue';
+import { filesFromList, filesFromDataTransfer } from '@/lib/folderFiles';
+import { SCENE_UPLOAD_ACCEPT_ATTRIBUTE } from '@/lib/sceneUpload';
+import { sceneProcessingState, describeSceneFailure } from '@/lib/sceneState';
+import { accountSignal } from '@/lib/accountStorage';
 import {
-  SCENE_UPLOAD_ACCEPT,
-  SCENE_UPLOAD_MAX_FILE_COUNT,
-  SCENE_UPLOAD_MAX_SIZE_MB,
-  validateSceneUploadFile,
-} from '@/lib/sceneUpload';
+  readAssembly,
+  saveAssembly,
+  clearAssembly,
+  cancelAssembly,
+  type PendingAssembly,
+} from '@/lib/tourAssembly';
+import { API_LIMITS } from '@/lib/api/limits.gen';
+import type { Scene, AIProcessingJob } from '@/types';
+import { AssemblyReview } from './AssemblyReview';
 
 interface AITourWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called with the id of the generated tour when the user finishes the review step. */
   onComplete: (tourId: string) => void;
+  propertyId?: number | null;
 }
-
-type WizardStep = 'upload' | 'details' | 'options' | 'processing' | 'review';
-
-interface UploadedImage {
-  id: string;
-  file: File;
-  preview: string;
-}
-
-/**
- * The in-flight AI job id is kept in account-scoped session storage (see
- * `lib/accountStorage`). Closing the wizard while a job runs keeps the job
- * alive server-side (it is not cancellable by closing the dialog); the id is
- * persisted so reopening offers to resume monitoring it. Sign-out purges it.
- */
-function persistPendingJob(userId: number | undefined, jobId: string | null): void {
-  if (jobId) {
-    writeAccountItem('aiPendingJob', userId, jobId);
-  } else {
-    removeAccountItem('aiPendingJob', userId);
-  }
-}
-
-/** `place_hotspots` is sent as `spatial`: doorway detection places the navigation hotspots. */
-const DEFAULT_OPTIONS = {
-  generate_titles: true,
-  place_hotspots: true,
-  generate_descriptions: true,
+const optionsLabels = {
+  generate_titles: 'Generate scene titles',
+  generate_descriptions: 'Generate descriptions',
+  hotspots: 'Place hotspots',
+  positions: 'Estimate positions',
+  plan: 'Estimate floor plan',
 };
+const steps = ['Upload', 'Details', 'Options', 'Processing', 'Review'] as const;
+const wait = () => new Promise<void>(resolve => window.setTimeout(resolve, 3000));
 
-export function AITourWizard({ open, onOpenChange, onComplete }: AITourWizardProps) {
-  const { error: toastError } = useToast();
-  const userId = useAuthStore(s => s.user?.id);
-  const [step, setStep] = useState<WizardStep>('upload');
-  const [images, setImages] = useState<UploadedImage[]>([]);
-  const [uploadProgress, setUploadProgress] = useState(0);
+export function AITourWizard(props: AITourWizardProps) {
+  const owner = useAuthStore(s => s.user?.id);
+  return props.open && owner != null ? <Wizard key={owner} owner={owner} {...props} /> : null;
+}
+
+function Wizard({
+  owner,
+  propertyId,
+  onOpenChange,
+  onComplete,
+}: AITourWizardProps & { owner: number }) {
+  const client = useQueryClient();
+  const [initial] = useState(() => readAssembly(owner));
+  const [step, setStep] = useState<(typeof steps)[number]>(initial ? 'Processing' : 'Upload');
+  const [tourId, setTourId] = useState(initial?.tourId ?? null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [options, setOptions] = useState(DEFAULT_OPTIONS);
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [options, setOptions] = useState({
+    generate_titles: true,
+    generate_descriptions: true,
+    hotspots: true,
+    positions: true,
+    plan: true,
+  });
+  const [consent, setConsent] = useState(false);
+  const [message, setMessage] = useState(initial ? 'Checking job…' : '');
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState('');
+  const [warning, setWarning] = useState('');
   const [result, setResult] = useState<GeneratedTourSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isSketchingPlan, setIsSketchingPlan] = useState(false);
-  const [hasSketch, setHasSketch] = useState(false);
-  const imagesRef = useRef<UploadedImage[]>([]);
-  // Set when the user starts a new generation: a saved-job status check that is
-  // still pending must then be ignored, or it would overwrite the new run.
-  const newGenerationRef = useRef(false);
+  const [candidates, setCandidates] = useState<AIProcessingJob[]>([]);
+  const [failed, setFailed] = useState<Scene[]>([]);
+  const [allowSkip, setAllowSkip] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(!!initial);
+  const [reading, setReading] = useState(false);
+  const [pending, setPending] = useState(initial);
+  const session = accountSignal();
+  const owned = useRef(initial);
+  function ownReceipt() {
+    const current = readAssembly(owner);
+    const expected = owned.current;
+    return current &&
+      expected &&
+      current.tourId === expected.tourId &&
+      (expected.key ? current.key === expected.key : current.jobId === expected.jobId)
+      ? current
+      : null;
+  }
+  const stopped = useRef(false);
+  const working = useRef(false);
+  const attempt = useRef<string | null>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  const queue = usePanoUploadQueue(tourId, {
+    userId: owner,
+    generateTitles: options.generate_titles,
+    attach: toursApi.createScenesFromUploads,
+  });
 
+  // Poll only this assembly. Network errors keep its receipt for the next check.
   useEffect(() => {
-    imagesRef.current = images;
-  }, [images]);
-
-  useEffect(() => {
+    if (!pending) return;
+    let disposed = false;
+    async function follow(item: PendingAssembly) {
+      if (item.cancel) {
+        // Never replay an unacknowledged paid request just to discover its ID.
+        // The owner can identify a job using this draft's own job history.
+        if (!item.jobId) {
+          const receipt = readAssembly(owner);
+          if (!receipt || receipt.jobId) {
+            if (!disposed && !session.aborted) {
+              setPending(receipt);
+              if (!receipt) {
+                setError('The job was reconciled.');
+                setBusy(false);
+              }
+            }
+            return;
+          }
+          try {
+            const page = await aiApi.getJobs({ tour_id: item.tourId, limit: 100 });
+            if (disposed || session.aborted) return;
+            setCandidates(
+              page.items.filter(
+                job => job.job_type === 'generate_tour' && job.tour_id === item.tourId
+              )
+            );
+            setError(
+              'No job ID was received. Check the draft jobs below. Select the matching job to finish stopping it, or check again later.'
+            );
+          } catch {
+            if (disposed || session.aborted) return;
+            setError('Could not read the draft jobs. Check again later.');
+          }
+          setBusy(false);
+          return;
+        }
+        const done = await cancelAssembly(owner, item, session);
+        if (disposed || session.aborted) return;
+        if (done) setPending(null);
+        setError(
+          done
+            ? 'Assembly stopped or already finished.'
+            : 'Cancellation is pending. Check again before starting another build.'
+        );
+        setBusy(false);
+        return;
+      }
+      if (!item.jobId) {
+        setError(
+          previous =>
+            previous || 'The assembly response was interrupted. Retry with the same request.'
+        );
+        setBusy(false);
+        return;
+      }
+      try {
+        while (!disposed && !session.aborted) {
+          const { job, result: output } = await aiApi.getJobStatus(item.jobId);
+          if (disposed || session.aborted || stopped.current) return;
+          if (job.status === 'processing' || job.status === 'pending') {
+            setMessage('Building your tour…');
+            setProgress(job.progress);
+            await wait();
+            continue;
+          }
+          clearAssembly(owner, item);
+          setPending(null);
+          setBusy(false);
+          void client.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES, item.tourId] });
+          if (job.status === 'completed') {
+            const generated = readTourGenerationResult(output);
+            if (!generated || generated.tour_id !== item.tourId || !generated.scenes.length) {
+              setError('Tour generation finished without usable results.');
+              return;
+            }
+            setResult(generated);
+            setStep('Review');
+          } else
+            setError(
+              job.error_message ||
+                (job.status === 'cancelled' ? 'Processing was cancelled' : 'Processing failed')
+            );
+          return;
+        }
+      } catch (e) {
+        if (!disposed && !session.aborted) {
+          setBusy(false);
+          setError(errorText(e, 'Could not read the job. Check again.'));
+        }
+      }
+    }
+    void follow(pending);
     return () => {
-      imagesRef.current.forEach(img => URL.revokeObjectURL(img.preview));
+      disposed = true;
+    };
+  }, [owner, pending, session, client]);
+
+  useEffect(() => {
+    stopped.current = false;
+    return () => {
+      stopped.current = true;
     };
   }, []);
 
-  // Handle image drop
-  const onDrop = useCallback(
-    (acceptedFiles: File[]) => {
-      const validatedFiles = acceptedFiles.map(file => ({
-        file,
-        validation: validateSceneUploadFile(file),
-      }));
-      const invalidFiles = validatedFiles.filter(item => !item.validation.valid);
-      const validFiles = validatedFiles
-        .filter(item => item.validation.valid)
-        .map(item => item.file);
-
-      // Enforce total file count (including already-selected images)
-      const projectedCount = images.length + validFiles.length;
-      const allowedNewFiles =
-        projectedCount > SCENE_UPLOAD_MAX_FILE_COUNT
-          ? validFiles.slice(0, Math.max(0, SCENE_UPLOAD_MAX_FILE_COUNT - images.length))
-          : validFiles;
-
-      // Combine ALL rejection reasons into one message. The previous version
-      // called setError twice in sequence, so the count-cap error silently
-      // overwrote the oversized-rejection error and the user had no idea why
-      // their files were dropped.
-      const errors: string[] = [];
-      if (invalidFiles.length > 0) {
-        const messages = Array.from(
-          new Set(invalidFiles.map(item => item.validation.error || 'Invalid file'))
-        );
-        errors.push(
-          `${invalidFiles.length} file${invalidFiles.length !== 1 ? 's' : ''} ${invalidFiles.length !== 1 ? 'were' : 'was'} removed. ${messages.join(' ')}`
-        );
-      }
-      if (projectedCount > SCENE_UPLOAD_MAX_FILE_COUNT) {
-        errors.push(
-          `Maximum ${SCENE_UPLOAD_MAX_FILE_COUNT} files allowed. Only ${allowedNewFiles.length} of ${validFiles.length} file${validFiles.length !== 1 ? 's' : ''} were added.`
-        );
-      }
-      if (errors.length > 0) {
-        setError(errors.join(' '));
-      } else {
-        setError(null);
-      }
-
-      if (allowedNewFiles.length === 0) return;
-
-      const newImages = allowedNewFiles.map(file => ({
-        id: `img_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
-        file,
-        preview: URL.createObjectURL(file),
-      }));
-      setImages(prev => [...prev, ...newImages]);
-    },
-    [images.length]
-  );
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: SCENE_UPLOAD_ACCEPT,
-    multiple: true,
-  });
-
-  const removeImage = (id: string) => {
-    setImages(prev => {
-      const image = prev.find(img => img.id === id);
-      if (image) {
-        URL.revokeObjectURL(image.preview);
-      }
-      return prev.filter(img => img.id !== id);
+  const inactive = () => session.aborted || stopped.current;
+  async function recover(job: AIProcessingJob) {
+    if (!pending?.cancel || pending.jobId || job.tour_id !== pending.tourId) return;
+    const ok = await confirm({
+      title: 'Check and stop this job?',
+      message:
+        'If this job is still running, the server will try to cancel it. Your draft will stay in My Tours.',
+      confirmLabel: 'Check and stop',
     });
-  };
-
-  const handleNext = () => {
-    switch (step) {
-      case 'upload':
-        setStep('details');
-        break;
-      case 'details':
-        setStep('options');
-        break;
-      case 'options':
-        handleStartGeneration();
-        break;
-      case 'review':
-        handleComplete();
-        break;
-    }
-  };
-
-  const handleBack = () => {
-    switch (step) {
-      case 'details':
-        setStep('upload');
-        break;
-      case 'options':
-        setStep('details');
-        break;
-    }
-  };
-
-  const handleStartGeneration = async () => {
-    newGenerationRef.current = true;
-    setStep('processing');
-    setError(null);
-
-    try {
-      const response = await aiApi.generateTour(
-        {
-          images: images.map(img => img.file),
-          title: title || undefined,
-          description: description || undefined,
-          generate_titles: options.generate_titles,
-          generate_descriptions: options.generate_descriptions,
-          spatial: options.place_hotspots,
-        },
-        setUploadProgress
-      );
-      setJobId(response.job.id);
-      persistPendingJob(userId, response.job.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start tour generation');
-      setStep('options');
-    }
-  };
-
-  const handleJobComplete = (job: unknown, jobResult: unknown) => {
-    setJobId(null);
-    persistPendingJob(userId, null);
-    // generate_tour result: {tour_id, tour, scenes[], generated[], created_hotspots[]}
-    const generated = readTourGenerationResult(jobResult);
-    if (generated) {
-      setResult(generated);
-      setStep('review');
+    if (!ok || inactive()) return;
+    const current = readAssembly(owner);
+    if (!current || current.key !== pending.key || current.jobId) {
+      setError('The job changed. Check again.');
       return;
     }
-
-    const message = 'Tour generation finished, but the generated tour data was not returned.';
-    setError(message);
-    setStep('options');
-    toastError(message, { title: 'Tour generation incomplete' });
-  };
-
-  const handleJobError = (job: unknown, errorMessage: string) => {
-    setJobId(null);
-    persistPendingJob(userId, null);
-    setError(errorMessage);
-    setStep('options');
-    toastError(errorMessage, { title: 'Tour generation failed' });
-  };
-
-  // The tour exists by now, so the plan can be sketched from its rooms and
-  // doorway links without leaving the wizard.
-  const handleSketchFloorPlan = async () => {
-    if (!result) return;
-    setIsSketchingPlan(true);
+    const identified = { ...pending, jobId: job.id };
     try {
-      await toursApi.generateFloorPlan(result.tour_id);
-      setHasSketch(true);
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Could not sketch a floor plan.', {
-        title: 'Floor plan failed',
-      });
-    } finally {
-      setIsSketchingPlan(false);
+      saveAssembly(owner, identified);
+    } catch {
+      setError('Could not save the job. Check again.');
+      return;
     }
-  };
-  const handleComplete = () => {
-    if (result) {
-      onComplete(result.tour_id);
-      handleClose();
-    }
-  };
+    setBusy(true);
+    setCandidates([]);
+    setPending(identified);
+  }
 
-  const handleClose = async () => {
-    // A running job is not cancelled by closing the dialog — it keeps
-    // processing server-side. Confirm the user really wants to close, and keep
-    // the job id persisted so reopening offers to resume monitoring it.
-    if (jobId) {
-      const shouldClose = await confirm({
-        title: 'AI job in progress',
-        message: 'The AI job keeps running in the background. You can close this and check later.',
-        confirmLabel: 'Close anyway',
-        cancelLabel: 'Keep waiting',
-      });
-      if (!shouldClose) {
+  async function submit(item: PendingAssembly) {
+    saveAssembly(owner, item);
+    owned.current = item;
+    setMessage('Starting assembly…');
+    const response = await aiApi.assembleTour(item.tourId, item.options, item.key);
+    if (session.aborted) return;
+    const saved = ownReceipt();
+    if (!saved || saved.key !== item.key) return;
+    const next = { ...item, jobId: response.job.id, cancel: saved.cancel };
+    saveAssembly(owner, next);
+    if (next.cancel) await cancelAssembly(owner, next, session);
+    else if (!inactive()) setPending(next);
+  }
+
+  async function process(
+    action: 'start' | 'uploads' | 'retry' | 'skip' = 'start',
+    sceneId?: string
+  ) {
+    if (working.current || inactive() || (!consent && !pending)) return;
+    working.current = true;
+    setBusy(true);
+    setStep('Processing');
+    setError('');
+    setProgress(0);
+    setAllowSkip(false);
+    try {
+      if (pending) {
+        if (pending.jobId || pending.cancel) setPending({ ...pending });
+        else await submit(pending);
         return;
       }
-    }
-
-    // Cleanup
-    images.forEach(img => URL.revokeObjectURL(img.preview));
-    setImages([]);
-    setTitle('');
-    setDescription('');
-    setOptions(DEFAULT_OPTIONS);
-    setStep('upload');
-    setJobId(null);
-    setResult(null);
-    setError(null);
-    setUploadProgress(0);
-    // Persist (or clear) the in-flight job id — done last so an async close
-    // never races the resume effect on the next open.
-    // Only ever write a live id here. With no jobId, a saved id may still be
-    // waiting on its status check and must survive the close; finished jobs
-    // clear their own id.
-    if (jobId) persistPendingJob(userId, jobId);
-    onOpenChange(false);
-  };
-
-  const canProceed = () => {
-    switch (step) {
-      case 'upload':
-        return images.length > 0;
-      case 'details':
-        return true; // Title and description are optional
-      case 'options':
-        return true;
-      case 'review':
-        return result !== null;
-      default:
-        return false;
-    }
-  };
-
-  const getStepNumber = () => {
-    const steps: WizardStep[] = ['upload', 'details', 'options', 'processing', 'review'];
-    return steps.indexOf(step) + 1;
-  };
-
-  const handleDialogOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
-      onOpenChange(true);
-      return;
-    }
-
-    void handleClose();
-  };
-
-  // On reopen, look for a persisted in-flight job (closed-while-running) and
-  // offer to resume: jump back to the processing step for live status, or
-  // collect the result/error if it finished while the dialog was closed.
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    newGenerationRef.current = false;
-    const saved = readAccountItem('aiPendingJob', userId);
-    if (!saved) return;
-
-    (async () => {
-      try {
-        const response = await aiApi.getJobStatus(saved);
-        if (cancelled || newGenerationRef.current) return;
-        const status = response.job.status;
-        if (status === 'completed') {
-          const generated = readTourGenerationResult(response.result);
-          persistPendingJob(userId, null);
-          if (generated) {
-            setResult(generated);
-            setJobId(null);
-            setStep('review');
-          } else {
-            setError('Tour generation finished without usable results.');
-            setStep('options');
+      let id = tourId;
+      if (!id) {
+        setMessage('Creating your private draft…');
+        attempt.current ??= crypto.randomUUID();
+        const tour = await toursApi.createTour(
+          {
+            title: title.trim() || 'Untitled tour',
+            description: description.trim() || undefined,
+            source_mode: 'upload',
+            visibility: 'private',
+          },
+          attempt.current
+        );
+        if (inactive()) return;
+        id = tour.id;
+        setTourId(id);
+        void client.invalidateQueries({ queryKey: [QUERY_KEYS.TOURS] });
+        if (propertyId != null) {
+          try {
+            await toursApi.setTourProperty(id, propertyId);
+          } catch {
+            setWarning('Your draft was saved. Link the property in the editor.');
           }
-        } else if (status === 'failed' || status === 'cancelled') {
-          persistPendingJob(userId, null);
-          setError(
-            response.job.error_message ||
-              (status === 'cancelled' ? 'Processing was cancelled' : 'Processing failed')
-          );
-          setStep('options');
-        } else {
-          // Still running — resume live monitoring.
-          setJobId(saved);
-          setStep('processing');
-        }
-      } catch {
-        // Status check failed (network/backend down). Keep the persisted id so
-        // the user can reopen and try again.
-        if (!cancelled && !newGenerationRef.current) {
-          setError(
-            'Could not check the status of your previous AI job. Reopen the wizard to try again.'
-          );
-          setStep('options');
         }
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, userId]);
+      if (inactive()) return;
+      setMessage('Uploading photos…');
+      if (sceneId) await toursApi.preprocessScene(sceneId, {});
+      else if (action === 'uploads') await queue.retryFailed();
+      else if (action === 'start' || queue.snapshot().rows.some(row => row.status === 'queued'))
+        await queue.start(id);
+      if (inactive()) return;
+      const rows = queue.snapshot().rows;
+      const ids = new Set(rows.flatMap(row => (row.sceneId ? [row.sceneId] : [])));
+      const request = {
+        tourId: id,
+        options: { ...options, skip_processing_scenes: action === 'skip' },
+        key: crypto.randomUUID(),
+      };
+      let conflicts = 0;
+      while (!inactive()) {
+        setMessage('Checking room photos…');
+        const jobs = await aiApi.getOpenTourJobs(id);
+        if (inactive()) return;
+        const all = await toursApi.getScenes(id);
+        if (inactive()) return;
+        client.setQueryData([QUERY_KEYS.SCENES, id], all);
+        const scenes = all.filter(scene => ids.has(scene.id));
+        const state = (scene: Scene) => sceneProcessingState(scene, jobs);
+        if (scenes.some(s => state(s) === 'processing')) {
+          await wait();
+          continue;
+        }
+        const failedScenes = scenes.filter(s => state(s) !== 'ready');
+        setFailed(failedScenes);
+        const hasReady = scenes.some(s => state(s) === 'ready');
+        setReady(hasReady);
+        if (!hasReady) {
+          const worlds = await toursApi.getWorlds(id);
+          if (inactive()) return;
+          if (worlds.some(w => w.status === 'ready')) {
+            onComplete(id);
+            onOpenChange(false);
+            return;
+          }
+          throw Error('No processed rooms yet. Check your photos and retry.');
+        }
+        if (action !== 'skip' && scenes.length < ids.size) setAllowSkip(true);
+        if (
+          action !== 'skip' &&
+          (failedScenes.length || rows.some(row => row.error) || scenes.length < ids.size)
+        ) {
+          throw Error('Some rooms failed. Retry or build with the ready rooms.');
+        }
+        try {
+          await submit(request);
+          return;
+        } catch (e) {
+          if (session.aborted) return;
+          const code = parseApiError(e).code;
+          const status = (e as { response?: { status?: number } })?.response?.status;
+          if (
+            code === 'SCENES_PROCESSING' ||
+            code === 'SCENE_NOT_READY' ||
+            code === 'QUOTA_EXCEEDED' ||
+            status === 402 ||
+            status === 422
+          ) {
+            clearAssembly(owner, request);
+            if (code === 'SCENES_PROCESSING' && conflicts >= 2) setAllowSkip(true);
+            if (code === 'SCENES_PROCESSING' && conflicts++ < 2 && !inactive()) {
+              await wait();
+              continue;
+            }
+          }
+          throw e;
+        }
+      }
+    } catch (e) {
+      if (inactive()) return;
+      const saved = ownReceipt();
+      if (saved && !pending) setPending(saved);
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      setError(
+        status === 402
+          ? errorText(e, 'You need 10 credits to build this tour.') + ' Your draft is saved.'
+          : status === 429
+            ? 'Too many attempts. Wait a minute before retrying.'
+            : errorText(e, e instanceof Error ? e.message : 'Could not build this tour.')
+      );
+      setBusy(false);
+    } finally {
+      working.current = false;
+    }
+  }
 
+  async function close() {
+    if (step === 'Processing' && (busy || pending || ownReceipt())) {
+      const stop = await confirm({
+        title: 'Stop building the tour?',
+        message:
+          'Stop uploads and cancel assembly. Your draft and uploaded rooms will stay in My Tours.',
+        confirmLabel: 'Stop and close',
+        cancelLabel: 'Keep working',
+      });
+      if (!stop || inactive()) return;
+      const item = ownReceipt();
+      if (item) {
+        item.cancel = true;
+        try {
+          saveAssembly(owner, item);
+        } catch {
+          setError('Could not save cancellation. Try again.');
+          return;
+        }
+        if (item.jobId) void cancelAssembly(owner, item, session);
+      }
+      stopped.current = true;
+      void queue.cancelAll();
+    }
+    onOpenChange(false);
+  }
+
+  function pick(event: React.ChangeEvent<HTMLInputElement>) {
+    if (event.target.files?.length) {
+      setConsent(false);
+      queue.addFiles(filesFromList(event.target.files));
+    }
+    event.target.value = '';
+  }
+  async function drop(event: React.DragEvent) {
+    event.preventDefault();
+    if (reading) return;
+    setConsent(false);
+    setReading(true);
+    setError('');
+    try {
+      queue.addFiles(await filesFromDataTransfer(event.dataTransfer));
+    } catch {
+      setError('Could not read the folder. Choose the photos directly.');
+    } finally {
+      setReading(false);
+    }
+  }
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) void close();
+      }}
+    >
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-[var(--color-primary-500)]" />
-            AI Tour Generation
+            <Sparkles size={20} /> AI Tour Generation
           </DialogTitle>
           <DialogDescription>
-            Create a complete virtual tour from your 360° images using AI.
+            Step {steps.indexOf(step) + 1} of 5 · {step}
           </DialogDescription>
         </DialogHeader>
-
-        {/* Step indicator */}
-        <div className="flex items-center justify-center gap-2 py-4">
-          {['Upload', 'Details', 'Options', 'Processing', 'Review'].map((label, index) => (
-            <div key={label} className="flex items-center">
-              <div
-                className={cn(
-                  'w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium',
-                  getStepNumber() > index + 1
-                    ? 'bg-[var(--color-success-500)] text-white'
-                    : getStepNumber() === index + 1
-                      ? 'bg-[var(--color-primary-500)] text-white'
-                      : 'bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)]'
-                )}
-              >
-                {getStepNumber() > index + 1 ? <Check className="h-4 w-4" /> : index + 1}
+        <div className="min-h-0 space-y-4 overflow-y-auto p-1">
+          {step === 'Upload' && (
+            <div
+              className="rounded-xl border-2 border-dashed border-[var(--color-border)] p-6 text-center"
+              onDragOver={e => e.preventDefault()}
+              onDrop={drop}
+            >
+              <input
+                hidden
+                multiple
+                type="file"
+                accept={SCENE_UPLOAD_ACCEPT_ATTRIBUTE}
+                ref={files}
+                onChange={pick}
+              />
+              <input
+                hidden
+                multiple
+                type="file"
+                ref={node => {
+                  folder.current = node;
+                  node?.setAttribute('webkitdirectory', '');
+                }}
+                onChange={pick}
+              />
+              <p className="mb-4 font-medium">Drag &amp; drop 360° images</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="outline" disabled={reading} onClick={() => files.current?.click()}>
+                  <Images size={16} />
+                  Choose files
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={reading}
+                  onClick={() => folder.current?.click()}
+                >
+                  <FolderOpen size={16} />
+                  Choose folder
+                </Button>
               </div>
-              {index < 4 && (
-                <div
-                  className={cn(
-                    'w-8 h-0.5 mx-1',
-                    getStepNumber() > index + 1
-                      ? 'bg-[var(--color-success-500)]'
-                      : 'bg-[var(--color-border)]'
-                  )}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-
-        <div className="flex-1 overflow-hidden">
-          {/* Step 1: Upload Images */}
-          {step === 'upload' && (
-            <div className="space-y-4">
-              <div
-                {...getRootProps()}
-                className={cn(
-                  'border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors',
-                  isDragActive
-                    ? 'border-[var(--color-primary-500)] bg-[var(--color-primary-50)]'
-                    : 'border-[var(--color-border)] hover:border-[var(--color-primary-300)]'
-                )}
-              >
-                <input {...getInputProps()} />
-                <Upload className="h-10 w-10 mx-auto text-[var(--color-text-muted)] mb-3" />
-                <p className="font-medium">
-                  {isDragActive ? 'Drop your images here' : 'Drag & drop 360° images'}
-                </p>
-                <p className="text-sm text-[var(--color-text-muted)] mt-1">
-                  or click to select files (JPG, PNG, WebP). Max {SCENE_UPLOAD_MAX_SIZE_MB}MB per
-                  file, up to {SCENE_UPLOAD_MAX_FILE_COUNT} files.
-                </p>
-              </div>
-
-              {error && (
-                <div className="p-3 rounded-md bg-[var(--color-error-50)] text-[var(--color-error-600)] text-sm flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              {images.length > 0 && (
-                <div>
-                  <Label className="mb-2 block">
-                    {images.length} image{images.length !== 1 ? 's' : ''} selected
-                  </Label>
-                  <ScrollArea className="h-[200px]">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {images.map(image => (
-                        <div key={image.id} className="relative group">
-                          <img
-                            src={image.preview}
-                            alt="Preview"
-                            className="w-full h-20 object-cover rounded"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeImage(image.id)}
-                            className="absolute top-1 right-1 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                            aria-label={`Remove ${image.file.name}`}
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                </div>
-              )}
+              <p className="mt-3 text-sm">
+                One photo per room. JPEG, PNG, WebP, HEIC or HEIF up to 200 MiB each.
+              </p>
             </div>
           )}
-
-          {/* Step 2: Tour Details */}
-          {step === 'details' && (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="title">Tour Title (optional)</Label>
-                <Input
-                  id="title"
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="e.g., Modern Downtown Apartment"
-                  maxLength={API_LIMITS.tour.titleMax}
-                />
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Leave blank to let AI generate a title based on your images
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="description">Description (optional)</Label>
-                <Textarea
-                  id="description"
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  placeholder="Describe your property or space..."
-                  rows={4}
-                  maxLength={API_LIMITS.tour.descriptionMax}
-                />
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Add details to help AI understand your space better
-                </p>
-              </div>
-
-              {/* Preview of uploaded images */}
-              <div className="pt-4 border-t border-[var(--color-border)]">
-                <Label className="mb-2 block">Images to process</Label>
-                <div className="flex gap-2 overflow-x-auto pb-2">
-                  {images.slice(0, 6).map(image => (
-                    <img
-                      key={image.id}
-                      src={image.preview}
-                      alt="Preview"
-                      className="w-16 h-12 object-cover rounded shrink-0"
-                    />
-                  ))}
-                  {images.length > 6 && (
-                    <div className="w-16 h-12 rounded bg-[var(--color-surface-elevated)] flex items-center justify-center shrink-0">
-                      <span className="text-sm text-[var(--color-text-muted)]">
-                        +{images.length - 6}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
+          {step === 'Processing' && busy && (
+            <div role="status">
+              {message}
+              {pending && <Progress value={progress} />}
             </div>
           )}
-
-          {/* Step 3: AI Options */}
-          {step === 'options' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between py-3 border-b border-[var(--color-border)]">
-                <div>
-                  <Label>Generate Scene Titles</Label>
-                  <p className="text-sm text-[var(--color-text-muted)]">
-                    AI will name each scene after the room it shows
-                  </p>
-                </div>
-                <Switch
-                  id="ai-generate-titles"
-                  aria-label="Generate scene titles"
-                  checked={options.generate_titles}
-                  onCheckedChange={checked =>
-                    setOptions(prev => ({ ...prev, generate_titles: checked }))
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between py-3 border-b border-[var(--color-border)]">
-                <div>
-                  <Label>Auto-Place Hotspots</Label>
-                  <p className="text-sm text-[var(--color-text-muted)]">
-                    AI will create navigation links between scenes
-                  </p>
-                </div>
-                <Switch
-                  id="ai-auto-place-hotspots"
-                  aria-label="Auto-place hotspots"
-                  checked={options.place_hotspots}
-                  onCheckedChange={checked =>
-                    setOptions(prev => ({ ...prev, place_hotspots: checked }))
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between py-3">
-                <div>
-                  <Label>Generate Descriptions</Label>
-                  <p className="text-sm text-[var(--color-text-muted)]">
-                    AI will write descriptions for each scene
-                  </p>
-                </div>
-                <Switch
-                  id="ai-generate-descriptions"
-                  aria-label="Generate descriptions"
-                  checked={options.generate_descriptions}
-                  onCheckedChange={checked =>
-                    setOptions(prev => ({ ...prev, generate_descriptions: checked }))
-                  }
-                />
-              </div>
-
-              {error && (
-                <div className="p-3 rounded-md bg-[var(--color-error-50)] text-[var(--color-error-600)] text-sm flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              {/* Summary */}
-              <div className="mt-4 p-4 rounded-lg bg-[var(--color-surface-elevated)]">
-                <h4 className="font-medium mb-2">Summary</h4>
-                <ul className="text-sm text-[var(--color-text-muted)] space-y-1">
-                  <li>• {images.length} images to process</li>
-                  {title && <li>• Title: {title}</li>}
-                  <li>• Scene titles: {options.generate_titles ? 'Enabled' : 'Disabled'}</li>
-                  <li>• Auto hotspots: {options.place_hotspots ? 'Enabled' : 'Disabled'}</li>
-                  <li>• Descriptions: {options.generate_descriptions ? 'Enabled' : 'Disabled'}</li>
-                </ul>
-              </div>
-            </div>
-          )}
-
-          {/* Step 4: Processing */}
-          {step === 'processing' && (
-            <div className="py-8">
-              {uploadProgress < 100 && !jobId && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-center">
-                    <Loader2 className="h-8 w-8 animate-spin text-[var(--color-primary-500)]" />
-                  </div>
-                  <p className="text-center font-medium">Uploading images...</p>
-                  <Progress value={uploadProgress} />
-                  <p className="text-center text-sm text-[var(--color-text-muted)]">
-                    {uploadProgress}% complete
-                  </p>
-                </div>
-              )}
-
-              {jobId && (
-                <AIJobStatus
-                  jobId={jobId}
-                  onComplete={handleJobComplete}
-                  onError={handleJobError}
-                  showCancelButton={true}
-                  onCancel={() => {
-                    setJobId(null);
-                    persistPendingJob(userId, null);
-                    setStep('options');
-                  }}
-                />
-              )}
-            </div>
-          )}
-
-          {/* Step 5: Review */}
-          {step === 'review' && result && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-lg bg-[var(--color-success-50)] text-[var(--color-success-600)] flex items-start gap-3">
-                <Check className="h-5 w-5 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-medium">Tour Generated Successfully!</p>
-                  <p className="text-sm mt-1">
-                    Created {result.scenes.length} scenes with AI-generated content.
-                  </p>
-                </div>
-              </div>
-
-              {result.title && (
-                <div className="space-y-2">
-                  <Label>Tour Title</Label>
-                  <p className="font-medium">{result.title}</p>
-                </div>
-              )}
-
-              {result.scenes.length > 0 && (
-                <div>
-                  <Label className="mb-2 block">Generated Scenes</Label>
-                  <ScrollArea className="h-[200px]">
-                    <div className="space-y-2">
-                      {result.scenes.map((scene, index) => (
-                        <div
-                          key={scene.id}
-                          className="flex items-center gap-3 p-2 rounded-lg bg-[var(--color-surface-elevated)]"
-                        >
-                          <div className="w-16 h-12 rounded overflow-hidden bg-[var(--color-surface)]">
-                            <img
-                              src={scene.thumbnail_url || scene.image_url}
-                              alt={scene.title || `Scene ${index + 1}`}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-sm truncate">
-                              {scene.title || `Scene ${index + 1}`}
-                            </p>
-                            {scene.description && (
-                              <p className="text-xs text-[var(--color-text-muted)] truncate">
-                                {scene.description}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                </div>
-              )}
-
-              {result.spatial_summary && (
-                <div className="p-3 rounded-lg border border-[var(--color-border)] space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Route className="h-4 w-4 text-[var(--color-primary-500)]" />
-                    <Label>Room Connections</Label>
-                    <Badge variant="secondary" className="text-xs">
-                      {result.spatial_summary.linkCount} link
-                      {result.spatial_summary.linkCount !== 1 ? 's' : ''} across{' '}
-                      {result.spatial_summary.sceneCount} room
-                      {result.spatial_summary.sceneCount !== 1 ? 's' : ''}
-                    </Badge>
-                  </div>
-                  {result.spatial_summary.warnings.length > 0 ? (
-                    <ul className="space-y-1" role="status">
-                      {result.spatial_summary.warnings.map(warning => (
-                        <li
-                          key={warning}
-                          className="flex items-start gap-2 text-sm text-[var(--color-warning-500)]"
-                        >
-                          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                          <span>{warning}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-[var(--color-text-muted)]">
-                      Every room is reachable and every link has a way back. You can adjust the
-                      links in the editor after saving.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="p-3 rounded-lg border border-[var(--color-border)] flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium">Floor plan</p>
-                  <p className="text-xs text-[var(--color-text-muted)] mt-1">
-                    {hasSketch
-                      ? 'Sketch added. Open Floor Plans in the editor to adjust it.'
-                      : 'Sketch a schematic plan from these rooms and doorways. Optional, and you can adjust it later.'}
-                  </p>
-                </div>
-                {hasSketch ? (
-                  <Badge variant="secondary" className="shrink-0 gap-1">
-                    <Check className="h-3 w-3" />
-                    Added
-                  </Badge>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={handleSketchFloorPlan}
-                    isLoading={isSketchingPlan}
-                  >
-                    <Map className="h-4 w-4" />
-                    Sketch plan
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <DialogFooter className="mt-4 pt-4 border-t border-[var(--color-border)]">
-          {step !== 'processing' && (
+          {(step === 'Upload' || step === 'Processing') && (
             <>
-              {step !== 'upload' && step !== 'review' && (
-                <Button variant="outline" onClick={handleBack}>
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Button>
-              )}
-              {step === 'upload' && (
-                <Button variant="outline" onClick={handleClose}>
-                  Cancel
-                </Button>
-              )}
-              <Button onClick={handleNext} disabled={!canProceed()}>
-                {step === 'review' ? (
-                  <>
-                    <Check className="h-4 w-4" />
-                    Complete
-                  </>
-                ) : step === 'options' ? (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Generate Tour
-                  </>
-                ) : (
-                  <>
-                    Next
-                    <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
-              </Button>
+              {queue.skippedCount > 0 && <p>{queue.skippedCount} files skipped</p>}
+              <ul className="space-y-2">
+                {queue.rows.map(row => (
+                  <li
+                    key={row.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] p-2 text-sm"
+                  >
+                    <div className="min-w-0 break-all">
+                      {row.relativePath} · {row.error?.message ?? row.status}
+                      {row.status === 'uploading' && <Progress value={row.progress * 100} />}
+                    </div>
+                    {step === 'Upload' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setConsent(false);
+                          void queue.remove(row.id);
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </>
+          )}
+          {step === 'Upload' && queue.rows.length > 0 && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={e => setConsent(e.target.checked)}
+              />
+              I have permission to upload these photos and consent to processing faces and licence
+              plates for blurring. EXIF location may become public. I can delete the tour and its
+              files from My Tours.
+            </label>
+          )}
+          {step === 'Details' && (
+            <>
+              <Label htmlFor="ai-title">Tour title</Label>
+              <Input
+                id="ai-title"
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                placeholder="Untitled tour"
+                maxLength={API_LIMITS.tour.titleMax}
+              />
+              <Label htmlFor="ai-description">Description (optional)</Label>
+              <Textarea
+                id="ai-description"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                maxLength={API_LIMITS.tour.descriptionMax}
+              />
+            </>
+          )}
+          {step === 'Options' && (
+            <>
+              {(Object.keys(optionsLabels) as Array<keyof typeof optionsLabels>).map(key => (
+                <label className="flex gap-2" key={key}>
+                  <input
+                    type="checkbox"
+                    checked={options[key]}
+                    onChange={e => setOptions({ ...options, [key]: e.target.checked })}
+                  />
+                  {optionsLabels[key]}
+                </label>
+              ))}
+              <p className="text-sm">
+                Assembly costs 10 credits. Check estimated positions, hotspots and the floor plan
+                before publishing.
+              </p>
+            </>
+          )}
+          {step === 'Review' && result && <AssemblyReview result={result} />}
+          {pending?.cancel &&
+            !pending.jobId &&
+            !busy &&
+            candidates.map(job => (
+              <Button variant="outline" key={job.id} onClick={() => void recover(job)}>
+                Check job {job.id} · {job.status} · {new Date(job.created_at).toLocaleString()}
+              </Button>
+            ))}
+          {warning && <p role="status">{warning}</p>}
+          {error && <p role="alert">{error}</p>}
+          {step === 'Processing' &&
+            !busy &&
+            !pending &&
+            failed.map(scene => (
+              <div key={scene.id} className="flex items-center justify-between gap-2 text-sm">
+                <p>
+                  {scene.title} ·{' '}
+                  {describeSceneFailure(scene.processing_error).text || 'Not processed'}
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void process('retry', scene.id)}>
+                  Retry processing
+                </Button>
+              </div>
+            ))}
+        </div>
+        <DialogFooter className="flex-wrap">
+          {step === 'Upload' && (
+            <Button
+              disabled={!consent || !queue.rows.length || reading}
+              onClick={() => setStep('Details')}
+            >
+              Next
+            </Button>
+          )}
+          {step === 'Details' && (
+            <>
+              <Button variant="outline" onClick={() => setStep('Upload')}>
+                Back
+              </Button>
+              <Button onClick={() => setStep('Options')}>Next</Button>
+            </>
+          )}
+          {step === 'Options' && (
+            <>
+              <Button variant="outline" onClick={() => setStep('Details')}>
+                Back
+              </Button>
+              <Button onClick={() => void process()}>Generate Tour</Button>
+            </>
+          )}
+          {step === 'Processing' && !busy && (
+            <>
+              {pending ? (
+                <Button onClick={() => void process('retry')}>
+                  {pending.jobId || pending.cancel ? 'Check again' : 'Retry assembly'}
+                </Button>
+              ) : (
+                consent && (
+                  <>
+                    {queue.rows.some(r => r.retryable) && (
+                      <Button variant="outline" onClick={() => void process('uploads')}>
+                        Retry failed uploads
+                      </Button>
+                    )}
+                    {ready &&
+                    (allowSkip || failed.length > 0 || queue.rows.some(row => row.error)) ? (
+                      <Button onClick={() => void process('skip')}>Build with ready rooms</Button>
+                    ) : (
+                      !failed.length &&
+                      !queue.rows.some(row => row.error) && (
+                        <Button onClick={() => void process()}>Retry</Button>
+                      )
+                    )}
+                  </>
+                )
+              )}
+            </>
+          )}
+          {step === 'Review' && result && (
+            <Button
+              onClick={() => {
+                onComplete(result.tour_id);
+                onOpenChange(false);
+              }}
+            >
+              Open the editor
+            </Button>
           )}
         </DialogFooter>
       </DialogContent>

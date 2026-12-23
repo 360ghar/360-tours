@@ -26,8 +26,6 @@ export type {
   AIJobResult,
   AIJobStatusResponse,
   DescriptionOptions,
-  TourGenerationOptions,
-  TourGenerationResponse,
   CaptureMetricsEntry,
   SpatialGenerationResult,
 } from './ai';

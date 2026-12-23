@@ -364,6 +364,7 @@ function DraftPage() {
       )}
 
       <AITourWizard
+        propertyId={propertyId}
         open={showAIWizard}
         onOpenChange={setShowAIWizard}
         onComplete={handleAIComplete}

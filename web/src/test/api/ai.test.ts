@@ -10,47 +10,11 @@ vi.mock('@/api/client', () => ({
   },
 }));
 
-import { generateTour, requestSpatialGeneration, getJobs } from '@/api/ai';
+import { requestSpatialGeneration, getJobs } from '@/api/ai';
 
 describe('AI API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('preserves the created tour ID and allows large panorama uploads', async () => {
-    postMock.mockResolvedValue({
-      data: {
-        job: { id: 'job-1' },
-        tour_id: 'tour-1',
-        scene_ids: ['scene-1'],
-      },
-    });
-
-    const progress = vi.fn();
-    const result = await generateTour(
-      {
-        images: [new File(['panorama'], 'living-room.jpg', { type: 'image/jpeg' })],
-        generate_titles: true,
-        suggest_hotspots: true,
-        generate_descriptions: true,
-      },
-      progress
-    );
-
-    const [path, body, config] = postMock.mock.calls[0] as [
-      string,
-      FormData,
-      { timeout: number; onUploadProgress: (event: { loaded: number; total?: number }) => void },
-    ];
-
-    expect(path).toBe('/ai/tours/generate');
-    expect(body.getAll('images')).toHaveLength(1);
-    expect(body.get('suggest_hotspots')).toBe('true');
-    expect(config.timeout).toBe(180000);
-
-    config.onUploadProgress({ loaded: 25, total: 100 });
-    expect(progress).toHaveBeenCalledWith(25);
-    expect(result.tour_id).toBe('tour-1');
   });
 
   it('requests AI spatial navigation with optional capture metrics', async () => {

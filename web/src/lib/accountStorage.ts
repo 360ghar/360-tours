@@ -26,8 +26,8 @@ export function accountGeneration(): number {
 
 /** Raise a version when the shape stored under that name changes. */
 export const ACCOUNT_STORE_VERSION = {
-  /** Id of the AI tour job still running when the wizard was closed. */
-  aiPendingJob: 1,
+  /** Pending assembly request, job and cancellation intent. */
+  aiPendingJob: 2,
   /** File identity and upload receipts, never a signed URL. */
   panoUploads: 1,
 } as const;

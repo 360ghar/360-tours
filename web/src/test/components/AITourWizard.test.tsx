@@ -3,10 +3,13 @@ import { render, screen, userEvent, waitFor } from '../test-utils';
 import { AITourWizard } from '@/components/features/ai/AITourWizard';
 import { useAuthStore, useUIStore } from '@/stores';
 import { readAccountItem, writeAccountItem } from '@/lib/accountStorage';
+import { fireEvent } from '@testing-library/react';
 import { makeUser } from '@/test/fixtures';
 
 const aiApiMock = vi.hoisted(() => ({
-  generateTour: vi.fn(),
+  assembleTour: vi.fn(),
+  getOpenTourJobs: vi.fn(),
+  getJobs: vi.fn(),
   getJobStatus: vi.fn(),
   cancelJob: vi.fn(),
 }));
@@ -85,7 +88,7 @@ describe('AITourWizard job result', () => {
     generateFloorPlanMock.mockReset();
     useAuthStore.setState({ user: makeUser({ id: USER_ID }), isAuthenticated: true });
     useUIStore.setState({ toasts: [] });
-    writeAccountItem('aiPendingJob', USER_ID, 'job-1');
+    writeAccountItem('aiPendingJob', USER_ID, JSON.stringify({ jobId: 'job-1', tourId: 'tour-1' }));
   });
 
   afterEach(() => {
@@ -106,8 +109,93 @@ describe('AITourWizard job result', () => {
     // The pending job is no longer pending.
     expect(readAccountItem('aiPendingJob', USER_ID)).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: /complete/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open the editor/i }));
     expect(onComplete).toHaveBeenCalledWith('tour-1');
+  });
+
+  it('shows the assembly report, including skipped rooms', async () => {
+    aiApiMock.getJobStatus.mockResolvedValue({
+      job: job('completed'),
+      result: {
+        ...generatedResult,
+        assembly: {
+          scenes: 2,
+          positions: { status: 'estimated' },
+          hotspots: { source: 'geometry', created: 3 },
+          plan_model: { status: 'written' },
+          skipped_scenes: [{ scene_id: 's3', reason: 'failed' }],
+        },
+      },
+    });
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    expect(await screen.findByText(/Check the positions in the editor/)).toBeInTheDocument();
+    expect(screen.getByText(/3 hotspots.*geometry/)).toBeInTheDocument();
+    expect(screen.getByText(/s3.*failed/)).toBeInTheDocument();
+    expect(screen.getByText(/Estimated floor plan/)).toBeInTheDocument();
+  });
+  it('requires new consent after adding a file or dropping a folder', async () => {
+    sessionStorage.clear();
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    const input = document.querySelector('input[type=file]')!;
+    const photo = (name: string) => new File(['abc'], name + '.jpg', { type: 'image/jpeg' });
+    fireEvent.change(input, { target: { files: [photo('a')] } });
+    await userEvent.click(screen.getByRole('checkbox'));
+    fireEvent.change(input, { target: { files: [photo('b')] } });
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox'));
+    fireEvent.drop(screen.getByText(/Drag & drop/), { dataTransfer: { files: [photo('c')] } });
+    await screen.findByText(/c.jpg/);
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  it('offers the owner only jobs from this draft when an assembly response was lost', async () => {
+    writeAccountItem(
+      'aiPendingJob',
+      USER_ID,
+      JSON.stringify({ tourId: 'tour-1', key: 'lost', options: { plan: true }, cancel: true })
+    );
+    aiApiMock.getJobs.mockResolvedValue({
+      items: [
+        job('processing'),
+        job('processing', { id: 'job-2', tour_id: 'other' }),
+        job('processing', { id: 'job-3', job_type: 'pano_derive' }),
+      ],
+    });
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: /Check job job-1/ })).toBeInTheDocument();
+    expect(screen.queryByText(/job-2|job-3/)).not.toBeInTheDocument();
+    expect(aiApiMock.assembleTour).not.toHaveBeenCalled();
+    expect(aiApiMock.cancelJob).not.toHaveBeenCalled();
+  });
+
+  it('retries an interrupted assembly only on request, using the stored options and key', async () => {
+    writeAccountItem(
+      'aiPendingJob',
+      USER_ID,
+      JSON.stringify({ tourId: 'tour-1', key: 'lost', options: { plan: true } })
+    );
+    aiApiMock.assembleTour.mockResolvedValue({ job: job('processing') });
+    aiApiMock.getJobStatus.mockResolvedValue({ job: job('completed'), result: generatedResult });
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    const retry = await screen.findByRole('button', { name: 'Retry assembly' });
+    expect(aiApiMock.assembleTour).not.toHaveBeenCalled();
+    await userEvent.click(retry);
+    expect(await screen.findByRole('button', { name: /open the editor/i })).toBeInTheDocument();
+    expect(aiApiMock.assembleTour).toHaveBeenCalledWith('tour-1', { plan: true }, 'lost');
+  });
+
+  it('retries a cancellation after a reload and reconciles conflicts', async () => {
+    writeAccountItem(
+      'aiPendingJob',
+      USER_ID,
+      JSON.stringify({ jobId: 'job-1', tourId: 'tour-1', cancel: true })
+    );
+    aiApiMock.cancelJob.mockRejectedValue({ response: { status: 409 } });
+    aiApiMock.getJobStatus.mockResolvedValue({ job: job('cancelled') });
+    render(<AITourWizard open onOpenChange={vi.fn()} onComplete={vi.fn()} />);
+    await waitFor(() => expect(aiApiMock.cancelJob).toHaveBeenCalledWith('job-1'));
+    await waitFor(() => expect(readAccountItem('aiPendingJob', USER_ID)).toBeNull());
   });
 
   it('reports a completed job whose result has no tour_id or tour', async () => {
@@ -173,7 +261,7 @@ describe('AITourWizard job result', () => {
     await waitFor(() => expect(generateFloorPlanMock).toHaveBeenCalledWith('tour-1'));
     expect(await screen.findByText('Added')).toBeInTheDocument();
     // The wizard stays open so the user can read the result before completing.
-    expect(screen.getByRole('button', { name: /complete/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open the editor/i })).toBeInTheDocument();
   });
 
   it('keeps the review step usable when the plan cannot be sketched', async () => {
