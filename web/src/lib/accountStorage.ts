@@ -14,6 +14,11 @@
 
 const PREFIX = '360viewer:acct:';
 let generation = 0;
+let lifetime = new AbortController();
+/** Stop in-flight private transfers synchronously when the owner changes. */
+export function accountSignal(): AbortSignal {
+  return lifetime.signal;
+}
 /** A reference held by an old request must expire even if storage is blocked. */
 export function accountGeneration(): number {
   return generation;
@@ -89,6 +94,8 @@ export function removeAccountItem(
 /** Remove every account-scoped key, and the unscoped keys of earlier builds. */
 export function purgeAccountStorage(): void {
   generation++;
+  lifetime.abort();
+  lifetime = new AbortController();
   const store = storage();
   if (!store) return;
   try {

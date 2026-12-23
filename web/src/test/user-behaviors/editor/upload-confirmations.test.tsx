@@ -1,8 +1,14 @@
+import { useAuthStore } from '@/stores';
+import { makeUser } from '@/test/fixtures';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '../../test-utils';
 import { BulkUploader } from '@/components/features/BulkUploader';
 import { VideoUploader } from '@/components/features/VideoUploader';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+
+vi.mock('@/api/tourUploads', () => ({
+  tourUploadsApi: { createTicket: () => new Promise(() => {}) },
+}));
 
 const apiMocks = vi.hoisted(() => ({
   createScene: vi.fn(),
@@ -29,55 +35,56 @@ function createVideoFile(name: string) {
 function mockVideoMetadataExtraction() {
   const originalCreateElement = document.createElement.bind(document);
 
-  return vi.spyOn(document, 'createElement').mockImplementation(
-    ((tagName: string, options?: ElementCreationOptions) => {
-      if (tagName.toLowerCase() === 'video') {
-        let src = '';
-        const video = {
-          preload: '',
-          muted: false,
-          duration: 12,
-          videoWidth: 640,
-          videoHeight: 320,
-          onloadedmetadata: null as ((event: Event) => void) | null,
-          onloadeddata: null as ((event: Event) => void) | null,
-          onseeked: null as ((event: Event) => void) | null,
-          onerror: null as ((event: Event) => void) | null,
-          get src() {
-            return src;
-          },
-          set src(value: string) {
-            src = value;
-            queueMicrotask(() => {
-              video.onloadedmetadata?.(new Event('loadedmetadata'));
-              video.onloadeddata?.(new Event('loadeddata'));
-            });
-          },
-          get currentTime() {
-            return 0;
-          },
-          set currentTime(_value: number) {
-            queueMicrotask(() => {
-              video.onseeked?.(new Event('seeked'));
-            });
-          },
-        };
+  return vi.spyOn(document, 'createElement').mockImplementation(((
+    tagName: string,
+    options?: ElementCreationOptions
+  ) => {
+    if (tagName.toLowerCase() === 'video') {
+      let src = '';
+      const video = {
+        preload: '',
+        muted: false,
+        duration: 12,
+        videoWidth: 640,
+        videoHeight: 320,
+        onloadedmetadata: null as ((event: Event) => void) | null,
+        onloadeddata: null as ((event: Event) => void) | null,
+        onseeked: null as ((event: Event) => void) | null,
+        onerror: null as ((event: Event) => void) | null,
+        get src() {
+          return src;
+        },
+        set src(value: string) {
+          src = value;
+          queueMicrotask(() => {
+            video.onloadedmetadata?.(new Event('loadedmetadata'));
+            video.onloadeddata?.(new Event('loadeddata'));
+          });
+        },
+        get currentTime() {
+          return 0;
+        },
+        set currentTime(_value: number) {
+          queueMicrotask(() => {
+            video.onseeked?.(new Event('seeked'));
+          });
+        },
+      };
 
-        return video as unknown as HTMLVideoElement;
-      }
+      return video as unknown as HTMLVideoElement;
+    }
 
-      if (tagName.toLowerCase() === 'canvas') {
-        return {
-          width: 0,
-          height: 0,
-          getContext: () => ({ drawImage: vi.fn() }),
-          toDataURL: () => 'data:image/jpeg;base64,thumbnail',
-        } as unknown as HTMLCanvasElement;
-      }
+    if (tagName.toLowerCase() === 'canvas') {
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: vi.fn() }),
+        toDataURL: () => 'data:image/jpeg;base64,thumbnail',
+      } as unknown as HTMLCanvasElement;
+    }
 
-      return originalCreateElement(tagName, options);
-    }) as typeof document.createElement
-  );
+    return originalCreateElement(tagName, options);
+  }) as typeof document.createElement);
 }
 
 describe('Upload confirmation behavior', () => {
@@ -85,6 +92,7 @@ describe('Upload confirmation behavior', () => {
   const originalRevokeObjectURL = URL.revokeObjectURL;
 
   beforeEach(() => {
+    useAuthStore.setState({ user: makeUser() });
     apiMocks.createScene.mockReset();
     apiMocks.uploadFile.mockReset();
     apiMocks.uploadFile.mockReturnValue(new Promise(() => {}));
@@ -118,10 +126,11 @@ describe('Upload confirmation behavior', () => {
       target: { files: [createImageFile('panorama.jpg')] },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /upload \(1\)/i }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(await screen.findByRole('button', { name: /upload 1 file/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/uploading 0 of 1/i)).toBeInTheDocument();
+      expect(screen.getByText(/^uploading$/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /close uploader/i }));

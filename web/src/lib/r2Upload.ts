@@ -148,8 +148,18 @@ export function accountResumeStore(userId: number | null | undefined): ResumeSto
     },
     save(s) {
       if (generation !== accountGeneration()) return;
+      const serialized = JSON.stringify(s);
+      writeAccountItem('panoUploads', userId, serialized, s.fingerprint);
+      // A quota error can leave an older, abortable receipt on disk. Never
+      // attach if a reload could still treat the same object as disposable.
+      const persisted = readAccountItem('panoUploads', userId, s.fingerprint);
+      if (persisted !== null && persisted !== serialized) {
+        throw new TourUploadError(
+          'API',
+          'Could not save upload progress. Free browser storage and retry.'
+        );
+      }
       fallback.save(s);
-      writeAccountItem('panoUploads', userId, JSON.stringify(s), s.fingerprint);
     },
     clear(fp) {
       if (generation !== accountGeneration()) return;
