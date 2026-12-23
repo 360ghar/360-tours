@@ -7,7 +7,8 @@ export function mount(
   image: string | undefined,
   indicator: HTMLElement | null,
   unavailable: () => void,
-  onReady: () => void
+  onReady: () => void,
+  roomLinks?: HTMLElement | null
 ) {
   const model = !image;
   const scene = new T.Scene();
@@ -21,6 +22,10 @@ export function mount(
     ? new T.OrthographicCamera(-8, 8, 8, -8, 0.01, 95)
     : new T.PerspectiveCamera(70, 1, 0.04, 22);
   const spin = model ? apartment(scene, renderer) : null;
+  const pins = Array.from(roomLinks?.querySelectorAll<HTMLAnchorElement>('a[data-room]') ?? []).map(
+    link => ({ link, point: spin?.getObjectByName(link.dataset.room ?? '') })
+  );
+  const projected = new T.Vector3();
   let startAt = 0;
   let lastFrame = 0;
   let elevation = 0;
@@ -86,12 +91,21 @@ export function mount(
       camera.position.set(0, 22 * Math.sin(angle), 22 * Math.cos(angle));
       camera.lookAt(0, 0, 0);
     } else {
-      const a = heading + (image?.includes('showcase') ? 0 : -0.33) + 0.28 * scroll - 0.075 * ease,
+      const a =
+          heading + (image?.includes('showcase') ? -0.42 : -0.33) + 0.28 * scroll - 0.075 * ease,
         b = tilt - 0.12;
       camera.lookAt(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
     }
     if (indicator) indicator.style.transform = 'rotate(' + (heading + scroll * 0.28) + 'rad)';
     renderer.render(scene, camera);
+    // Project with the camera and world matrices of the frame just drawn.
+    // The overlay uses the canvas' CSS box, independent of pixel density.
+    for (const { link, point } of pins) {
+      if (!point) continue;
+      projected.setFromMatrixPosition(point.matrixWorld).project(camera);
+      link.style.left = (1 + projected.x) * 50 + '%';
+      link.style.top = (1 - projected.y) * 50 + '%';
+    }
     if (!canvas.dataset.ready) {
       canvas.style.opacity = '1';
       canvas.dataset.ready = 'true';

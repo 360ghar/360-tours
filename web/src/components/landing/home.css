@@ -109,7 +109,7 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, #10160feb 0%, #10160f66 32%, transparent 70%),
+    linear-gradient(90deg, #10160fea 0%, #10160f99 32%, #10160f61 46%, transparent 68%),
     linear-gradient(#12150e8f, transparent 28%, transparent 66%, #16140f8a);
   transition: opacity 0.4s;
 }
@@ -278,9 +278,60 @@
   position: absolute;
   inset: 0;
 }
-.tour-intro .house canvas {
+.tour-intro .house canvas,
+.tour-intro .roomLinks {
   height: calc(100% - 45px);
   top: 0;
+}
+.tour-intro .roomLinks {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  container-type: size;
+}
+.tour-intro .roomLinks a {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  border: 2px solid white;
+  border-radius: 100px;
+  color: white;
+  background: #16503e;
+  box-shadow:
+    0 3px 10px #112d2640,
+    0 0 0 5px #ffffff50;
+  pointer-events: auto;
+  transition:
+    background 200ms,
+    box-shadow 200ms;
+}
+.tour-intro .roomLinks a:is(:hover, :focus-visible) {
+  background: #0d3328;
+  box-shadow:
+    0 4px 12px #112d2660,
+    0 0 0 8px #ffffff70;
+}
+.tour-intro .roomLinks svg {
+  width: 19px;
+}
+.tour-intro .roomLinks span {
+  display: none;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+@container (min-width: 620px) and (min-height: 540px) {
+  .tour-intro .roomLinks a {
+    padding-inline: 12px;
+  }
+  .tour-intro .roomLinks span {
+    display: inline;
+  }
 }
 .tour-intro .house .poster {
   object-fit: contain;
@@ -430,6 +481,15 @@
   content: '';
   border-radius: 50%;
   border: 1px solid #fff8;
+  transition: transform 350ms ease;
+}
+.tour-intro .lens:is(:hover, :focus-visible) {
+  background: #251f31ba;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-intro .lens:is(:hover, :focus-visible):after {
+    transform: scale(1.13);
+  }
 }
 .tour-intro .lens svg {
   width: 31px;
@@ -447,6 +507,7 @@
 }
 .tour-intro .colophon button {
   pointer-events: all;
+  white-space: nowrap;
   min-height: 44px;
   gap: 12px;
   font-size: 14px;
@@ -462,6 +523,9 @@
   transform-origin: left;
 }
 @media (max-width: 1000px) {
+  .tour-intro .demoLabel span {
+    display: none;
+  }
   .tour-intro .actions,
   .tour-intro .model .actions {
     gap: 12px 22px;
@@ -544,9 +608,6 @@
     font-size: 12px;
     gap: 6px;
   }
-  .tour-intro .demoLabel span {
-    display: none;
-  }
   .tour-intro .expand {
     bottom: 152px;
     right: 4vw;
@@ -577,7 +638,8 @@
     height: clamp(365px, 107vw, 530px);
     margin: 12px 0 50px;
   }
-  .tour-intro .house canvas {
+  .tour-intro .house canvas,
+  .tour-intro .roomLinks {
     height: calc(100% - 68px);
     top: 22px;
   }
@@ -1174,9 +1236,6 @@
     bottom: 25px;
     font-size: 12px;
   }
-  .tour-intro .demoLabel span {
-    display: none;
-  }
   .tour-intro .house .poster {
     top: 22px;
     height: calc(100% - 68px);
@@ -1209,7 +1268,8 @@
 }
 @media (max-width: 360px) {
   .tour-home > header .home-view {
-    padding-inline: 6px;
+    padding-inline: 4px;
+    gap: 2px;
     font-size: 11px;
     max-width: 96px;
   }

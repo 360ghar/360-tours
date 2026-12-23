@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { showcasePage } from '../src/test/fixtures/showcase';
+import { showcaseListings, showcasePage } from '../src/test/fixtures/showcase';
 
 test.describe('Landing Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -49,6 +49,30 @@ test.describe('Landing Page', () => {
     await expect(room).toBeHidden();
     await expect(demo).toBeFocused();
     await expect(page.locator('canvas')).toHaveCount(0);
+  });
+
+  test('lets landscape visitors reach a room caption without advancing the story', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.route(/\/properties\?ids=114$/, route =>
+      route.fulfill({ json: showcasePage(showcaseListings.filter(item => item.id === 114)) })
+    );
+    await page.route('**/floor_plan.jpg', route => route.abort());
+    await page.goto('/?view=open-house');
+    const next = page.getByRole('button', { name: 'Next view' });
+    await next.scrollIntoViewIfNeeded();
+    await expect(next).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Explore Living room' })).toHaveAttribute(
+      'href',
+      '/showcase/114?room=living'
+    );
+    await next.click();
+    await expect(page.getByRole('link', { name: 'Explore Bedroom' })).toHaveAttribute(
+      'href',
+      '/showcase/114?room=primary'
+    );
   });
 
   test('should display the landing page correctly', async ({ page }) => {

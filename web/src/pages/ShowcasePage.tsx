@@ -7,6 +7,7 @@ import { RoomPanorama } from '@/components/features/RoomPanorama';
 import { getShowcaseProperty, showcaseUrl, type ShowcaseProperty } from '@/lib/showcase';
 import { landingModeFrom } from '@/components/landing/useLandingMode';
 import { SITE_ORIGIN } from '@/content/bestPages';
+import './showcase.css';
 
 const Walkthrough = lazy(async () => {
   const { PlanWalkthrough } = await import('@/components/features/walkthrough/PlanWalkthrough');
@@ -67,7 +68,7 @@ function Tour({ property }: { property: ShowcaseProperty }) {
   const [name] = title.split(' — ');
   const path = showcaseUrl(id);
   return (
-    <main className="flex h-dvh min-h-[420px] flex-col bg-[#151616] text-white">
+    <main className="showcase-tour flex h-dvh min-h-[420px] flex-col bg-[#151616] text-white">
       <MetaTags
         title={name + ' · Illustrated 360° tour'}
         url={SITE_ORIGIN + path}

@@ -259,13 +259,23 @@ export function apartment(scene: T.Scene, renderer: T.WebGLRenderer) {
     group.receiveShadow = true;
     base.add(group);
   }
+  // These panorama entry points share the floor slabs' plan coordinates.
+  for (const [name, x, z] of [
+    ['primary', 1.85, 2.75],
+    ['living', 6.2, 3.2],
+  ] as const) {
+    const pin = new T.Object3D();
+    pin.name = name;
+    pin.position.set(x, 0.7, -z);
+    base.add(pin);
+  }
   const spin = new T.Group();
   base.position.set(-4.825, -0.18, 5.3);
   spin.add(base);
   scene.add(spin);
-  scene.add(new T.HemisphereLight(0xfffcf2, 0xb1a48f, 1.49));
-  const sun = new T.DirectionalLight(0xfff6ed, 1.84);
-  sun.position.set(-7, 13, 8);
+  scene.add(new T.HemisphereLight(0xfffcf2, 0xa39a82, 1.2));
+  const sun = new T.DirectionalLight(0xfff6ed, 2.02);
+  sun.position.set(-6, 15, 7);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -10,

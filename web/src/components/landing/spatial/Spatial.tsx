@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Rotate3D, Scan } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, BedDouble, Rotate3D, Scan, Sofa } from 'lucide-react';
 export function Spatial({
   image,
   poster,
+  modelUrl,
   children,
 }: {
   image?: string;
   poster: string;
+  modelUrl?: string;
   children?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     indicator = useRef<HTMLElement>(null),
+    roomLinks = useRef<HTMLDivElement>(null),
     active = useRef<ReturnType<typeof import('./stage').mount> | null>(null);
   const [ready, setReady] = useState(false);
   const [top, setTop] = useState(false),
@@ -25,9 +29,16 @@ export function Spatial({
     void import('./stage')
       .then(({ mount }) => {
         if (disposed) return;
-        active.current = mount(target, image, indicator.current, fail, () => {
-          if (!disposed) setReady(true);
-        });
+        active.current = mount(
+          target,
+          image,
+          indicator.current,
+          fail,
+          () => {
+            if (!disposed) setReady(true);
+          },
+          roomLinks.current
+        );
       })
       .catch(fail);
     return () => {
@@ -35,7 +46,7 @@ export function Spatial({
       active.current?.destroy();
       active.current = null;
     };
-  }, [image, failed]);
+  }, [image, failed, modelUrl]);
   return (
     <div className={'spatial ' + (image ? 'sphere' : 'house')}>
       <img className="poster" alt="" fetchPriority="high" src={poster} />
@@ -82,6 +93,28 @@ export function Spatial({
           {top ? <Rotate3D /> : <Scan />}
           {top ? '3D model' : 'Top view'}
         </button>
+      )}
+      {!image && modelUrl && !failed && (
+        <div ref={roomLinks} className="roomLinks" hidden={!ready || !top}>
+          <Link
+            data-room="primary"
+            to={modelUrl + '?room=primary'}
+            state={{ homeView: 'model' }}
+            aria-label="Enter bedroom"
+          >
+            <BedDouble aria-hidden />
+            <span>Bedroom</span>
+          </Link>
+          <Link
+            data-room="living"
+            to={modelUrl + '?room=living'}
+            state={{ homeView: 'model' }}
+            aria-label="Enter living room"
+          >
+            <Sofa aria-hidden />
+            <span>Living room</span>
+          </Link>
+        </div>
       )}
       {failed && <span className="fallback">Still view · 3D unavailable</span>}
     </div>

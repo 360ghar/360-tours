@@ -96,7 +96,7 @@ function Model({ home, pending }: { home: ShowcaseProperty | null | undefined; p
       <div className="workbench">
         {home ? (
           <>
-            <Spatial poster="/showcase/114/miniature.webp" />
+            <Spatial poster="/showcase/114/miniature.webp" modelUrl={showcaseUrl(home.id)} />
             <div className="tag">
               <b>Godrej Air</b>
               <span>Estimated 2 BHK · Artist’s impression</span>
@@ -163,14 +163,17 @@ const chapters = [
   },
 ] as const;
 
+// A pinned chapter must fit on screen. Otherwise let people scroll down to
+// the caption and change rooms themselves, including on landscape phones.
+const manualChapters =
+  '(prefers-reduced-motion: reduce), (max-height: 554px), (min-width: 741px) and (max-height: 645px)';
+
 function OpenHouse({ home }: { home: ShowcaseProperty }) {
   const [current, choose] = useState(0);
   const el = useRef<HTMLElement>(null);
-  const [still, setStill] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  );
+  const [still, setStill] = useState(() => window.matchMedia?.(manualChapters).matches ?? false);
   useEffect(() => {
-    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const media = window.matchMedia?.(manualChapters);
     if (!media) return;
     const update = () => setStill(media.matches);
     return watchMedia(media, update);
