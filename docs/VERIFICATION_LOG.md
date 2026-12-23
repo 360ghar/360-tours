@@ -2175,3 +2175,7 @@ require authorized Android SDK components. Both iOS builds require Xcode.
 The owner supplies devices, real properties and service access. No live
 media or AI providers were used. Production preview failed before reading
 the ledger. No migrations ran.
+
+### Public tour viewer on narrow screens
+
+The Chromium public viewer test checks that the tour heading remains visible and the scene label and thumbnail strip sit outside the panorama at 320, 360 and 374 CSS pixels. It verifies top-left branding and opens the information hotspot using a mocked two-scene tour. The landscape case checks that the viewer fits at 640 × 320.

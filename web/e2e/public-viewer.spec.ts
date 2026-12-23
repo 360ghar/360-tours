@@ -559,6 +559,10 @@ test('expiring co-view invitations require an explicit join and accept only rele
   await expect(join).toBeVisible();
   expect(page.url()).not.toContain(invite);
   expect(messages).toHaveLength(0);
+  const panel = await page.getByRole('complementary').boundingBox();
+  const viewer = await page.getByTestId('panorama-viewer').boundingBox();
+  if (!panel || !viewer) throw new Error('Missing invitation or panorama');
+  expect(viewer.y + viewer.height).toBeLessThanOrEqual(panel.y);
   await join.click();
   await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible();
   expect(JSON.parse(messages[0])).toEqual({ type: 'join', invite });
@@ -673,4 +677,73 @@ test('the SOG preview renders while detail is withheld, then refines on the same
   await expect(canvas).toHaveAttribute('data-preview', 'yes');
   await dialog.getByRole('button', { name: 'Walk in' }).click();
   expect(errors).toEqual([]);
+});
+
+test('narrow viewer keeps the scene label clear of the interactive panorama', async ({ page }) => {
+  await installMockAuth(page);
+  const title = 'Living room and covered terrace with a garden view';
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      settings: { branding: { show_watermark: true, watermark_position: 'top-left' } },
+      main_scene_id: SCENE_LIVING.id,
+      scenes: [{ ...SCENE_LIVING, title }, SCENE_KITCHEN],
+      worlds: [
+        {
+          id: 'interior',
+          kind: 'splat',
+          format: 'sog',
+          url: 'https://example.com/interior.sog',
+          status: 'ready',
+          provenance: 'video_capture',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    },
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`/view/${TOUR_ID}`);
+  const marker = page.locator('[data-marker-id="hs-info-1"]');
+  await expect(marker).toBeVisible({ timeout: 15000 });
+  for (const width of [320, 360, 374]) {
+    await page.setViewportSize({ width, height: 568 });
+    const label = page.getByText(title, { exact: true }).first();
+    await expect(label).toBeVisible();
+    const bounds = await label.boundingBox();
+    if (!bounds) throw new Error('Scene title is hidden');
+    const canvas = await page.locator('canvas').first().boundingBox();
+    if (!canvas) throw new Error('Panorama is hidden');
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(canvas.y);
+    const watermark = page.getByText('Powered by 360 Viewer', { exact: true });
+    await expect(watermark).toHaveCSS('text-align', 'left');
+    const branding = await watermark.boundingBox();
+    if (!branding) throw new Error('Watermark is hidden');
+    expect(branding.y + branding.height).toBeLessThanOrEqual(canvas.y);
+    for (const name of ['3D', 'Guide']) {
+      const action = await page.getByRole('button', { name, exact: true }).boundingBox();
+      if (!action) throw new Error(name + ' is hidden');
+      expect(action.y + action.height).toBeLessThanOrEqual(branding.y);
+    }
+    const thumbnail = await page.getByTestId('scene-thumb').first().boundingBox();
+    if (!thumbnail) throw new Error('Thumbnail strip is hidden');
+    expect(canvas.y + canvas.height).toBeLessThanOrEqual(thumbnail.y);
+    await expect(page.getByRole('heading', { name: 'E2E Tour' })).toBeVisible();
+  }
+  await marker.click();
+  await expect(page.getByRole('heading', { name: 'About this room' })).toBeVisible();
+});
+
+test('short landscape viewer fits the panorama inside the viewport', async ({ page }) => {
+  await installMockAuth(page);
+  await mockPublicTourApi(page);
+  await page.setViewportSize({ width: 640, height: 320 });
+  await page.goto(`/view/${TOUR_ID}`);
+  await expect(page.locator('[data-marker-id="hs-info-1"]')).toBeVisible({ timeout: 15000 });
+  const viewer = await page.getByTestId('panorama-viewer').boundingBox();
+  if (!viewer) throw new Error('Panorama is hidden');
+  expect(viewer.y + viewer.height).toBeLessThanOrEqual(320);
 });
