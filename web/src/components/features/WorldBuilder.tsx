@@ -1,3 +1,4 @@
+import { planRequestKey } from '@/lib/planRequest';
 import { useRef, useState, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toursApi } from '@/api/tours';
@@ -118,11 +119,14 @@ function Builder({
   const client = useQueryClient();
   const [job, setJob] = useState(() => currentBuild(user, tour)?.job?.job_id);
   const [progress, setProgress] = useState<number>();
+  const [store] = useState(() => accountResumeStore(user));
   const [video, setVideo] = useState('phone');
   const [approved, approve] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [file, setFile] = useState<File>();
-  const [replacing, replace] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // Never carry a replacement choice over a background revision change.
+  const [replacing, replace] = useState<string>();
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const owner = accountSignal();
@@ -139,7 +143,7 @@ function Builder({
   function setConsent(value: boolean) {
     approve(value ? version : undefined);
   }
-  const needPlan = planMode && (!model || replacing);
+  const needPlan = planMode && (!model || replacing === model.updated_at);
   const needFile = mode === 'video' || needPlan;
   const confirm = planMode && !needPlan && !model?.verified;
   const submit = useMutation({
@@ -149,14 +153,18 @@ function Builder({
       const signal = AbortSignal.any([owner, controller.signal]);
       signal.throwIfAborted();
       if (confirm && model) {
-        const updated = await toursApi.confirmPlanModel(tour, model.floor_index, model.updated_at);
+        const key = planRequestKey(user, tour, {
+          floor_index: model.floor_index,
+          expected_updated_at: model.updated_at,
+        });
+        await toursApi.confirmPlanModel(tour, model.floor_index, model.updated_at, key);
         signal.throwIfAborted();
-        client.setQueryData(planKey, updated);
         setConsent(false);
+        // A replay response can arrive after a newer edit in another tab.
+        await client.invalidateQueries({ queryKey: planKey });
         return;
       }
       let clip;
-      const store = accountResumeStore(user);
       if (mode === 'atlas') {
         if (import.meta.env.VITE_ATLAS_ENABLED !== 'true' || !consent)
           throw Error('Atlas disabled.');
@@ -217,18 +225,19 @@ function Builder({
         });
         signal.throwIfAborted();
         if (planMode) {
-          const parsed = await parsePlan(tour, {
+          const body: Parameters<typeof parsePlan>[1] = {
             source: json ? 'roomplan' : 'image',
             input_key: uploaded.key,
             expected_updated_at: model?.updated_at,
             area_m2: data.get('area') ? Number(data.get('area')) : undefined,
-          });
+          };
+          await parsePlan(tour, body, planRequestKey(user, tour, body));
           signal.throwIfAborted();
           store.clear(fileFingerprint(tour, file));
-          client.setQueryData(planKey, parsed);
-          replace(false);
+          replace(undefined);
           setFile(undefined);
           setConsent(false);
+          await client.invalidateQueries({ queryKey: planKey });
           return;
         }
         clip = { key: uploaded.key, duration: seconds };
@@ -240,9 +249,17 @@ function Builder({
       setJob(result.job_id);
     },
     onError: e => {
-      if (!owner.aborted && parseApiError(e).code === 'PLAN_MODEL_CHANGED') {
+      if (owner.aborted || active.current?.signal.aborted) return;
+      const code = parseApiError(e).code;
+      if (code === 'PLAN_MODEL_CHANGED' || code === 'PLAN_INPUT_CHANGED') {
         setConsent(false);
-        void plan.refetch();
+        if (planMode) {
+          if (file) store.clear(fileFingerprint(tour, file));
+          if (fileInput.current) fileInput.current.value = '';
+          replace(undefined);
+          setFile(undefined);
+          void plan.refetch();
+        }
       }
     },
     onSettled: () => {
@@ -250,6 +267,7 @@ function Builder({
       setProgress(undefined);
     },
   });
+  const running = submit.isError && parseApiError(submit.error).code === 'PLAN_PARSE_RUNNING';
   function finish(success: boolean) {
     if (!job || owner.aborted) return;
     clearBuild(user, tour, job);
@@ -369,6 +387,7 @@ function Builder({
         )}
         {needFile && (
           <Input
+            ref={fileInput}
             label={
               planMode
                 ? 'Floor drawing or RoomPlan JSON, up to 16 MiB'
@@ -379,6 +398,7 @@ function Builder({
             accept={planMode ? '.png,.jpg,.jpeg,.webp,.json' : '.mp4,.mov'}
             onChange={e => {
               setConsent(false);
+              submit.reset();
               setFile(e.target.files?.[0]);
             }}
           />
@@ -388,6 +408,10 @@ function Builder({
             label="Declared carpet area (m², optional)"
             type="number"
             name="area"
+            onChange={() => {
+              setConsent(false);
+              submit.reset();
+            }}
             step="any"
             min={0.01}
             max={1000000}
@@ -401,7 +425,7 @@ function Builder({
               variant="outline"
               onClick={() => {
                 setConsent(false);
-                replace(true);
+                replace(model.updated_at);
               }}
             >
               Replace plan
@@ -439,16 +463,24 @@ function Builder({
         </label>
         {submit.isError && (
           <p role="alert">
-            {errorText(
-              submit.error,
-              submit.error instanceof Error
-                ? submit.error.message
-                : 'Could not complete the request.'
-            )}
+            {running
+              ? 'Plan import is still running. Check again with the same file and settings.'
+              : errorText(
+                  submit.error,
+                  submit.error instanceof Error
+                    ? submit.error.message
+                    : 'Could not complete the request.'
+                )}
           </p>
         )}
         <Button type="submit" disabled={!consent}>
-          {needPlan ? 'Read plan' : confirm ? 'Confirm plan' : 'Start build'}
+          {needPlan
+            ? running
+              ? 'Check import'
+              : 'Read plan'
+            : confirm
+              ? 'Confirm plan'
+              : 'Start build'}
         </Button>
       </fieldset>
       {progress !== undefined && <progress aria-label="File upload" value={progress} max={1} />}

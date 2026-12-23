@@ -1,3 +1,4 @@
+import { planRequestKey } from '@/lib/planRequest';
 import { PositionMap } from './scenePositions/PositionMap';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
@@ -315,13 +316,18 @@ function Positions({
         <div className="flex items-center gap-2">
           <EstimatedBadge />
           <Button
-            disabled={!canConfirm || !plan.data.updated_at}
+            disabled={owner == null || !canConfirm || !plan.data.updated_at}
             onClick={() => {
               const version = plan.data?.updated_at;
-              if (!version) return;
+              if (!version || owner == null) return;
               write.mutate(async () => {
                 try {
-                  await toursApi.confirmPlanModel(tourId, 0, version);
+                  await toursApi.confirmPlanModel(
+                    tourId,
+                    0,
+                    version,
+                    planRequestKey(owner, tourId, { floor_index: 0, expected_updated_at: version })
+                  );
                 } catch (error) {
                   if (!signal.aborted && parseApiError(error).code === 'PLAN_MODEL_CHANGED') {
                     await client.invalidateQueries({ queryKey: planKey });

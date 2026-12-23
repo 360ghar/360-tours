@@ -60,7 +60,12 @@ it('confirms estimates separately and sends only the corrected heading', async (
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm plan' }));
   await waitFor(() =>
-    expect(toursApi.confirmPlanModel).toHaveBeenCalledWith('t', 0, makePlanModel().updated_at)
+    expect(toursApi.confirmPlanModel).toHaveBeenCalledWith(
+      't',
+      0,
+      makePlanModel().updated_at,
+      expect.any(String)
+    )
   );
   await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm all' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Confirm all' }));
@@ -164,8 +169,15 @@ it('requires fresh review of changed plan geometry and never retries confirmatio
   expect(toursApi.confirmPlanModel).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Confirm plan' }));
   await waitFor(() =>
-    expect(toursApi.confirmPlanModel).toHaveBeenLastCalledWith('t', 0, replacement.updated_at)
+    expect(toursApi.confirmPlanModel).toHaveBeenLastCalledWith(
+      't',
+      0,
+      replacement.updated_at,
+      expect.any(String)
+    )
   );
+  const calls = vi.mocked(toursApi.confirmPlanModel).mock.calls;
+  expect(calls[0][3]).not.toBe(calls[1][3]);
 });
 it('disables cached geometry after a failed refresh and while a retry is pending', async () => {
   vi.mocked(toursApi.getPlanModel)

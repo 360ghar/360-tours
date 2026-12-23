@@ -106,10 +106,11 @@ export function buildBody(
     ...(track ? { poses: track } : {}),
   };
 }
-export async function parsePlan(tour: string, body: Schema['ParsePlan']) {
+export async function parsePlan(tour: string, body: Schema['ParsePlan'], key?: string) {
   return (
     await apiClient.post<PlanModelResponse>('/tours/' + tour + '/plan-model/parse', body, {
       timeout: 120000,
+      headers: key ? { 'Idempotency-Key': key } : undefined,
     })
   ).data;
 }
