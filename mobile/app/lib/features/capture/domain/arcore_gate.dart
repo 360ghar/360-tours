@@ -19,7 +19,7 @@ class ArCoreGate {
 
     return sample['samples'] is int &&
         within('samples', 30, 2000) &&
-        within('seconds', 2, 12) &&
+        within('seconds', 3, 12) &&
         within('angle', 45, 180) &&
         within('drift', 0, .10);
   }

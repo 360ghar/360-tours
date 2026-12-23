@@ -30,7 +30,9 @@
     "inpaint",
     "pano_preprocess",
     "floorplan_parse",
-    "building_massing"
+    "building_massing",
+    "atlas_draft",
+    "stage_room"
   ],
   "CaptureSessionStatus": [
     "draft",

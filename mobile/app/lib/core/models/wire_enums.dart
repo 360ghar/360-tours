@@ -58,7 +58,9 @@ enum AIJobType {
   inpaint('inpaint'),
   panoPreprocess('pano_preprocess'),
   floorplanParse('floorplan_parse'),
-  buildingMassing('building_massing');
+  buildingMassing('building_massing'),
+  atlasDraft('atlas_draft'),
+  stageRoom('stage_room');
 
   const AIJobType(this.wire);
 

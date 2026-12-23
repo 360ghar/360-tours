@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
 
+import '../../../../core/permissions/permission_rationale.dart';
 import '../../domain/arcore_gate.dart';
 
 class ArCoreCheck extends StatefulWidget {
@@ -59,7 +59,11 @@ class _ArCoreCheckState extends State<ArCoreCheck> with WidgetsBindingObserver {
       if (!mounted) return;
       if (device == null || !gate.eligible(device)) {
         result = 'This device is outside the tested model list.';
-      } else if (await Permission.camera.request().isGranted && mounted) {
+      } else if (await requestCameraWithRationale(
+            context,
+            const PluginPermissionGate(),
+          ) &&
+          mounted) {
         final sample = await channel.invokeMapMethod<String, dynamic>(
           'measure',
           device,

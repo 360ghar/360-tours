@@ -44,7 +44,11 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
                     probe?.cancelled = true
                     reply.success(null)
                 }
-                "measure" -> {
+                "finish" -> {
+                    probe?.finish = true
+                    reply.success(null)
+                }
+                "record", "measure" -> {
                     if (!attached || probe != null || camera != null || anchor != null ||
                         call.arguments != device ||
                         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
@@ -54,10 +58,23 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
                         val run = ArCoreProbe()
                         probe = run
                         worker.execute {
-                            val sample = runCatching { run.run(context) }.getOrNull()
+                            val sample = runCatching {
+                                run.run(context, call.method == "record") { preview ->
+                                    main.execute {
+                                        if (attached && probe === run && !run.cancelled) {
+                                            probeChannel.invokeMethod("recording", preview)
+                                        }
+                                    }
+                                }
+                            }.getOrNull()
                             main.execute {
                                 if (probe === run) probe = null
-                                reply.success(if (attached && !run.cancelled) sample else null)
+                                if (!attached || run.cancelled) {
+                                    (sample?.get("path") as? String)?.let { java.io.File(it).delete() }
+                                    reply.success(null)
+                                } else {
+                                    reply.success(sample)
+                                }
                             }
                         }
                     }

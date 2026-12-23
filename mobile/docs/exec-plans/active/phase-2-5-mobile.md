@@ -38,3 +38,13 @@ build retains WiFi discovery and rejects capture without a provider. Android
 build and native tests remain unverified because the SDK licenses have not
 been accepted here. iOS build, session interruption and camera checks require
 Xcode and devices. No store, hosted service or hardware result is implied.
+
+The optional Android walkthrough now records only after passing the startup
+gate in its own live session. It displays a local low-resolution preview,
+cancels on app pause and stores silent video with a pose sidecar. Device
+enrollment remains off by default pending the physical validation above.
+
+The Flutter suite passed 1,197 cases with three opt-in skips during integration.
+A later run of 144 focused cases with the final stage_room and atlas_draft
+contracts passed, including two owner-isolation widget tests. The Android
+native ArCoreSampleTest still requires the SDK toolchain.

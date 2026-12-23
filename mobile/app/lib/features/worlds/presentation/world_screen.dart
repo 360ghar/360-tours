@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -5,13 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/models/wire_object.dart';
 import '../../../core/models/world_input.dart';
+import '../../../core/permissions/permission_rationale.dart';
 import '../../../core/providers.dart';
 import '../../../core/upload/upload_queue.dart';
 import '../../assets/presentation/asset_providers.dart';
+import '../../capture/domain/arcore_gate.dart';
 
 class WorldScreen extends ConsumerStatefulWidget {
   const WorldScreen({super.key, this.scan});
@@ -20,7 +22,76 @@ class WorldScreen extends ConsumerStatefulWidget {
   ConsumerState<WorldScreen> createState() => _WorldScreenState();
 }
 
-class _WorldScreenState extends ConsumerState<WorldScreen> {
+class _WorldScreenState extends ConsumerState<WorldScreen>
+    with WidgetsBindingObserver {
+  static const ar = MethodChannel('tours360/arcore');
+  static final gate = ArCoreGate(
+    const String.fromEnvironment('ARCORE_ALLOWLIST'),
+  );
+  bool checking = false;
+  Uint8List? preview;
+
+  Future<void> signal(String method) async {
+    if (!checking) return;
+    try {
+      await ar.invokeMethod<void>(method);
+    } on Exception {
+      // Engine detach cancels the active worker.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) unawaited(signal('cancel'));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(signal('cancel'));
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>?> androidWalk(String owner) async {
+    final model = await ar.invokeMethod<String>('device');
+    if (model == null || !gate.eligible(model)) {
+      throw StateError('Unverified device');
+    }
+    if (!mounted || ref.read(activeOwnerIdProvider) != owner) return null;
+    final granted = await requestCameraWithRationale(
+      context,
+      ref.read(permissionGateProvider),
+    );
+    if (!granted || !mounted || ref.read(activeOwnerIdProvider) != owner) {
+      return null;
+    }
+    WidgetsBinding.instance.addObserver(this);
+    setState(() => checking = true);
+    ar.setMethodCallHandler((call) async {
+      if (mounted && call.method == 'recording') {
+        setState(() => preview = call.arguments as Uint8List);
+      }
+    });
+    try {
+      final data = await ar.invokeMapMethod<String, dynamic>('record', model);
+      if (data == null && mounted) {
+        setState(
+          () => error = 'No video saved. Keep the phone in place during the 45° turn and maintain tracking.',
+        );
+      }
+      return data;
+    } finally {
+      ar.setMethodCallHandler(null);
+      WidgetsBinding.instance.removeObserver(this);
+      if (mounted) {
+        setState(() {
+          checking = false;
+          preview = null;
+        });
+      }
+    }
+  }
+
   static const camera = MethodChannel('tours360/walkthrough');
   late String mode = widget.scan == null ? '360' : 'roomplan';
   final fields = <String, String>{};
@@ -61,11 +132,17 @@ class _WorldScreenState extends ConsumerState<WorldScreen> {
             number('Longitude'),
           );
         case 'record':
-          if (!await Permission.camera.request().isGranted) {
+          if (!Platform.isAndroid &&
+              !await requestCameraWithRationale(
+                context,
+                ref.read(permissionGateProvider),
+              )) {
             throw StateError('Camera unavailable');
           }
           if (!mounted || ref.read(activeOwnerIdProvider) != owner) return;
-          final data = await camera.invokeMapMethod<String, dynamic>('record');
+          final data = Platform.isAndroid
+              ? await androidWalk(owner)
+              : await camera.invokeMapMethod<String, dynamic>('record');
           if (data == null) return;
           recording = File(data.identifier('path'));
           file = recording;
@@ -146,6 +223,17 @@ class _WorldScreenState extends ConsumerState<WorldScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(activeOwnerIdProvider, (previous, next) {
+      if (previous != next) {
+        unawaited(signal('cancel'));
+        setState(() {
+          consent = false;
+          fields.clear();
+          error = null;
+          preview = null;
+        });
+      }
+    });
     final owner = ref.watch(activeOwnerIdProvider);
     if (owner == null || widget.scan != null && owner != widget.scan!.owner) {
       return const Scaffold(body: Center(child: Text('Sign in as the owner.')));
@@ -153,6 +241,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Create a private model')),
       body: ListView(
+        key: ValueKey(owner),
         padding: const EdgeInsets.all(20),
         children: [
           if (widget.scan == null)
@@ -164,6 +253,8 @@ class _WorldScreenState extends ConsumerState<WorldScreen> {
                   '360': '360° video',
                   'phone': 'Phone video',
                   if (Platform.isIOS) 'record': 'Record an ARKit walkthrough',
+                  if (Platform.isAndroid && gate.devices.isNotEmpty)
+                    'record': 'Record an ARCore walkthrough',
                   'drone': 'Drone exterior',
                   'roomplan': 'RoomPlan JSON',
                   'map': 'Map and building',
@@ -197,6 +288,29 @@ class _WorldScreenState extends ConsumerState<WorldScreen> {
             const Text(
               'Record in landscape. Camera poses are saved with the video. No microphone.',
             ),
+          if (Platform.isAndroid && mode == 'record') ...[
+            const Text(
+              'Turn 45° in place for three seconds. Recording starts only if drift stays within 10 cm.',
+            ),
+            if (checking) ...[
+              if (preview case final bytes?)
+                Image.memory(bytes, height: 140, gaplessPlayback: true),
+              Text(
+                preview != null
+                    ? 'Recording — walk slowly.'
+                    : 'Checking position…',
+              ),
+              if (preview != null)
+                FilledButton(
+                  onPressed: () => signal('finish'),
+                  child: const Text('Finish recording'),
+                ),
+              TextButton(
+                onPressed: () => signal('cancel'),
+                child: const Text('Discard'),
+              ),
+            ],
+          ],
           if (mode == 'roomplan')
             const Text(
               'Check the room outlines before confirming. The result is an AI visualisation — artist’s impression.',

@@ -77,3 +77,13 @@ ARCore is optional. ARCORE_ALLOWLIST is empty by default. On an allowed
 Android model the Settings check runs a short session with camera permission,
 measures tracking stability and rotation and leaves Quick available.
 This diagnostic does not enable positional stitching.
+
+The Android walkthrough uses the same in-session startup gate before
+recording. Set ARCORE_ALLOWLIST to a comma-separated list of exact
+manufacturer:model pairs only after validation. Verify tracking for three
+seconds, 30 frames and 45° with at most 10 cm drift. Loss of tracking
+during a walk aborts. The recorder gives a grayscale framing preview, uses
+MediaCodec for silent color H.264 and timestamps poses from the same frames.
+Never upload an ARCore dataset. Test camera contention, cancellation, app
+pause, model allowlist changes, encoder compatibility, frame timing and
+orientation on each eligible device. Guided stills continue to use Quick.
