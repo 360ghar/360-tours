@@ -51,7 +51,7 @@ let lastAccount: User['id'] | undefined;
 function reportSession(user: User) {
   if (lastAccount != null && lastAccount !== user.id) clearSessionTouch();
   lastAccount = user.id;
-  recordSession(tags => apiClient.post('/customers/events',{...tags,kind:'Session',platform:'web',product:'Tours'},{_skipAuthExpiry:true} as Record<string,unknown>));
+  void recordSession(tags => apiClient.post('/customers/events',{...tags,kind:'Session',platform:'web',product:'Tours'},{_skipAuthExpiry:true} as Record<string,unknown>));
 }
 
 async function completeAuthSession(session: SupabaseSession): Promise<{
