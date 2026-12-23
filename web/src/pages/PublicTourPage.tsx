@@ -304,7 +304,7 @@ export function PublicTourPage() {
 
   return (
     <div
-      className="relative h-screen w-screen bg-black"
+      className="relative flex h-dvh w-full flex-col overflow-hidden bg-black sm:block"
       style={{ fontFamily: branding?.font_family }}
     >
       {/* SEO Meta Tags */}
@@ -334,8 +334,9 @@ export function PublicTourPage() {
 
       {/* Viewer */}
       {currentScene && (
-        <div ref={viewerWrapRef} className="h-full w-full">
+        <div ref={viewerWrapRef} className="min-h-0 w-full flex-1 sm:h-full">
           <PanoramaViewer
+            className="max-sm:[&_.viewer-container]:min-h-0!"
             scene={currentScene}
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}
@@ -365,23 +366,23 @@ export function PublicTourPage() {
       )}
 
       {/* Top Bar */}
-      <div className="absolute left-0 right-0 top-0 z-10 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent p-4">
+      <div className="order-first z-10 flex shrink-0 flex-col gap-1 px-3 pt-2 sm:absolute sm:inset-x-0 sm:top-0 sm:flex-row sm:items-center sm:justify-between sm:bg-gradient-to-b sm:from-black/70 sm:to-transparent sm:p-4">
         <div className="flex min-w-0 items-start gap-3">
           {branding?.logo_url && (
             <img
               src={branding.logo_url}
               alt={`${tour.title} logo`}
-              className="mt-0.5 h-9 max-w-[140px] shrink-0 object-contain"
+              className="h-6 max-w-20 shrink-0 object-contain sm:mt-0.5 sm:h-9 sm:max-w-[140px]"
             />
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold text-white">{tour.title}</h1>
+            <h1 className="truncate text-base font-bold text-white sm:text-xl">{tour.title}</h1>
             {tour.description && showInfo && (
-              <p className="mt-1 max-w-md text-sm text-white/70">{tour.description}</p>
+              <p className="mt-1 max-h-[20dvh] max-w-md overflow-y-auto text-sm text-white/70">{tour.description}</p>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full shrink-0 items-center justify-between overflow-x-auto sm:gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -412,7 +413,7 @@ export function PublicTourPage() {
                 onClick={() => trackEvent('vr_enter', undefined, undefined, { mode: 'headset' })}
               >
                 <Glasses className="h-5 w-5" aria-hidden="true" />
-                <span>Enter VR</span>
+                <span className="sr-only sm:not-sr-only">Enter VR</span>
               </a>
             </Button>
           )}
@@ -461,7 +462,7 @@ export function PublicTourPage() {
 
       {/* Scene Thumbnails (if navbar enabled) */}
       {showNavbar && sortedScenes.length > 1 && (
-        <div className="absolute bottom-0 left-0 right-0 z-10 bg-gradient-to-t from-black/70 to-transparent p-4">
+        <div className="z-10 shrink-0 p-2 sm:absolute sm:inset-x-0 sm:bottom-0 sm:bg-gradient-to-t sm:from-black/70 sm:to-transparent sm:p-4">
           <div className="relative">
             <div className="pointer-events-none absolute left-0 top-0 bottom-2 z-10 w-8 bg-gradient-to-r from-black/70 to-transparent" />
             <div className="pointer-events-none absolute right-0 top-0 bottom-2 z-10 w-8 bg-gradient-to-l from-black/70 to-transparent" />
@@ -488,7 +489,7 @@ export function PublicTourPage() {
                     src={scene.thumbnail_url || scene.image_url}
                     alt={scene.title || 'Scene'}
                     loading="lazy"
-                    className="h-16 w-24 object-cover"
+                    className="h-12 w-20 object-cover sm:h-16 sm:w-24"
                   />
                 </button>
               ))}
@@ -503,9 +504,9 @@ export function PublicTourPage() {
 
       {/* Current Scene Info */}
       {currentScene?.title && (
-        <div className="absolute bottom-24 left-4 z-10">
-          <Badge variant="secondary" className="bg-black/50 text-white">
-            {currentScene.title}
+        <div className="pointer-events-none order-[-1] z-10 min-w-0 px-3 pb-1 sm:absolute sm:inset-x-4 sm:bottom-28 sm:p-0">
+          <Badge variant="secondary" className="max-w-full bg-black/50 text-white">
+            <span className="truncate">{currentScene.title}</span>
           </Badge>
         </div>
       )}
@@ -574,7 +575,7 @@ export function PublicTourPage() {
       {branding?.show_watermark !== false && (
         <div
           className={cn(
-            'absolute z-10 text-xs text-white/50',
+            'pointer-events-none z-10 shrink-0 px-3 pb-1 text-right text-xs text-white/50 sm:absolute sm:p-0',
             watermarkPositionClass(branding?.watermark_position, 'page')
           )}
         >

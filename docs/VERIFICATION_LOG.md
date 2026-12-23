@@ -2153,3 +2153,7 @@ Open item found in P0 and moved to P1 (backend): `GET /admin/tours/jobs?user_id=
 ### Customer attribution
 
 The web landing-label and referrer tests passed. The mobile deep-link and campaign suites passed 50 cases, covering account changes, repeated sessions and warm links. Static analysis passed on changed mobile files using the local Flutter toolchain. Live release-mode submission and signed-in device sessions still need validation against a migrated environment.
+
+### Public tour viewer on narrow screens
+
+The Chromium public viewer test checks that the tour heading remains visible and the scene label and thumbnail strip sit outside the panorama at 320, 360 and 374 CSS pixels. It opens the information hotspot using a mocked two-scene tour.

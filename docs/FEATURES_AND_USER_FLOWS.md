@@ -49,7 +49,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 | `/analytics` | `src/pages/analytics/AnalyticsPage.tsx` | Cross-tour analytics: overview stats, tour selector, comparison table | protected |
 | `/profile` | `src/pages/settings/ProfilePage.tsx` | Profile: photo upload, name/phone, account status | protected |
 | `/settings` | `src/pages/settings/SettingsPage.tsx` | Settings: theme, notifications, change password, account deletion note | protected |
-| `/view/:id` | `src/pages/PublicTourPage.tsx` | Public tour viewer (the shareable URL; SEO meta + analytics; "Enter VR" link on WebXR headsets) | public |
+| `/view/:id` | `src/pages/PublicTourPage.tsx` | Public tour viewer (separate title and thumbnail rows on narrow screens, the shareable URL; SEO meta + analytics; "Enter VR" link on WebXR headsets) | public |
 | `/embed/:id` | `src/pages/EmbedTourPage.tsx` | Chromeless embeddable viewer with parent-window `postMessage` protocol | public |
 | `/local/:propertyId` | `src/pages/LocalTourPage.tsx` | Dev-only harness rendering `seed_properties/<id>/tour.json` from a local copy of the seed folder (`?calibrate=1` for position readout) | dev-only |
 | `*` | `src/pages/NotFoundPage.tsx` | 404 fallback with Go Home / Go Back | public |
