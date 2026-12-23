@@ -39,6 +39,7 @@ class GuidedCaptureScreen extends ConsumerStatefulWidget {
     this.showModeChip = false,
     this.onChangeMode,
     this.onNewCapture,
+    this.onStandardCamera,
   });
 
   final CaptureMode mode;
@@ -61,6 +62,7 @@ class GuidedCaptureScreen extends ConsumerStatefulWidget {
 
   /// Discard a stored session that cannot go on, then start a new capture.
   final VoidCallback? onNewCapture;
+  final VoidCallback? onStandardCamera;
 
   @override
   ConsumerState<GuidedCaptureScreen> createState() =>
@@ -253,6 +255,13 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
           message: text,
           actionLabel: l.captureResumeStartNew,
           onAction: widget.onNewCapture,
+        );
+      case GuidedError.modeUnavailable
+          when widget.onStandardCamera != null && s.frames.isEmpty:
+        return GuidedMessage(
+          message: text,
+          actionLabel: l.captureStandardCamera,
+          onAction: widget.onStandardCamera!,
         );
       case GuidedError.cameraFailed || GuidedError.modeUnavailable:
         return GuidedMessage(

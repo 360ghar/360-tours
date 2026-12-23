@@ -12,12 +12,12 @@ There are two capture flows behind one route:
 ## Entry: `/capture`
 
 1. Navigate to `/capture?assetId=&propertyId=` (a full-screen page). `assetId` adds a room to an existing tour. `propertyId` (an integer; any other value is ignored) preselects a property for a new tour. The "Create 360 tour" deep link opens this route (`share-and-viewer.md`).
-2. Ask before capture. Explain photo rights, frame uploads, blur, credit use and public location from GPS or EXIF. An older record with no owner can be kept or explicitly removed. It cannot be opened.
+2. Ask before capture. Explain photo rights, frame uploads, blur, credit use and public location from GPS or EXIF. An older record with no owner can be kept or explicitly removed. It cannot be opened. Declining consent or leaving after a storage error returns to the previous screen or the asset list if capture replaced the route.
 3. `CaptureEntryScreen` opens the legacy `CaptureScreen` when one of these is true:
    - the kill switch is off (`GUIDED_CAPTURE=false`; read only through `guidedCaptureEnabledProvider`, default `Env.guidedCapture`, which is `true`);
    - `captureCapabilityProvider` is null (outside iOS and Android, or the capability check failed);
    - neither mode can run on this phone (`modeBlockReasons` is not empty for both modes).
-4. Otherwise the guided flow starts. A stored unfinished guided session comes first (see "Recovery"). Then the mode rule.
+4. If Android rejects the lens metadata at startup, offer the standard camera. Recheck capabilities and preserve the property, room parent and saved mode. Otherwise the guided flow starts. A stored unfinished guided session comes first (see "Recovery"). Then the mode rule.
 
 ## Capture modes (no default)
 
@@ -85,14 +85,14 @@ owner can still inspect the local preview.
 5. Each frame is quality-gated on device (sharpness, brightness, stability, duplicate-angle) before it counts. A rejected frame retakes the SAME target; after 3 consecutive rejections the frame is accepted with a low-quality flag (hysteresis — never trap the user).
 6. Frames saved to disk with orientations; the session is persisted after every state change.
 7. Completion gate: all angles captured → review. Skipped angles keep the user in aiming with "Capture incomplete. N angles need to be retaken"; the review sheet lists gaps and offers "Retake missing angles".
-8. `StitcherService.stitch` runs the ladder (OpenCV → naive; cloud is separate rung).
-9. Asset updated with panorama/thumbnail paths; upload may be enqueued.
+8. `StitcherService.stitch` combines the frames locally with optional OpenCV refinement.
+9. The saved panorama goes to private storage. Publication waits for privacy processing and a matching web image.
 
 The legacy screen text is in English and Hindi too.
 
 ## Processing preference
 
-`features/settings` stores whether to prefer on-device OpenCV or cloud-first stitch (legacy flow only). When device preference is off, OpenCV rung is skipped so backend stitch can own quality.
+`features/settings` stores whether to try OpenCV refinement or use the faster orientation blend. This setting applies only to the standard camera.
 
 ## Acceptance
 
@@ -107,7 +107,7 @@ The legacy screen text is in English and Hindi too.
 - Session persist → kill → resume keeps frames and resumes the correct target (`capture_session_test.dart`).
 - Stitching geometry/blend/quality are pure and deterministically tested (`panorama_geometry_test.dart`, `panorama_blending_test.dart`, `panorama_quality_test.dart`): roll-correct alignment (incl. the top-center-pixel invariant and the flipped-roll failure mode), coverage bands, seam agreement/clash, exposure gains, malformed-output rejection.
 - `stitcher_test.dart`: the 24-target Phase 1 layout blends to ≥98% coverage with the poles covered; legacy 16-frame captures still stitch (partial, honestly reported); custom profiles work; low-quality flags reduce weight without breaking coverage.
-- `upload_queue_test.dart` exercises the legacy cloud stitch, polling, retry, completion and failure. Guided captures must never reach this uploader.
+- `upload_queue_test.dart` and `private_panorama_test.dart` exercise private ticket recovery, image verification, polling, retry and migration of legacy jobs.
 - Capture UI fails clearly when camera unavailable (simulator message).
 - NOT-RUN on a device: live preview, dot alignment, pivot thresholds in real hands, auto-shutter feel, the lock and 50 Hz result, on-device stitch time and memory, re-anchor accuracy after a real kill.
 
@@ -115,7 +115,7 @@ The legacy screen text is in English and Hindi too.
 
 - **Metadata blend** (primary, always): roll-correct rays through the complete yaw/pitch/roll pose, bilinear sampling, coverage-aware weighted blending (`center × edge × quality`), per-frame exposure gains (median target, clamped 0.85–1.25). Output is a true 2:1 equirect; uncovered pixels stay black (honestly uncovered). Every stitch carries `PanoramaMetrics` (coverage %, horizontal/vertical coverage, seam, exposure, sharpness, overall, warnings). Blend performance: ~200ms/frame at production resolution in the test VM (see `stitcher_perf_test.dart`).
 - **OpenCV rung** (`preferDevice`): frames yaw-ordered and downscaled; its letterboxed result is only shipped when it measurably beats the blend on both coverage and sharpness — a successful OpenCV stitch is never trusted on status alone, and a non-full-sphere result is marked `partial`.
-- **Legacy cloud stitch** uploads raw frames when the device blend needs refinement. The `/scenes/{id}/stitch` body carries `frame_urls`. The queue follows `requestStitch` with `awaitStitch` and reads the result from the AI job. The initial publication remains available if refinement fails.
+- Standard camera frames stay on the phone because the private stitch endpoint requires calibrated frames. Only the private panorama is uploaded.
 - Guided captures use the private session workflow above. Full-resolution frames and `session.json` stay on the phone until the asset is deleted (TD-030).
 
 ## Key files

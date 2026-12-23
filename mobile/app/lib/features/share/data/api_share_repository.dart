@@ -1,3 +1,4 @@
+import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/backend_api.dart';
 import '../../../core/models/models.dart';
@@ -24,9 +25,11 @@ class ApiShareRepository implements ShareRepository {
     this._api, {
     required this._saveAsset,
     this._getRooms,
+    this._verifyShare,
   });
 
   final BackendApi _api;
+  final Future<void> Function(ScanAsset)? _verifyShare;
   final Future<void> Function(ScanAsset asset) _saveAsset;
   final Future<List<Room>> Function(String id)? _getRooms;
 
@@ -36,20 +39,30 @@ class ApiShareRepository implements ShareRepository {
     if (tourId == null || asset.hasPrivatePreview) {
       throw StateError('Asset is not uploaded yet');
     }
-    var code = asset.shareCode;
-    if (code == null) {
-      final rooms=await _getRooms?.call(asset.id);
-      if (rooms!=null && containsGuidedRoom(rooms)) {
+    final verify = _verifyShare;
+    if (verify != null) {
+      await verify(asset);
+    } else {
+      final rooms = await _getRooms?.call(asset.id);
+      if (rooms != null && containsGuidedRoom(rooms)) {
         throw StateError('A guided room awaits privacy processing');
       }
+    }
+    var code = asset.shareCode;
+    if (code == null) {
       try {
-        code = (await _api.publishTour(tourId)).shortCode;
+        final tour = await forApiOwner(
+          asset.ownerId,
+          () => _api.publishTour(tourId),
+        );
+        if (tour.id != tourId) throw StateError('Unexpected tour');
+        code = tour.shortCode;
       } catch (e) {
         throw SharePublishException(
           e is ApiException && !e.isNetwork
               ? 'Could not publish the tour: ${e.userMessage}'
               : 'Could not publish the tour. Check your connection and try '
-                  'again.',
+                    'again.',
           e,
         );
       }
@@ -57,15 +70,12 @@ class ApiShareRepository implements ShareRepository {
       // give: an error, not an empty link.
       if (code == null) {
         throw SharePublishException(
-            'The server published the tour but sent no share link. Try again.');
+          'The server published the tour but sent no share link. Try again.',
+        );
       }
       await _saveAsset(asset.copyWith(shareCode: code));
     }
-    return ShareLink(
-      code: code,
-      assetId: asset.id,
-      createdAt: DateTime.now(),
-    );
+    return ShareLink(code: code, assetId: asset.id, createdAt: DateTime.now());
   }
 
   @override
@@ -74,7 +84,9 @@ class ApiShareRepository implements ShareRepository {
     return ViewAnalytics(
       tourId: tourId,
       views: data.totalViews,
-      totalSeconds: data.sessionDurations.fold<double>(0, (a, b) => a + b).round(),
+      totalSeconds: data.sessionDurations
+          .fold<double>(0, (a, b) => a + b)
+          .round(),
       hotspotClicks: data.hotspotClicks.values.fold<int>(0, (a, b) => a + b),
     );
   }

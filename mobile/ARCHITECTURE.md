@@ -38,7 +38,7 @@ mobile/                 # in the 360-tours monorepo — agent knowledge base liv
 | viewer | `app/lib/features/viewer/` | WebView host for the web viewer (`../web` in this monorepo; deployed separately, loaded by URL at runtime) |
 | share | `app/lib/features/share/` | Short links, embed code, system share sheet |
 | analytics | `app/lib/features/analytics/` | Tour view analytics |
-| settings | `app/lib/features/settings/` | Processing preference (device vs cloud stitch), app language (system, English, Hindi), account deletion (`DELETE /users/me`, local purge, sign-out) |
+| settings | `app/lib/features/settings/` | Processing preference (standard camera OpenCV refinement or quick blend), app language (system, English, Hindi), account deletion (`DELETE /users/me`, local purge, sign-out) |
 
 ## Layers inside a feature
 
@@ -79,22 +79,22 @@ main.dart
   ├─ UploadQueue(store, api, asset hooks, captureUploadLoader, owner, capturesRoot)
   ├─ LocalAssetRepository(store, queue hooks, remote delete, capturesRoot: <docs>/captures)
   ├─ SupabaseAuthRepository(client, api)
-  ├─ ApiShareRepository(api, saveAsset, getRooms)
+  ├─ ApiShareRepository(api, saveAsset, verifyShare: queue.verifyShare)
   └─ sweepOrphanedCaptures, sweepStuckUploads (start, sign-in)
        → ProviderScope overrides (also documentsDirProvider, localStoreProvider)
        → ToursApp → GoRouter (routerProvider)
             └─ AppDeepLinks(router, authNotifier) ← app_links (the only link owner)
 ```
 
-## Guided and gallery uploads
+## Private uploads
 
 The capture feature implements the `captureUploadLoader` passed by
 `main.dart`. Core owns the typed `CaptureUploadPlan` interface. This
 keeps capture log parsing and pose conversion in the feature and lets
 the persistent queue handle transfers, sessions and verification.
 The intake feature hands private copies to `IntakeManifest`, which
-records an approved selection before the app queues it. Both flows
-share `R2Transfer` and the owner's backend client.
+records an approved selection before the app queues it. Standard camera assets and rooms use the same private transfer and
+scene attachment without a paid assembly. All three flows share `R2Transfer` and the owner's backend client.
 
 Asset detail reads `CloudState` and `GalleryState` from queue records.
 The in-app viewer opens an owned, published tour at its saved scene.
@@ -105,9 +105,9 @@ Only approved new drafts can change visibility during this flow. See
 
 Documented in depth in `docs/RELIABILITY.md` and `docs/product-specs/capture-and-stitch.md`.
 
-1. On-device OpenCV (`opencv_dart` Stitcher) when user prefers device
-2. Naive orientation compositing (always succeeds, seams OK)
-3. Cloud re-stitch `POST /scenes/{id}/stitch` from raw frames (upload/caller path)
+1. Blend frames on the device using their orientation.
+2. Try OpenCV refinement when enabled and retain it only if quality improves.
+3. Upload the resulting panorama privately and verify the processed image.
 
 The ladder serves the legacy capture flow. The guided flow makes its panorama with the on-device preview stitch (`domain/stitching/preview_stitcher.dart`) and never gets the legacy cloud stitch (`ScanAsset.captureLogDir` set).
 

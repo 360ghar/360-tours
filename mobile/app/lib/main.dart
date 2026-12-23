@@ -81,18 +81,27 @@ Future<void> main() async {
     remoteDelete: (a) =>
         forApiOwner(a.ownerId, () => api.deleteTour(a.remoteTourId!)),
     remoteDeleteScene: api.deleteScene,
+    readRoomTour: api.getTour,
     roomRemoved: queue.pump,
-    cancelRoomCapture: (owner, id) => forApiOwner(owner, () async {
-      final session = await api.cancelCaptureSession(id);
-      return session.processing?.items.singleOrNull?.sceneId;
-    }),
+    cancelRoomCapture: api.cancelCaptureSession,
+    readRoomCapture: api.getCaptureSession,
     capturesRoot: Directory('${docs.path}/captures'),
   );
   auth = SupabaseAuthRepository(Supabase.instance.client, api);
   final share = ApiShareRepository(
     api,
-    saveAsset: assets.saveAsset,
-    getRooms: assets.getRooms,
+    saveAsset: (a) async {
+      await assets.saveAssetMerged(a, (current) {
+        if (current.ownerId != a.ownerId ||
+            auth.currentUser?.id != a.ownerId ||
+            current.remoteTourId != a.remoteTourId ||
+            current.deletePending) {
+          throw StateError('Tour changed');
+        }
+        return current.copyWith(shareCode: a.shareCode, published: true);
+      }, requireExisting: true);
+    },
+    verifyShare: queue.verifyShare,
   );
 
   // Resume interrupted uploads and reconcile what a kill left half-done: now,

@@ -130,6 +130,35 @@ void main() {
     expect(find.byKey(const Key('intake-upload')), findsNothing);
   });
 
+  for (final error in [true, false]) {
+    testWidgets(
+      'leave sole capture route after LiDAR replacement (storage error=$error)',
+      (tester) async {
+        await pumpApp(tester);
+        await signIn(tester);
+        if (error) {
+          f.store.readErrors['capture_sessions'] = StateError(
+            'storage unavailable',
+          );
+        }
+        router().go('/capture');
+        final decline = find.byKey(const Key('capture-consent-decline'));
+        await pumpUntil(tester, () => decline.evaluate().isNotEmpty);
+        expect(router().canPop(), isFalse);
+        expect(
+          find.textContaining('EXIF'),
+          error ? findsNothing : findsOneWidget,
+        );
+        await tester.tap(decline);
+        await pumpUntil(
+          tester,
+          () => find.byType(AssetListScreen).evaluate().isNotEmpty,
+        );
+        expect(permissionCalls, isEmpty);
+        expect(f.api.started, isEmpty);
+      },
+    );
+  }
   group('/capture query parameters', () {
     testWidgets('propertyId=42 reaches the entry as 42', (tester) async {
       await pumpApp(tester);

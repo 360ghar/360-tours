@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/permissions/media_consent.dart';
@@ -65,7 +66,15 @@ class _AccessState extends ConsumerState<_Access> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    void leave() => Navigator.of(context).maybePop();
+    void leave() {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop();
+      } else {
+        GoRouter.maybeOf(context)?.go('/');
+      }
+    }
+
     return switch (stage) {
       _Stage.checking => const Scaffold(
         body: Center(child: CircularProgressIndicator()),

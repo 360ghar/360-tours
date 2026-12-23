@@ -63,6 +63,7 @@ class _CaptureChoice extends ConsumerWidget {
               blocks.removeWhere((_, reasons) => reasons.isNotEmpty);
             }
             return _GuidedEntry(
+              android: cap.device.platform == 'android',
               blocks: blocks,
               assetId: assetId,
               propertyId: propertyId,
@@ -72,15 +73,17 @@ class _CaptureChoice extends ConsumerWidget {
   }
 }
 
-enum _Step { checking, picker, capture }
+enum _Step { checking, picker, capture, standard }
 
 class _GuidedEntry extends ConsumerStatefulWidget {
   const _GuidedEntry({
+    required this.android,
     required this.blocks,
     required this.assetId,
     required this.propertyId,
   });
 
+  final bool android;
   final Map<CaptureMode, List<ModeBlockReason>> blocks;
   final String? assetId;
   final int? propertyId;
@@ -216,6 +219,15 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
     });
   }
 
+  // A host may discover missing Camera2 metadata only after binding
+  // the lens. Forget the cached capability, retaining the user's saved mode.
+  Future<void> _fallback() async {
+    await _c.discard();
+    if (!mounted) return;
+    setState(() => _step = _Step.standard);
+    ref.invalidate(captureCapabilityProvider);
+  }
+
   /// "Change" before the first photo: end this session, ask again.
   Future<void> _changeMode() async {
     await _c.discard();
@@ -234,6 +246,8 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
     // end of the capture.
     ref.watch(guidedCaptureControllerProvider);
     switch (_step) {
+      case _Step.standard:
+        return CaptureScreen(assetId: _assetId, propertyId: _propertyId);
       case _Step.checking:
         return const Scaffold(
           backgroundColor: Colors.black,
@@ -268,6 +282,7 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
           showModeChip: _fromStore,
           onChangeMode: _changeMode,
           onNewCapture: _newCapture,
+          onStandardCamera: widget.android && !_resumed ? _fallback : null,
         );
     }
   }

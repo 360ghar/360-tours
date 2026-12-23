@@ -40,7 +40,7 @@ Versioned list of known debt. Prefer entries here over silent `TODO` comments. A
 | TD-034 | capture | On an iPad with multitasking, guided capture can rotate to landscape, and the dots leave the camera image | Low | 2026-12-22 (review 360-tours#104, PR104-R3). `GuidedCaptureScreen` locks portrait with `SystemChrome.setPreferredOrientations`, and `PreviewProjector` is portrait only. The app targets iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`) and does not set `UIRequiresFullScreen`, so iOS ignores the lock on an iPad. Device check NOT-RUN. Fix: set `UIRequiresFullScreen` (no iPad multitasking), or make the projector follow the interface orientation |
 | TD-035 | capture | Android phones without an ultra-wide lens use the legacy camera | Medium | A game rotation vector with the main lens needs a separate log mode, backend agreement, golden fixtures and hardware validation. Preserve capture log v1. |
 | TD-036 | capture | Lens distortion is absent from the v1 frame contract | Low | Agree on a calibrated distortion model and versioned metadata before sending it. Check server parity on real wide and ultra-wide examples. |
-| TD-037 | assets | A guided room has no cloud progress card | Low | The room job stores the stage and failure code. Expose separate room-level progress and owner-scoped retry, including credit consent and free image retry, in a future UI pass. |
+| TD-037 | assets | A guided room has no cloud progress card | Low | The room list handles failures, authentication, paid retry consent and free privacy retries. Per-frame progress remains open. |
 
 ## How to add
 

@@ -52,7 +52,9 @@ bool presignStale(Map<String, dynamic> job) {
 /// risk), and re-presigns when the stored Cloudinary signature is likely
 /// expired.
 String resumeStep(Map<String, dynamic> job) {
-  if (job['csKey'] != null || job['kind'] == 'intake') {
+  if (job['privatePano'] == true ||
+      job['csKey'] != null ||
+      job['kind'] == 'intake') {
     return job['lastStep'] as String? ??
         (job['csKey'] != null ? 'csCreate' : 'createTour');
   }

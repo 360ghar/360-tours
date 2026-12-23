@@ -147,6 +147,26 @@ void main() {
     },
   );
 
+  test('a cached gallery link cannot survive remote unpublish', () async {
+    await run();
+    final saved = await current();
+    api.draftShareCode = saved.shareCode;
+    await expectLater(queue.verifyShare(saved), throwsStateError);
+    expect(api.calls.where((s) => s == 'publish:tour'), hasLength(1));
+  });
+
+  test('a gallery share requires the original web image', () async {
+    await run();
+    final saved = (await current()).copyWith(shareCode: null);
+    await repo.saveAsset(saved);
+    await queue.verifyShare(saved);
+    api.stale = true;
+    api.tourScenes
+      ..clear()
+      ..add(api.scene('k-0', ready: true));
+    await expectLater(queue.verifyShare(saved), throwsStateError);
+  });
+
   for (final stage in [
     'createUploadTour',
     'createUploadTicket',

@@ -40,15 +40,8 @@ enum _Step { progressed, idle, errored }
 
 Duration _defaultPollInterval(int _) => UploadQueue.stitchPollInterval;
 
-/// Persistent, sequential upload pipeline for a captured panorama:
-///
-///   createTour → presign → putCloudinary → confirm → createScene → publish
-///     → [uploadFrames → requestStitch → awaitStitch]
-///
-/// Each job's `step` is persisted after every success, so a crash or an
-/// offline period resumes mid-pipeline without duplicating tours or scenes.
-/// The bracketed steps run only when the on-device stitch was the naive
-/// fallback: the raw frames go up and the backend re-stitches them.
+/// Durable, owner-scoped transfer of private originals, gallery items
+/// and guided sessions. No local preview or raw frame is sent to public storage.
 class UploadQueue {
   UploadQueue(
     this._store,
@@ -108,6 +101,9 @@ class UploadQueue {
   bool _owns(String owner) =>
       owner.isNotEmpty &&
       (_currentOwnerId == null || _currentOwnerId() == owner);
+
+  Future<void> verifyShare(ScanAsset asset) => _verifyShare(asset);
+
   Future<void> retryRefinement(String assetId) => _retryCapture(assetId);
 
   Future<void> keepPreview(String assetId) async {
@@ -119,8 +115,11 @@ class UploadQueue {
     );
   }
 
-  Future<void> retryRoomRefinement(String assetId, String roomId) =>
-      _retryCapture(assetId, roomId: roomId);
+  Future<void> retryRoomRefinement(
+    String assetId,
+    String roomId, {
+    bool paidConsent = false,
+  }) => _retryCapture(assetId, roomId: roomId, paidConsent: paidConsent);
 
   final Future<ScanAsset?> Function(String id) _getAsset;
   final Future<void> Function(ScanAsset asset) _saveAsset;
@@ -215,75 +214,29 @@ class UploadQueue {
       return;
     }
     if (asset.isGuidedCapture) return _enqueueCapture(asset, existing);
-    if (existing != null && existing['step'] != 'done') {
-      if (existing['step'] == 'failed') {
-        await _resumeJob(existing);
-      }
+    if (existing != null) {
+      if (existing['step'] == 'failed') await _resumeJob(existing);
       pump();
       return;
     }
-    final sceneId = asset.remoteSceneId ?? existing?['sceneId'] as String?;
-    if (existing != null && sceneId != null) {
-      // A finished job and a retry (for example after a cloud stitch that
-      // failed). The tour and its main scene exist: reuse them. Never rewind
-      // to presign, which uploaded the panorama and created a second scene.
-      existing['sceneId'] = sceneId;
-      existing['step'] = _stepAfterDone(existing);
-      if (existing['step'] == 'uploadFrames') {
-        existing['frameIndex'] = 0;
-        existing['frameUrls'] = <String>[];
-        existing['missingFrames'] = 0;
-      }
-      existing['attempts'] = 0;
-      existing['lastError'] = null;
-      existing
-        ..remove('nextRetryAt')
-        ..remove('authHolds')
-        ..remove('stitchJobId')
-        ..remove('stitchStartedAt');
-      await _store.upsert(_collection, existing);
-      pump();
-      return;
-    }
-    await _store.upsert(_collection, {
-      'id': asset.id, // one active job per asset
-      'ownerId': asset.ownerId,
-      'kind': 'asset',
-      'assetId': asset.id,
-      // A tour or scene that already exists (for example a ready asset
-      // re-enqueued after a post-publish failure) must never be re-created.
-      'step': sceneId != null
-          ? 'publish'
-          : asset.remoteTourId != null
-          ? 'presign'
-          : 'createTour',
-      'tourId': asset.remoteTourId,
-      'sceneId': sceneId,
-      // Remembered on the job: a retry flips the asset status, which used to
-      // make the queue skip the cloud stitch.
-      'cloudStitch': _legacyCloudStitch(asset),
-      'attempts': 0,
-    });
+    await _store.update(
+      _collection,
+      asset.id,
+      (job) =>
+          job ??
+          {
+            'id': asset.id,
+            'ownerId': asset.ownerId,
+            'kind': 'asset',
+            'assetId': asset.id,
+            'step': asset.remoteTourId == null ? 'createTour' : 'presign',
+            'tourId': asset.remoteTourId,
+            'sceneId': asset.remoteSceneId,
+            'attempts': 0,
+          },
+    );
     pump();
   }
-
-  /// Where a finished job resumes on a retry. A job that needed the cloud
-  /// stitch goes back to it: to `requestStitch` when every frame is already
-  /// uploaded, else to `uploadFrames`. Guided jobs never enter this path.
-  String _stepAfterDone(Map<String, dynamic> done) {
-    if (done['cloudStitch'] != true) return 'publish';
-    final uploaded = (done['frameUrls'] as List?)?.length ?? 0;
-    final missing = done['missingFrames'] as int? ?? 0;
-    return uploaded >= 2 && missing == 0 ? 'requestStitch' : 'uploadFrames';
-  }
-
-  /// The legacy cloud stitch (raw frames, no poses) runs for a naive device
-  /// stitch with frames. Never for a guided asset: its frames are
-  /// sensor-native and need their poses (`ws1-m1-1-capture-ux.md`).
-  static bool _legacyCloudStitch(ScanAsset asset) =>
-      asset.captureLogDir == null &&
-      asset.status == AssetStatus.pendingCloudStitch &&
-      asset.framePaths.isNotEmpty;
 
   /// Queue an additional room (scene) for an asset that already has a tour.
   /// Idempotent, like [enqueue]: a room whose scene already exists, or whose
@@ -392,7 +345,6 @@ class UploadQueue {
                   j['step'] != 'failed' &&
                   j['step'] != 'spatialFailed' &&
                   j['step'] != 'awaitingCaptureSession' &&
-                  j['step'] != 'awaitingPrivacyProcessing' &&
                   j['step'] != 'waiting-auth',
             )
             .map(Map<String, dynamic>.from)
@@ -439,7 +391,7 @@ class UploadQueue {
 
   Future<_Step> _advanceOwned(WireObject job, ScanAsset asset) async {
     if (_privateJob(job)) return _advancePrivate(job, asset);
-    if (job['kind'] == 'room') return _advanceRoom(job, asset);
+    if (job['kind'] == 'room') return _startPanorama(job, asset);
     if (job['kind'] == 'spatial') {
       if (asset.hasPrivatePreview) return _Step.idle;
       return _advanceSpatial(job, asset);
@@ -453,19 +405,7 @@ class UploadQueue {
       await _holdPreview(asset, job);
       return _Step.idle;
     }
-    return _advanceAsset(job, asset);
-  }
-
-  /// Shared resume rule: a Cloudinary signature persisted at putCloudinary/
-  /// confirm is only valid ~1h, so a crash-restart or long backoff re-signs
-  /// instead of burning attempts replaying a stale one.
-  void _resetIfPresignStale(Map<String, dynamic> job) {
-    if ((job['step'] == 'putCloudinary' || job['step'] == 'confirm') &&
-        presignStale(job)) {
-      job['step'] = 'presign';
-      job.remove('presigned');
-      job.remove('presignedAt');
-    }
+    return _startPanorama(job, asset);
   }
 
   Future<_Step> _failWithBackoff(
@@ -519,6 +459,27 @@ class UploadQueue {
   }
 
   Future<void> _resumeJob(Map<String, dynamic> job) async {
+    if (job['privatePano'] == true) {
+      if (!_jobOwner(job)) return;
+      job
+        ..['step'] =
+            job['lastStep'] == 'csFollow' && job['processorFailed'] == true
+            ? 'pRetry'
+            : resumeStep(job)
+        ..['csStartedAt'] = DateTime.now().millisecondsSinceEpoch
+        ..['attempts'] = 0
+        ..remove('processorFailed')
+        ..remove('nextPollAt')
+        ..remove('nextRetryAt')
+        ..remove('authHolds')
+        ..remove('lastError');
+      try {
+        await _checkpoint(job);
+      } on _Stopped {
+        return;
+      }
+      return;
+    }
     job['step'] = resumeStep(job);
     job['attempts'] = 0;
     job['lastError'] = null;

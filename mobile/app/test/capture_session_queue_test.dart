@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/capture_session_dtos.dart';
 import 'package:tours360/core/models/models.dart';
+import 'package:tours360/core/models/wire_enums.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
 import 'package:tours360/core/upload/upload_sweep.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
@@ -13,6 +14,7 @@ import 'package:tours360/features/capture/data/capture_upload_loader.dart';
 import 'fakes.dart';
 import 'support/cloud_api.dart';
 import 'support/cloud_folder.dart';
+import 'support/room_tour.dart';
 
 void main() {
   late CloudFolder f;
@@ -407,31 +409,148 @@ void main() {
     },
   );
 
-  test('remove room cancels a pending session and deletes a remotely completed scene', () async {
-    final removed = <String>[];
-    repo = LocalAssetRepository(
-      store,
-      capturesRoot: f.root,
-      cancelRoomCapture: (owner, session) async {
-        expect([owner, session], ['owner', 'session']);
-        return 'finished';
+  for (final scenario in [
+    'cancel',
+    'ready',
+    'failed',
+    'wrongTour',
+    'wrongSession',
+    'wrongRoom',
+    'wrongScene',
+    'wrongWaypoint',
+    'main',
+    'ownerChange',
+    'pending',
+  ]) {
+    test(
+      'room removal reconciles the session before deleting: $scenario',
+      () async {
+        final removed = <String>[];
+        final terminal = scenario != 'cancel';
+        final scene = scenario == 'main' ? 'main' : 'finished';
+        final response = CaptureSessionDto(
+          id: scenario == 'wrongSession' ? 'other' : 'session',
+          tourId: scenario == 'wrongTour' ? 'other' : 'tour',
+          status: switch (scenario) {
+            'cancel' => CaptureSessionStatus.cancelled,
+            'failed' => CaptureSessionStatus.failed,
+            'pending' => CaptureSessionStatus.processing,
+            _ => CaptureSessionStatus.ready,
+          },
+          createdTour: false,
+          processing: CaptureProcessingDto([
+            CaptureProcessingItemDto(
+              roomId: scenario == 'wrongRoom' ? 'other' : 'living',
+              waypointId: scenario == 'wrongWaypoint' ? 'other' : 'w0',
+              sceneId: scenario == 'wrongScene' ? 'other' : scene,
+              jobId: 'job',
+              frameCount: 2,
+              replaced: false,
+              status: AIJobStatus.completed,
+            ),
+          ]),
+        );
+        repo = LocalAssetRepository(
+          store,
+          capturesRoot: f.root,
+          currentOwnerId: () => owner,
+          cancelRoomCapture: (session) async {
+            expect(session, 'session');
+            if (terminal) {
+              throw const ApiException(statusCode: 400, message: 'Terminal');
+            }
+            return response;
+          },
+          readRoomCapture: (session) async {
+            if (scenario == 'ownerChange') owner = 'other';
+            return response;
+          },
+          readRoomTour: (id) => roomTour(id, main: 'main', target: 'finished'),
+          remoteDeleteScene: (id) async => removed.add(id),
+        );
+        await repo.saveAsset(
+          asset.copyWith(remoteTourId: 'tour', remoteSceneId: 'main'),
+        );
+        await repo.saveRoom(
+          Room(id: 'living', assetId: asset.id, name: 'Living'),
+        );
+        await store.upsert('upload_queue', {
+          'id': 'room-living',
+          'assetId': asset.id,
+          'roomId': 'living',
+          'roomKey': 'living',
+          'ownerId': 'owner',
+          'tourId': 'tour',
+          'sceneId': scene,
+          'kind': 'room',
+          'step': 'failed',
+          'csSessionId': 'session',
+        });
+        if (['cancel', 'ready', 'failed'].contains(scenario)) {
+          await repo.deleteRoom(asset.id, 'living');
+          expect(removed, ['finished']);
+          expect(await store.readAll('upload_queue'), isEmpty);
+        } else {
+          await expectLater(
+            repo.deleteRoom(asset.id, 'living'),
+            throwsA(anyOf(isA<StateError>(), isA<ApiException>())),
+          );
+          expect(removed, isEmpty);
+          expect(await repo.getRooms(asset.id), hasLength(1));
+          expect(await store.readAll('upload_queue'), hasLength(1));
+        }
       },
-      remoteDeleteScene: (id) async => removed.add(id),
     );
-    await repo.saveRoom(Room(id: 'living', assetId: asset.id, name: 'Living'));
-    await store.upsert('upload_queue', {
-      'id': 'room-living',
-      'assetId': asset.id,
-      'roomId': 'living',
-      'ownerId': 'owner',
-      'kind': 'room',
-      'step': 'csComplete',
-      'csSessionId': 'session',
-    });
-    await repo.deleteRoom(asset.id, 'living');
-    expect(removed, ['finished']);
-    expect(await store.readAll('upload_queue'), isEmpty);
-  });
+  }
+
+  for (final mismatch in ['main', 'key', 'job', 'tour', 'missing']) {
+    test(
+      'a stale completed room never deletes a remote scene: $mismatch',
+      () async {
+        final removed = <String>[];
+        repo = LocalAssetRepository(
+          store,
+          currentOwnerId: () => owner,
+          readRoomTour: (id) => roomTour(
+            mismatch == 'tour' ? 'other' : id,
+            main: mismatch == 'main' ? 'finished' : 'main',
+            target: mismatch == 'missing' ? 'other' : 'finished',
+            source: mismatch == 'key' ? 'other' : 'original',
+          ),
+          remoteDeleteScene: (id) async => removed.add(id),
+        );
+        await repo.saveAsset(
+          asset.copyWith(remoteTourId: 'tour', remoteSceneId: 'main'),
+        );
+        await repo.saveRoom(
+          Room(
+            id: 'living',
+            assetId: asset.id,
+            name: 'Living',
+            remoteSceneId: 'finished',
+          ),
+        );
+        await store.upsert('upload_queue', {
+          'id': 'room-living',
+          'assetId': asset.id,
+          'roomId': 'living',
+          'ownerId': 'owner',
+          'tourId': 'tour',
+          'sceneId': mismatch == 'job' ? 'other' : 'finished',
+          'kind': 'room',
+          'step': 'done',
+          'privatePano': true,
+          'originalKey': 'original',
+        });
+        await expectLater(
+          repo.deleteRoom(asset.id, 'living'),
+          throwsStateError,
+        );
+        expect(removed, isEmpty);
+        expect(await repo.getRooms(asset.id), hasLength(1));
+      },
+    );
+  }
 
   test('a repeated room save cannot authorize another paid attempt', () async {
     f.prepare(parent: 'parent');
@@ -450,6 +569,7 @@ void main() {
       name: 'Room',
       panoramaPath: f.preview,
     );
+    api.tourScenes.add(api.empty('main'));
     await repo.saveAsset(parent);
     await repo.saveRoom(room);
     api.stitchFailure = 'STITCH_QUALITY_FAILED';
@@ -463,6 +583,9 @@ void main() {
       if (name == 'createCaptureSession') api.stitchFailure = null;
     };
     await queue.retryRoomRefinement(parent.id, room.id);
+    await queue.pump();
+    expect(api.receipts, hasLength(1));
+    await queue.retryRoomRefinement(parent.id, room.id, paidConsent: true);
     await queue.pump();
     expect(api.receipts, hasLength(2));
     expect(api.storage.singles, hasLength(2));
@@ -492,6 +615,7 @@ void main() {
           panoramaPath: f.preview,
           remoteSceneId: choice == 'replace' ? 'old' : null,
         );
+        api.tourScenes.add(api.empty('main'));
         if (choice == 'replace') api.tourScenes.add(api.empty('old'));
         await repo.saveRoom(room);
         api.after = (method) async {

@@ -160,6 +160,7 @@ extension _IntakePipeline on UploadQueue {
         FromUploadItemBody(
           item.identifier('key'),
           filename: item.identifier('fileName'),
+          title: item.optional<String>('title'),
         ),
     ]);
     if (result.length != batch.length) {

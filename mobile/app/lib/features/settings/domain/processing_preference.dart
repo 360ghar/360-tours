@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Where heavy processing runs first. deviceFirst tries the on-device
-/// OpenCV stitcher before the cloud; cloudFirst ships raw frames straight
-/// to the backend stitcher (better quality on weak phones, needs network).
+/// Standard camera quality preference. Keep the persisted cloudFirst key
+/// for phones that skip OpenCV and use only the local orientation blend.
+/// Both options upload a private panorama for processing.
 enum ProcessingPreference { deviceFirst, cloudFirst }
 
 const _prefKey = 'processing_preference';

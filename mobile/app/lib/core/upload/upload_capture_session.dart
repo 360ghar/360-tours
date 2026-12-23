@@ -54,7 +54,11 @@ extension _CaptureSession on UploadQueue {
     pump();
   }
 
-  Future<void> _retryCapture(String assetId, {String? roomId}) async {
+  Future<void> _retryCapture(
+    String assetId, {
+    String? roomId,
+    bool paidConsent = false,
+  }) async {
     final id = roomId == null ? assetId : 'room-$roomId';
     if (!_retrying.add(id)) return;
     try {
@@ -63,6 +67,11 @@ extension _CaptureSession on UploadQueue {
           .firstOrNull;
       if (saved == null ||
           saved['assetId'] != assetId ||
+          saved['roomId'] != roomId ||
+          (roomId != null &&
+              !paidConsent &&
+              saved['lastStep'] == 'csFollow' &&
+              saved['csNextJobId'] == null) ||
           saved['csKey'] == null ||
           saved['step'] != 'failed' ||
           !_jobOwner(saved)) {

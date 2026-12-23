@@ -203,6 +203,41 @@ void main() {
       expect(f.api.started, isEmpty);
     });
 
+    testWidgets(
+      'unsupported Quick startup offers standard camera and checks again',
+      (tester) async {
+        f = CaptureEntryFakes(
+          capability: fakeAndroidCapability(90),
+          storedMode: CaptureMode.quick,
+        );
+        f.api.queueError(
+          FakePanoCall.start,
+          const PanoCaptureException(PanoCaptureException.unsupported),
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('flutter.baseflow.com/permissions/methods'),
+              (call) async => 1,
+            );
+        await pumpEntry(tester, assetId: 'parent', propertyId: 42);
+        final action = find.text('Use standard camera');
+        await pumpUntil(tester, () => action.evaluate().isNotEmpty);
+        mockPermissionsDenied();
+        await tester.tap(action);
+        await pumpUntil(
+          tester,
+          () => find.byType(CaptureScreen).evaluate().isNotEmpty,
+        );
+        final standard = tester.widget<CaptureScreen>(
+          find.byType(CaptureScreen),
+        );
+        expect(standard.assetId, 'parent');
+        expect(standard.propertyId, 42);
+        expect(f.api.started, hasLength(1));
+        expect(f.checks, 2);
+      },
+    );
+
     testWidgets('no ultra-wide uses legacy capture', (tester) async {
       mockPermissionsDenied();
       f = CaptureEntryFakes(

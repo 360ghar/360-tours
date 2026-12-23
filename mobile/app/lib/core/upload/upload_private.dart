@@ -13,7 +13,9 @@ WireObject _copyJob(WireObject job) =>
     jsonDecode(jsonEncode(job)) as WireObject;
 
 bool _privateJob(WireObject job) =>
-    job['csKey'] != null || job['kind'] == 'intake';
+    job['privatePano'] == true ||
+    job['csKey'] != null ||
+    job['kind'] == 'intake';
 
 /// Only persist machine codes. Server messages, file paths and signed
 /// credentials must not leak through the list, retries or error banners.
@@ -34,6 +36,7 @@ extension _PrivateUpload on UploadQueue {
   bool _matches(WireObject? current, WireObject job) =>
       current != null &&
       current['assetId'] == job['assetId'] &&
+      current['roomId'] == job['roomId'] &&
       current['ownerId'] == job['ownerId'] &&
       current['revision'] == job['revision'] &&
       current['flowId'] == job['flowId'];
@@ -42,6 +45,14 @@ extension _PrivateUpload on UploadQueue {
   /// cancel wins over a callback that began before it.
   Future<void> _active(WireObject job, {bool checkpoint = false}) async {
     if (!_jobOwner(job)) throw const _Stopped();
+    final roomId = job['roomId'];
+    if ((job['kind'] == 'room') != (roomId != null) ||
+        (roomId != null &&
+            (roomId is! String ||
+                roomId.isEmpty ||
+                job['id'] != 'room-$roomId'))) {
+      throw const _Stopped();
+    }
     final current = (await _store.readAll(UploadQueue._collection))
         .where((row) => row['id'] == job['id'])
         .firstOrNull;
@@ -127,6 +138,7 @@ extension _PrivateUpload on UploadQueue {
     try {
       await _active(job);
       try {
+        if (job['privatePano'] == true) return await _panoramaStep(job, asset);
         if (job['kind'] == 'intake') return await _intakeStep(job, asset);
         return await _captureStep(job, asset);
       } on _Stopped {
@@ -156,6 +168,9 @@ extension _PrivateUpload on UploadQueue {
     if (isAuthExpired(error)) {
       final holds = (job.optional<int>('authHolds') ?? 0) + 1;
       if (holds < UploadQueue._maxAuthHolds) {
+        if (job['privatePano'] == true) {
+          job['lastError'] = 'Session expired — please sign in again';
+        }
         job
           ..['authHolds'] = holds
           ..['lastStep'] = job['step']
@@ -172,6 +187,9 @@ extension _PrivateUpload on UploadQueue {
         final backoff = apiError?.retryAfter;
         if (backoff != null && backoff > delay) delay = backoff;
         if (delay > UploadQueue._maxDelay) delay = UploadQueue._maxDelay;
+        if (job['privatePano'] == true) {
+          job['lastError'] = 'Check your connection and try again.';
+        }
         job
           ..['attempts'] = attempts
           ..['nextRetryAt'] = DateTime.now().add(delay).millisecondsSinceEpoch;
@@ -183,6 +201,7 @@ extension _PrivateUpload on UploadQueue {
     }
     final reason = _jobCode(code, 'UPLOAD_FAILED');
     if (job['kind'] == 'intake') return _failGallery(job, asset, reason);
+    if (job['privatePano'] == true) return _failPanorama(job, asset, reason);
     return _failCapture(job, asset, reason);
   }
 }

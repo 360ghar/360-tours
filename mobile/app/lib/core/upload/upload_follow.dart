@@ -9,6 +9,114 @@ void _validateTarget(AiJobDto job, String tourId, String sceneId) {
 }
 
 extension _CaptureFollow on UploadQueue {
+  /// Verify the actual delivery before minting or reusing a mixed-tour link.
+  Future<void> _verifyShare(ScanAsset asset) =>
+      forApiOwner(asset.ownerId, () async {
+        Future<void> checkOwner() async {
+          final current = await _getAsset(asset.id);
+          if (!_owns(asset.ownerId) ||
+              current == null ||
+              current.ownerId != asset.ownerId ||
+              current.remoteTourId != asset.remoteTourId ||
+              current.remoteSceneId != asset.remoteSceneId ||
+              current.panoramaUrl != asset.panoramaUrl ||
+              current.shareCode != asset.shareCode ||
+              current.deletePending) {
+            throw StateError('Tour changed during sharing');
+          }
+        }
+
+        await checkOwner();
+        final jobs = await _store.readAll(UploadQueue._collection);
+        final main = jobs
+            .where((j) => j['assetId'] == asset.id && isAssetJob(j))
+            .singleOrNull;
+        final privateMain =
+            main != null &&
+            (main['privatePano'] == true || main['csKey'] != null);
+        final gallery = main?['kind'] == 'intake';
+        if (asset.galleryUpload && !gallery) {
+          throw StateError('Missing gallery receipt');
+        }
+        if (main != null && main['step'] != 'done') {
+          throw StateError('Tour processing is incomplete');
+        }
+        final rooms = await _getRooms?.call(asset.id) ?? [];
+        if (!privateMain &&
+            !gallery &&
+            !containsGuidedRoom(rooms) &&
+            !jobs.any(
+              (j) =>
+                  j['assetId'] == asset.id &&
+                  j['kind'] == 'room' &&
+                  (j['privatePano'] == true || j['step'] != 'done'),
+            )) {
+          return;
+        }
+        if (await _roomPrivacyPending(asset, null)) {
+          throw StateError('Room processing is incomplete');
+        }
+        final TourDetailDto detail;
+        if (gallery) {
+          if (main!['ownerId'] != asset.ownerId ||
+              main['tourId'] != asset.remoteTourId) {
+            throw StateError('Gallery owner or tour changed');
+          }
+          final items = _galleryItems(main);
+          if (!items.any(
+            (i) =>
+                i['status'] == 'ready' &&
+                i['sceneId'] == asset.remoteSceneId &&
+                i['webUrl'] == asset.panoramaUrl,
+          )) {
+            throw StateError('Gallery receipt changed');
+          }
+          try {
+            detail = await _verifiedGallery(main, items);
+          } on _PipelineFailure {
+            throw StateError('Gallery changed');
+          } on _Stopped {
+            throw StateError('Gallery owner changed');
+          }
+        } else {
+          detail = await _api.getTour(asset.remoteTourId!);
+        }
+        if (detail.tour.id != asset.remoteTourId ||
+            (detail.tour.status == TourStatus.draft &&
+                detail.tour.shortCode != null) ||
+            (asset.shareCode != null &&
+                (detail.tour.status != TourStatus.published ||
+                    detail.tour.shortCode != asset.shareCode))) {
+          throw StateError('Tour visibility changed');
+        }
+        if (privateMain &&
+            (main['ownerId'] != asset.ownerId ||
+                main['tourId'] != asset.remoteTourId ||
+                main['sceneId'] != asset.remoteSceneId ||
+                main['webUrl'] != asset.panoramaUrl ||
+                !detail.scenes.any(
+                  (s) =>
+                      s.tourId == asset.remoteTourId &&
+                      s.id == asset.remoteSceneId &&
+                      s.isProcessed &&
+                      s.processingError == null &&
+                      s.originalKey != null &&
+                      s.originalKey == main['originalKey'] &&
+                      s.imageUrl.isNotEmpty &&
+                      s.imageUrl == asset.panoramaUrl,
+                ))) {
+          throw StateError('Main panorama changed');
+        }
+        try {
+          if (await _roomPrivacyPending(asset, detail)) {
+            throw StateError('Room processing is incomplete');
+          }
+        } on _PipelineFailure {
+          throw StateError('Room panorama changed');
+        }
+        await checkOwner();
+      });
+
   Future<void> _checkReplacement(WireObject job) async {
     await _active(job);
     final tour = await _api.getTour(job.identifier('tourId'));
@@ -44,11 +152,18 @@ extension _CaptureFollow on UploadQueue {
             : state.jobType != AIJobType.panoStitchV3)) {
       throw const _PipelineFailure('BAD_RESPONSE');
     }
+    if (job['privatePano'] == true &&
+        state.jobType != AIJobType.panoPreprocess) {
+      throw const _PipelineFailure('BAD_RESPONSE');
+    }
     final retry = job.remove('retryFollow') == true;
     if (!state.isTerminal) return _waitPrivate(job);
     final result = snapshot.pipeline;
     if (state.status != AIJobStatus.completed ||
         (!image && result?.passed == false)) {
+      if (job['privatePano'] == true && state.status == AIJobStatus.failed) {
+        job['processorFailed'] = true;
+      }
       final code = _jobCode(
         state.errorMessage,
         result?.passed == false ? 'STITCH_QUALITY_FAILED' : 'PROCESSING_FAILED',
@@ -96,7 +211,9 @@ extension _CaptureFollow on UploadQueue {
         ..['originalKey'] = result.originalKey
         ..['pollCount'] = 0;
     } else {
-      if (result.privacyChecked == false) {
+      if (result.privacyChecked == false ||
+          (job['privatePano'] == true && result.privacyChecked != true)) {
+        if (job['privatePano'] == true) job['processorFailed'] = true;
         throw const _PipelineFailure('PRIVACY_UNAVAILABLE');
       }
       if ((result.webUrl ?? '').isEmpty) {
@@ -116,11 +233,19 @@ extension _CaptureFollow on UploadQueue {
     TourDetailDto? detail,
   ) async {
     final rooms = await _getRooms?.call(asset.id);
-    if (rooms == null || !containsGuidedRoom(rooms)) return false;
+    if (rooms == null || rooms.isEmpty) return false;
     final jobs = await _store.readAll(UploadQueue._collection);
-    for (final room in rooms.where(
-      (r) => isGuidedPreviewPath(r.panoramaPath),
-    )) {
+    for (final room in rooms) {
+      final guided = isGuidedPreviewPath(room.panoramaPath);
+      if (!guided &&
+          !jobs.any(
+            (j) =>
+                j['assetId'] == asset.id &&
+                j['roomId'] == room.id &&
+                (j['privatePano'] == true || j['step'] != 'done'),
+          )) {
+        continue;
+      }
       final proof = jobs
           .where(
             (j) =>
@@ -129,7 +254,13 @@ extension _CaptureFollow on UploadQueue {
                 j['ownerId'] == asset.ownerId &&
                 j['assetId'] == asset.id &&
                 j['tourId'] == asset.remoteTourId &&
-                j['csKey'] != null &&
+                (guided ? j['csKey'] != null : j['privatePano'] == true) &&
+                j['originalKey'] is String &&
+                (j['originalKey'] as String).isNotEmpty &&
+                room.assetId == asset.id &&
+                room.remoteSceneId != null &&
+                room.remoteSceneId != asset.remoteSceneId &&
+                room.panoramaUrl != null &&
                 j['step'] == 'done' &&
                 j['sceneId'] == room.remoteSceneId &&
                 j['webUrl'] == room.panoramaUrl,
@@ -140,13 +271,14 @@ extension _CaptureFollow on UploadQueue {
           !detail.scenes.any(
             (s) =>
                 s.id == room.remoteSceneId &&
+                detail.tour.id == asset.remoteTourId &&
                 s.tourId == detail.tour.id &&
+                s.id != detail.mainSceneId &&
                 s.isProcessed &&
                 s.processingError == null &&
                 s.imageUrl.isNotEmpty &&
                 s.imageUrl == room.panoramaUrl &&
-                (proof['originalKey'] == null ||
-                    proof['originalKey'] == s.originalKey),
+                proof['originalKey'] == s.originalKey,
           )) {
         throw const _PipelineFailure('SCENE_IMAGE_REPLACED');
       }
@@ -170,6 +302,12 @@ extension _CaptureFollow on UploadQueue {
     if (detail.tour.id != id ||
         scene == null ||
         scene.tourId != id ||
+        (job['roomId'] != null &&
+            (scene.id == asset.remoteSceneId ||
+                scene.id == detail.mainSceneId)) ||
+        (job['roomId'] == null &&
+            job['shareDraft'] == true &&
+            detail.mainSceneId != scene.id) ||
         !scene.isProcessed ||
         scene.processingError != null ||
         scene.imageUrl.isEmpty ||
@@ -199,6 +337,11 @@ extension _CaptureFollow on UploadQueue {
           // Added rooms require a main scene. Release that dependency after
           // verifying the image, keeping publication on hold until all pass.
           if (asset.remoteSceneId == scene.id) return _Step.idle;
+          if (job['privatePano'] == true) {
+            job
+              ..['afterPrivacy'] = job['step']
+              ..['step'] = 'awaitingPrivacyProcessing';
+          }
           await _active(job);
           await _saveIfAlive(
             asset.id,
@@ -207,13 +350,14 @@ extension _CaptureFollow on UploadQueue {
               panoramaUrl: scene.imageUrl,
             ),
           );
+          if (job['privatePano'] == true) await _checkpoint(job);
           return _Step.progressed;
         }
         if (tour.visibility == TourVisibility.public) {
           throw const _PipelineFailure('VISIBILITY_CHANGED');
         }
         await _active(job);
-        if (job['step'] == 'csVerify') {
+        if (job['step'] == 'csVerify' && job['privatePano'] != true) {
           final updated = await _api.setUnlisted(id);
           if (updated.id != id ||
               updated.visibility != TourVisibility.unlisted) {
@@ -233,6 +377,12 @@ extension _CaptureFollow on UploadQueue {
         }
       }
       await _active(job);
+      if (job['privatePano'] == true &&
+          tour.status == TourStatus.published &&
+          spatialAiEnabled) {
+        await _enqueueSpatialJob(asset);
+        job['spatialEnqueued'] = true;
+      }
       await _saveIfAlive(
         asset.id,
         (a) => a.copyWith(

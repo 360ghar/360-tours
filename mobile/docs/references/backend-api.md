@@ -46,11 +46,11 @@ Source of truth for the wire contract: the backend's `docs/openapi.json` and `co
 |-------|--------|
 | `POST /capture-sessions`, `GET /capture-sessions/{id}` | Session ID, draft tour ID and status. The detail includes registered frames. |
 | `POST /capture-sessions/{id}/frames` | Send one `r2_key`, the room, waypoint, index and calibrated metadata. |
-| `POST /capture-sessions/{id}/complete` or `/cancel` | Completion returns a stitch job per accepted group. Repeat completion to recover the same jobs. |
+| `POST /capture-sessions/{id}/complete` or `/cancel` | Completion returns a stitch job per accepted group. Repeat completion to recover the same jobs. On cancel 400, read the owner session and match its terminal status and room identity before removing any scene. |
 | `POST /tours/{id}/uploads` | A short-lived single PUT or multipart ticket. Use only its signed headers with the bare storage client. |
 | `POST /tours/{id}/uploads/refresh`, `/complete` or `/abort` | Renew a multipart ticket by key, ID, content type and size. Confirm either transfer type. A repeat confirmation checks storage. Abort removes an unused object. |
 | `POST /tours/{id}/scenes/from-uploads` | Up to 50 items per request. Each has its original key and a scene and job, or an error. An empty `image_url` is still processing. |
-| `POST /scenes/{id}/preprocess` with `{}` | A free image retry uses the private original after a successful stitch. |
+| `POST /scenes/{id}/preprocess` with `{}` | A free image retry uses the private panorama or a successful stitch. Default options require blur. A matching active job may be reused, while different options produce 409 `SCENES_PROCESSING`. |
 | `POST /ai/tours/{id}/assemble` with `{}` | Starts assembly on the processed web images. A 409 `SCENES_PROCESSING` includes scene IDs. |
 | `PATCH /tours/{id}` | Request unlisted visibility on a new share-by-link draft before publishing. |
 

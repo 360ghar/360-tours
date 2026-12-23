@@ -30,18 +30,18 @@ class AppLocalizationsHi extends AppLocalizations {
       'पसंद सेव नहीं हो सकी। फिर से कोशिश करें।';
 
   @override
-  String get settingsProcessingDeviceFirst => 'पहले फ़ोन पर';
+  String get settingsProcessingDeviceFirst => 'फ़ोन पर सुधारें';
 
   @override
   String get settingsProcessingDeviceFirstHint =>
-      'फ़ोटो फ़ोन पर ही जोड़ी जाती हैं; ऐसा न हो पाने पर ही क्लाउड मदद करता है।';
+      'सामान्य कैमरे की फ़ोटो के जोड़ सुधारने के लिए OpenCV आज़माएँ।';
 
   @override
-  String get settingsProcessingCloudFirst => 'पहले क्लाउड';
+  String get settingsProcessingCloudFirst => 'जल्दी जोड़ें';
 
   @override
   String get settingsProcessingCloudFirstHint =>
-      'मूल फ़ोटो जोड़ने के लिए सर्वर पर भेजें। पुराने फ़ोन के लिए बेहतर; इंटरनेट कनेक्शन चाहिए।';
+      'सामान्य कैमरे की फ़ोटो जल्दी जोड़ने के लिए OpenCV छोड़ें। जोड़ दिख सकते हैं।';
 
   @override
   String get settingsCaptureHardwareSection => 'कैप्चर हार्डवेयर';
@@ -586,8 +586,11 @@ class AppLocalizationsHi extends AppLocalizations {
       'सेव करने पर मूल फ़ोटो अपलोड होंगी और नए टूर के लिए एक ऐसा लिंक बनेगा जिससे टूर देखा जा सकेगा। टूर सार्वजनिक सूची में नहीं दिखेगा। गाइडेड प्रीव्यू इस फ़ोन पर रहेगा। क्लाउड पर फ़ोटो जोड़ने के हर प्रयास में 5 क्रेडिट लगेंगे। गोपनीयता जाँच दोबारा करने पर कोई शुल्क नहीं लगेगा।';
 
   @override
+  String get captureStandardCamera => 'सामान्य कैमरा इस्तेमाल करें';
+
+  @override
   String get captureConsentPrivacy =>
-      'क्लाउड प्रोसेसिंग में चेहरे और नंबर प्लेट अपने आप धुंधले होते हैं। सामान्य कैमरे से ली गई फ़ोटो बिना धुंधली किए प्रकाशित हो सकती हैं। GPS या EXIF डेटा से जगह की जानकारी सार्वजनिक हो सकती है।';
+      'क्लाउड प्रोसेसिंग में चेहरे और नंबर प्लेट अपने आप धुंधले होते हैं। GPS या EXIF डेटा से जगह की जानकारी सार्वजनिक हो सकती है।';
 
   @override
   String get captureConsentAccept => 'मैं सहमत हूँ और आगे बढ़ना चाहता हूँ';

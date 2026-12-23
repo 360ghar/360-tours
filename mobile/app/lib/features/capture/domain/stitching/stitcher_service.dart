@@ -40,8 +40,7 @@ class StitchResult {
   /// sharpness, warnings).
   final PanoramaMetrics metrics;
 
-  /// True when the metadata blend was used (no OpenCV refinement) — the
-  /// caller may offer a cloud re-stitch.
+  /// True when the metadata blend was used without OpenCV refinement.
   final bool naive;
 
   /// True when coverage is not a full sphere (honest: not full 360°).
@@ -67,7 +66,6 @@ class StitchResult {
 ///    is only accepted when it measurably beats the blend on both coverage
 ///    and sharpness (an OpenCV stitch that "succeeds" can still be worse).
 ///    Its result is a partial panorama at best (`partial: true`).
-/// 3. **Cloud re-stitch** is the caller's job when this returns `naive`.
 class StitcherService {
   const StitcherService();
 
@@ -76,8 +74,7 @@ class StitcherService {
   static const _blendOutHeight = 1024;
 
   /// Working-copy long side for blend frames (keeps ~40MB peak for 24
-  /// frames; original frames are never touched — they ride along for cloud
-  /// refinement).
+  /// frames). Original frames stay on the device.
   static const int workingLongSide = 640;
 
   /// Stitch [framePaths] (with matching [orientations]) into [outDir].
@@ -311,7 +308,7 @@ _blendStitchIsolate({
   required int height,
 }) {
   // Decode + downscale each frame once; keep only RGB bytes (bounded
-  // memory) — the original files stay untouched for cloud refinement.
+  // memory). Original files stay untouched.
   final rgbFrames = <(Uint8List, int, int, FrameOrientation, bool)>[];
   final means = <double>[];
   for (var i = 0; i < framePaths.length && i < orientations.length; i++) {

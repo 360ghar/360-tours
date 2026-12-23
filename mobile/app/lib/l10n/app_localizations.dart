@@ -134,25 +134,25 @@ abstract class AppLocalizations {
   /// No description provided for @settingsProcessingDeviceFirst.
   ///
   /// In en, this message translates to:
-  /// **'On-device first'**
+  /// **'Refine on this phone'**
   String get settingsProcessingDeviceFirst;
 
   /// No description provided for @settingsProcessingDeviceFirstHint.
   ///
   /// In en, this message translates to:
-  /// **'Stitch on the phone; the cloud only steps in when that fails.'**
+  /// **'Try OpenCV to improve seams in standard camera panoramas.'**
   String get settingsProcessingDeviceFirstHint;
 
   /// No description provided for @settingsProcessingCloudFirst.
   ///
   /// In en, this message translates to:
-  /// **'Cloud first'**
+  /// **'Quick blend'**
   String get settingsProcessingCloudFirst;
 
   /// No description provided for @settingsProcessingCloudFirstHint.
   ///
   /// In en, this message translates to:
-  /// **'Ship raw frames to the backend stitcher. Better on older phones; needs a connection.'**
+  /// **'Skip OpenCV for a faster standard camera stitch. Seams may be visible.'**
   String get settingsProcessingCloudFirstHint;
 
   /// No description provided for @settingsCaptureHardwareSection.
@@ -983,10 +983,16 @@ abstract class AppLocalizations {
   /// **'Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.'**
   String get captureConsentUpload;
 
+  /// No description provided for @captureStandardCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Use standard camera'**
+  String get captureStandardCamera;
+
   /// No description provided for @captureConsentPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Cloud processing blurs faces and number plates by default. Standard camera uploads may publish without blur. GPS or EXIF data can make the location public.'**
+  /// **'Cloud processing blurs faces and number plates by default. GPS or EXIF data can make the location public.'**
   String get captureConsentPrivacy;
 
   /// No description provided for @captureConsentAccept.

@@ -30,18 +30,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save the preference. Try again.';
 
   @override
-  String get settingsProcessingDeviceFirst => 'On-device first';
+  String get settingsProcessingDeviceFirst => 'Refine on this phone';
 
   @override
   String get settingsProcessingDeviceFirstHint =>
-      'Stitch on the phone; the cloud only steps in when that fails.';
+      'Try OpenCV to improve seams in standard camera panoramas.';
 
   @override
-  String get settingsProcessingCloudFirst => 'Cloud first';
+  String get settingsProcessingCloudFirst => 'Quick blend';
 
   @override
   String get settingsProcessingCloudFirstHint =>
-      'Ship raw frames to the backend stitcher. Better on older phones; needs a connection.';
+      'Skip OpenCV for a faster standard camera stitch. Seams may be visible.';
 
   @override
   String get settingsCaptureHardwareSection => 'Capture hardware';
@@ -587,8 +587,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.';
 
   @override
+  String get captureStandardCamera => 'Use standard camera';
+
+  @override
   String get captureConsentPrivacy =>
-      'Cloud processing blurs faces and number plates by default. Standard camera uploads may publish without blur. GPS or EXIF data can make the location public.';
+      'Cloud processing blurs faces and number plates by default. GPS or EXIF data can make the location public.';
 
   @override
   String get captureConsentAccept => 'I agree and want to continue';

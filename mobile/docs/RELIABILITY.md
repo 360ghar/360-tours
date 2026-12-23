@@ -5,49 +5,34 @@ Failure modes and recovery for the capture → publish pipeline.
 ## Upload queue
 
 `core/upload/upload_queue.dart` runs a persistent, sequential queue.
-The legacy camera uses the following steps.
+
+### Standard camera and additional rooms
 
 ```text
-createTour → presign → putCloudinary → confirm → createScene → publish
-  → [uploadFrames → requestStitch → awaitStitch]
+createTour → pUpload → pCreate → csFollow → csVerify → done
 ```
 
-The bracketed steps run only when the on-device stitch was the naive fallback: the raw frames go up and the backend re-stitches them. `awaitStitch` polls `GET /ai/jobs/{id}` every 5 seconds and sets the asset `ready` (job `completed`), or `failed` (job `failed` or `cancelled`, with the server's `error_message`, or no finish in 20 minutes). When a cloud stitch was requested, the asset is not `ready` before that. With fewer than two frames no stitch job is created: the naive panorama stays and the asset is `ready` after `publish`.
-
-- Job step is persisted after each success (`LocalStore` collection `upload_queue`).
-- Crash or offline mid-pipeline resumes without creating duplicate tours (one active job per asset id).
-- Connectivity changes trigger `pump()`; `dispose()` releases that subscription.
-- Max attempts: 8, then mark failed; re-enqueue can reset failed jobs.
-- Room uploads are a related job kind with their own step default.
-
-**Idempotency guards.** Every remote-create step is entered only when its result
-is not already recorded, because the backoff retry path does not run
-`_resumeStep`:
-
-- `createTour` is skipped when `job['tourId']` is set (a throw *after* the POST
-  succeeded used to create a second tour on every retry).
-- The main scene id is stored on `ScanAsset.remoteSceneId` and on the job. A job
-  that has one never uploads the panorama or creates a scene again. A retry of a
-  finished job resumes at `requestStitch`, `uploadFrames` or `publish`, never at
-  `presign`.
-- `createScene` (room pipeline) reuses `job['sceneId']` when present.
-- `enqueueRoom` is idempotent: a room with a `remoteSceneId`, or one whose job
-  is still in flight, is never rewound to `presign`.
-- `createTour` and `createScene` send an `Idempotency-Key` (`tour-{assetId}`,
-  `scene-{assetId}`, `scene-room-{roomId}`), the same on every retry. The
-  backend honors tour creation keys. After a lost legacy scene response,
-  the retry first looks for a scene on the tour with the same image.
-- The server appends scenes in creation order (the client sends no
-  `order_index`), so a room job waits until the main scene exists.
-
-**Failures.** `failureAction` (`upload_step_rules.dart`) decides: a 401 from the
-API parks the job on `waiting-auth`; a 4xx other than 408 and 429 fails the job
-at once (a retry cannot change the answer); a 401 from Cloudinary signs again;
-anything else retries with backoff, honouring `Retry-After` (cap 5 minutes). The
-text stored in `lastError` is the envelope message (`describeError`), never raw
-Dio output. An explicit retry clears the delay, error and attempt counters.
-Automatic sign-in recovery keeps its hold count so a dead session eventually
-reaches a visible failure.
+- Persist the tour ID, original key, upload receipts and preprocessing job
+  before continuing. A retry reuses the original title, property and tour
+  key. After an uncertain batch response, look up the same original and
+  replay by key. A finished job cannot start a second upload.
+- Use the private transfer below. Only the locally stitched panorama goes
+  to storage. Standard camera frames lack the calibration required by the
+  private stitch API and remain on the device. No paid assembly runs here.
+- Verify the preprocessing job, both blur checks, tour, scene, original key
+  and delivered web URL. A processor failure can retry with `pRetry`.
+  Do not publish a withdrawn draft, change an existing tour's visibility
+  or publish as part of adding a room.
+- Upgrade interrupted public uploads by discarding signatures and source
+  URLs. A known scene can only resume via `pRecover` if the server has
+  a private original. If a legacy scene create may have succeeded but its
+  ID is unknown, stop and preserve the local scan for reconciliation.
+- An extra room waits for the main scene ID. Publication resumes once the
+  last pending room has a verified image or has been removed. Both automatic
+  publication and explicit sharing check current owner and scene receipts.
+- Store safe failure codes. Terminal 4xx errors stop the job. A 408, 429
+  or temporary outage uses bounded backoff. Authentication holds and
+  signed storage retries use the private transfer rules below.
 
 **Startup sweep.** `sweepStuckUploads` (`upload_sweep.dart`) runs at app start and
 after each sign-in, for the signed-in account only. It re-enqueues an asset or
@@ -121,7 +106,7 @@ csCreate → csFrames → csComplete → csFollow → csVerify → [csPublish] �
 
 1. **OpenCV device stitch** (optional, timeout 90s) when `preferDevice` is true.
 2. **Naive orientation compositing** in an isolate — always produces a 2:1 equirect (visible seams OK).
-3. **Cloud stitch** `POST /scenes/{id}/stitch` with frame URLs (202, returns a job) — upload path when naive and network allow; the outcome is read from the job (`awaitStitch`).
+3. Send the resulting panorama through private preprocessing before publication.
 
 Settings domain exposes processing preference (device vs cloud-first).
 
@@ -160,9 +145,15 @@ Guided capture (ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`, C2) ke
 and rooms at `awaitingCaptureSession`, including unfinished confirmation
 and publication steps. Keep existing upload and job IDs for reconciliation.
 Drop saved signatures and raw URLs. Older mixed-tour publication jobs
-remain at `awaitingPrivacyProcessing` when they include a guided room.
+wait at `awaitingPrivacyProcessing` until room receipts verify or the pending room is removed.
 A direct link request cannot bypass the hold. New private jobs use the
 separate image checks above.
+
+**Room deletion.** Compare the saved room and its upload job, including
+completed jobs. Before deleting a server scene, read the parent tour as
+its owner and confirm that the target belongs to it and is not the main
+scene. Check the stored original key and delivered URL when available.
+Keep local state on an identity mismatch or a failed verification.
 
 **Folder deletes.** Every recursive delete of a session folder needs, after normalisation, a direct child of the captures root (`isDirectChildOf` in `core/storage/capture_paths.dart`; never the root, no `..`). The other guards depend on the path:
 
@@ -253,6 +244,9 @@ detail page keeps the scan and warns that the link may still work.
 Retry from the detail page or on the next sign-in by the same owner.
 The local purge after an account deletion sends no further requests.
 
+For a pending guided room, cancel the session as the owner. On a terminal
+400, re-read it and check the session, tour, room, waypoint and scene.
+Reject any ambiguity, including a reference to the main scene.
 For an uploaded room, remove the scene on the server first. A 404 also
 means the scene is gone. Keep the room after other failures. Remove
 the room record and its panorama after success. For a guided room under

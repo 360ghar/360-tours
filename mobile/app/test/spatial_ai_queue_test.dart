@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tours360/core/api/backend_api.dart';
 import 'package:tours360/core/models/api_dtos.dart';
 import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/models/wire_enums.dart';
 import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
+
+import 'support/panorama_api.dart';
 
 /// Phase 5 AI spatial-navigation queue tests.
 ///
@@ -32,118 +32,12 @@ class _FailingSpatialEnqueueStore extends LocalStore {
   }
 }
 
-class _FakeApi extends BackendApi {
-  _FakeApi() : super(Dio());
-
-  final calls = <String>[];
+class _FakeApi extends PanoramaApi {
   final spatialRequests = <Map<String, dynamic>>[];
 
   /// Served by [getAiJob] for 'spatial-*' job ids (one per poll).
   final spatialPollResults = <Map<String, dynamic>>[];
   bool failSpatialPoll = false;
-
-  @override
-  Future<TourDto> createTour({
-    required String title,
-    String? description,
-    int? propertyId,
-    String? idempotencyKey,
-  }) async {
-    calls.add('createTour');
-    return TourDto(
-      id: 'tour-1',
-      title: title,
-      status: TourStatus.draft,
-      visibility: TourVisibility.unlisted,
-      shortCode: null,
-    );
-  }
-
-  @override
-  Future<PresignedUploadDto> createPresignedUpload({
-    required String filename,
-    required StorageFolderType folderType,
-    required String tourId,
-    required int fileSize,
-    String? sceneId,
-  }) async {
-    calls.add('presign');
-    return const PresignedUploadDto(
-      uploadId: 'up-1',
-      signedUrl: 'https://cloudinary.example/upload',
-      signature: 'sig',
-      apiKey: 'key',
-      timestamp: 1,
-      publicId: 'pid',
-      publicUrl: 'https://res.cloudinary.example/pano.jpg',
-      path: 'p',
-    );
-  }
-
-  @override
-  Future<void> uploadToCloudinary({
-    required PresignedUploadDto presigned,
-    required File file,
-    void Function(double fraction)? onProgress,
-  }) async {
-    calls.add('putCloudinary');
-  }
-
-  @override
-  Future<UploadConfirmDto> confirmUpload(String uploadId) async {
-    calls.add('confirm:$uploadId');
-    return const UploadConfirmDto(
-      mediaId: 'm-1',
-      fileUrl: 'https://res.cloudinary.example/pano.jpg',
-      uploadStatus: UploadStatus.complete,
-    );
-  }
-
-  @override
-  Future<SceneDto> createScene({
-    required String tourId,
-    required String imageUrl,
-    String? title,
-    String? idempotencyKey,
-  }) async {
-    calls.add('createScene');
-    return SceneDto(
-      id: 'scene-1',
-      tourId: tourId,
-      title: title,
-      imageUrl: imageUrl,
-      orderIndex: 0,
-    );
-  }
-
-  @override
-  Future<TourDetailDto> getTour(String tourId) async {
-    calls.add('getTourScenes');
-    return TourDetailDto(
-      tour: TourDto(
-        id: tourId,
-        title: 'Tour',
-        status: TourStatus.draft,
-        visibility: TourVisibility.unlisted,
-        shortCode: null,
-      ),
-      mainSceneId: null,
-      scenes: const [],
-      floorPlans: const [],
-    );
-  }
-
-  @override
-  Future<TourDto> publishTour(String tourId) async {
-    calls.add('publish');
-    return TourDto(
-      id: tourId,
-      title: 'Tour',
-      status: TourStatus.published,
-      visibility: TourVisibility.public,
-      shortCode: 'abc12',
-    );
-  }
 
   @override
   Future<Map<String, dynamic>> requestSpatialAi(
@@ -157,6 +51,7 @@ class _FakeApi extends BackendApi {
 
   @override
   Future<AiJobSnapshotDto> getAiJob(String jobId) async {
+    if (jobId.startsWith('job:')) return super.getAiJob(jobId);
     calls.add('getAiJob:$jobId');
     Map<String, dynamic> raw;
     if (jobId.startsWith('spatial')) {
@@ -206,10 +101,14 @@ void main() {
         remoteTourId: tourId,
       );
 
-  void setUpQueue({required bool spatialAiEnabled, Duration pollDelay = Duration.zero}) {
+  void setUpQueue({
+    required bool spatialAiEnabled,
+    Duration pollDelay = Duration.zero,
+  }) {
     queue = UploadQueue(
       store,
       api,
+      storage: api.storage,
       getAsset: (id) async => assets[id],
       saveAsset: (a) async => assets[a.id] = a,
       connectivityChanges: const Stream.empty(),
@@ -253,6 +152,7 @@ void main() {
     expect(jobs.where((j) => j['kind'] == 'spatial'), isEmpty);
     expect(jobs.single['spatialEnqueued'], isNull);
 
+    await store.upsert('upload_queue', {...jobs.single, 'nextRetryAt': 0});
     await queue.pump();
     jobs = await store.readAll('upload_queue');
     expect(jobs.any((j) => j['kind'] == 'spatial'), isTrue);
@@ -280,9 +180,9 @@ void main() {
       await queue.pump();
       await queue.pump(); // drive the spatial job (poll timer)
 
-      expect(api.calls, contains('publish'));
+      expect(api.calls, contains('publish:tour'));
       expect(api.calls, contains('requestSpatial'));
-      expect(api.spatialRequests.single['tourId'], 'tour-1');
+      expect(api.spatialRequests.single['tourId'], 'tour');
 
       final done = assets['a1']!;
       expect(done.status, AssetStatus.ready);
@@ -393,7 +293,7 @@ void main() {
     () async {
       setUpQueue(spatialAiEnabled: true);
       final pano = await writePano();
-      assets['a1'] = makeAsset('a1', panoPath: pano, tourId: 'tour-1');
+      assets['a1'] = makeAsset('a1', panoPath: pano, tourId: 'tour');
       // Simulate a crash after the request landed: job id persisted, step
       // still 'requestSpatial'.
       await store.upsert('upload_queue', {
@@ -437,7 +337,7 @@ void main() {
 
   test('unknown spatial steps become a terminal non-fatal failure', () async {
     setUpQueue(spatialAiEnabled: true);
-    assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+    assets['a1'] = makeAsset('a1', tourId: 'tour');
     await store.upsert('upload_queue', {
       'id': 'spatial-a1',
       'kind': 'spatial',
@@ -459,7 +359,7 @@ void main() {
     'a spatial poll clears retry state and keeps its own poll budget',
     () async {
       setUpQueue(spatialAiEnabled: true, pollDelay: const Duration(minutes: 1));
-      assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+      assets['a1'] = makeAsset('a1', tourId: 'tour');
       await store.upsert('upload_queue', {
         'id': 'spatial-a1',
         'kind': 'spatial',
@@ -494,7 +394,7 @@ void main() {
 
   test('preserves the spatial poll cap when resuming a stored job', () async {
     setUpQueue(spatialAiEnabled: true);
-    assets['a1'] = makeAsset('a1', tourId: 'tour-1');
+    assets['a1'] = makeAsset('a1', tourId: 'tour');
     await store.upsert('upload_queue', {
       'id': 'spatial-a1',
       'kind': 'spatial',
@@ -550,8 +450,7 @@ void main() {
       status: AssetStatus.stitching,
       createdAt: DateTime(2026, 7, 23),
       panoramaPath: pano,
-      remoteTourId: 'tour-1',
-      remoteSceneId: 'scene-1',
+
       captureCoveragePercent: 96.2,
       captureSeamScore: 81.0,
       captureExposureScore: 88.0,
@@ -575,7 +474,7 @@ void main() {
 
     final entry = api.spatialRequests.single['captureMetrics'] as List;
     final first = Map<String, dynamic>.from(entry.single as Map);
-    expect(first['scene_id'], 'scene-1');
+    expect(first['scene_id'], 'scene-k-0');
     expect(first['coverage_percent'], 96.2);
     expect(first['seam_score'], 81.0);
     expect((first['low_quality'] as Map)['total'], 24);

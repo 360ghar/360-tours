@@ -25,6 +25,13 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 
 ## Progress
 
+- [x] 2026-12-23. Review findings 1, 3, 5, 7 and 8. Standard panoramas now
+  use private tickets and preprocessing. Guided rooms have sign-in and
+  retry controls. Terminal cancellations verify the session before scene
+  deletion. Mixed-tour sharing verifies current room receipts. A rejected
+  Android Quick session offers the standard camera, and declining consent
+  on a replacement route returns to the asset list.
+
 - [x] 2026-12-22. An independent critic reviewed the plan. The planner
   revised the native clock, privacy, E3, recovery and retry rules below.
   The Phase 1 start in this checkout is `652bda2`. Baseline on Flutter
@@ -170,6 +177,12 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 - Observation: `test/l10n_test.dart` allows only the key prefixes `capture`, `guided`, `mode`, `settings`, `account`, `permission`.
 
 ## Decision Log
+
+- 2026-12-23. The backend accepts original keys for calibrated stitch
+  groups only. Standard camera images lack per-frame calibration. Retain
+  the on-device stitch and preprocess its private panorama. Never send
+  public frame URLs to the legacy re-stitch endpoint. Guided captures
+  retain the paid cloud stitch and free image retry.
 
 - 2026-12-22, T9. Track release validation and remaining platform gaps
   in TD-028 to TD-030 and TD-035 to TD-037. Keep this plan active until
@@ -320,7 +333,7 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 - Decision D19. Run v3 when the user consents. Keep the instant preview private on the phone. ProcessingPreference applies only to legacy capture.
   Date/Author: 2026-12-22 / planner.
-- Decision D20: A room keeps its cloud state in its queue job only (`Room` gets no field; `models.dart` is at 586 lines). The room list shows nothing new in P1 (TD row).
+- Decision D20: A room keeps its cloud state in its queue job only (`Room` gets no field; `models.dart` is at 586 lines). The room list shows sign-in and failure state and requires confirmation for paid retries. Per-frame progress remains open.
   Date/Author: 2026-12-21 / planner.
 - Decision D21: Local frames stay on the phone after upload (TD-030 is updated, not closed).
   Date/Author: 2026-12-21 / planner.
@@ -355,6 +368,14 @@ These changes apply to the task list and tests below.
   Date/Author: 2026-12-21 / planner.
 
 ## Outcomes & Retrospective
+
+- Review follow-up, 2026-12-23. The focused queue, room, gallery, privacy
+  and sharing run passed 219 tests. Plugin analysis and all 11 tests
+  passed. Pigeon output, generated enums and 12 backend fixture groups
+  matched. Android APK and Kotlin checks remain blocked. Flutter found no
+  installed Android SDK and the SDK manager requires license acceptance
+  to install the platform and build tools. No license was accepted.
+  Xcode and physical-device validation remain outstanding on Linux.
 
 - T9, 2026-12-22. The lockfile check, app and plugin analysis, docs
   harness and architecture check passed. Architecture examined 152 files

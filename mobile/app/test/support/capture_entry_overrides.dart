@@ -53,6 +53,7 @@ class CaptureEntryFakes {
     captures = harness?.captures ?? Directory('${root.path}/captures');
   }
 
+  int checks = 0;
   final bool guidedEnabled;
   final CapabilityMsg? capability;
   final FakePanoHostApi api;
@@ -66,7 +67,10 @@ class CaptureEntryFakes {
   /// The provider overrides of the entry and the guided screen.
   List<Override> get overrides => [
     guidedCaptureEnabledProvider.overrideWithValue(guidedEnabled),
-    captureCapabilityProvider.overrideWith((ref) async => capability),
+    captureCapabilityProvider.overrideWith((ref) async {
+      checks++;
+      return capability;
+    }),
     panoCaptureProvider.overrideWithValue(fakePanoCapture(api, feed)),
     localStoreProvider.overrideWithValue(store),
     captureSessionStoreProvider.overrideWithValue(CaptureSessionStore(store)),

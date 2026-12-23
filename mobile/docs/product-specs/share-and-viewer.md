@@ -2,7 +2,12 @@
 
 ## Share
 
-- `ApiShareRepository` creates or returns short link via backend.
+- `ApiShareRepository` creates or returns a short link via the backend.
+  For private uploads, including gallery-only and mixed tours, the queue
+  checks publication, the current owner and the short code. It compares
+  the scene ID, original key and delivered image with the stored receipts.
+  Pending rooms block both minting and reusing a link. A removed room
+  releases its hold once the remote deletion has been confirmed.
 - Public share URL form: `{API_ROOT}/v/{code}` (not under `/api/v1`).
 - Embed snippet from `features/share/domain/embed_code.dart` must stay compatible with the web viewer's `embedCode.ts` (byte-sensitive tests) — now a monorepo sibling at `../web/src/utils/embedCode.ts`.
 - The share screen offers link copying, embed code, the system share

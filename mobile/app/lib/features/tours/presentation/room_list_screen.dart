@@ -13,19 +13,19 @@ import '../../../l10n/app_localizations.dart';
 import '../../assets/data/local_asset_repository.dart';
 import '../../assets/presentation/asset_providers.dart';
 
-final roomsProvider = StreamProvider.autoDispose
-    .family<List<Room>, String>((ref, assetId) =>
-        ref.watch(assetRepositoryProvider).watchRooms(assetId));
+final roomsProvider = StreamProvider.autoDispose.family<List<Room>, String>(
+  (ref, assetId) => ref.watch(assetRepositoryProvider).watchRooms(assetId),
+);
 
 /// Queue records for this asset's room jobs — the source of truth for
 /// per-room upload failure (a room whose job reaches `failed` is terminal).
 /// Once Room.status lands in the model this becomes redundant.
 final roomUploadJobsProvider = StreamProvider.autoDispose
     .family<List<RoomUploadJob>, String>((ref, assetId) {
-  final repo = ref.watch(assetRepositoryProvider);
-  if (repo is! LocalAssetRepository) return const Stream.empty();
-  return repo.watchRoomUploadJobs(assetId);
-});
+      final repo = ref.watch(assetRepositoryProvider);
+      if (repo is! LocalAssetRepository) return const Stream.empty();
+      return repo.watchRoomUploadJobs(assetId);
+    });
 
 class RoomListScreen extends ConsumerWidget {
   const RoomListScreen({super.key, required this.assetId});
@@ -58,9 +58,10 @@ class RoomListScreen extends ConsumerWidget {
                 const Text(
                   'Could not load rooms.',
                   style: TextStyle(
-                      color: AppColors.inkDim,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600),
+                    color: AppColors.inkDim,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 const Text(
@@ -123,7 +124,8 @@ class RoomListScreen extends ConsumerWidget {
         panoramaUrl: asset.panoramaUrl,
         remoteSceneId: asset.remoteSceneId,
         status: asset.status == AssetStatus.failed ? 'failed' : null,
-        lastError: 'The main panorama did not upload. Open the scan and '
+        lastError:
+            'The main panorama did not upload. Open the scan and '
             'retry the upload.',
       ),
     ];
@@ -155,7 +157,8 @@ class _RoomTile extends ConsumerWidget {
         !uploaded && ((job?.failed ?? false) || room.status == 'failed');
     // Session expired: the job is parked, not progressing. Surfacing this is
     // what keeps the row from reading "Uploading…" forever with no controls.
-    final waitingForAuth = !uploaded && !failed && (job?.waitingForAuth ?? false);
+    final waitingForAuth =
+        !uploaded && !failed && (job?.waitingForAuth ?? false);
     return ListTile(
       tileColor: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -164,28 +167,39 @@ class _RoomTile extends ConsumerWidget {
         child: SizedBox(
           width: 56,
           height: 56,
-          child: room.panoramaPath != null &&
-                  File(room.panoramaPath!).existsSync()
+          child:
+              room.panoramaPath != null && File(room.panoramaPath!).existsSync()
               ? Image.file(File(room.panoramaPath!), fit: BoxFit.cover)
               : const ColoredBox(
                   color: AppColors.surfaceRaised,
-                  child: Icon(Icons.meeting_room_outlined,
-                      color: AppColors.inkFaint),
+                  child: Icon(
+                    Icons.meeting_room_outlined,
+                    color: AppColors.inkFaint,
+                  ),
                 ),
         ),
       ),
-      title: Text(room.name,
-          style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: private ? Text(AppLocalizations.of(context).capturePrivatePreview) : _statusLine(uploaded, failed, waitingForAuth),
+      title: Text(
+        room.name,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: private && !failed && !waitingForAuth
+          ? Text(AppLocalizations.of(context).capturePrivatePreview)
+          : _statusLine(uploaded, failed, waitingForAuth),
       trailing: !isMain
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!private && (failed || waitingForAuth))
+                if (failed || waitingForAuth)
                   IconButton(
-                    tooltip: waitingForAuth ? 'Sign in to resume' : 'Retry upload',
-                    icon: Icon(waitingForAuth ? Icons.lock_clock : Icons.refresh,
-                        size: 20, color: AppColors.accent),
+                    tooltip: waitingForAuth
+                        ? 'Sign in to resume'
+                        : 'Retry upload',
+                    icon: Icon(
+                      waitingForAuth ? Icons.lock_clock : Icons.refresh,
+                      size: 20,
+                      color: AppColors.accent,
+                    ),
                     onPressed: () => waitingForAuth
                         ? context.go('/signin')
                         : _retryUpload(context, ref),
@@ -194,8 +208,11 @@ class _RoomTile extends ConsumerWidget {
                 // worse than one they delete by mistake.
                 IconButton(
                   tooltip: 'Delete room',
-                  icon: const Icon(Icons.delete_outline,
-                      color: AppColors.inkDim, size: 20),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.inkDim,
+                    size: 20,
+                  ),
                   onPressed: () => _confirmDelete(context, ref),
                 ),
               ],
@@ -203,21 +220,26 @@ class _RoomTile extends ConsumerWidget {
           : null,
       onTap: uploaded
           ? () => context.push(
-              '/asset/$assetId/scenes/${room.remoteSceneId}/hotspots')
+              '/asset/$assetId/scenes/${room.remoteSceneId}/hotspots',
+            )
           : failed
-              ? () => _showUploadFailure(context, ref)
-              : null,
+          ? () => _showUploadFailure(context, ref)
+          : null,
     );
   }
 
   Widget _statusLine(bool uploaded, bool failed, bool waitingForAuth) {
     if (uploaded) {
-      return const Text('Uploaded',
-          style: TextStyle(color: AppColors.inkFaint, fontSize: 13));
+      return const Text(
+        'Uploaded',
+        style: TextStyle(color: AppColors.inkFaint, fontSize: 13),
+      );
     }
     if (waitingForAuth) {
-      return const Text('Paused — sign in to resume',
-          style: TextStyle(color: AppColors.dangerStrong, fontSize: 13));
+      return const Text(
+        'Paused — sign in to resume',
+        style: TextStyle(color: AppColors.dangerStrong, fontSize: 13),
+      );
     }
     if (failed) {
       return Row(
@@ -228,24 +250,35 @@ class _RoomTile extends ConsumerWidget {
               color: AppColors.danger.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: const Text('Upload failed',
-                style: TextStyle(
-                    color: AppColors.dangerStrong,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
+            child: const Text(
+              'Upload failed',
+              style: TextStyle(
+                color: AppColors.dangerStrong,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
           const SizedBox(width: 8),
-          const Icon(Icons.error_outline, size: 15, color: AppColors.dangerStrong),
+          const Icon(
+            Icons.error_outline,
+            size: 15,
+            color: AppColors.dangerStrong,
+          ),
         ],
       );
     }
-    return const Text('Uploading…',
-        style: TextStyle(color: AppColors.accent, fontSize: 13));
+    return const Text(
+      'Uploading…',
+      style: TextStyle(color: AppColors.accent, fontSize: 13),
+    );
   }
 
   Future<void> _showUploadFailure(BuildContext context, WidgetRef ref) async {
     // A pre-enqueue stitch failure has no queue job; the reason lives on the room.
-    final error = job?.lastError ?? room.lastError;
+    final error = job?.retryImage == true
+        ? AppLocalizations.of(context).cloudFree
+        : job?.lastError ?? room.lastError;
     final retried = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -255,9 +288,9 @@ class _RoomTile extends ConsumerWidget {
           isMain
               ? error ?? 'The upload service did not respond.'
               : 'This room could not be uploaded.\n\n'
-                  '${error ?? 'The upload service did not respond.'}\n\n'
-                  'Retry the upload, or delete the room and capture it '
-                  'again.',
+                    '${error ?? 'The upload service did not respond.'}\n\n'
+                    'Retry the upload, or delete the room and capture it '
+                    'again.',
           style: const TextStyle(color: AppColors.inkDim, height: 1.45),
         ),
         actions: [
@@ -279,22 +312,61 @@ class _RoomTile extends ConsumerWidget {
   }
 
   Future<void> _retryUpload(BuildContext context, WidgetRef ref) async {
+    if (isGuidedPreviewPath(room.panoramaPath)) {
+      final l = AppLocalizations.of(context);
+      final paid = job?.retryPaid == true;
+      if (paid) {
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(l.cloudRetry),
+            content: Text(l.cloudPaid),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(l.cloudConfirmRetry),
+              ),
+            ],
+          ),
+        );
+        if (accepted != true || !context.mounted) return;
+      }
+      try {
+        await ref
+            .read(uploadQueueProvider)
+            .retryRoomRefinement(assetId, room.id, paidConsent: paid);
+      } on Object {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(l.cloudActionFailed)));
+        }
+      }
+      return;
+    }
     final repo = ref.read(assetRepositoryProvider);
     if (repo is! LocalAssetRepository) {
       // Test overrides / future model change: nothing to re-enqueue.
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Retry is not available right now. Try again later.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Retry is not available right now. Try again later.'),
+        ),
+      );
       return;
     }
     final queued = await repo.retryRoomUpload(assetId, room.id);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(queued
-              ? 'Retrying upload…'
-              : 'This room has no stitched photo to upload. Delete it and '
-                  'capture it again.'),
+          content: Text(
+            queued
+                ? 'Retrying upload…'
+                : 'This room has no stitched photo to upload. Delete it and '
+                      'capture it again.',
+          ),
         ),
       );
     }
@@ -318,8 +390,10 @@ class _RoomTile extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete',
-                style: TextStyle(color: AppColors.dangerStrong)),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: AppColors.dangerStrong),
+            ),
           ),
         ],
       ),

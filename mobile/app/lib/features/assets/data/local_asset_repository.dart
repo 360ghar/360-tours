@@ -2,7 +2,10 @@ import 'dart:io';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/models/api_dtos.dart';
+import '../../../core/models/capture_session_dtos.dart';
 import '../../../core/models/models.dart';
+import '../../../core/models/wire_enums.dart';
 import '../../../core/repositories/repositories.dart';
 import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/intake_manifest.dart';
@@ -25,9 +28,12 @@ class RoomUploadJob {
     required this.roomId,
     required this.step,
     this.lastError,
+    this.retryPaid = false,
+    this.retryImage = false,
   });
 
   final String roomId;
+  final bool retryPaid, retryImage;
 
   /// Queue step: 'presign'…'done' or 'failed'.
   final String step;
@@ -45,6 +51,11 @@ class RoomUploadJob {
     roomId: json['roomId'] as String? ?? '',
     step: json['step'] as String? ?? '',
     lastError: json['lastError'] as String?,
+    retryPaid:
+        json['csKey'] != null &&
+        json['lastStep'] == 'csFollow' &&
+        json['csNextJobId'] == null,
+    retryImage: json['csKey'] != null && json['csNextJobId'] != null,
   );
 }
 
@@ -65,7 +76,9 @@ class LocalAssetRepository implements AssetRepository {
     this._waitForUpload,
     this._remoteDelete,
     this._remoteDeleteScene,
+    this._readRoomTour,
     this._cancelRoomCapture,
+    this._readRoomCapture,
     this._roomRemoved,
     this._capturesRoot,
   });
@@ -84,7 +97,9 @@ class LocalAssetRepository implements AssetRepository {
   final _deleting = <(String, String?), Future<void>>{};
   final RemoteDelete? _remoteDelete;
   final RemoteDeleteScene? _remoteDeleteScene;
-  final Future<String?> Function(String, String)? _cancelRoomCapture;
+  final Future<TourDetailDto> Function(String)? _readRoomTour;
+  final Future<CaptureSessionDto> Function(String)? _cancelRoomCapture,
+      _readRoomCapture;
   final Directory? _capturesRoot;
   final void Function()? _roomRemoved;
 
@@ -307,39 +322,129 @@ class LocalAssetRepository implements AssetRepository {
     var sceneId = room.remoteSceneId;
     final deleteScene = _remoteDeleteScene;
     final parent = await getAsset(assetId);
-    final cancel = _cancelRoomCapture;
-    if (cancel != null && parent != null) {
-      final job = (await _store.readAll(_uploadQueue))
-          .where(
-            (j) =>
-                j['id'] == 'room-$roomId' &&
-                j['ownerId'] == parent.ownerId &&
-                j['assetId'] == assetId &&
-                j['roomId'] == roomId &&
-                j['step'] != 'done',
-          )
-          .firstOrNull;
-      if (job?['csSessionId'] case final String session) {
-        try {
-          final completed = await cancel(parent.ownerId, session);
-          sceneId ??= completed ?? job?['sceneId'] as String?;
-        } on ApiException catch (e) {
-          if (e.statusCode != 404) rethrow;
-        }
+    void checkOwner() {
+      if (_currentOwnerId != null &&
+          (parent == null ||
+              parent.ownerId.isEmpty ||
+              _currentOwnerId() != parent.ownerId)) {
+        throw StateError('Room owner changed');
       }
+    }
+
+    checkOwner();
+    final cancel = _cancelRoomCapture;
+    final job = (await _store.readAll(_uploadQueue))
+        .where((j) => j['id'] == 'room-$roomId')
+        .singleOrNull;
+    var cancelled = false;
+    Future<bool> verifyTarget(String target) async {
+      if (target == parent?.remoteSceneId) {
+        throw StateError('Cannot delete the main room');
+      }
+      final read = _readRoomTour;
+      final tourId = parent?.remoteTourId;
+      if (parent == null || tourId == null || read == null) {
+        throw StateError('Cannot verify the parent tour');
+      }
+      final detail = await forApiOwner(parent.ownerId, () => read(tourId));
+      final current = detail.scenes.where((s) => s.id == target).singleOrNull;
+      if (detail.tour.id != tourId ||
+          detail.mainSceneId == null ||
+          detail.mainSceneId == target ||
+          (current == null && !cancelled) ||
+          (current != null &&
+              (current.tourId != tourId ||
+                  (job?['originalKey'] != null &&
+                      current.originalKey != job?['originalKey']) ||
+                  (room.panoramaUrl != null &&
+                      current.imageUrl != room.panoramaUrl)))) {
+        throw StateError('Remote room identity changed');
+      }
+      checkOwner();
+      return current != null;
+    }
+
+    if (parent != null &&
+        job != null &&
+        (cancel != null || deleteScene != null)) {
+      if ((job['ownerId'] != parent.ownerId ||
+          (sceneId != null &&
+              job['sceneId'] != null &&
+              job['sceneId'] != sceneId) ||
+          job['assetId'] != assetId ||
+          job['roomId'] != roomId ||
+          (job['tourId'] != null && job['tourId'] != parent.remoteTourId))) {
+        throw StateError('Room identity changed');
+      }
+      if (job['step'] != 'done' &&
+          cancel != null &&
+          job['csSessionId'] is String) {
+        final session = job['csSessionId'] as String;
+        final known = sceneId ?? job['sceneId'] as String?;
+        if (known != null) await verifyTarget(known);
+        final record = await forApiOwner(parent.ownerId, () async {
+          try {
+            return await cancel(session);
+          } on ApiException catch (e) {
+            final read = _readRoomCapture;
+            if (e.statusCode != 400 || read == null) rethrow;
+            checkOwner();
+            final detail = await read(session);
+            if (!const {
+              CaptureSessionStatus.ready,
+              CaptureSessionStatus.failed,
+            }.contains(detail.status)) {
+              rethrow;
+            }
+            return detail;
+          }
+        });
+        cancelled = record.status == CaptureSessionStatus.cancelled;
+        final group = record.processing?.items.singleOrNull;
+        if (record.id != session ||
+            record.tourId != parent.remoteTourId ||
+            job['tourId'] != record.tourId ||
+            (group == null &&
+                (record.status != CaptureSessionStatus.cancelled ||
+                    record.processing?.items.isNotEmpty == true ||
+                    job['sceneId'] != null)) ||
+            (group != null &&
+                (group.roomId != roomId ||
+                    group.roomId != job['roomKey'] ||
+                    group.waypointId != 'w0' ||
+                    group.sceneId.isEmpty ||
+                    (job['sceneId'] != null &&
+                        group.sceneId != job['sceneId']) ||
+                    (sceneId != null && sceneId != group.sceneId) ||
+                    parent.remoteSceneId == null ||
+                    group.sceneId == parent.remoteSceneId))) {
+          throw StateError('Cannot verify the room scene');
+        }
+        sceneId ??= group?.sceneId;
+      } else if (job['privatePano'] == true) {
+        if (job['derivePosted'] == true) {
+          throw StateError('Room attachment is still being reconciled');
+        }
+        sceneId ??= job['sceneId'] as String?;
+      }
+    }
+    checkOwner();
+    if (sceneId != null && sceneId == parent?.remoteSceneId) {
+      throw StateError('Cannot delete the main room');
     }
     final target = sceneId;
     if (target != null && deleteScene != null) {
+      final exists = await verifyTarget(target);
       try {
-        if (parent != null) {
+        // Cancelling a pending session may have already removed its scene.
+        if (exists && parent != null) {
           await forApiOwner(parent.ownerId, () => deleteScene(target));
-        } else {
-          await deleteScene(target);
         }
       } on ApiException catch (e) {
         if (e.statusCode != 404) rethrow;
       }
     }
+    checkOwner();
     await _store.delete(_rooms, roomId);
     await _store.delete(_uploadQueue, 'room-$roomId');
     _roomRemoved?.call();

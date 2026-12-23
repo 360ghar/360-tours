@@ -16,7 +16,7 @@
 
 ## Uploads
 
-- Presigned upload flow: app receives short-lived Cloudinary params from backend, then uploads with a **bare Dio** (no Authorization header) to Cloudinary.
+- The standard camera sends its panorama as a private original with a short-lived storage ticket. Raw fallback frames stay on the device. The queue discards credentials from interrupted public uploads and verifies preprocessing before publication.
 - `R2Transfer` streams a file or byte range over HTTPS with a separate
   client. Accept the signed content headers and `x-amz-*` headers only.
   Reject redirects, embedded credentials, mismatched lengths and
