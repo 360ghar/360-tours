@@ -103,3 +103,7 @@ The owner can reopen a draft and choose **Add or resume a build**. Processing re
 - **Atlas AI** appears on draft details only in builds with `VITE_ATLAS_ENABLED=true`. Keep it disabled unless the server has a paid provider with model training disabled. Select 2–12 ordinary JPEG views taken from different positions, up to 50 MiB each. Describe the style for a restyle. Explicit consent and submission precede private uploads and the provider request. Switching files, output or notes resets consent.
 
 Publishing can be held for moderation or fail if a release cannot be created. Keep the draft and retry after the indicated problem has cleared.
+
+## Add a buyer-selectable room style
+
+Open the draft preview and choose a processed 4096 × 2048 room. Select **AI staging**, then stage or declutter and choose a style. A new submission requires permission for the edit and applicable charges. The source panorama stays unchanged. Use **Preview style** to check the result. After release, buyers can compare available versions under **Guide & styles**.

@@ -113,11 +113,19 @@ export async function parsePlan(tour: string, body: Schema['ParsePlan']) {
     })
   ).data;
 }
+type StageInput = Schema['StageRoom'];
+export function stageScope(tour: string, scene: string) {
+  return 'staging:' + tour + ':' + scene;
+}
 export function currentBuild(user: number, tour: string) {
   const value = readAccountItem('aiPendingJob', user, 'build:' + tour);
   if (!value) return null;
   try {
-    const record = JSON.parse(value) as { id: string; hash: string; job?: Schema['BuildReceipt'] };
+    const record = JSON.parse(value) as {
+      id: string;
+      hash: string;
+      job?: Schema['BuildReceipt'] | Schema['Queued'];
+    };
     if (record?.id && record.hash && (!record.job || record.job.job_id)) return record;
   } catch {
     /* Refuse to issue another paid request against a damaged receipt. */
@@ -128,7 +136,11 @@ export function clearBuild(user: number, tour: string, job: string) {
   if (currentBuild(user, tour)?.job?.job_id === job)
     removeAccountItem('aiPendingJob', user, 'build:' + tour);
 }
-export async function submitBuild(user: number, tour: string, body: Payload | AtlasInput) {
+export async function submitBuild(
+  user: number,
+  tour: string,
+  body: Payload | AtlasInput | StageInput
+) {
   const signal = accountSignal();
   const digest = await crypto.subtle.digest(
     'SHA-256',
@@ -136,24 +148,27 @@ export async function submitBuild(user: number, tour: string, body: Payload | At
   );
   const hash = Array.from(new Uint8Array(digest)).join('.');
   signal.throwIfAborted();
-  const saved = currentBuild(user, tour);
+  const scope = 'scene_id' in body ? stageScope(tour, body.scene_id) : tour;
+  const saved = currentBuild(user, scope);
   if (saved && !saved.id)
     throw Error('Unreadable receipt. Check your jobs before starting a new build.');
   if (saved && saved.hash !== hash)
     throw Error('A previous build is pending. Retry with the same settings.');
   if (saved?.job) return saved.job;
   const id = saved?.id ?? crypto.randomUUID(),
-    suffix = 'build:' + tour;
+    suffix = 'build:' + scope;
   writeAccountItem('aiPendingJob', user, JSON.stringify({ id, hash }), suffix);
-  if (currentBuild(user, tour)?.id !== id) throw Error('Enable browser storage before building.');
+  if (currentBuild(user, scope)?.id !== id) throw Error('Enable browser storage before building.');
   try {
-    const { data } = await apiClient.post<Schema['BuildReceipt']>(
-      '/tours/' + tour + ('input_keys' in body ? '/atlas' : '/builds'),
+    const { data } = await apiClient.post<Schema['BuildReceipt'] | Schema['Queued']>(
+      '/tours/' +
+        tour +
+        ('scene_id' in body ? '/staging' : 'input_keys' in body ? '/atlas' : '/builds'),
       body,
       { headers: { 'Idempotency-Key': id } }
     );
     signal.throwIfAborted();
-    if (currentBuild(user, tour)?.id === id)
+    if (currentBuild(user, scope)?.id === id)
       writeAccountItem('aiPendingJob', user, JSON.stringify({ id, hash, job: data }), suffix);
     return data;
   } catch (error) {
@@ -164,12 +179,13 @@ export async function submitBuild(user: number, tour: string, body: Payload | At
       ([400, 402, 403, 404, 422].includes(status) ||
         [
           'PLAN_MODEL_CHANGED',
+          'STAGING_SOURCE_CHANGED',
           'BUILD_NEEDS_DRAFT',
           'WORLD_LIMIT_REACHED',
           'BUILD_REMOVED',
           'WORLD_PROVIDER_NOT_CONFIGURED',
         ].includes(parseApiError(error).code ?? '')) &&
-      currentBuild(user, tour)?.id === id
+      currentBuild(user, scope)?.id === id
     )
       removeAccountItem('aiPendingJob', user, suffix);
     throw error;

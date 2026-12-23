@@ -1,3 +1,5 @@
+import { StageRoom } from '@/components/features/StageRoom';
+import { applyVariant } from '@/lib/tourGuide';
 import { StreetViewExport } from '@/components/features/StreetViewExport';
 import { CloneUnit } from '@/components/features/CloneUnit';
 import { WorldBuilder } from '@/components/features/WorldBuilder';
@@ -40,6 +42,7 @@ export function TourViewPage() {
   const [shareOpen, setShareOpen] = useState(false);
   // The scene currently shown in the hero preview (navigation hotspots switch
   // it); defaults to the first scene. Info hotspots open the content modal.
+  const [style, chooseStyle] = useState({ scene: '', key: '' });
   const [previewSceneId, setPreviewSceneId] = useState<string | undefined>(undefined);
   const [previewHotspot, setPreviewHotspot] = useState<Hotspot | null>(null);
 
@@ -94,6 +97,7 @@ export function TourViewPage() {
   const previewScene =
     sortedScenes?.find(s => s.id === (previewSceneId ?? params.get('scene'))) ?? firstScene;
 
+  const variant = style.scene === previewScene?.id ? style.key : '';
   // Navigation hotspots are handled by the viewer via onSceneChange; the other
   // types (info/audio/video/link/custom) open the content modal.
   const handlePreviewHotspotClick = (hotspot: Hotspot) => {
@@ -204,6 +208,24 @@ export function TourViewPage() {
         <CloneUnit key={tour.id} tour={tour.id} />
       )}
       {previewScene && <StreetViewExport tour={tour} scene={previewScene.id} />}
+      {previewScene && tour.status === 'draft' && <StageRoom scene={previewScene} />}
+      {previewScene && !!previewScene.assets?.variants?.length && (
+        <label>
+          Preview style{' '}
+          <select
+            className="rounded border p-2"
+            value={variant}
+            onChange={e => chooseStyle({ scene: previewScene.id, key: e.target.value })}
+          >
+            <option value="">Base view</option>
+            {previewScene.assets.variants.map(v => (
+              <option key={v.key} value={v.key}>
+                {v.label} · {v.provenance.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
@@ -212,7 +234,8 @@ export function TourViewPage() {
             {previewScene ? (
               <PanoramaViewer
                 scenes={sortedScenes}
-                scene={previewScene}
+                key={variant}
+                scene={variant ? applyVariant(previewScene, variant) : previewScene}
                 hotspots={previewScene.hotspots.filter(
                   h =>
                     h.type !== 'navigation' || sortedScenes?.some(s => s.id === h.target_scene_id)

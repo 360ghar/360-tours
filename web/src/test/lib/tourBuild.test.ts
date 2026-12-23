@@ -52,3 +52,17 @@ it('requires explicit Atlas consent and multiple separate JPEGs', () => {
   data.append('photos', new File(['b'], 'b.jpg', { type: 'image/jpeg' }));
   expect(atlasFiles(data)).toHaveLength(2);
 });
+it('keeps staging retries independent for each room and the tour build', async () => {
+  const body = { scene_id: 'a', mode: 'stage', style: 'modern', consent: true } as const;
+  const post = vi.mocked(apiClient.post);
+  post.mockClear();
+  post
+    .mockRejectedValueOnce(Error('lost response'))
+    .mockResolvedValueOnce({ data: { job_id: 'j2' } })
+    .mockResolvedValueOnce({ data: { job_id: 'j1' } });
+  await expect(submitBuild(1, 'draft', body)).rejects.toThrow('lost response');
+  expect(await submitBuild(1, 'draft', { ...body, scene_id: 'b' })).toEqual({ job_id: 'j2' });
+  expect(await submitBuild(1, 'draft', body)).toEqual({ job_id: 'j1' });
+  expect(post.mock.calls[2]).toEqual(post.mock.calls[0]);
+  expect(post.mock.calls[0][0]).toBe('/tours/draft/staging');
+});
