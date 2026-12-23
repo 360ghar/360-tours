@@ -142,10 +142,6 @@ function AudioContent({
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
 }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
   const [internalMuted, setInternalMuted] = useState(false);
 
   const isControlled = controlledMuted !== undefined;
@@ -161,21 +157,58 @@ function AudioContent({
   const audio = useMediaRequest(content?.audio_url, true);
   const audioUrl = audio.url;
 
-  // Private audio mounts only once the authenticated preview has resolved.
+  if (audio.loading) return <p role="status">Loading audio…</p>;
+  if (audio.error) return <p role="alert">{audio.error} <Button variant="outline" onClick={audio.retry}>Retry audio</Button></p>;
+  if (!audioUrl) {
+    return <p className="text-[var(--color-text-muted)] italic">No audio file configured.</p>;
+  }
+
+  // Keep the mute preference across sources. Each resolved clip owns its
+  // playback state so events from the previous element cannot update it.
+  return (
+    <AudioTrack
+      key={audioUrl}
+      src={audioUrl}
+      description={hotspot.description}
+      autoplay={content?.autoplay}
+      muted={isMuted}
+      onMutedChange={setIsMutedState}
+    />
+  );
+}
+
+function AudioTrack({
+  src,
+  description,
+  autoplay,
+  muted,
+  onMutedChange,
+}: {
+  src: string;
+  description?: string | null;
+  autoplay?: boolean | null;
+  muted: boolean;
+  onMutedChange: (muted: boolean) => void;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
   useEffect(() => {
     const element = audioRef.current;
     return () => {
       element?.pause();
     };
-  }, [audioUrl]);
+  }, []);
 
   useEffect(() => {
-    if (audioUrl && audioRef.current && content?.autoplay) {
-      audioRef.current.play().catch(() => {
+    if (autoplay) {
+      audioRef.current?.play().catch(() => {
         // Autoplay blocked by browser
       });
     }
-  }, [audioUrl, content?.autoplay]);
+  }, [autoplay]);
 
   const togglePlay = () => {
     if (!audioRef.current) return;
@@ -215,24 +248,17 @@ function AudioContent({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  if (audio.loading) return <p role="status">Loading audio…</p>;
-  if (audio.error) return <p role="alert">{audio.error} <Button variant="outline" onClick={audio.retry}>Retry audio</Button></p>;
-  if (!audioUrl) {
-    return <p className="text-[var(--color-text-muted)] italic">No audio file configured.</p>;
-  }
-
   return (
     <div className="space-y-4">
-      {hotspot.description && (
-        <p className="text-[var(--color-text-secondary)]">{hotspot.description}</p>
+      {description && (
+        <p className="text-[var(--color-text-secondary)]">{description}</p>
       )}
 
       <div className="rounded-lg bg-[var(--color-surface-elevated)] p-4">
         <audio
-          key={audioUrl}
           ref={audioRef}
-          muted={isMuted}
-          src={audioUrl}
+          muted={muted}
+          src={src}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={() => setIsPlaying(false)}
@@ -273,16 +299,10 @@ function AudioContent({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
-            onClick={() => {
-              if (audioRef.current) {
-                const next = !isMuted;
-                audioRef.current.muted = next;
-                setIsMutedState(next);
-              }
-            }}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            onClick={() => onMutedChange(!muted)}
           >
-            {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </Button>
         </div>
       </div>

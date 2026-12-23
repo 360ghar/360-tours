@@ -40,14 +40,24 @@ export async function getShowcaseProperty(
   signal?.addEventListener('abort', cancel);
   const timeout = setTimeout(cancel, 10000);
   try {
-    const response = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/properties/${source.id}`, {
+    // The detail endpoint records a property view. Background visibility
+    // checks use the full listing search, which includes public tour links.
+    const response = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/properties?ids=${source.id}`, {
       signal: controller.signal,
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'error',
     });
     if (!response.ok) return null;
-    const listing = await response.json();
+    const page = await response.json();
+    if (
+      !Array.isArray(page?.items) ||
+      page.items.length !== 1 ||
+      page.has_more ||
+      page.next_cursor != null
+    )
+      return null;
+    const [listing] = page.items;
     if (
       controller.signal.aborted ||
       listing?.id !== id ||

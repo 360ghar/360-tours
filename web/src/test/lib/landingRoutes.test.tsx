@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { router } from '@/lib/router';
 import { ROUTES } from '@/constants/routes';
 import { useAuthStore } from '@/stores/authStore';
-import { showcaseListings } from '@/test/fixtures/showcase';
+import { listingResponse } from '@/test/fixtures/showcase';
 
 vi.mock('@/components/landing/spatial/stage', () => ({
   mount: () => ({ destroy: vi.fn(), turn: vi.fn(), top: vi.fn() }),
@@ -18,10 +18,7 @@ const home = router.routes.find(
 
 function openHome(url: string, signedIn: boolean, loading = false) {
   useAuthStore.setState({ isAuthenticated: signedIn, isLoading: loading });
-  vi.stubGlobal('fetch', async (url: string) => {
-    const source = showcaseListings.find(item => url.endsWith('/' + item.id));
-    return source ? Response.json(source) : new Response(null, { status: 404 });
-  });
+  vi.stubGlobal('fetch', async (url: string) => listingResponse(url));
   const routes = createMemoryRouter(
     [
       home,

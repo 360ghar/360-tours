@@ -282,6 +282,24 @@ void main() {
     );
 
     test(
+      'owner cleanup preserves a concurrent upsert for another account',
+      () async {
+        const queue = 'upload_queue';
+        const replacement = {'id': 'job', 'assetId': 'same', 'ownerId': other};
+        await store.upsert(queue, {
+          'id': 'job',
+          'assetId': 'same',
+          'ownerId': owner,
+        });
+        await Future.wait([
+          LocalAssetRepository(store).deleteOwnedUploadJobs(owner, {'same'}),
+          store.upsert(queue, replacement),
+        ]);
+        expect(await store.readAll(queue), [replacement]);
+      },
+    );
+
+    test(
       'corrupt and quarantined assets purge only matching owned jobs',
       () async {
         final disk = LocalStore(docs);

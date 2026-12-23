@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { showcasePage } from '../src/test/fixtures/showcase';
 
 test.describe('Landing Page', () => {
   test.beforeEach(async ({ page }) => {
     // This smoke suite runs without a backend. HomePage.test exercises live-shaped listings.
-    await page.route('**/properties/*', route => route.fulfill({ json: { status: 'withdrawn' } }));
+    await page.route(/\/properties\?ids=(114|96)$/, route =>
+      route.fulfill({ json: showcasePage([]) })
+    );
   });
 
   test('keeps the creation destination through registration', async ({ page }) => {

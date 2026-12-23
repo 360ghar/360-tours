@@ -118,6 +118,7 @@ function Builder({
 }) {
   const client = useQueryClient();
   const [job, setJob] = useState(() => currentBuild(user, tour)?.job?.job_id);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [progress, setProgress] = useState<number>();
   const [store] = useState(() => accountResumeStore(user));
   const [video, setVideo] = useState('phone');
@@ -295,6 +296,16 @@ function Builder({
     if (success) onDone();
     else setFailure('The build did not finish. Review the settings before starting again.');
   }
+  // Keep the paid job receipt until the server reports a terminal state.
+  if (job && checkFailed)
+    return (
+      <div role="alert">
+        Could not check the build. It may still be running.
+        <Button type="button" variant="outline" onClick={() => setCheckFailed(false)}>
+          Retry status
+        </Button>
+      </div>
+    );
   if (job)
     return (
       <AIJobStatus
@@ -303,6 +314,7 @@ function Builder({
         onCancel={() => finish(false)}
         onError={j => {
           if (j?.status === 'failed' || j?.status === 'cancelled') finish(false);
+          else if (!owner.aborted) setCheckFailed(true);
         }}
       />
     );

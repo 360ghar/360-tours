@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { HomePage } from '@/pages/HomePage';
-import { showcaseListings } from '@/test/fixtures/showcase';
+import { listingResponse, showcaseListings } from '@/test/fixtures/showcase';
 
 // The browser suite exercises the renderer. JSDOM does not supply a GL context.
 vi.mock('@/components/landing/spatial/stage', () => ({
@@ -23,12 +23,7 @@ function home(route = '/') {
 }
 
 function mockListings(change: Record<string, unknown> = {}) {
-  const request = vi.fn(async (url: string) => {
-    const property = showcaseListings.find(item => url.endsWith(`/properties/${item.id}`));
-    return property
-      ? Response.json({ ...property, ...change })
-      : new Response(null, { status: 404 });
-  });
+  const request = vi.fn(async (url: string) => listingResponse(url, change));
   vi.stubGlobal('fetch', request);
   return request;
 }
@@ -56,7 +51,7 @@ describe('HomePage', () => {
         `/showcase/${item.id}/cover.webp`
       );
       expect(request).toHaveBeenCalledWith(
-        expect.stringContaining(`/properties/${item.id}`),
+        expect.stringContaining(`/properties?ids=${item.id}`),
         expect.objectContaining({ credentials: 'omit', cache: 'no-store' })
       );
     }
@@ -81,8 +76,8 @@ describe('HomePage', () => {
   it('keeps one compatible tour when the other is offline and removes it if withdrawn', async () => {
     const [first, second] = showcaseListings;
     vi.stubGlobal('fetch', async (url: string) => {
-      if (url.endsWith(`/${second.id}`)) throw new TypeError('Offline');
-      return Response.json(first);
+      if (url.endsWith(`/properties?ids=${second.id}`)) throw new TypeError('Offline');
+      return listingResponse(url);
     });
     const { client } = home();
     expect(await screen.findByRole('link', { name: /open tour/i })).toHaveAttribute(
