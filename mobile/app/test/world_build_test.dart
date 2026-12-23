@@ -26,16 +26,47 @@ void main() {
       {...pose, 'time_s': 1, 'gps': 'unsafe'},
     ]) {
       expect(
-        () => WorldInput.video('phone', 2, poses: [pose, bad]),
+        () => WorldInput.video(
+          'phone',
+          2,
+          poses: [
+            pose,
+            bad,
+            {...pose, 'time_s': 2, 'x': .5},
+          ],
+        ),
         throwsFormatException,
       );
     }
+    for (final samples in [
+      [
+        pose,
+        {...pose, 'time_s': 2, 'x': 1},
+      ],
+      [
+        pose,
+        {...pose, 'time_s': 1},
+        {...pose, 'time_s': 2, 'x': .01},
+      ],
+      [
+        pose,
+        {...pose, 'time_s': 1},
+        {...pose, 'time_s': 1.1, 'x': 1},
+      ],
+    ]) {
+      expect(
+        () => WorldInput.video('phone', 2, poses: samples),
+        throwsFormatException,
+      );
+    }
+    expect(() => WorldInput.video('360', 1), throwsFormatException);
     final valid = WorldInput.video(
       'phone',
       2,
       poses: [
         pose,
-        {...pose, 'time_s': 1},
+        {...pose, 'time_s': 1, 'x': .2},
+        {...pose, 'time_s': 2, 'x': .5},
       ],
     );
     expect(valid.fields['kind'], 'splat');

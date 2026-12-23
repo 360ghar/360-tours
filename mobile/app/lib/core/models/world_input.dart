@@ -37,7 +37,7 @@ class WorldInput {
   }) {
     if (!const {'phone', '360', 'drone'}.contains(mode) ||
         !seconds.isFinite ||
-        seconds <= 0 ||
+        seconds < 2 ||
         seconds > 600 ||
         (mode == 'drone' &&
             (lat == null ||
@@ -50,7 +50,10 @@ class WorldInput {
         (poses.isNotEmpty && mode != 'phone')) {
       throw const FormatException('Check video length, type and location');
     }
+    // At 2 fps the reconstruction needs at least three camera positions.
+    // Recheck native measurements before starting a potentially paid upload.
     num last = -1;
+    var moved = false;
     for (final p in poses) {
       final t = p.field<num>('time_s');
       final length = math.sqrt(
@@ -71,7 +74,20 @@ class WorldInput {
           )) {
         throw const FormatException('Invalid camera track');
       }
+      moved =
+          moved ||
+          ['x', 'y', 'z'].fold<double>(0, (sum, k) {
+                final delta = p.field<num>(k) - poses.first.field<num>(k);
+                return sum + delta * delta;
+              }) >=
+              .01;
       last = t;
+    }
+    if (poses.isNotEmpty &&
+        (poses.length < 3 ||
+            !moved ||
+            last - poses.first.field<num>('time_s') < 2)) {
+      throw const FormatException('Walk forward for at least two seconds');
     }
     return WorldInput._('video', {
       'kind': mode == 'drone' ? 'exterior' : 'splat',

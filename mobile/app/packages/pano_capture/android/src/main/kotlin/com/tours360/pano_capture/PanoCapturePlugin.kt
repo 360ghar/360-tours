@@ -59,10 +59,11 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
                         probe = run
                         worker.execute {
                             val sample = runCatching {
-                                run.run(context, call.method == "record") { preview ->
+                                run.run(context, call.method == "record") { preview, ready ->
                                     main.execute {
                                         if (attached && probe === run && !run.cancelled) {
-                                            probeChannel.invokeMethod("recording", preview)
+                                            probeChannel.invokeMethod("recording", mapOf(
+                                                "bytes" to preview, "ready" to ready))
                                         }
                                     }
                                 }

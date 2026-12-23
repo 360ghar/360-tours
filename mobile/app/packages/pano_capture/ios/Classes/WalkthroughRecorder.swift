@@ -2,6 +2,7 @@ import ARKit
 import AVFoundation
 import Flutter
 import UIKit
+import simd
 
 /// Silent H.264 in the AR camera's native grid. A pose is emitted only after
 /// its corresponding pixel buffer was accepted by the writer. Presentation
@@ -14,6 +15,9 @@ final class WalkthroughRecorder: UIViewController, ARSessionDelegate {
   private var input: AVAssetWriterInput?
   private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
   private var poses = [[String: Double]]()
+  private var origin: SIMD3<Float>?
+  private var moved = false
+  private var canFinish: Bool { last >= 2 && poses.count >= 3 && moved }
   private var startTime: TimeInterval?
   private var last: TimeInterval = -1
   private var closing = false
@@ -100,9 +104,15 @@ final class WalkthroughRecorder: UIViewController, ARSessionDelegate {
     poses.append(["time_s": time.seconds, "x": Double(p.x), "y": Double(p.y),
                   "z": Double(p.z), "qx": Double(q.x), "qy": Double(q.y),
                   "qz": Double(q.z), "qw": Double(q.w)])
+    let position = SIMD3<Float>(p.x, p.y, p.z)
+    if let origin {
+      moved = moved || simd_distance(position, origin) >= 0.10
+    } else {
+      origin = position
+    }
     last = time.seconds
-    label.text = "Recording \(Int(last)) s"
-    finish.isEnabled = last >= 1
+    label.text = !moved ? "Walk forward slowly" : "Recording \(Int(last)) s"
+    finish.isEnabled = canFinish
   }
 
   func sessionWasInterrupted(_ session: ARSession) { fail() }
@@ -110,7 +120,7 @@ final class WalkthroughRecorder: UIViewController, ARSessionDelegate {
 
   @objc private func save() {
     guard !closing else { return }
-    guard let file = writer, last >= 1 else { fail(); return }
+    guard let file = writer, canFinish else { fail(); return }
     closing = true
     preview.session.pause()
     input?.markAsFinished()

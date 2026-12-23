@@ -27,7 +27,7 @@ internal class ArCoreProbe {
 
     @Volatile var finish = false
 
-    fun run(context: Context, record: Boolean, preview: (ByteArray) -> Unit): Map<String, Any> {
+    fun run(context: Context, record: Boolean, preview: (ByteArray, Boolean) -> Unit): Map<String, Any> {
         check(!cancelled)
         check(ArCoreApk.getInstance().checkAvailability(context) ==
             ArCoreApk.Availability.SUPPORTED_INSTALLED)
@@ -100,7 +100,7 @@ internal class ArCoreProbe {
         }
     }
 
-    private fun recordWalk(context: Context, session: Session, preview: (ByteArray) -> Unit): Map<String, Any> {
+    private fun recordWalk(context: Context, session: Session, preview: (ByteArray, Boolean) -> Unit): Map<String, Any> {
         val writer = ArWalkWriter(File.createTempFile("walk-", ".mp4", context.cacheDir))
         var keep = false
         try {
@@ -116,7 +116,7 @@ internal class ArCoreProbe {
                     frame.acquireCameraImage().use { image ->
                         writer.append(image, frame.camera.pose, previous)
                         if (previous - previewTime >= 250_000_000) {
-                            preview(thumbnail(image))
+                            preview(thumbnail(image), writer.canFinish)
                             previewTime = previous
                         }
                     }

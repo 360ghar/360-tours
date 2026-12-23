@@ -16,6 +16,8 @@ internal class ArWalkWriter(private val target: File) {
     private var track = -1
     private val info = MediaCodec.BufferInfo()
     private val poses = ArrayList<Map<String, Double>>()
+    private var moved = false
+    val canFinish: Boolean get() = moved && poses.size >= 3 && lastUs >= 2_000_000
     private var startNs = -1L
     private var lastUs = -100000L
 
@@ -33,11 +35,8 @@ internal class ArWalkWriter(private val target: File) {
     }
 
     fun append(image: Image, pose: Pose, timestamp: Long) {
-        if (startNs < 0) {
-            begin(image.width, image.height)
-            startNs = timestamp
-        }
-        val timeUs = (timestamp - startNs) / 1000
+        if (codec == null) begin(image.width, image.height)
+        val timeUs = if (startNs < 0) 0L else (timestamp - startNs) / 1000
         if (timeUs - lastUs < 66_666) return
         val encoder = checkNotNull(codec)
         drain(encoder, false)
@@ -60,10 +59,16 @@ internal class ArWalkWriter(private val target: File) {
             }
         }
         encoder.queueInputBuffer(index, 0, image.width * image.height * 3 / 2, timeUs, 0)
+        if (startNs < 0) startNs = timestamp
         poses.add(mapOf("time_s" to timeUs / 1e6, "x" to pose.tx().toDouble(),
             "y" to pose.ty().toDouble(), "z" to pose.tz().toDouble(),
             "qx" to pose.qx().toDouble(), "qy" to pose.qy().toDouble(),
             "qz" to pose.qz().toDouble(), "qw" to pose.qw().toDouble()))
+        val first = poses.first()
+        moved = moved || listOf("x", "y", "z").sumOf { axis ->
+            val d = poses.last().getValue(axis) - first.getValue(axis)
+            d * d
+        } >= 0.01
         lastUs = timeUs
     }
 
@@ -91,7 +96,7 @@ internal class ArWalkWriter(private val target: File) {
     }
 
     fun finish(): Map<String, Any> {
-        check(lastUs >= 1_000_000 && poses.size >= 2)
+        check(canFinish)
         val encoder = checkNotNull(codec)
         drain(encoder, false)
         val index = encoder.dequeueInputBuffer(500_000)

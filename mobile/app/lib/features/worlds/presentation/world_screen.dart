@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ import '../../../core/upload/upload_queue.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 import '../../capture/domain/arcore_gate.dart';
+import '../data/walkthrough.dart';
 
 class WorldScreen extends ConsumerStatefulWidget {
   const WorldScreen({super.key, this.scan});
@@ -31,12 +33,20 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     const String.fromEnvironment('ARCORE_ALLOWLIST'),
   );
   bool checking = false;
+  bool ready = false;
+  final walk = Walkthrough();
   Uint8List? preview;
 
+  bool authorized(String owner) =>
+      mounted && consent && ref.read(activeOwnerIdProvider) == owner;
+
   Future<void> signal(String method) async {
-    if (!checking) return;
     try {
-      await ar.invokeMethod<void>(method);
+      if (checking) {
+        await ar.invokeMethod<void>(method);
+      } else if (method == 'cancel') {
+        await walk.cancelIos();
+      }
     } on Exception {
       // Engine detach cancels the active worker.
     }
@@ -51,6 +61,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(signal('cancel'));
+    unawaited(walk.discard());
     super.dispose();
   }
 
@@ -59,27 +70,30 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     if (model == null || !gate.eligible(model)) {
       throw StateError('Unverified device');
     }
-    if (!mounted || ref.read(activeOwnerIdProvider) != owner) return null;
+    if (!mounted || !authorized(owner)) {
+      return null;
+    }
     final granted = await requestCameraWithRationale(
       context,
       ref.read(permissionGateProvider),
     );
-    if (!granted || !mounted || ref.read(activeOwnerIdProvider) != owner) {
+    if (!granted || !authorized(owner)) {
       return null;
     }
     WidgetsBinding.instance.addObserver(this);
     setState(() => checking = true);
     ar.setMethodCallHandler((call) async {
-      if (mounted &&
-          consent &&
-          ref.read(activeOwnerIdProvider) == owner &&
-          call.method == 'recording') {
-        setState(() => preview = call.arguments as Uint8List);
+      if (authorized(owner) && call.method == 'recording') {
+        final sample = call.arguments as Map;
+        setState(() {
+          preview = sample['bytes'] as Uint8List;
+          ready = sample['ready'] == true;
+        });
       }
     });
     try {
       final data = await ar.invokeMapMethod<String, dynamic>('record', model);
-      if (data == null && mounted) {
+      if (data == null && authorized(owner)) {
         setState(
           () => error = 'No video saved. Keep the phone in place during the 45° turn and maintain tracking.',
         );
@@ -91,13 +105,13 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
       if (mounted) {
         setState(() {
           checking = false;
+          ready = false;
           preview = null;
         });
       }
     }
   }
 
-  static const camera = MethodChannel('tours360/walkthrough');
   late String mode = widget.scan == null ? '360' : 'roomplan';
   final fields = <String, String>{};
   bool consent = false;
@@ -137,32 +151,29 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
             number('Longitude'),
           );
         case 'record':
-          if (!Platform.isAndroid &&
+          if (walk.pending case final saved?) {
+            if (saved.owner != owner) return;
+            file = recording = saved.file;
+            input = saved.input;
+            break;
+          }
+          if (defaultTargetPlatform == TargetPlatform.iOS &&
               !await requestCameraWithRationale(
                 context,
                 ref.read(permissionGateProvider),
               )) {
             throw StateError('Camera unavailable');
           }
-          if (!mounted || ref.read(activeOwnerIdProvider) != owner) return;
-          final data = Platform.isAndroid
+          if (!authorized(owner)) {
+            return;
+          }
+          final data = defaultTargetPlatform == TargetPlatform.android
               ? await androidWalk(owner)
-              : await camera.invokeMapMethod<String, dynamic>('record');
+              : await walk.recordIos();
           if (data == null) return;
           recording = File(data.identifier('path'));
           file = recording;
-          final poses = data
-              .field<List>('poses')
-              .map((p) => Map<String, dynamic>.from(p as Map))
-              .toList();
-          if (poses.length < 2) {
-            throw const FormatException('Insufficient tracking');
-          }
-          input = WorldInput.video(
-            'phone',
-            data.field<num>('duration_s'),
-            poses: poses,
-          );
+          input = Walkthrough.input(data);
         default:
           final plan = mode == 'roomplan';
           final ext = plan ? 'json' : 'mp4';
@@ -215,23 +226,29 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
       }
       // Any account transition clears consent, including a sign-out and
       // sign-in as the same person while a native picker is still open.
-      if (!mounted || !consent || ref.read(activeOwnerIdProvider) != owner) {
+      if (!authorized(owner)) {
         return;
       }
+      if (recording != null) {
+        walk.pending = (owner: owner, file: recording, input: input);
+      }
       final id = await queue.submitWorld(owner, input, source: file);
-      if (mounted && ref.read(activeOwnerIdProvider) == owner) {
+      walk.pending = null;
+      if (mounted && authorized(owner)) {
         context.replace('/asset/$id');
       }
     } on Object {
-      if (mounted) {
+      if (authorized(owner)) {
         setState(
-          () => error = 'Could not start. Check camera access, file type, coordinates and duration.',
+          () => error = walk.pending != null
+              ? 'Could not import the video. Retry before leaving to keep this recording.'
+              : 'Could not start. Check camera access, file type, coordinates and duration.',
         );
       }
     } finally {
       try {
         if (temp != null) await temp.delete(recursive: true);
-        if (recording != null) await recording.delete();
+        if (recording != null && walk.pending == null) await recording.delete();
       } on FileSystemException {
         // Temporary copies are also removed by the OS.
       }
@@ -244,6 +261,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     ref.listen(activeOwnerIdProvider, (previous, next) {
       if (previous != next) {
         unawaited(signal('cancel'));
+        unawaited(walk.discard());
         setState(() {
           consent = false;
           fields.clear();
@@ -270,8 +288,10 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
                 for (final entry in {
                   '360': '360° video',
                   'phone': 'Phone video',
-                  if (Platform.isIOS) 'record': 'Record an ARKit walkthrough',
-                  if (Platform.isAndroid && gate.devices.isNotEmpty)
+                  if (defaultTargetPlatform == TargetPlatform.iOS)
+                    'record': 'Record an ARKit walkthrough',
+                  if (defaultTargetPlatform == TargetPlatform.android &&
+                      gate.devices.isNotEmpty)
                     'record': 'Record an ARCore walkthrough',
                   'drone': 'Drone exterior',
                   'roomplan': 'RoomPlan JSON',
@@ -279,7 +299,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
                 }.entries)
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
               ],
-              onChanged: busy
+              onChanged: busy || walk.pending != null
                   ? null
                   : (v) => setState(() {
                       mode = v!;
@@ -299,14 +319,15 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
             field('Longitude'),
           ],
           if (const {'360', 'drone', 'phone'}.contains(mode)) ...[
-            const Text('MP4 only. Up to 4 GiB and 600 seconds.'),
+            const Text('MP4 only. Up to 4 GiB. Duration 2 to 600 seconds.'),
             field('Duration in seconds'),
           ],
           if (mode == 'record')
             const Text(
-              'Record in landscape. Camera poses are saved with the video. No microphone.',
+              'Record in landscape. Walk at least 10 cm over two seconds or more. Camera poses are saved with the video. No microphone.',
             ),
-          if (Platform.isAndroid && mode == 'record') ...[
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              mode == 'record') ...[
             const Text(
               'Turn 45° in place for three seconds. Recording starts only if drift stays within 10 cm.',
             ),
@@ -320,7 +341,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
               ),
               if (preview != null)
                 FilledButton(
-                  onPressed: () => signal('finish'),
+                  onPressed: ready ? () => signal('finish') : null,
                   child: const Text('Finish recording'),
                 ),
               TextButton(
@@ -344,11 +365,24 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
             ),
           ),
           if (error != null) Text(error!),
+          if (walk.pending != null && !busy)
+            TextButton(
+              onPressed: () {
+                unawaited(walk.discard());
+                setState(() {
+                  error = null;
+                  consent = false;
+                });
+              },
+              child: const Text('Discard recording'),
+            ),
           FilledButton(
             onPressed: busy || !consent ? null : () => submit(owner),
             child: Text(
               busy
                   ? 'Preparing…'
+                  : walk.pending != null
+                  ? 'Retry import'
                   : mode == 'record'
                   ? 'Open camera'
                   : mode == 'map' || widget.scan != null

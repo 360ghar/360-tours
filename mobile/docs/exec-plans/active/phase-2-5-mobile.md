@@ -71,3 +71,13 @@ build. Keep normalized metric files available through manual import.
 Tests use synthetic wall, floor and opening fixtures. Run
 `flutter test test/lidar_owner_test.dart test/room_plan_input_test.dart`.
 Physical RoomPlan capture, USDZ sharing and real scan conversion are NOT-RUN.
+
+## Walkthrough acceptance review
+
+Prevent a one-second clip from entering a two-frame-per-second pipeline
+that needs at least three camera positions. Keep a valid native recording
+for retry if the queue cannot accept it. Stop the active iOS recorder by
+its own token on an account change. Run
+`flutter test test/walkthrough_test.dart test/world_build_test.dart`.
+Test the native Finish button, permission dialogs, interruption, storage
+exhaustion and sign-out on real devices before enabling a release.

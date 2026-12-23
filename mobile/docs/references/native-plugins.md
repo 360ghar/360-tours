@@ -103,3 +103,19 @@ A failed preflight keeps the USDZ export available and asks for a new scan.
 The file is checked again before submission. The server checks the final
 geometry, including polygon intersections and opening bounds. Validate a
 real export on each supported iOS version before releasing this workflow.
+
+## Walkthrough safeguards
+
+Both recorders enable Finish only after two seconds, at least three accepted
+poses and 10 cm of displacement from the first recorded position. This
+minimum motion check runs after calibration and is separate from the ARCore
+drift limit. The worker still needs sharp images and overlapping views.
+Keep walking slowly. A short clip or a stationary rotation cannot establish
+a useful trajectory. The mobile preflight rechecks the samples before upload.
+
+An iOS session has a random local token. A change of owner or leaving the
+capture screen cancels only the matching camera session. A failed local
+import leaves a valid recording available for retry while its owner remains
+on the screen. A successful import, explicit discard, account change or
+leaving the screen removes the temporary recording. Input files selected
+through the system picker are never deleted by this workflow.

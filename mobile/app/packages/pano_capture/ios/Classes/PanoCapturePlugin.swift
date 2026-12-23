@@ -18,6 +18,7 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   /// `PreviewViewFactory.swift`).
   private weak var previewHost: PreviewHostView?
   private var recorder: WalkthroughRecorder?
+  private var recordingID: String?
   private let poseHandler = PoseStreamHandler()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -29,7 +30,15 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       PreviewViewFactory(plugin: instance), withId: PreviewViewFactory.viewType)
     let channel = FlutterMethodChannel(name: "tours360/walkthrough", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak instance] call, reply in
-      guard call.method == "record" else { reply(FlutterMethodNotImplemented); return }
+      if call.method == "cancel" {
+        if let token = call.arguments as? String, instance?.recordingID == token {
+          instance?.recorder?.discard()
+        }
+        reply(nil)
+        return
+      }
+      guard call.method == "record", let token = call.arguments as? String, !token.isEmpty
+        else { reply(FlutterMethodNotImplemented); return }
       guard let plugin = instance, plugin.source == nil, plugin.recorder == nil,
             ARWorldTrackingConfiguration.isSupported, AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
             let host = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
@@ -41,8 +50,10 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       }
       let recorder = WalkthroughRecorder()
       plugin.recorder = recorder
+      plugin.recordingID = token
       recorder.completion = { [weak plugin] result in
         plugin?.recorder = nil
+        plugin?.recordingID = nil
         reply(result)
       }
       recorder.modalPresentationStyle = .fullScreen
