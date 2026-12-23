@@ -44,3 +44,44 @@ it('keeps every style inside its collision footprint and the available headroom'
     }
   }
 });
+
+it('keeps the knitted hem close to the duvet without penetrating it', () => {
+  const bed = new THREE.Group();
+  bed.scale.set(1.58, 0.94, 2);
+  const item: Furniture = {
+    id: 'bed',
+    room_id: 'bedroom',
+    kind: 'bed',
+    x: 0,
+    z: 0,
+    yaw_deg: 0,
+    width_m: bed.scale.x,
+    height_m: bed.scale.y,
+    depth_m: bed.scale.z,
+  };
+  buildFurniture(bed, item, name => new THREE.MeshStandardMaterial({ name }));
+  bed.updateMatrixWorld();
+  const mesh = (key: string) =>
+    (bed.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]).find(m =>
+      m.material.name.startsWith('f:' + key + ':')
+    )!;
+  const knit = mesh('knit'),
+    linen = mesh('linen');
+  const { position, uv } = knit.geometry.attributes;
+  const point = new THREE.Vector3();
+  const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0));
+  const gaps: number[] = [];
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i).applyMatrix4(knit.matrixWorld);
+    // Sample the two cross-bed hems above the flat section, away from the cushions.
+    if (point.z > -0.08 || Math.abs(point.x) > 0.58) continue;
+    if (uv.getY(i) > 1e-6 && Math.abs(uv.getY(i) - 0.52) > 1e-6) continue;
+    // The rolled seam is also linen with a 3 mm radius. Start just below it.
+    ray.ray.origin.set(point.x, point.y - 0.0035, point.z);
+    const hit = ray.intersectObject(linen)[0];
+    gaps.push(point.y - hit.point.y);
+  }
+  expect(gaps.length).toBeGreaterThan(40);
+  expect(Math.min(...gaps)).toBeGreaterThan(0.003);
+  expect(Math.max(...gaps)).toBeLessThan(0.011);
+});

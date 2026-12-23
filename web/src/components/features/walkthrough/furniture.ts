@@ -531,12 +531,12 @@ function drape({ add }: Workshop, runner: boolean, tint: number) {
     const angle = PI * 0.5 * Math.min(1, s * 2);
     return [sin(angle), 1 - cos(angle) + Math.max(0, s - 0.5) * 3.8];
   };
+  const along = (u: number, v: number) =>
+    0.438 + 0.272 * v - 0.058 * u + 0.017 * cos(4 * u + v) + 0.008 * sin(8 * u - 1.6 * v);
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i),
       v = p.getY(i) + 0.5;
-    const t = runner
-      ? 0.438 + 0.272 * v - 0.058 * u + 0.017 * cos(4 * u + v) + 0.008 * sin(8 * u - 1.6 * v)
-      : v;
+    const t = runner ? along(u, v) : v;
     const side = Math.max(0, (abs(u) - 0.75) * 4),
       foot = Math.max(0, (t - 0.79) / 0.21);
     const [sx, sy] = turn(side),
@@ -546,7 +546,9 @@ function drape({ add }: Workshop, runner: boolean, tint: number) {
       0.27 * cos(16 * u - 5 * t + sin(9 * u + 3 * t)) +
       0.14 * sin(24 * u + 11 * t);
     const fold = 0.057 * Math.exp(-(((t - 0.149 + 0.015 * sin(7 * u)) / 0.055) ** 2));
-    const overlap = runner ? 0.024 + 0.009 * cos(8 * v + u) : 0;
+    // Let the hem rest on the duvet. Only the free hanging ends flare out.
+    const overhang = Math.max(0, sy - 1);
+    const overlap = runner ? 0.0065 + overhang * (0.003 + 0.002 * cos(8 * v + u)) : 0;
     const x =
       Math.sign(u) *
       (0.69 * Math.min(1, abs(u) / 0.75) +
@@ -565,11 +567,9 @@ function drape({ add }: Workshop, runner: boolean, tint: number) {
         0.025 * Math.exp(-(((u + 0.36 - 0.155 * v) / 0.12) ** 2)) +
         0.017 * Math.exp(-(((u - 0.42 + 0.08 * v) / 0.075) ** 2));
       y +=
-        0.019 +
-        ripple +
-        0.004 * cos(8 * u + 7 * v) -
-        sy * (0.021 - 0.024 * u + 0.007 * cos(5 * v)) -
-        0.005 * (v ** 8 + (1 - v) ** 8);
+        0.0065 +
+        4 * v * (1 - v) * (ripple + 0.006 + 0.004 * cos(8 * u + 7 * v)) -
+        overhang * (0.031 - 0.033 * u + 0.01 * cos(5 * v));
     }
     p.setXYZ(i, x, y, z);
     uv.setXY(i, u, v * (runner ? 0.52 : 1.73));
@@ -577,7 +577,7 @@ function drape({ add }: Workshop, runner: boolean, tint: number) {
       runner && (v < 0.07 || v > 0.93 || (v > 0.13 && v < 0.17) || (v > 0.83 && v < 0.87));
     const contact = runner
       ? 0
-      : 0.28 * Math.exp(-(((t - 0.6) / 0.183) ** 4)) +
+      : 0.42 * Math.exp(-((Math.max(0, along(u, 0) - t, t - along(u, 1)) / 0.019) ** 2)) +
         0.32 * Math.exp(-(((t - 0.079) / 0.076) ** 2));
     shades.push((border ? 0.52 : 1) * (0.94 + 0.06 * pleat - 0.085 * (sy + fy) - contact));
     const point = vec(x, y, z);
