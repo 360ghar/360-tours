@@ -326,3 +326,35 @@ test('signed-out mobile editor handoff survives registration and password recove
     timeout: 50000,
   });
 });
+
+test('SVG focus stays inside the floor plan after pointer exit and highlights keyboard navigation', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await routes(page);
+  await page.goto(path);
+  const stage = page.getByTestId('plan-walkthrough');
+  await stage.getByRole('button', { name: 'Floor plan', exact: true }).click();
+  const front = stage.getByRole('button', { name: 'Go to Room 1' });
+  const back = stage.getByRole('button', { name: 'Go to Room 2' });
+  await front.click();
+  await page.mouse.move(1, 1);
+  await expect(front).toBeFocused();
+  expect(await front.evaluate(el => el.matches(':hover'))).toBe(false);
+  await expect.soft(front).toHaveCSS('outline-style', 'none');
+  const idle = await back.evaluate(el => getComputedStyle(el).fill);
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await expect(back).not.toHaveCSS('fill', idle);
+  await expect(back).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('Enter');
+  await expect(stage.getByLabel('Go to room', { exact: true })).toHaveValue('back');
+
+  await page.getByRole('button', { name: 'Doors', exact: true }).click();
+  const wall = page.getByRole('button', { name: 'Wall 1', exact: true });
+  const stroke = await wall.evaluate(el => getComputedStyle(el).stroke);
+  await page.getByRole('button', { name: 'Remove door 1' }).press('Tab');
+  await expect(wall).toBeFocused();
+  await expect(wall).not.toHaveCSS('stroke', stroke);
+  await expect(wall).toHaveCSS('outline-style', 'none');
+});

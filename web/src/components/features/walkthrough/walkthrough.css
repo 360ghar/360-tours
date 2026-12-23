@@ -332,11 +332,19 @@
 .walk-chart polygon {
   cursor: pointer;
 }
-.walk-chart polygon:hover,
-.walk-chart polygon:focus-visible {
-  fill: #ffb478;
+/* SVG outlines scale in plan metres. Paint the room itself for keyboard focus. */
+.walk-chart polygon:focus {
   outline: none;
+}
+.walk-chart polygon:hover {
+  fill: #ffb478;
   stroke: #bd3800;
+}
+.walk-chart polygon:focus-visible {
+  fill: #08796f;
+  stroke: #004e47;
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
 }
 @container (width<490px) {
   .walk-map {

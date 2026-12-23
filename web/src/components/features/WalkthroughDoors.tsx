@@ -167,7 +167,8 @@ export function WalkthroughDoors({ plan, change }: { plan: Plan; change: (next: 
                   role="button"
                   tabIndex={0}
                   aria-label={'Wall ' + (i + 1)}
-                  className="cursor-pointer stroke-transparent hover:stroke-teal-300/40 focus:stroke-teal-300/40"
+                  style={{ outline: 'none' }}
+                  className="cursor-pointer stroke-transparent hover:stroke-teal-300/40 focus:stroke-teal-300"
                   x1={w.a[0]}
                   y1={-w.a[1]}
                   x2={w.b[0]}
