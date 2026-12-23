@@ -3,6 +3,7 @@
 // user, the asset lookup and the navigation, so tests need no Supabase,
 // `app_links` or router. `app_deep_links.dart` wires it to the app.
 
+import 'campaign_touch.dart';
 import 'deep_links.dart';
 import 'models/models.dart';
 
@@ -113,6 +114,7 @@ class DeepLinkCoordinator {
     }
     _lastUri = uri;
     _lastAt = at;
+    if (parseDeepLink(uri) != null) CampaignTouch.capture(uri);
     return _run(uri, _currentUser());
   }
 
