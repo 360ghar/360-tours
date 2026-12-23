@@ -341,3 +341,56 @@ test.describe('Embed outbound messages', () => {
     });
   });
 });
+
+test('narrow viewer keeps the scene label clear of the interactive panorama', async ({ page }) => {
+  await installMockAuth(page);
+  const title = 'Living room and covered terrace with a garden view';
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      settings: { branding: { show_watermark: true, watermark_position: 'top-left' } },
+      main_scene_id: SCENE_LIVING.id,
+      scenes: [{ ...SCENE_LIVING, title }, SCENE_KITCHEN],
+    },
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`/view/${TOUR_ID}`);
+  const marker = page.locator('[data-marker-id="hs-info-1"]');
+  await expect(marker).toBeVisible({ timeout: 15000 });
+  for (const width of [320, 360, 374]) {
+    await page.setViewportSize({ width, height: 568 });
+    const label = page.getByText(title, { exact: true }).first();
+    await expect(label).toBeVisible();
+    const bounds = await label.boundingBox();
+    if (!bounds) throw new Error('Scene title is hidden');
+    const canvas = await page.locator('canvas').first().boundingBox();
+    if (!canvas) throw new Error('Panorama is hidden');
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(canvas.y);
+    const watermark = page.getByText('Powered by 360 Viewer', { exact: true });
+    await expect(watermark).toHaveCSS('text-align', 'left');
+    const branding = await watermark.boundingBox();
+    if (!branding) throw new Error('Watermark is hidden');
+    expect(branding.y + branding.height).toBeLessThanOrEqual(canvas.y);
+    const thumbnail = await page.getByTestId('scene-thumb').first().boundingBox();
+    if (!thumbnail) throw new Error('Thumbnail strip is hidden');
+    expect(canvas.y + canvas.height).toBeLessThanOrEqual(thumbnail.y);
+    await expect(page.getByRole('heading', { name: 'E2E Tour' })).toBeVisible();
+  }
+  await marker.click();
+  await expect(page.getByRole('heading', { name: 'About this room' })).toBeVisible();
+});
+
+test('short landscape viewer fits the panorama inside the viewport', async ({ page }) => {
+  await installMockAuth(page);
+  await mockPublicTourApi(page);
+  await page.setViewportSize({ width: 640, height: 320 });
+  await page.goto(`/view/${TOUR_ID}`);
+  await expect(page.locator('[data-marker-id="hs-info-1"]')).toBeVisible({ timeout: 15000 });
+  const viewer = await page.getByTestId('panorama-viewer').boundingBox();
+  if (!viewer) throw new Error('Panorama is hidden');
+  expect(viewer.y + viewer.height).toBeLessThanOrEqual(320);
+});
