@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Copy,
   RefreshCw,
-  ExternalLink,
   Shield,
   Clock,
   CheckCircle2,
@@ -119,7 +118,7 @@ export function CustomDomainSetup({
   const activeDomain = currentDomain || localDomain;
   const activeDomainId = currentDomainId || localDomainId;
   const txtRecordName = verificationTxtRecordName || localTxtRecordName;
-  const txtRecordValue = verificationTxtRecordValue || localTxtRecordValue || verificationToken;
+  const txtRecordValue = verificationTxtRecordValue || localTxtRecordValue;
   const displayVerificationStatus = localVerificationStatus || verificationStatus;
   const displaySslStatus = localSslStatus || sslStatus;
   const hasVerificationChallenge = Boolean(txtRecordName && txtRecordValue);
@@ -412,16 +411,6 @@ export function CustomDomainSetup({
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <p className="font-medium">{activeDomain}</p>
-                    {displayVerificationStatus === 'verified' && displaySslStatus === 'active' && (
-                      <a
-                        href={`https://${activeDomain}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm text-[var(--color-primary-500)] hover:underline flex items-center gap-1"
-                      >
-                        Visit site <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
                   </div>
                   <div className="flex flex-col gap-1 items-end">
                     {getVerificationStatusBadge()}
@@ -492,7 +481,7 @@ export function CustomDomainSetup({
                 <div className="space-y-4">
                   <h4 className="font-medium">DNS Configuration Required</h4>
                   <p className="text-sm text-[var(--color-text-muted)]">
-                    Add this TXT record to your DNS provider to verify ownership.
+                    Add this TXT record at your DNS provider. Keep it in place after verification.
                   </p>
 
                   {!hasVerificationChallenge && (
@@ -561,8 +550,21 @@ export function CustomDomainSetup({
                 <Alert>
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertDescription>
-                    Ownership verified. Confirm routing and certificate setup with your hosting
-                    provider before sharing a branded link.
+                    Ownership verified. Keep the TXT record in place.
+                    {displaySslStatus === 'active' ? (
+                      <p>
+                        To share a released tour, use its ID in{' '}
+                        <code className="break-all">
+                          {'https://' + activeDomain + '/view/{released-tour-id}'}
+                        </code>
+                        . Test the link before sharing it.
+                      </p>
+                    ) : (
+                      <p>
+                        Ask the 360Ghar operator to configure routing and TLS with your hosting
+                        provider. Wait for SSL Active before using branded links.
+                      </p>
+                    )}
                   </AlertDescription>
                 </Alert>
               )}

@@ -44,7 +44,18 @@ describe('Custom domain setup behavior', () => {
     expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
     expect(screen.getByText(/SSL pending/i)).toBeVisible();
     expect(screen.getByText(/hosting provider/i)).toBeVisible();
+    expect(screen.getByText(/keep the TXT record in place/i)).toBeVisible();
+    expect(screen.queryByText(/released-tour-id/i)).toBeNull();
     expect(screen.queryByText(/provisioning SSL/i)).toBeNull();
+  });
+  it('shows the branded viewer path only for verified hosts with active TLS', () => {
+    renderDomainSetup({
+      currentDomain: 'tours.example.com',
+      verificationStatus: 'verified',
+      sslStatus: 'active',
+    });
+    expect(screen.getByText('https://tours.example.com/view/{released-tour-id}')).toBeVisible();
+    expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
   });
   it('accepts and normalizes valid branded subdomains', async () => {
     const props = renderDomainSetup();
