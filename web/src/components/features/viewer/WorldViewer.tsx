@@ -1,3 +1,4 @@
+import { readSog } from '@/lib/readSog';
 import { getMedia } from '@/lib/previewMedia';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -25,16 +26,24 @@ function disposeModel(model: Object3D) {
     }
   });
 }
-async function openModel(world: World, renderer: WebGLRenderer, scene: Scene, signal: AbortSignal) {
+type Model = { box: Box3; dispose: () => void };
+async function openModel(
+  world: World,
+  renderer: WebGLRenderer,
+  scene: Scene,
+  signal: AbortSignal,
+  preview: (model: Model) => void
+) {
   const response = await getMedia(world.url!, signal);
   if (!response.ok) throw Error('Model unavailable');
-  const bytes = await response.arrayBuffer();
+
   signal.throwIfAborted();
   const values = world.transform_4x4;
   if (values && (values.length !== 16 || !values.every(Number.isFinite)))
     throw Error('Invalid transform');
   const transform = values ? new Matrix4().fromArray(values).transpose() : new Matrix4();
   if (world.format === 'glb') {
+    const bytes = await response.arrayBuffer();
     const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/loaders/DRACOLoader.js'),
@@ -61,29 +70,51 @@ async function openModel(world: World, renderer: WebGLRenderer, scene: Scene, si
   const fileType = { sog: SplatFileType.PCSOGSZIP, spz: SplatFileType.SPZ, rad: SplatFileType.RAD }[
     world.format
   ];
-  const splats = new SplatMesh({ fileBytes: bytes, fileType });
+  let finished = false;
+  async function decode(bytes: ArrayBuffer, partial: boolean) {
+    const lod = world.format === 'sog' && !partial;
+    const splats = new SplatMesh({ fileBytes: bytes, fileType, lod, nonLod: true, enableLod: lod });
+    try {
+      await splats.initialized;
+      signal.throwIfAborted();
+      const box = splats.getBoundingBox(true).applyMatrix4(transform);
+      splats.applyMatrix4(transform);
+      const spark = new SparkRenderer({ renderer, enableLod: lod, enableLodFetching: false });
+      scene.add(spark, splats);
+      return {
+        box,
+        dispose: () => {
+          scene.remove(spark, splats);
+          splats.dispose();
+          spark.dispose();
+        },
+      };
+    } catch (error) {
+      splats.dispose();
+      throw error;
+    }
+  }
   try {
-    await splats.initialized;
+    const bytes =
+      world.format === 'sog'
+        ? await readSog(response, signal, small => {
+            void decode(small, true)
+              .then(model => {
+                if (finished || signal.aborted) model.dispose();
+                else preview(model);
+              })
+              .catch(() => undefined);
+          })
+        : await response.arrayBuffer();
     signal.throwIfAborted();
-    const box = splats.getBoundingBox(true).applyMatrix4(transform);
-    splats.applyMatrix4(transform);
-    const spark = new SparkRenderer({ renderer });
-    scene.add(spark, splats);
-    return {
-      box,
-      dispose: () => {
-        splats.dispose();
-        spark.dispose();
-      },
-    };
-  } catch (error) {
-    splats.dispose();
-    throw error;
+    return await decode(bytes, false);
+  } finally {
+    finished = true;
   }
 }
 export default function WorldViewer({ world }: { world: World }) {
   const container = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<'loading' | 'failed' | 'ready'>('loading');
+  const [state, setState] = useState<'loading' | 'failed' | 'ready' | 'preview'>('loading');
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const root = container.current!;
@@ -102,37 +133,51 @@ export default function WorldViewer({ world }: { world: World }) {
         signal: cancel.signal,
       });
       scene.add(new HemisphereLight(0xffffff, 0xb9bec6, 2.4));
-      const model = await openModel(world, renderer, scene, cancel.signal);
-      if (cancel.signal.aborted) {
-        model.dispose();
-        return;
+      const canvas = renderer;
+      function attach(model: Model) {
+        const radius = model.box.getSize(new Vector3()).length() / 2;
+        if (cancel.signal.aborted || !Number.isFinite(radius) || !radius) {
+          model.dispose();
+          throw Error('Model unavailable');
+        }
+        release?.();
+        release = model.dispose;
+        // Preserve the visitor's viewpoint when replacing the preview.
+        if (controls) return;
+        const center = model.box.getCenter(new Vector3());
+        camera.position.copy(center).add(new Vector3(1, 1, 1.7).multiplyScalar(radius));
+        controls = new OrbitControls(camera, canvas.domElement);
+        controls.target.copy(center);
+        controls.maxDistance = radius * 10;
+        controls.update();
+        const resize = () => {
+          const width = Math.max(root.clientWidth, 1),
+            height = Math.max(root.clientHeight, 1);
+          renderer!.setSize(width, height);
+          camera.aspect = width / height;
+          camera.updateProjectionMatrix();
+        };
+        observer = new ResizeObserver(resize);
+        observer.observe(root);
+        resize();
+        canvas.setAnimationLoop(() => {
+          renderer?.render(scene, camera);
+        });
       }
-      release = model.dispose;
-      const radius = model.box.getSize(new Vector3()).length() / 2;
-      if (!Number.isFinite(radius) || !radius) throw Error('Empty model');
-      const center = model.box.getCenter(new Vector3());
-      camera.position.copy(center).add(new Vector3(1, 1, 1.7).multiplyScalar(radius));
-      controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.copy(center);
-      controls.maxDistance = radius * 10;
-      controls.update();
-      const resize = () => {
-        const width = Math.max(root.clientWidth, 1),
-          height = Math.max(root.clientHeight, 1);
-        renderer!.setSize(width, height);
-        camera.aspect = width / height;
-        camera.updateProjectionMatrix();
-      };
-      observer = new ResizeObserver(resize);
-      observer.observe(root);
-      resize();
-      renderer.setAnimationLoop(() => {
-        renderer?.render(scene, camera);
+      const model = await openModel(world, renderer, scene, cancel.signal, partial => {
+        attach(partial);
+        setState('preview');
       });
+      attach(model);
       setState('ready');
     }
     load().catch(() => {
-      if (!cancel.signal.aborted) setState('failed');
+      if (!cancel.signal.aborted) {
+        renderer?.setAnimationLoop(null);
+        release?.();
+        release = undefined;
+        setState('failed');
+      }
     });
     return () => {
       cancel.abort();
@@ -147,7 +192,15 @@ export default function WorldViewer({ world }: { world: World }) {
   return (
     <>
       <div className="size-full" ref={container} />
-      {state !== 'ready' && (
+      {state === 'preview' && (
+        <div
+          role="status"
+          className="pointer-events-none absolute bottom-16 left-4 rounded-lg bg-black/80 p-2"
+        >
+          Preview · loading detail…
+        </div>
+      )}
+      {state !== 'ready' && state !== 'preview' && (
         <div role="status" className="absolute inset-0 grid place-content-center">
           {state === 'failed' ? (
             <button

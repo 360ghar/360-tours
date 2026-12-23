@@ -9,6 +9,7 @@
  * (vacuous — always true), so it could not catch viewer regressions.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { cursorPage, installMockAuth, MOCK_TOUR, TINY_PNG } from './fixtures/mockAuth';
 
 const TOUR_ID = 'test-tour-id';
@@ -604,4 +605,72 @@ test('the signed-in owner can lead room changes and end the invitation', async (
   await expect.poll(() => frames).toContain('scene-2');
   await page.getByRole('button', { name: 'End live tour' }).click();
   await expect.poll(() => frames).toContain('end');
+});
+
+// Synthetic Gaussian clouds (512 and 1024 points) encoded by splat-transform
+// 3.13.1, --sog-version 2. No captured property data.
+test('the SOG preview renders while detail is withheld, then refines on the same canvas', async ({
+  page,
+}) => {
+  test.setTimeout(45000);
+  await installMockAuth(page);
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      scenes: [SCENE_LIVING],
+      worlds: [
+        {
+          id: 'sample',
+          provenance: 'ai_generated',
+          kind: 'exterior',
+          format: 'sog',
+          url: 'https://example.com/test.sog',
+          status: 'ready',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    },
+  });
+  const data = await readFile('e2e/fixtures/synthetic.sog');
+  await page.addInitScript(raw => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      if (String(input) !== 'https://example.com/test.sog') return original(input, init);
+      const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+      const end = 41 + new DataView(bytes.buffer).getUint32(18, true);
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(bytes.slice(0, 8));
+            controller.enqueue(bytes.slice(8, end));
+            window.addEventListener(
+              'releaseDetail',
+              () => {
+                controller.enqueue(bytes.slice(end));
+                controller.close();
+              },
+              { once: true }
+            );
+          },
+        }),
+        { headers: { 'Content-Length': String(bytes.length) } }
+      );
+    };
+  }, data.toString('base64'));
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/view/' + TOUR_ID);
+  const dialog = page.getByRole('dialog', { name: '3D tour' });
+  await expect(dialog.getByText('Preview · loading detail…')).toBeVisible({ timeout: 20000 });
+  const canvas = dialog.locator('canvas');
+  await expect(canvas).toBeVisible();
+  await canvas.evaluate(node => node.setAttribute('data-preview', 'yes'));
+  await page.evaluate(() => window.dispatchEvent(new Event('releaseDetail')));
+  await expect(dialog.getByRole('status')).toHaveCount(0, { timeout: 20000 });
+  await expect(canvas).toHaveAttribute('data-preview', 'yes');
+  await dialog.getByRole('button', { name: 'Walk in' }).click();
+  expect(errors).toEqual([]);
 });

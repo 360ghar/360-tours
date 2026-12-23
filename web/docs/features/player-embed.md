@@ -92,3 +92,9 @@ Eligible panoramas use a base image and progressively load visible tiles. Manual
 Ready GLB, SOG, RAD and SPZ models use a separate 3D viewer. Mixed tours with an exterior or massing open at the building on the public page unless a room was requested. **Walk in** returns to the room viewer. The model selector sorts by creation date, which may differ from construction or capture dates. Room links are an alternative when a model cannot load.
 
 **Guide** on the public page streams English, Hindi or Hinglish answers with property context when available. Browser speech support enables reading narration and answers. Vastu sends a public layout drawing and available room labels only on request. A released variant replaces the room image and hides the base verification and measurement data. **Present rooms** on compatible displays uses the browser Presentation API to synchronize room IDs. It strips recipient codes from the display URL. This does not synchronize the camera or create an internet meeting.
+
+### Progressive 3D
+
+A self-contained SOG may include a small preview as its first archive member. When the response arrives in parts, the viewer can show the preview while the remaining detail downloads. It keeps the camera and controls when replacing the preview. A complete response may go straight to full detail. Spark selects detail locally without fetching extra pages or requesting another URL. The 64 MiB download limit and 2 MiB preview limit apply to SOG data. Close the model or select another date to cancel the download.
+
+The integration fixture uses synthetic 512 and 1,024 point clouds. Both were encoded with splat-transform 3.13.1 using SOG version 2, then stored without compression or data descriptors in the same order as the export service. The browser regression holds back the final bytes until the preview appears.
