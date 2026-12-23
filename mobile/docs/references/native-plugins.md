@@ -87,3 +87,19 @@ MediaCodec for silent color H.264 and timestamps poses from the same frames.
 Never upload an ARCore dataset. Test camera contention, cancellation, app
 pause, model allowlist changes, encoder compatibility, frame timing and
 orientation on each eligible device. Guided stills continue to use Quick.
+
+## LiDAR capture and import
+
+An owner must grant capture consent before each scan. A new account gets a
+new screen with no measurements, results or consent. Sharing the local USDZ
+through the system sheet and choosing a private cloud build are separate
+actions. Cloud processing requires a second consent on the import screen.
+
+RoomPlan capability alone does not prove a scan can be converted. Some exports
+have measurements but omit floor outlines or links between openings and walls.
+The app checks the actual JSON, projects floor corners into the horizontal
+plane and rejects missing or degenerate geometry before offering a build.
+A failed preflight keeps the USDZ export available and asks for a new scan.
+The file is checked again before submission. The server checks the final
+geometry, including polygon intersections and opening bounds. Validate a
+real export on each supported iOS version before releasing this workflow.

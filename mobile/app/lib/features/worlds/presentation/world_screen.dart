@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/models/room_plan_input.dart';
 import '../../../core/models/wire_object.dart';
 import '../../../core/models/world_input.dart';
 import '../../../core/permissions/permission_rationale.dart';
 import '../../../core/providers.dart';
 import '../../../core/upload/upload_queue.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 import '../../capture/domain/arcore_gate.dart';
 
@@ -201,6 +203,15 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
                 })
                 .pipe(file.openWrite());
           }
+      }
+      if (mode == 'roomplan' &&
+          !await supportsRoomPlanBuild(file!, captured: widget.scan != null)) {
+        if (mounted && ref.read(activeOwnerIdProvider) == owner) {
+          setState(
+            () => error = AppLocalizations.of(context).roomPlanInvalidInput,
+          );
+        }
+        return;
       }
       // Any account transition clears consent, including a sign-out and
       // sign-in as the same person while a native picker is still open.

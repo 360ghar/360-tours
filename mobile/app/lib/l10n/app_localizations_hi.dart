@@ -47,6 +47,21 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsCaptureHardwareSection => 'कैप्चर हार्डवेयर';
 
   @override
+  String get lidarConsent => 'मुझे इस जगह को स्कैन करने की अनुमति है।';
+
+  @override
+  String get lidarPrivacy =>
+      'लोगों और निजी दस्तावेज़ों को कैमरे से दूर रखें। जब तक आप स्कैन को शेयर या अपलोड नहीं करते, यह इसी डिवाइस पर रहेगा।';
+
+  @override
+  String get lidarMissingGeometry =>
+      'इस स्कैन में कमरे की पूरी जानकारी नहीं है। आप 3D स्कैन शेयर कर सकते हैं। टूर बनाने के लिए RoomPlan के नए संस्करण में पूरे फ़र्श और दीवारों को फिर स्कैन करें।';
+
+  @override
+  String get roomPlanInvalidInput =>
+      'फ़र्श की रूपरेखा, दीवारों और उनसे जुड़े दरवाज़ों और खिड़कियों वाली RoomPlan JSON फ़ाइल चुनें या पूरे कमरे को फिर स्कैन करें।';
+
+  @override
   String get settingsLidarTitle => 'LiDAR रूम स्कैन';
 
   @override

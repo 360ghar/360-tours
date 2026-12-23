@@ -62,3 +62,12 @@ native ArCoreSampleTest still requires the SDK toolchain.
   This clears measurements and export actions on sign-out or account switch.
 - From app run `flutter test test/world_recovery_test.dart test/world_transfer_test.dart test/lidar_owner_test.dart`.
   These checks use fake adapters and synthetic room data.
+
+## LiDAR acceptance review
+
+Require fresh permission to scan for each local capture. Preserve local
+export even when the JSON lacks the floor geometry needed for a cloud
+build. Keep normalized metric files available through manual import.
+Tests use synthetic wall, floor and opening fixtures. Run
+`flutter test test/lidar_owner_test.dart test/room_plan_input_test.dart`.
+Physical RoomPlan capture, USDZ sharing and real scan conversion are NOT-RUN.

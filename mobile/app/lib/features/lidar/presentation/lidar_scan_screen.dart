@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +7,9 @@ import 'package:lidar_scanner/lidar_scanner.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/models/room_plan_input.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 
 final lidarCapabilityProvider = FutureProvider.autoDispose(
@@ -42,6 +45,8 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
   LidarScanEvent? _lastEvent;
   LidarScanResult? _result;
   List<Measurement> _measurements = const [];
+  bool _consent = false;
+  bool _buildable = false;
   bool _scanning = false;
   bool _stopping = false;
   bool get _current =>
@@ -61,8 +66,11 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
   }
 
   Future<void> _start() async {
-    if (!_current || _scanning || _stopping) return;
+    if (!_current || !_consent || _scanning || _stopping) return;
     setState(() {
+      _consent = false;
+      _buildable = false;
+      _lastEvent = null;
       _scanning = true;
       _error = null;
       _result = null;
@@ -119,13 +127,24 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
     try {
       final result = await LidarScanner.stopScan();
       if (!_current) return;
-      final measurements = await LidarScanner.getMeasurements(
-        result.roomJsonPath,
-      );
+      final source = File(result.roomJsonPath);
+      final buildable = await supportsRoomPlanBuild(source, captured: true);
+      List<Measurement> measurements = const [];
+      // The USDZ export is independent of the optional geometry JSON.
+      try {
+        if (await source.length() <= 16 << 20) {
+          measurements = await LidarScanner.getMeasurements(
+            result.roomJsonPath,
+          );
+        }
+      } on Object {
+        // Keep the 3D scan available if this RoomPlan version differs.
+      }
       if (!_current) return;
       setState(() {
         _scanning = false;
         _result = result;
+        _buildable = buildable;
         _measurements = measurements;
       });
     } catch (e) {
@@ -144,6 +163,7 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
   @override
   Widget build(BuildContext context) {
     final capability = ref.watch(lidarCapabilityProvider);
+    final l = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('LiDAR scan')),
       body: capability.when(
@@ -151,100 +171,89 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
         error: (e, _) => _Unsupported(reason: '$e'),
         data: (cap) => !cap.supported || !cap.roomPlanAvailable
             ? _Unsupported(reason: cap.reason ?? 'Not supported here.')
-            : Padding(
+            : ListView(
                 padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _scanning
-                          ? 'Walk the room slowly.'
-                          : _result != null
-                          ? 'Room captured.'
-                          : 'True-to-scale room capture.',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                          ),
+                children: [
+                  Text(
+                    _scanning
+                        ? 'Walk the room slowly.'
+                        : _result != null
+                        ? 'Room captured.'
+                        : 'True-to-scale room capture.',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
                     ),
-                    const SizedBox(height: 10),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    _scanning
+                        ? (_lastEvent?.instruction ??
+                              'Point the camera along the walls; corners '
+                                  'matter most.')
+                        : 'Uses the LiDAR sensor to build a parametric '
+                              'room model with real measurements '
+                              '(±2 cm class accuracy).',
+                    style: const TextStyle(
+                      color: AppColors.inkDim,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  if (_scanning && _lastEvent != null) ...[
+                    LinearProgressIndicator(
+                      value: _lastEvent!.progress.clamp(0, 1),
+                      minHeight: 6,
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      _scanning
-                          ? (_lastEvent?.instruction ??
-                                'Point the camera along the walls; corners '
-                                    'matter most.')
-                          : 'Uses the LiDAR sensor to build a parametric '
-                                'room model with real measurements '
-                                '(±2 cm class accuracy).',
+                      '${_lastEvent!.wallCount} walls detected',
                       style: const TextStyle(
                         color: AppColors.inkDim,
-                        height: 1.45,
+                        fontSize: 13,
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    if (_scanning && _lastEvent != null) ...[
-                      LinearProgressIndicator(
-                        value: _lastEvent!.progress.clamp(0, 1),
-                        minHeight: 6,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${_lastEvent!.wallCount} walls detected',
-                        style: const TextStyle(
-                          color: AppColors.inkDim,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    if (_error != null)
-                      Text(
-                        _error!,
-                        style: const TextStyle(color: AppColors.dangerStrong),
-                      ),
-                    if (_measurements.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: ListView(
+                  ],
+                  if (_error != null)
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: AppColors.dangerStrong),
+                    ),
+                  if (_measurements.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    for (final m in _measurements)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
                           children: [
-                            for (final m in _measurements)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        m.label,
-                                        style: const TextStyle(
-                                          color: AppColors.ink,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${m.meters.toStringAsFixed(2)} m',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      m.accuracy == 'lidar'
-                                          ? '±2 cm'
-                                          : 'estimate',
-                                      style: const TextStyle(
-                                        color: AppColors.inkFaint,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            Expanded(
+                              child: Text(
+                                m.label,
+                                style: const TextStyle(color: AppColors.ink),
                               ),
+                            ),
+                            Text(
+                              '${m.meters.toStringAsFixed(2)} m',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              m.accuracy == 'lidar' ? '±2 cm' : 'estimate',
+                              style: const TextStyle(
+                                color: AppColors.inkFaint,
+                                fontSize: 12,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ] else
-                      const Spacer(),
-                    if (_result != null) ...[
+                  ],
+                  if (_result != null) ...[
+                    if (!_buildable)
+                      Text(l.lidarMissingGeometry)
+                    else
                       OutlinedButton(
                         onPressed: () => context.push(
                           '/world',
@@ -255,31 +264,42 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
                         ),
                         child: const Text('Build from this RoomPlan scan'),
                       ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: _share,
-                          icon: const Icon(Icons.share_outlined),
-                          label: const Text('Share 3D scan'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
                     SizedBox(
                       width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _scanning ? _stop : _start,
-                        child: Text(
-                          _scanning
-                              ? 'Finish scan'
-                              : _result != null
-                              ? 'Scan again'
-                              : 'Start scanning',
-                        ),
+                      child: OutlinedButton.icon(
+                        onPressed: _share,
+                        icon: const Icon(Icons.share_outlined),
+                        label: const Text('Share 3D scan'),
                       ),
                     ),
+                    const SizedBox(height: 10),
                   ],
-                ),
+                  if (!_scanning)
+                    CheckboxListTile(
+                      value: _consent,
+                      onChanged: (checked) =>
+                          setState(() => _consent = checked ?? false),
+                      title: Text(l.lidarConsent),
+                      subtitle: Text(l.lidarPrivacy),
+                    ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _scanning
+                          ? _stop
+                          : _consent
+                          ? _start
+                          : null,
+                      child: Text(
+                        _scanning
+                            ? 'Finish scan'
+                            : _result != null
+                            ? 'Scan again'
+                            : 'Start scanning',
+                      ),
+                    ),
+                  ),
+                ],
               ),
       ),
     );

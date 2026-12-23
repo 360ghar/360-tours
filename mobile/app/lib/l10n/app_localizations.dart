@@ -161,6 +161,30 @@ abstract class AppLocalizations {
   /// **'Capture hardware'**
   String get settingsCaptureHardwareSection;
 
+  /// No description provided for @lidarConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'I have permission to scan this space.'**
+  String get lidarConsent;
+
+  /// No description provided for @lidarPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep people and private documents out of view. This scan stays on this device until you choose to share or upload it.'**
+  String get lidarPrivacy;
+
+  /// No description provided for @lidarMissingGeometry.
+  ///
+  /// In en, this message translates to:
+  /// **'This scan lacks usable room geometry. You can still share the 3D scan. To build a tour, rescan the full floor and walls with a current version of RoomPlan.'**
+  String get lidarMissingGeometry;
+
+  /// No description provided for @roomPlanInvalidInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a RoomPlan JSON file with floor outlines, walls and linked openings. You can also rescan the entire room.'**
+  String get roomPlanInvalidInput;
+
   /// No description provided for @settingsLidarTitle.
   ///
   /// In en, this message translates to:
