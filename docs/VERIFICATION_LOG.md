@@ -2292,6 +2292,10 @@ NOT-RUN on this Linux host or without separate authorization are iOS builds, dev
   media and offline behavior, a 32 MiB private clip preview limit,
   marker-drag click suppression, provenance, analytics and preserving
   request keys when retrying chargeable work.
+- The floor plan editor stayed mounted through three account changes in
+  Vitest. A late upload result left the new upload active, and a delayed
+  delete confirmation could no longer restore the previous account's draft.
+  All 66 focused tests passed with mocked transfers.
 - Both Flutter analyzers passed. The capture plugin passed 12 tests.
   The mobile docs harness and architecture check passed with 12 soft
   file-length warnings. A standalone Kotlin/JUnit test passed for

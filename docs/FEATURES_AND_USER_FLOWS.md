@@ -474,7 +474,7 @@ describe the site and application.
 #### Feature: Floor plans
 - **Pages/Components:** `components/features/FloorPlanEditor.tsx`, `components/features/FloorPlanOverlay.tsx`, `lib/floorPlanSync.ts`
 - **User flow:**
-  1. User opens Floor Plans (More menu): manage multiple floors (add/delete/move with renumbering), upload a floor plan image (`POST /upload`, folder `floor-plans`).
+  1. Open Floor Plans in the More menu to add, delete or reorder floors. The editor checks each floor plan image before requesting a private upload ticket from `POST /tours/:id/uploads`.
   2. **Generate from tour** (`POST /tours/:id/floor-plans/generate`): the server draws a schematic PNG from the tour's analyzed rooms and doorway links, uploads it and creates/replaces the `Estimated layout (AI)` row; the editor confirms first when the dialog holds unsaved edits, then refetches the floor-plans query and toasts. The button renders only when the caller passes `onGenerate`.
   3. Marker mode: pick a scene from the list, then click the floor-plan image to place/update its marker (percentage x/y).
   4. Save → TourEditPage `handleFloorPlansSave` → `syncFloorPlans` writes rows through the floor-plan routes (`POST`/`PATCH`/`PUT markers`/`DELETE /tours/:id/floor-plans...`) and refetches `GET /tours/:id/floor-plans`.
@@ -485,6 +485,7 @@ describe the site and application.
   - Given a floor plan with markers, when a viewer clicks a marker, then the tour navigates to that scene.
   - Given multiple floors, when the overlay arrows are used, then the displayed floor changes and the counter updates.
   - Given a marker placement, when saved, then the marker coordinates persist on the floor-plan row.
+  - Every account switch cancels pending uploads, revokes local previews and clears unsaved floor plans and marker placement, even if the editor stays open.
   - Given a tour with ≥2 analyzed scenes, when "Generate from tour" is clicked, then a plan appears in the editor and can be edited like an uploaded one.
   - Given unsaved floor-plan edits, when "Generate from tour" is clicked, then a confirmation appears first and Cancel sends no request.
   - Given fewer than two scenes, when generation is attempted, then the server's reason ("A floor plan needs at least two scenes…") is shown as an error toast and nothing is created.

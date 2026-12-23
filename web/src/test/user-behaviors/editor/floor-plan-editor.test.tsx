@@ -64,6 +64,14 @@ function selectFile(file: File) {
   fireEvent.change(input, { target: { files: [file] } });
 }
 
+function pending<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 const close = vi.fn();
 
 describe('Floor plan editor behavior', () => {
@@ -232,6 +240,58 @@ describe('Floor plan editor behavior', () => {
     act(() => purgeAccountStorage());
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:floor-preview');
     expect(preview).not.toBeInTheDocument();
+  });
+
+  it('clears the draft and aborts a replacement on every account switch without remounting', async () => {
+    editor();
+    act(() => purgeAccountStorage());
+    const add = screen.getByRole('button', { name: 'Add floor plan' });
+    fireEvent.click(add);
+    uploadFileMock.mockResolvedValueOnce({ key: 'second-owner' });
+    selectFile(png());
+    const preview = await screen.findByAltText('Floor 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Place marker for Living Room' }));
+    expect(screen.getByLabelText('Cancel marker placement')).toBeVisible();
+
+    const previous = pending<{ key: string }>();
+    uploadFileMock.mockReturnValueOnce(previous.promise);
+    selectFile(png());
+    await waitFor(() => expect(uploadFileMock).toHaveBeenCalledTimes(2));
+    const replacement = uploadFileMock.mock.calls[1][2];
+    act(() => purgeAccountStorage());
+    expect(replacement.signal.aborted).toBe(true);
+    expect(preview).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:floor-preview');
+    expect(screen.queryByDisplayValue('Floor 1')).toBeNull();
+
+    fireEvent.click(add);
+    const next = pending<{ key: string }>();
+    uploadFileMock.mockReturnValueOnce(next.promise);
+    selectFile(png());
+    await waitFor(() => expect(uploadFileMock).toHaveBeenCalledTimes(3));
+    await act(async () => previous.resolve({ key: 'obsolete' }));
+    expect(document.querySelector('input[type="file"]')).toBeDisabled();
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    await act(async () => next.resolve({ key: 'third-owner' }));
+    const current = await screen.findByAltText('Floor 1');
+    expect(screen.queryByLabelText('Cancel marker placement')).toBeNull();
+    expect(current).toBeVisible();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+    act(() => purgeAccountStorage());
+    expect(current).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a previous account’s delete confirmation instead of restoring its other plans', async () => {
+    editor();
+    fireEvent.click(screen.getByRole('button', { name: 'Add floor plan' }));
+    const deletion = pending<boolean>();
+    confirmMock.mockReturnValueOnce(deletion.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Floor 2' }));
+    act(() => purgeAccountStorage());
+    await act(async () => deletion.resolve(true));
+    expect(screen.queryByDisplayValue('Ground Floor')).toBeNull();
+    expect(screen.getByText(/no floor plans yet/i)).toBeVisible();
   });
 
   it.each(['floor change', 'unmount', 'account change'])(

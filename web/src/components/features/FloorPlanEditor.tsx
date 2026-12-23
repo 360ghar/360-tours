@@ -103,18 +103,23 @@ export function FloorPlanEditor({
     () => () => transfer.current?.abort(),
     [tourId, floorPlans, open, selectedFloorPlan?.id]
   );
+  // Each purge replaces the signal even when this editor and its props survive.
+  const account = accountSignal();
   useLayoutEffect(() => {
-    if (!open) return;
-    const account = accountSignal();
     const clear = () => {
       transfer.current?.abort();
       setPreviews({});
       setLocalFloorPlans([]);
+      setSelectedFloorIndex(0);
+      setIsPlacingMarker(false);
+      setPendingSceneId(null);
       setUploadError(null);
+      setIsSaving(false);
+      setIsGenerating(false);
     };
     account.addEventListener('abort', clear);
     return () => account.removeEventListener('abort', clear);
-  }, [tourId, floorPlans, open]);
+  }, [account]);
 
   // Reload the drafts each time the editor opens or the saved plans change.
   const resetDeps = [tourId, floorPlans, open];
@@ -146,11 +151,12 @@ export function FloorPlanEditor({
         return;
       }
 
+      if (account.aborted) return;
       setIsGenerating(true);
       try {
         await onGenerate();
       } finally {
-        setIsGenerating(false);
+        if (!account.aborted) setIsGenerating(false);
       }
     })();
   };
@@ -181,6 +187,7 @@ export function FloorPlanEditor({
         return;
       }
 
+      if (account.aborted) return;
       const removed = localFloorPlans[index].id;
       setPreviews(previous => {
         const next = { ...previous };
@@ -220,7 +227,7 @@ export function FloorPlanEditor({
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !open || !selectedFloorPlan || !tourId) return;
+    if (!file || !open || !selectedFloorPlan || !tourId || account.aborted) return;
     transfer.current?.abort();
     const planId = selectedFloorPlan.id;
     const controller = new AbortController();
@@ -321,6 +328,7 @@ export function FloorPlanEditor({
       }))
     )
       return;
+    if (account.aborted) return;
     const newMarkers = selectedFloorPlan.markers.filter(m => m.scene_id !== sceneId);
     updateFloorPlan(selectedFloorIndex, { markers: newMarkers });
   };
@@ -335,14 +343,14 @@ export function FloorPlanEditor({
   const validationError = floorPlanValidationError(localFloorPlans);
 
   const handleSave = async () => {
-    if (isUploading || isSaving || validationError) return;
+    if (account.aborted || isUploading || isSaving || validationError) return;
 
     setIsSaving(true);
     try {
       await onSave(localFloorPlans);
-      onOpenChange(false);
+      if (!account.aborted) onOpenChange(false);
     } finally {
-      setIsSaving(false);
+      if (!account.aborted) setIsSaving(false);
     }
   };
 
