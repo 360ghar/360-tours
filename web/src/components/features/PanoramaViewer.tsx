@@ -38,6 +38,8 @@ interface PanoramaViewerProps {
   onVrModeChange?: (enabled: boolean) => void;
   onGyroscopeChange?: (enabled: boolean) => void;
   showControls?: boolean;
+  /** Embed thumbnails overlay the panorama at every width. The public page stacks them on phones. */
+  sceneStrip?: 'page' | 'embed' | 'none';
   className?: string;
 }
 
@@ -202,6 +204,7 @@ function ReadyPanorama({
   onVrModeChange,
   onGyroscopeChange,
   showControls = true,
+  sceneStrip = 'page',
   className,
 }: PanoramaViewerProps) {
   const source = panoramaSource(scene);
@@ -969,6 +972,10 @@ function ReadyPanorama({
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, [onVrModeChange, stereoEnabled]);
 
+  // PSV reserves the bottom 40px for its own controls whenever the navbar opens.
+  const hasNavbar = tourSettings?.show_navbar !== false;
+  const hasStrip = hasNavbar && (scenes?.length ?? 0) > 1;
+
   // Check if VR controls should be shown
   const showVrControls =
     showControls &&
@@ -1041,7 +1048,17 @@ function ReadyPanorama({
 
       {/* VR Controls */}
       {showVrControls && (
-        <div className="absolute bottom-4 right-4 flex items-center gap-2 z-10">
+        <div
+          className={cn(
+            'absolute right-4 z-10 flex items-center gap-2',
+            hasNavbar ? 'bottom-12' : 'bottom-4',
+            hasStrip && sceneStrip === 'page' && 'sm:bottom-32',
+            hasStrip && sceneStrip === 'embed' && 'bottom-36',
+            hasStrip &&
+              sceneStrip !== 'none' &&
+              '[@media(min-width:640px)_and_(max-height:480px)]:right-44'
+          )}
+        >
           <TooltipProvider>
             {/* Gyroscope toggle */}
             {vrSupport.gyroscope && tourSettings?.enable_gyroscope !== false && (

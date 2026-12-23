@@ -835,3 +835,21 @@ for (const mode of ['minimal=1', 'editmode=1', 'scene=scene-2']) {
     await expect(page.getByRole('button', { name: 'Guide & styles' })).toHaveCount(0);
   });
 }
+
+test('phone motion controls clear the open panorama bar and scene strip', async ({ page }) => {
+  await installMockAuth(page);
+  await mockPublicTourApi(page);
+  await page.setViewportSize({ width: 375, height: 660 });
+  for (const route of ['view', 'embed']) {
+    await page.goto(`/${route}/${TOUR_ID}`);
+    await expect(page.locator('.psv-navbar--open')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Loading room…')).toBeHidden();
+    for (const name of ['Enable gyroscope control', 'Enter VR mode']) {
+      await page.getByRole('button', { name, exact: true }).click({ trial: true, timeout: 5000 });
+    }
+    await page.getByTestId('scene-thumb').last().click({ trial: true, timeout: 5000 });
+    if (route === 'embed') {
+      await page.getByRole('button', { name: 'Next scene' }).click({ trial: true, timeout: 5000 });
+    }
+  }
+});
