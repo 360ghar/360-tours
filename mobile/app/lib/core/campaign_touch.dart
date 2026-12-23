@@ -77,8 +77,8 @@ abstract final class CampaignTouch {
       final value = link.queryParameters[key == 'referral' ? 'ref' : 'utm_$key']
           ?.trim();
       if (value != null &&
-          RegExp(r'^[a-zA-Z0-9_ .+-]{1,80}$').hasMatch(value) &&
-          (value.replaceAll(RegExp(r'\D'), '').length < 8 ||
+          RegExp(r'^[A-Za-z][A-Za-z0-9_-]{0,63}$').hasMatch(value) &&
+          (value.replaceAll(RegExp(r'\D'), '').length < 7 ||
               (key == 'campaign' && _datedCampaign(value)))) {
         labels[key] = value;
       }

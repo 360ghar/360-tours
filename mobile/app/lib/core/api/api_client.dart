@@ -78,7 +78,8 @@ Dio createApiClient({SupabaseClient? supabase}) {
         handler.next(options);
       },
       onResponse: (response, handler) {
-        // A successful authed request means the session is healthy again;
+        // Only foreground requests establish recovery. A late telemetry response
+        // can belong to a session that expired while the event was in flight;
         // allow the next expiry episode to signal once more.
         if (response.requestOptions.extra['measurement'] != true &&
             response.requestOptions.headers.containsKey('Authorization') &&
