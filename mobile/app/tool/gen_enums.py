@@ -1,6 +1,6 @@
 """Write the wire enums the app uses as one Dart file.
 
-Source: 360ghar-backend/docs/openapi.json (the committed copy of the backend's OpenAPI document).
+Source: web/openapi/openapi.json, the checked-in backend spec. Override with --spec when needed.
 Output: lib/core/models/wire_enums.dart
 
 Each enum has `fromJson` (an unknown value gives null and is logged, never a
@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
-SPEC = APP.parents[2] / "360ghar-backend" / "docs" / "openapi.json"
+SPEC = APP.parents[1] / "web" / "openapi" / "openapi.json"
 OUT = APP / "lib" / "core" / "models" / "wire_enums.dart"
 
 # Enums the app reads or sends. Add a name here when the app starts using one.

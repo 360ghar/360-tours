@@ -37,35 +37,37 @@ internal class FrameWriter(private val root: File) {
             ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
         require(sensorNativeJpeg(bounds.outWidth, bounds.outHeight, image.width, image.height, orientation))
         val file = output("frames", index)
-        file.writeBytes(bytes)
-        ExifInterface(file).apply {
-            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            // Location comes only from the separately authorized map anchor.
-            latLong?.let {
-                setAttribute(ExifInterface.TAG_GPS_LATITUDE, null)
-                setAttribute(ExifInterface.TAG_GPS_LONGITUDE, null)
-                setAttribute(ExifInterface.TAG_GPS_ALTITUDE, null)
+        val preview = if (previewLongSide > 0) output("preview", index) else null
+        return writeFrameFiles(file, preview) {
+            file.writeBytes(bytes)
+            ExifInterface(file).apply {
+                setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                // Location comes only from the separately authorized map anchor.
+                latLong?.let {
+                    setAttribute(ExifInterface.TAG_GPS_LATITUDE, null)
+                    setAttribute(ExifInterface.TAG_GPS_LONGITUDE, null)
+                    setAttribute(ExifInterface.TAG_GPS_ALTITUDE, null)
+                }
+                saveAttributes()
             }
-            saveAttributes()
-        }
-        if (previewLongSide <= 0) return WrittenFrame(file.path)
-        val w = minOf(image.width.toLong(), previewLongSide).toInt()
-        val h = (image.height * w.toDouble() / image.width).roundToInt().coerceAtLeast(1)
-        val preview = output("preview", index)
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = Integer.highestOneBit(image.width / w)
-        }
-        val source = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
-        try {
-            val resized = Bitmap.createScaledBitmap(source, w, h, true)
+            if (preview == null) return@writeFrameFiles WrittenFrame(file.path)
+            val w = minOf(image.width.toLong(), previewLongSide).toInt()
+            val h = (image.height * w.toDouble() / image.width).roundToInt().coerceAtLeast(1)
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = Integer.highestOneBit(image.width / w)
+            }
+            val source = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
             try {
-                preview.outputStream().use { check(resized.compress(Bitmap.CompressFormat.JPEG, 85, it)) }
+                val resized = Bitmap.createScaledBitmap(source, w, h, true)
+                try {
+                    preview.outputStream().use { check(resized.compress(Bitmap.CompressFormat.JPEG, 85, it)) }
+                } finally {
+                    if (source !== resized) resized.recycle()
+                }
             } finally {
-                if (source !== resized) resized.recycle()
+                source.recycle()
             }
-        } finally {
-            source.recycle()
+            WrittenFrame(file.path, preview.path, w.toLong(), h.toLong())
         }
-        return WrittenFrame(file.path, preview.path, w.toLong(), h.toLong())
     }
 }

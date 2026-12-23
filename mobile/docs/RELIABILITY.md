@@ -69,6 +69,9 @@ For a lost single PUT response, try completion by key before replacing
 the ticket. Check the returned key, kind, size and any returned content
 type. Keep confirmation and frame registration as separate checkpoints.
 Reconcile uncertain completion before aborting an unused upload.
+A ticket may omit optional headers and part lists. Reject a supplied
+value with the wrong type. If a private transfer receipt cannot be
+decoded, retain the pending deletion for recovery.
 
 ### Guided captures
 
@@ -76,6 +79,10 @@ Reconcile uncertain completion before aborting an unused upload.
 csCreate → csFrames → csComplete → csFollow → csVerify → [csPublish] → done
 ```
 
+- The camera resolution must still match the saved capture on resume. Before upload require one frame for each planned
+  target. Read `target_count` from the sidecar or, for an older standalone
+  scan, the asset's recorded plan size. An older room with no plan size
+  needs recapture. Never infer the plan size by counting files.
 - Validate the saved session, sidecars, frame paths, owner, mode and
   frame metadata. Create one session with an idempotency key per
   attempt. Register each confirmed frame under its room, waypoint and
@@ -84,7 +91,8 @@ csCreate → csFrames → csComplete → csFollow → csVerify → [csPublish] �
 - Complete the session. A replacement must still have the expected
   scene and image. Follow the stitch job and its `next_job_id`. Poll
   from 5 to 60 seconds with a two-hour limit. Validate the job, tour,
-  scene and image result. Check the processed scene in current tour
+  scene and image result. Require the successful stitch's original key
+  to match the processed scene. Check the processed scene in current tour
   details before sharing. A pending room can use its verified parent
   scene ID while publication waits for that room's own receipt.
 - Only a newly created tour with saved link consent can be switched to
@@ -202,7 +210,8 @@ createTour → inUpload → inDerive → inFollow → inVerify
 - Create the approved unlisted draft and confirm each private original.
   The Stop action invalidates the current revision and runs `inCancel`.
   Reconcile writes before aborting unused transfers. Stopping keeps
-  private copies until the scan is removed.
+  private copies until the scan is removed. After a failed stop, retry
+  cancellation only. Never resume transfer or publication from this state.
 - Send at most 50 confirmed originals per scene request. After a lost
   response, compare original keys and replay the same batch to recover
   its scene and job IDs. A rejected item keeps a safe error code while

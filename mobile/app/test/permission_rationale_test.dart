@@ -75,6 +75,8 @@ void main() {
       tester,
     ) async {
       await pumpAsk(tester, location: true);
+      expect(find.text(en.permissionLocationTitle), findsOneWidget);
+      expect(find.text(en.permissionRationaleTitle), findsNothing);
       expect(find.text(en.permissionLocationRationale), findsOneWidget);
       expect(gate.requests, isEmpty);
       final action = proceed ? 'continue' : 'not-now';

@@ -50,6 +50,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudWorldLoading => 'Loading tour…';
 
   @override
+  String get permissionLocationTitle => 'Location access';
+
+  @override
+  String get cloudWorldCheckRooms =>
+      'Check the room shapes and orientation before building.';
+
+  @override
+  String get cloudWorldConfirming => 'Confirming the reviewed floor…';
+
+  @override
+  String get cloudWorldBuilding => 'Building your model…';
+
+  @override
+  String get cloudWorldParsing => 'Reading room measurements…';
+
+  @override
+  String get cloudWorldChanged =>
+      'The plan changed. Review the latest version in your browser.';
+
+  @override
+  String get cloudWorldIncomplete =>
+      'Import interrupted. Start a new import with the original file.';
+
+  @override
+  String get cloudWorldFailed =>
+      'Could not finish this model. Your draft stays private.';
+
+  @override
+  String get cloudWorldPreparing => 'Preparing private upload…';
+
+  @override
+  String get cloudWorldIllustrated => 'AI visualisation — artist’s impression';
+
+  @override
+  String get cloudWorldReviewAgain => 'Review the current plan again.';
+
+  @override
+  String get cloudWorldConfirmPlan => 'Confirm plan and build';
+
+  @override
+  String get cloudWorldMapCredit => '© OpenStreetMap contributors';
+
+  @override
+  String get intakeCancelProblem =>
+      'Could not stop the upload. Retry cancellation.';
+
+  @override
+  String get intakeRetryStop => 'Retry cancellation';
+
+  @override
+  String get shareUnavailable => 'Sharing is unavailable on this device.';
+
+  @override
   String get cloudWorldReady =>
       'Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.';
 

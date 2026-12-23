@@ -100,12 +100,13 @@ class GalleryState {
     this.assemblyError,
     this.code,
     this.canRetry,
+    this.retryCancellation,
   );
   final GalleryStage stage;
   final int sent, total, ready;
   final List<PhotoFailure> rejections;
   final String? assemblyError, code;
-  final bool canRetry;
+  final bool canRetry, retryCancellation;
 
   factory GalleryState.fromJob(ScanAsset asset, WireObject? row) {
     final job = _owned(asset, row, 'intake');
@@ -114,7 +115,8 @@ class GalleryState {
     final stage = switch (job['step']) {
       'waiting-auth' => GalleryStage.waiting,
       'inCancel' => GalleryStage.stopping,
-      'failed' when job['cancelRequested'] == true => GalleryStage.stopped,
+      'failed' when job['cancelRequested'] == true && code == 'CANCELLED' =>
+        GalleryStage.stopped,
       'failed' => GalleryStage.failed,
       'inDerive' || 'inFollow' || 'inVerify' => GalleryStage.checking,
       'inAssemble' || 'inAssembleFollow' => GalleryStage.assembling,
@@ -142,12 +144,14 @@ class GalleryState {
       stage == GalleryStage.failed &&
           job['step'] == 'failed' &&
           items.isNotEmpty &&
-          !const {
-            'NO_READY_SCENES',
-            'SCENE_IMAGE_REPLACED',
-            'VISIBILITY_CHANGED',
-            'FILE_CHANGED',
-          }.contains(code),
+          (job['cancelRequested'] == true ||
+              !const {
+                'NO_READY_SCENES',
+                'SCENE_IMAGE_REPLACED',
+                'VISIBILITY_CHANGED',
+                'FILE_CHANGED',
+              }.contains(code)),
+      stage == GalleryStage.failed && job['cancelRequested'] == true,
     );
   }
 }

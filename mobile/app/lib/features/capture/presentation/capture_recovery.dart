@@ -78,7 +78,9 @@ Future<void> sweepOrphanedCaptures({
 }) async {
   final root = docsDir ?? await getApplicationDocumentsDirectory();
   final captures = Directory('${root.path}/captures');
-  if (!await captures.exists()) return;
+  if (!isSafeCapturePath(captures.path, root) || !await captures.exists()) {
+    return;
+  }
   // A collection file set aside as corrupt may still hold records that name
   // these folders, and nothing can read it yet: delete nothing until it is
   // restored or removed.
@@ -100,7 +102,11 @@ Future<void> sweepOrphanedCaptures({
           ? DateTime.fromMillisecondsSinceEpoch(nameTs)
           : entry.statSync().modified;
       if (now.difference(created) < maxAge) continue;
-      if (isFolderOwned(entry.path, referenced)) continue;
+      if (!isSafeCapturePath(captures.path, root) ||
+          !isSafeCapturePath(entry.path, captures) ||
+          isFolderOwned(entry.path, referenced)) {
+        continue;
+      }
       await entry.delete(recursive: true);
       debugPrint('sweepOrphanedCaptures: deleted ${entry.path}/');
     } catch (e) {

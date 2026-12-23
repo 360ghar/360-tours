@@ -81,6 +81,11 @@ class Room {
     if (assetId is! String || assetId.isEmpty) {
       throw const FormatException('room: assetId is missing');
     }
+    final status = json['status'];
+    if (status != null &&
+        !const {'uploading', 'ready', 'failed'}.contains(status)) {
+      throw const FormatException('room: unknown status');
+    }
     return Room(
       id: id,
       assetId: assetId,
@@ -88,7 +93,7 @@ class Room {
       panoramaPath: json['panoramaPath'] as String?,
       panoramaUrl: json['panoramaUrl'] as String?,
       remoteSceneId: json['remoteSceneId'] as String?,
-      status: json['status'] as String?,
+      status: status as String?,
       lastError: json['lastError'] as String?,
     );
   }

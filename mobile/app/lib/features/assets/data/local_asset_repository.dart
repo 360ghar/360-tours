@@ -205,7 +205,13 @@ class LocalAssetRepository implements AssetRepository {
     // stops reading them. A job mid-read may already be in flight, but no
     // future pump will pick it up again.
     final jobs = await _store.readAll(_uploadQueue);
-    for (final job in jobs.where((j) => j['assetId'] == id)) {
+    for (final job in jobs) {
+      if (asset == null ||
+          asset.ownerId.isEmpty ||
+          job['assetId'] != id ||
+          job['ownerId'] != asset.ownerId) {
+        continue;
+      }
       await _store.delete(_uploadQueue, job['id'] as String);
     }
     // Drop this asset's rooms too; keep their panorama paths for the file

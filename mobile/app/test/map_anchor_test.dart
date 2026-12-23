@@ -312,6 +312,7 @@ void main() {
         'lens': 'ultra_wide',
         'pose_source': android ? 'game_rotation_vector' : 'coremotion',
         'yaw_origin_raw_deg': record.yawOriginRawDeg,
+        'target_count': record.plan.length,
       });
     });
   }

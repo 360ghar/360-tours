@@ -124,6 +124,37 @@ void main() {
   }
 
   testWidgets(
+    'the owner can review a changed plan without failed delivery actions',
+    (tester) async {
+      await assets.saveAsset(asset.copyWith(status: AssetStatus.failed));
+      final job = (await store.readAll('upload_queue')).single;
+      await store.upsert('upload_queue', {
+        ...job,
+        'step': 'failed',
+        'lastError': 'PLAN_MODEL_CHANGED',
+        'mode': 'floor_plan',
+      });
+      await show(tester, const AssetDetailScreen(assetId: 'A'));
+      expect(find.text('Review in browser'), findsOneWidget);
+      expect(find.text('Edit walkthrough'), findsNothing);
+      expect(find.text('View published tour'), findsNothing);
+      expect(find.text('Share published tour'), findsNothing);
+      await tester.ensureVisible(find.text('Review in browser'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Review in browser'));
+      await tester.pump();
+      expect(
+        launched.single.toString(),
+        'https://tours.360ghar.com/tours/T?review=plan',
+      );
+      auth.user = null;
+      await tester.tap(find.text('Review in browser'));
+      await tester.pump();
+      expect(launched, hasLength(1));
+    },
+  );
+
+  testWidgets(
     'completed video links to owner review, editing and released playback',
     (tester) async {
       await show(tester, const AssetDetailScreen(assetId: 'A'));

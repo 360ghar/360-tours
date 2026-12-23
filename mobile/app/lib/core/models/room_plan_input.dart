@@ -37,13 +37,31 @@ bool _dimensions(Object? value) =>
 bool _unique(Object? id, Set<String> ids) =>
     id is String && id.isNotEmpty && id.length <= 64 && ids.add(id);
 
+bool _length(Object? value, {bool positive = false, num maximum = 1000}) =>
+    value is num &&
+    value.isFinite &&
+    (positive ? value > 0 : value >= 0) &&
+    value <= maximum;
+
+bool _point(Object? value) =>
+    _vector(value, 2) &&
+    (value as List).every((coordinate) => (coordinate as num).abs() <= 1000);
+
+bool _metricOpening(Map opening) =>
+    const {'door', 'window', 'opening'}.contains(opening['kind']) &&
+    _length(opening['offset_m']) &&
+    _length(opening['width_m'], positive: true) &&
+    (opening['height_m'] == null ||
+        _length(opening['height_m'], positive: true)) &&
+    (opening['sill_m'] == null || _length(opening['sill_m']));
+
 bool _floor(Object? corners, List<num>? matrix) {
   if (corners is! List || corners.length < 3 || corners.length > 500) {
     return false;
   }
   final points = <(double, double)>[];
   for (final p in corners) {
-    if (!_vector(p, matrix == null ? 2 : 3)) return false;
+    if (matrix == null ? !_point(p) : !_vector(p, 3)) return false;
     final v = (p as List).cast<num>();
     // CapturedRoom matrices are column-major. Project into the same XZ
     // plane as the server, including for floors expressed in local XY.
@@ -59,7 +77,7 @@ bool _floor(Object? corners, List<num>? matrix) {
     points.add(point);
   }
   if (points.last == points.first) points.removeLast();
-  if (points.length >= 500 || points.toSet().length != points.length) {
+  if (points.length > 500 || points.toSet().length != points.length) {
     return false;
   }
   double twiceArea = 0;
@@ -90,7 +108,11 @@ bool hasRoomPlanGeometry(Object? data, {bool captured = false}) {
   for (final wall in walls) {
     if (wall is! Map || !_unique(wall[key], wallIds)) return false;
     if (metric) {
-      if (!_vector(wall['a'], 2) || !_vector(wall['b'], 2)) return false;
+      if (!_point(wall['a']) ||
+          !_point(wall['b']) ||
+          !_length(wall['thickness_m'], positive: true, maximum: 5)) {
+        return false;
+      }
     } else {
       if (!_dimensions(wall['dimensions']) ||
           _matrix(wall['transform']) == null) {
@@ -121,6 +143,7 @@ bool hasRoomPlanGeometry(Object? data, {bool captured = false}) {
           !wallIds.contains(opening[metric ? 'wall_id' : 'parentIdentifier'])) {
         return false;
       }
+      if (metric && !_metricOpening(opening)) return false;
       if (!metric &&
           (!_dimensions(opening['dimensions']) ||
               _matrix(opening['transform']) == null)) {

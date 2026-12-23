@@ -63,7 +63,9 @@ Future<bool> _request(
       context: context,
       barrierDismissible: false,
       builder: (_) => PermissionRationaleDialog(
-        title: l.permissionRationaleTitle,
+        title: permission == Permission.camera
+            ? l.permissionRationaleTitle
+            : l.permissionLocationTitle,
         message: permission == Permission.camera
             ? l.permissionCameraRationale
             : l.permissionLocationRationale,

@@ -79,6 +79,13 @@ void main() {
     await queue.pump();
   }
 
+  test('a missing planned target cannot create a remote session', () async {
+    f.write('cloud_meta', {...f.meta, 'target_count': 3});
+    await run();
+    expect(api.sent('createCaptureSession'), isEmpty);
+    expect((await job())['csErrorCode'], 'LOG_UNREADABLE');
+  });
+
   for (final derive in [false, true]) {
     test(
       'new capture, delivery derive=$derive, repeated save and no legacy upload',

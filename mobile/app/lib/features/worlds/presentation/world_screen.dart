@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pano_capture/pano_capture.dart';
 
 import '../../../core/models/room_plan_input.dart';
 import '../../../core/models/wire_object.dart';
@@ -30,7 +30,7 @@ class WorldScreen extends ConsumerStatefulWidget {
 
 class _WorldScreenState extends ConsumerState<WorldScreen>
     with WidgetsBindingObserver {
-  static const ar = MethodChannel('tours360/arcore');
+  static const ar = PanoArCore();
   static final gate = ArCoreGate(
     const String.fromEnvironment('ARCORE_ALLOWLIST'),
   );
@@ -44,7 +44,9 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
 
   Future<void> signal(String method) async {
     try {
-      if (checking) return await ar.invokeMethod<void>(method);
+      if (checking) {
+        return await (method == 'finish' ? ar.finish() : ar.cancel());
+      }
       if (method == 'cancel') await walk.cancelIos();
     } on Exception {
       // Engine detach cancels the active worker.
@@ -65,7 +67,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
   }
 
   Future<Map<String, dynamic>?> androidWalk(String owner) async {
-    final model = await ar.invokeMethod<String>('device');
+    final model = await ar.device();
     if (model == null || !gate.eligible(model)) {
       throw StateError('Unverified device');
     }
@@ -77,17 +79,17 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     if (!granted || !authorized(owner)) return null;
     WidgetsBinding.instance.addObserver(this);
     setState(() => checking = true);
-    ar.setMethodCallHandler((call) async {
-      if (authorized(owner) && call.method == 'recording') {
-        final sample = call.arguments as Map;
-        setState(() {
-          preview = sample['bytes'] as Uint8List;
-          ready = sample['ready'] == true;
-        });
-      }
-    });
     try {
-      final data = await ar.invokeMapMethod<String, dynamic>('record', model);
+      final data = await ar.record(
+        model,
+        onPreview: (bytes, canFinish) {
+          if (!authorized(owner)) return;
+          setState(() {
+            preview = bytes;
+            ready = canFinish;
+          });
+        },
+      );
       if (data == null && authorized(owner)) {
         setState(
           () => error = 'No video saved. Keep the phone in place during the 45° turn and maintain tracking.',
@@ -95,7 +97,6 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
       }
       return data;
     } finally {
-      ar.setMethodCallHandler(null);
       WidgetsBinding.instance.removeObserver(this);
       if (mounted) {
         setState(() {
@@ -227,8 +228,9 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
         walk.pending = (owner: owner, file: recording, input: input);
         if (input.insufficientMotion) return;
       }
-      final id = await queue.submitWorld(owner, input, source: file);
-      walk.pending = null;
+      final id = await walk.submit(
+        () => queue.submitWorld(owner, input, source: file),
+      );
       if (mounted && authorized(owner)) context.replace('/asset/$id');
     } on Object {
       if (authorized(owner)) {

@@ -50,6 +50,60 @@ class AppLocalizationsHi extends AppLocalizations {
   String get cloudWorldLoading => 'टूर लोड हो रहा है…';
 
   @override
+  String get permissionLocationTitle => 'लोकेशन की अनुमति';
+
+  @override
+  String get cloudWorldCheckRooms =>
+      'मॉडल बनाने से पहले कमरों के आकार और दिशा की जाँच करें।';
+
+  @override
+  String get cloudWorldConfirming =>
+      'जाँचे गए फ़्लोर प्लान की पुष्टि हो रही है…';
+
+  @override
+  String get cloudWorldBuilding => 'आपका मॉडल बन रहा है…';
+
+  @override
+  String get cloudWorldParsing => 'कमरों के माप पढ़े जा रहे हैं…';
+
+  @override
+  String get cloudWorldChanged =>
+      'फ़्लोर प्लान बदल गया है। ब्राउज़र में नया प्लान देखें।';
+
+  @override
+  String get cloudWorldIncomplete =>
+      'इम्पोर्ट रुक गया। मूल फ़ाइल से दोबारा इम्पोर्ट करें।';
+
+  @override
+  String get cloudWorldFailed =>
+      'मॉडल पूरा नहीं हुआ। आपका ड्राफ़्ट निजी रहेगा।';
+
+  @override
+  String get cloudWorldPreparing => 'निजी अपलोड की तैयारी हो रही है…';
+
+  @override
+  String get cloudWorldIllustrated => 'AI से बना कल्पित चित्रण';
+
+  @override
+  String get cloudWorldReviewAgain => 'मौजूदा प्लान फिर से देखें।';
+
+  @override
+  String get cloudWorldConfirmPlan => 'प्लान की पुष्टि करके मॉडल बनाएँ';
+
+  @override
+  String get cloudWorldMapCredit => '© OpenStreetMap के योगदानकर्ता';
+
+  @override
+  String get intakeCancelProblem =>
+      'अपलोड रुक नहीं पाया। इसे रोकने के लिए फिर कोशिश करें।';
+
+  @override
+  String get intakeRetryStop => 'फिर से रोकें';
+
+  @override
+  String get shareUnavailable => 'इस डिवाइस पर शेयर नहीं कर सकते।';
+
+  @override
   String get cloudWorldReady =>
       'मॉडल तैयार है। ब्राउज़र में उसी खाते से साइन इन करके इसकी समीक्षा करें। ऐप में देखने और शेयर करने के लिए इसे वहीं प्रकाशित करें।';
 

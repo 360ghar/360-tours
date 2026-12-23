@@ -20,6 +20,7 @@ CaptureUploadLoader captureUploadLoader(Directory root) =>
       required String ownerId,
       required String sessionId,
       required String? parentId,
+      int? expectedTargetCount,
     }) async {
       try {
         if (isIntakePath(sessionDir) ||
@@ -75,7 +76,17 @@ CaptureUploadLoader captureUploadLoader(Directory root) =>
           ),
           _ => throw const CaptureUploadUnreadable(),
         };
-        if (meta['schema'] != 'tours360.capture-cloud/1' ||
+        // Before target_count was stored beside the log, standalone assets
+        // recorded their own plan size. Never infer it from the frame count.
+        final count = meta.containsKey('target_count')
+            ? meta.field<int>('target_count')
+            : parentId == null
+            ? expectedTargetCount
+            : null;
+        if (count == null ||
+            (expectedTargetCount != null && count != expectedTargetCount) ||
+            count != log.frames.length ||
+            meta['schema'] != 'tours360.capture-cloud/1' ||
             !yaw.isFinite ||
             log.sessionId != sessionId ||
             meta['app_mode'] != appMode ||
@@ -95,8 +106,10 @@ CaptureUploadLoader captureUploadLoader(Directory root) =>
               !ids.add(f.index) ||
               f.file != CaptureLogFrame.fileForIndex(f.index) ||
               f.pose.trackingBackend.wire != source.wire ||
-              (target != null &&
-                  (target.index < 0 || !targets.add(target.index)))) {
+              target == null ||
+              target.index < 0 ||
+              target.index >= count ||
+              !targets.add(target.index)) {
             throw const CaptureUploadUnreadable();
           }
           final file = safeFile(f.file);
@@ -113,12 +126,13 @@ CaptureUploadLoader captureUploadLoader(Directory root) =>
                 f,
                 yaw,
                 source,
-                target?.index == 0 ? anchor?.headingDeg : null,
+                target.index == 0 ? anchor?.headingDeg : null,
               ),
             ),
           );
         }
         return CaptureUploadPlan(
+          targetCount: count,
           title: title,
           mode: log.mode.wire,
           lens: lens,

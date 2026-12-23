@@ -94,6 +94,18 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   }
 
+  test('a relaunched session rejects a different camera grid and retains its frames', () async {
+    h = GuidedHarness();
+    await startAndShoot(h, 2);
+    await h.relaunch();
+    h.api.intrinsics = smallMainK()..width = 640;
+    await h.c.resume();
+    expect(h.s.phase, GuidedPhase.error);
+    expect(h.api.running, isFalse);
+    expect(h.s.resumeOffer!.frameCount, 2);
+    expect(await h.sessions.loadGuided(), isNotNull);
+  });
+
   for (final orientation in [90, 270]) {
     test(
       'Android $orientation handles loss on open, restart, and re-anchor',

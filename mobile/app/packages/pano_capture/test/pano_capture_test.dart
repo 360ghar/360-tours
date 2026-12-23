@@ -217,10 +217,39 @@ void main() {
         child: PanoCapturePreview(),
       ),
     );
+    if (kIsWeb) {
+      expect(find.byType(UiKitView), findsNothing);
+      expect(find.byType(ColoredBox), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+      return;
+    }
     final view = tester.widget<UiKitView>(find.byType(UiKitView));
     expect(view.viewType, kPanoCapturePreviewViewType);
     expect(kPanoCapturePreviewViewType, 'pano_capture/preview');
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('ARCore probe commands are sent by the plugin', () async {
+    const channel = MethodChannel('tours360/arcore');
+    final calls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return switch (call.method) {
+        'device' => 'test:model',
+        'measure' => {'samples': 30},
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const plugin = PanoArCore();
+    final model = await plugin.device();
+    expect(model, 'test:model');
+    expect((await plugin.measure(model!))!['samples'], 30);
+    await plugin.cancel();
+    await plugin.finish();
+    expect(calls, ['device', 'measure', 'cancel', 'finish']);
   });
 
   testWidgets('Android uses the same native preview channel', (tester) async {
@@ -235,6 +264,12 @@ void main() {
         child: PanoCapturePreview(),
       ),
     );
+    if (kIsWeb) {
+      expect(find.byType(AndroidView), findsNothing);
+      expect(find.byType(ColoredBox), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+      return;
+    }
     final view = tester.widget<AndroidView>(find.byType(AndroidView));
     expect(view.viewType, kPanoCapturePreviewViewType);
     debugDefaultTargetPlatformOverride = null;

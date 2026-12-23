@@ -76,6 +76,14 @@ void main() {
       sample['create'],
       receipt: 'once',
     );
+    final meta = obj(
+      obj(schemas['CaptureSessionCreate'])[r'$defs'],
+    )['CaptureSessionMeta'];
+    expect(meta['required'], contains('capture_mode'));
+    expect(
+      obj(sent.data)['capture_meta']['capture_mode'],
+      matches(meta['properties']['capture_mode']['pattern'] as String),
+    );
     expect(created.tourId, id);
     expect(created.status, CaptureSessionStatus.draft);
     expect(created.createdTour, isTrue);

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/models/room_plan_input.dart';
@@ -130,6 +131,67 @@ void main() {
       ],
     };
     expect(hasRoomPlanGeometry(metric), isTrue);
+    final wall = (metric['walls'] as List).single as Map;
+    for (final thickness in [null, 0, -1, 6, 'bad']) {
+      expect(
+        hasRoomPlanGeometry({
+          ...metric,
+          'walls': [
+            {...wall, 'thickness_m': thickness},
+          ],
+        }),
+        isFalse,
+      );
+    }
+    const opening = {
+      'id': 'D',
+      'kind': 'door',
+      'wall_id': 'W',
+      'width_m': 1,
+      'offset_m': 0,
+    };
+    expect(
+      hasRoomPlanGeometry({
+        ...metric,
+        'openings': [opening],
+      }),
+      isTrue,
+    );
+    for (final change in [
+      {'kind': 'wrong'},
+      {'width_m': null},
+      {'offset_m': -1},
+      {'height_m': 0},
+      {'sill_m': double.nan},
+    ]) {
+      expect(
+        hasRoomPlanGeometry({
+          ...metric,
+          'openings': [
+            {...opening, ...change},
+          ],
+        }),
+        isFalse,
+      );
+    }
+    for (final count in [500, 501]) {
+      final points = List.generate(
+        count,
+        (i) => [
+          math.sin(2 * math.pi * i / count),
+          math.cos(2 * math.pi * i / count),
+        ],
+      );
+      expect(
+        hasRoomPlanGeometry({
+          ...metric,
+          'rooms': [
+            {'id': 'R', 'polygon': points},
+          ],
+        }),
+        count == 500,
+      );
+    }
     expect(hasRoomPlanGeometry(metric, captured: true), isFalse);
     expect(hasRoomPlanGeometry({...metric, 'units': 'ft'}), isFalse);
   });

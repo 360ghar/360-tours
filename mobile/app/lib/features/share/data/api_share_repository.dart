@@ -52,7 +52,7 @@ class ApiShareRepository implements ShareRepository {
       }
     }
     var code = asset.shareCode;
-    if (code == null) {
+    if (code == null || code.trim().isEmpty) {
       try {
         final tour = await forApiOwner(
           asset.ownerId,
@@ -79,7 +79,7 @@ class ApiShareRepository implements ShareRepository {
       }
       // Publish always mints a short code. Without one there is no link to
       // give: an error, not an empty link.
-      if (code == null || code.isEmpty) {
+      if (code == null || code.trim().isEmpty) {
         throw SharePublishException(
           'The server published the tour but sent no share link. Try again.',
         );

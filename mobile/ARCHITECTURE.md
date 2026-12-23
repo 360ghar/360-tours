@@ -98,7 +98,9 @@ scene attachment without a paid assembly. All three flows share `R2Transfer` and
 
 Asset detail reads `CloudState` and `GalleryState` from queue records.
 The in-app viewer opens an owned, published tour at its saved scene.
-Only approved new drafts can change visibility during this flow. See
+Automatic publication during upload is limited to approved new drafts.
+Explicit sharing checks ownership and processing state before publishing an
+owned tour without a usable share code, including an existing draft. See
 [recovery](docs/RELIABILITY.md) and [security](docs/SECURITY.md).
 
 ## Stitch ladder (capture domain)

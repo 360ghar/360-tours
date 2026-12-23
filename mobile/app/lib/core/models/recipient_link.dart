@@ -22,7 +22,7 @@ class RecipientLink {
     final opens = j.field<int>('opens');
     final revoked = j.optional<String>('revoked_at');
     if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id) ||
-        !RegExp(r'^[a-zA-Z0-9_-]{7,}$').hasMatch(code) ||
+        !RegExp(r'^[a-zA-Z0-9_-]{32}$').hasMatch(code) ||
         url != '${Env.apiRoot}/v/$code' ||
         Uri.parse(url).scheme != 'https' ||
         opens < 0 ||

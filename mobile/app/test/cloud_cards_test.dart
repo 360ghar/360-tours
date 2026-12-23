@@ -10,9 +10,12 @@ import 'package:tours360/core/providers.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 import 'package:tours360/features/assets/presentation/asset_detail_screen.dart';
+import 'package:tours360/features/assets/presentation/widgets/asset_detail_controls.dart';
+import 'package:tours360/features/assets/presentation/widgets/world_status.dart';
 import 'package:tours360/l10n/app_localizations.dart';
 
 import 'fakes.dart';
+import 'support/l10n_app.dart';
 
 class _Queue extends UploadQueue {
   _Queue(InMemoryStore store, LocalAssetRepository repo)
@@ -24,9 +27,11 @@ class _Queue extends UploadQueue {
         currentOwnerId: () => 'owner',
         connectivityChanges: const Stream.empty(),
       );
+  bool rejectRetry = false;
   int retried = 0, intakeRetries = 0, stops = 0;
   @override
   Future<void> retry(String id) async {
+    if (rejectRetry) throw StateError('queue unavailable');
     intakeRetries++;
   }
 
@@ -126,6 +131,55 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
+
+  testWidgets('source progress includes both measured endpoints', (
+    tester,
+  ) async {
+    for (final fraction in <double?>[null, 0, .5, 1]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AssetProgressCard(
+              label: 'Source',
+              fraction: fraction,
+              detail: 'Progress',
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        fraction,
+      );
+    }
+  });
+
+  testWidgets('Hindi model retry failures stay in the UI', (tester) async {
+    const hindi = Locale('hi');
+    final l = lookupAppLocalizations(hindi);
+    queue.rejectRetry = true;
+    await tester.pumpWidget(
+      localizedApp(
+        locale: hindi,
+        overrides: [uploadQueueProvider.overrideWithValue(queue)],
+        home: const Scaffold(
+          body: WorldStatus(
+            job: {'assetId': 'a', 'step': 'failed', 'mode': 'floor_plan'},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(l.cloudWorldFailed), findsOneWidget);
+    expect(find.text(l.cloudWorldIllustrated), findsOneWidget);
+    await tester.tap(find.text(l.captureRetry));
+    await tester.pump();
+    expect(find.text(l.cloudActionFailed), findsOneWidget);
+  });
 
   test('a foreign or damaged row cannot expose progress or a ready link', () {
     final row = <String, dynamic>{
@@ -366,7 +420,10 @@ void main() {
                 ? 'failed'
                 : step,
             if (step == 'noReady') 'errorCode': 'NO_READY_SCENES',
-            if (step == 'cancelled') 'cancelRequested': true,
+            if (step == 'cancelled') ...{
+              'cancelRequested': true,
+              'errorCode': 'CANCELLED',
+            },
             'items': [
               {
                 'index': 1,

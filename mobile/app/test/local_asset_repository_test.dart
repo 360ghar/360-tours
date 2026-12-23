@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/models.dart';
+import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 
 import 'fakes.dart';
@@ -164,8 +165,50 @@ void main() {
       });
       await repository.deleteAsset('a1');
       expect(removed, isEmpty);
+      expect((await store.readAll('upload_queue')).single['ownerId'], 'u2');
     },
   );
+
+  test('ownerless receipts are preserved and invalid owned tour IDs keep deletion pending', () async {
+    final removed = <String>[];
+    final repository = LocalAssetRepository(
+      store,
+      currentOwnerId: () => 'u1',
+      remoteDelete: (asset) async => removed.add(asset.remoteTourId!),
+    );
+    await repository.saveAsset(guidedAsset(session('123').path));
+    await store.upsert('upload_queue', {'id': 'unknown', 'assetId': 'a1'});
+    await store.upsert('upload_queue', {
+      'id': 'a1',
+      'kind': 'asset',
+      'assetId': 'a1',
+      'ownerId': 'u1',
+      'tourId': 42,
+    });
+    await expectLater(repository.deleteAsset('a1'), throwsStateError);
+    expect((await repository.getAsset('a1'))!.deletePending, isTrue);
+    expect(await store.readAll('upload_queue'), hasLength(2));
+    expect(removed, isEmpty);
+    await store.delete('upload_queue', 'a1');
+    await repository.retryPendingDeletes('u1');
+    expect((await store.readAll('upload_queue')).single['id'], 'unknown');
+  });
+
+  test('rooms with a corrupt upload status are quarantined', () async {
+    final store = LocalStore(docs);
+    final repository = LocalAssetRepository(store);
+    await store.upsert(
+      'rooms',
+      const Room(
+        id: 'r',
+        assetId: 'a1',
+        name: 'Room',
+        status: 'future',
+      ).toJson(),
+    );
+    expect(await repository.getRooms('a1'), isEmpty);
+    expect(await store.readAll('rooms_quarantine'), hasLength(1));
+  });
 
   /// Saves [asset], a guided room (its own session folder) and a legacy
   /// room (a panorama next to its frames). Returns both room panoramas.

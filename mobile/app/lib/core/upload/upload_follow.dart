@@ -314,8 +314,9 @@ extension _CaptureFollow on UploadQueue {
         scene.processingError != null ||
         scene.imageUrl.isEmpty ||
         scene.imageUrl != job['webUrl'] ||
-        (job['originalKey'] != null &&
-            scene.originalKey != job['originalKey'])) {
+        job['originalKey'] is! String ||
+        (job['originalKey'] as String).trim().isEmpty ||
+        scene.originalKey != job['originalKey']) {
       throw const _PipelineFailure('SCENE_IMAGE_REPLACED');
     }
     await _active(job);

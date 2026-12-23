@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/intake_dtos.dart';
 import 'package:tours360/core/models/models.dart';
+import 'package:tours360/core/models/upload_state.dart';
 import 'package:tours360/core/models/wire_enums.dart';
 import 'package:tours360/core/storage/intake_drafts.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
@@ -481,6 +482,46 @@ void main() {
     expect(api.sent('scenesFromUploads'), isEmpty);
     expect((await current()).published, isFalse);
   });
+
+  test(
+    'a failed abort can only retry cancellation, never resume uploading',
+    () async {
+      api.multipart = true;
+      api.storage.onPut = (_) async {
+        if (api.storage.parts.length == 2) {
+          throw const ApiException(
+            fromStorage: true,
+            code: 'MISSING_ETAG',
+            message: 'Missing receipt',
+          );
+        }
+      };
+      await run();
+      api.after = (name) {
+        if (name == 'abortUpload') {
+          throw const FormatException('failed cancellation');
+        }
+      };
+      await queue.cancelIntake(asset.id);
+      await queue.pump();
+      final failed = GalleryState.fromJob(await current(), await job());
+      expect(failed.stage, GalleryStage.failed);
+      expect(failed.retryCancellation, isTrue);
+      expect(failed.canRetry, isTrue);
+      api.after = null;
+      await queue.retry(asset.id);
+      await queue.pump();
+      expect(api.sent('abortUpload'), hasLength(2));
+      expect(api.sent('scenesFromUploads'), isEmpty);
+      expect(
+        GalleryState.fromJob(await current(), await job()).stage,
+        GalleryStage.stopped,
+      );
+      await queue.retry(asset.id);
+      await queue.pump();
+      expect(api.sent('abortUpload'), hasLength(2));
+    },
+  );
 
   test(
     'cancel after an incomplete multipart upload aborts only that transfer',

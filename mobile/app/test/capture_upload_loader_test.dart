@@ -23,6 +23,7 @@ void main() {
     String owner = 'owner',
     String? id,
     String? parent,
+    int? expectedTargetCount,
   }) => captureUploadLoader(f.root)(
     path ?? f.dir.path,
     title: 'Bedroom',
@@ -30,6 +31,7 @@ void main() {
     sessionId: id ?? f.id,
     ownerId: owner,
     parentId: parent,
+    expectedTargetCount: expectedTargetCount,
   );
 
   test('app yaw rotates both the pose and the position, preserving sensor K and timing', () async {
@@ -67,6 +69,32 @@ void main() {
     expect(room.location, isNull);
     expect(room.frames.first.metadata.heading, 42);
     expect(room.shareByLink, isFalse);
+  });
+
+  test('older logs require a matching independent plan size', () async {
+    f.meta.remove('target_count');
+    f.write('cloud_meta', f.meta);
+    await expectLater(load(), throwsA(isA<CaptureUploadUnreadable>()));
+    await expectLater(
+      load(expectedTargetCount: 3),
+      throwsA(isA<CaptureUploadUnreadable>()),
+    );
+    expect((await load(expectedTargetCount: 2)).frames, hasLength(2));
+    f.prepare(parent: 'parent');
+    await expectLater(
+      load(newTour: false, parent: 'parent', expectedTargetCount: 2),
+      throwsA(isA<CaptureUploadUnreadable>()),
+    );
+  });
+
+  test('the exact target set is required before uploading', () async {
+    for (final invalid in [null, 2, -1, 0]) {
+      f.log['frames'][1]['target'] = invalid == null
+          ? null
+          : {'index': invalid, 'yaw_deg': 90, 'pitch_deg': 0};
+      f.write('session', f.log);
+      await expectLater(load(), throwsA(isA<CaptureUploadUnreadable>()));
+    }
   });
 
   test('unavailable map fix is optional', () async {

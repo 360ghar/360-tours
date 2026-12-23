@@ -9,6 +9,21 @@ import 'package:tours360/features/capture/data/capture_references.dart';
 void main() {
   final root = Directory('/docs/captures');
 
+  test(
+    'a linked documents root cannot create a captures directory elsewhere',
+    () {
+      final docs = Directory.systemTemp.createTempSync('safe_capture');
+      addTearDown(() => docs.deleteSync(recursive: true));
+      final target = Directory('${docs.path}/target')..createSync();
+      final link = Link('${docs.path}/alias')..createSync(target.path);
+      expect(
+        () => createCaptureDirectory(Directory('${link.path}/captures')),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(target.listSync(), isEmpty);
+    },
+  );
+
   group('isDirectChildOf', () {
     test('accepts a direct child, also with a trailing slash', () {
       expect(isDirectChildOf('/docs/captures/1700', root), isTrue);

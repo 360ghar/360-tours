@@ -6,7 +6,7 @@ import 'package:tours360/core/models/api_dtos.dart';
 import 'support.dart';
 
 void main() {
-  const code = 'long_opaque-example-0123456789';
+  const code = 'long_opaque-example-0123456789ab';
   final link = {
     'id': 'L1',
     'code': code,

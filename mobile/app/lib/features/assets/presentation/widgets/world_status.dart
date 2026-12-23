@@ -12,6 +12,7 @@ class WorldStatus extends ConsumerWidget {
   final Map<String, dynamic> job;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
     final step = job['step'];
     final id = job['assetId'] as String;
     final queue = ref.read(uploadQueueProvider);
@@ -21,22 +22,20 @@ class WorldStatus extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(switch (step) {
-          'worldReview' =>
-            'Check the room shapes and orientation before building.',
-          'worldConfirm' => 'Confirming the reviewed floor…',
-          'worldBuild' || 'worldPoll' => 'Building your model…',
-          'worldParse' => 'Reading room measurements…',
-          'failed' when issue == 'PLAN_MODEL_CHANGED' => 'The plan changed. Review the latest plan in the Tours web editor before building.',
+          'worldReview' => l.cloudWorldCheckRooms,
+          'worldConfirm' => l.cloudWorldConfirming,
+          'worldBuild' || 'worldPoll' => l.cloudWorldBuilding,
+          'worldParse' => l.cloudWorldParsing,
+          'failed' when issue == 'PLAN_MODEL_CHANGED' => l.cloudWorldChanged,
           'failed' when issue == 'WORLD_INPUT_INCOMPLETE' =>
-            'Import interrupted. Start a new import with the original file.',
-          'failed' => 'Could not finish this model. Your draft stays private.',
-          'waiting-auth' => 'Sign in again to continue.',
-          'done' => AppLocalizations.of(context).cloudWorldReady,
-          _ => 'Preparing private upload…',
+            l.cloudWorldIncomplete,
+          'failed' => l.cloudWorldFailed,
+          'waiting-auth' => l.cloudSignIn,
+          'done' => l.cloudWorldReady,
+          _ => l.cloudWorldPreparing,
         }),
-        if (job['mode'] == 'map') const Text('© OpenStreetMap contributors'),
-        if (job['mode'] == 'floor_plan')
-          const Text('AI visualisation — artist’s impression'),
+        if (job['mode'] == 'map') Text(l.cloudWorldMapCredit),
+        if (job['mode'] == 'floor_plan') Text(l.cloudWorldIllustrated),
         if (review) ...[
           CustomPaint(
             size: const Size(double.infinity, 240),
@@ -49,14 +48,12 @@ class WorldStatus extends ConsumerWidget {
               } on Object {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Review the current plan again.'),
-                    ),
+                    SnackBar(content: Text(l.cloudWorldReviewAgain)),
                   );
                 }
               }
             },
-            child: const Text('Confirm plan and build'),
+            child: Text(l.cloudWorldConfirmPlan),
           ),
         ] else if (step == 'failed' &&
             !const {
@@ -65,8 +62,18 @@ class WorldStatus extends ConsumerWidget {
               'WORLD_INPUT_INCOMPLETE',
             }.contains(issue))
           OutlinedButton(
-            onPressed: () => queue.retry(id),
-            child: const Text('Retry'),
+            onPressed: () async {
+              try {
+                await queue.retry(id);
+              } on Object {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(l.cloudActionFailed)));
+                }
+              }
+            },
+            child: Text(l.captureRetry),
           ),
       ],
     );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -41,10 +42,29 @@ class Walkthrough {
     if (token != null) await _camera.invokeMethod<void>('cancel', token);
   }
 
+  Completer<void>? _copy;
+
+  /// Keep the native file alive until the queue has accepted or rejected
+  /// it, even if sign-out or disposal requested immediate cleanup.
+  Future<String> submit(Future<String> Function() accept) async {
+    if (_copy != null) throw StateError('Recording submission already active');
+    final copy = _copy = Completer<void>();
+    try {
+      final id = await accept();
+      pending = null;
+      return id;
+    } finally {
+      _copy = null;
+      copy.complete();
+    }
+  }
+
   Future<void> discard() async {
     final previous = pending;
     pending = null;
     if (previous == null) return;
+    final copy = _copy;
+    if (copy != null) await copy.future;
     try {
       await previous.file.delete();
     } on FileSystemException {

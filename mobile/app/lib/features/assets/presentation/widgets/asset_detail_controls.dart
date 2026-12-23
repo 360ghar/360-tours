@@ -13,7 +13,7 @@ class AssetProgressCard extends StatelessWidget {
   });
 
   final String label;
-  final double fraction;
+  final double? fraction;
   final String detail;
 
   @override
@@ -43,7 +43,7 @@ class AssetProgressCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           LinearProgressIndicator(
-            value: fraction > 0 && fraction < 1 ? fraction : null,
+            value: fraction?.clamp(0.0, 1.0),
             backgroundColor: AppColors.surface,
             minHeight: 6,
             borderRadius: BorderRadius.circular(3),

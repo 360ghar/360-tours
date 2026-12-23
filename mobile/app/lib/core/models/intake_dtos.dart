@@ -33,7 +33,9 @@ class UploadTicketDto {
   final List<UploadPartDto> parts;
 
   factory UploadTicketDto.fromJson(WireObject j) {
-    final headers = j.field<WireObject>('headers');
+    final headers = j.containsKey('headers')
+        ? j.field<WireObject>('headers')
+        : const <String, dynamic>{};
     final result = UploadTicketDto(
       key: j.identifier('key'),
       kind: TourUploadKind.fromJson(j.identifier('kind')),
@@ -43,7 +45,9 @@ class UploadTicketDto {
       multipartUploadId: j.optional('multipart_upload_id'),
       headers: {for (final k in headers.keys) k: headers.field<String>(k)},
       partSize: j.optional('part_size'),
-      parts: j.objects('parts', UploadPartDto.fromJson),
+      parts: j.containsKey('parts')
+          ? j.objects('parts', UploadPartDto.fromJson)
+          : const [],
     );
     if (j['method'] != 'PUT' ||
         (result.multipart

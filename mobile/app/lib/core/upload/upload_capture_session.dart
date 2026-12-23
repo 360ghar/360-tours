@@ -152,6 +152,7 @@ extension _CaptureSession on UploadQueue {
       ownerId: asset.ownerId,
       sessionId: room?.id ?? asset.id,
       parentId: room == null ? null : asset.id,
+      expectedTargetCount: room == null ? asset.capturePlanTargetCount : null,
     );
   }
 
@@ -170,6 +171,12 @@ extension _CaptureSession on UploadQueue {
     switch (job['step']) {
       case 'csCreate':
         final plan = await _plan(job, asset, room);
+        if (room == null &&
+            ((asset.captureSkippedCount ?? 0) != 0 ||
+                (asset.capturePlanTargetCount != null &&
+                    asset.capturePlanTargetCount != plan.frames.length))) {
+          throw const CaptureUploadUnreadable();
+        }
         final tourId = job.optional<String>('tourId');
         if (job['sceneId'] != null) await _checkReplacement(job);
         await _active(job);

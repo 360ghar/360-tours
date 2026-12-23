@@ -10,6 +10,7 @@ typedef CaptureUploadLoader = Future<CaptureUploadPlan> Function(
   required String ownerId,
   required String sessionId,
   required String? parentId,
+  int? expectedTargetCount,
 });
 
 class CaptureUploadUnreadable implements Exception {
@@ -17,16 +18,21 @@ class CaptureUploadUnreadable implements Exception {
 }
 
 class CaptureUploadPlan {
-  const CaptureUploadPlan({
+  CaptureUploadPlan({
     required this.title,
     required this.mode,
     required this.lens,
     required this.source,
     required this.device,
-    required this.frames,
+    required List<CaptureFrameUpload> frames,
+    required int targetCount,
     required this.shareByLink,
     this.location,
-  });
+  }) : frames = List.unmodifiable(frames) {
+    if (frames.isEmpty || frames.length != targetCount) {
+      throw const CaptureUploadUnreadable();
+    }
+  }
 
   final String title, mode, lens;
   final CaptureTrackingBackend source;

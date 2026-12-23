@@ -74,7 +74,12 @@ bool isSafeCapturePath(String path, Directory root) {
 
 /// Never reuse a directory left by another session, even in the same ms.
 Directory createCaptureDirectory(Directory root) {
-  root.createSync(recursive: true);
+  // The app documents directory must already exist. Never create a
+  // missing parent through a symlink before validating the capture root.
+  if (!isSafeCapturePath(root.path, root.parent) || !root.parent.existsSync()) {
+    throw const FileSystemException('Invalid capture root');
+  }
+  root.createSync();
   var timestamp = DateTime.now().millisecondsSinceEpoch;
   while (true) {
     final dir = Directory('${root.path}/$timestamp');

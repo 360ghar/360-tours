@@ -61,16 +61,23 @@ extension PendingDeletes on LocalAssetRepository {
         throw StateError('The capture changed during removal.');
       }
       final jobs = await _store.readAll(LocalAssetRepository._uploadQueue);
-      final ids = <String>{
-        ?current.remoteTourId,
-        for (final job in jobs)
-          if (job['assetId'] == id &&
-              job['ownerId'] == current.ownerId &&
-              (job['id'] == id || job['id'] == 'intake-$id') &&
-              isAssetJob(job) &&
-              job['tourId'] is String)
-            job['tourId'] as String,
-      };
+      final ids = <String>{?current.remoteTourId};
+      for (final job in jobs) {
+        if (job['assetId'] != id ||
+            job['ownerId'] != current.ownerId ||
+            (job['id'] != id && job['id'] != 'intake-$id') ||
+            !isAssetJob(job)) {
+          continue;
+        }
+        final tourId = job['tourId'];
+        if (tourId == null) continue; // The create may not have run yet.
+        if (tourId is! String ||
+            tourId.trim().isEmpty ||
+            tourId.trim() != tourId) {
+          throw StateError('Malformed tour receipt.');
+        }
+        ids.add(tourId);
+      }
       if (ids.length > 1 || ids.any((t) => t.trim().isEmpty)) {
         throw StateError('The upload and local tour IDs do not match.');
       }

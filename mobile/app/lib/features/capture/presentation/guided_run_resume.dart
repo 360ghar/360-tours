@@ -31,6 +31,11 @@ Future<GuidedRun> reopenGuidedRun({
       capability.device.platform,
       expectedRotation: capability.sensorOrientationDeg,
     );
+    if (offer.log.frames.any(
+      (frame) => frame.width != k.width || frame.height != k.height,
+    )) {
+      throw const PanoCaptureException(PanoCaptureException.unsupported);
+    }
     final aim =
         GuidedAim(
             hasPosition: r.mode.hasPosition,

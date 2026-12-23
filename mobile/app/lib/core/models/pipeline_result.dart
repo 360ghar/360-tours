@@ -22,10 +22,15 @@ class PipelineResult {
     if (json == null) return null;
     switch (type) {
       case AIJobType.panoStitchV3:
+        final passed = json.field<bool>('passed');
+        final original = json.optional<String>('original_key');
+        if (passed && (original == null || original.trim().isEmpty)) {
+          throw const FormatException('Missing stitch original key');
+        }
         return PipelineResult(
           sceneId: json.identifier('scene_id'),
-          passed: json.field('passed'),
-          originalKey: json.optional('original_key'),
+          passed: passed,
+          originalKey: original,
           nextJobId: json.optional('next_job_id'),
           nextJobType: AIJobType.fromJson(
             json.optional<String>('next_job_type'),

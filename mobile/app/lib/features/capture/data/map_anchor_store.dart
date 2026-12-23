@@ -108,6 +108,7 @@ class CaptureSidecars {
       'lens': record.mode == CaptureMode.precise ? 'wide' : 'ultra_wide',
       'pose_source': source,
       'yaw_origin_raw_deg': origin,
+      'target_count': record.plan.length,
     });
     // CaptureAccess obtains consent before opening this owner's camera.
     // Bind the saved files to the same session and parent before enqueue.

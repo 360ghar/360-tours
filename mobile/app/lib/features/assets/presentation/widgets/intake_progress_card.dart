@@ -29,6 +29,7 @@ class IntakeProgressCard extends ConsumerWidget {
       GalleryStage.waiting => l.cloudSignIn,
       GalleryStage.stopped => l.intakeCancelled,
       GalleryStage.stopping => l.intakeStopping,
+      GalleryStage.failed when state.retryCancellation => l.intakeCancelProblem,
       GalleryStage.failed => switch (state.code) {
         'NO_READY_SCENES' => l.intakeNoScenes,
         'SCENE_IMAGE_REPLACED' || 'VISIBILITY_CHANGED' => l.cloudChanged,
@@ -99,7 +100,13 @@ class IntakeProgressCard extends ConsumerWidget {
             TextButton(
               style: TextButton.styleFrom(foregroundColor: AppColors.ink),
               onPressed: () => _change(context, ref, l),
-              child: Text(state.canRetry ? l.intakeRetry : l.intakeStop),
+              child: Text(
+                state.retryCancellation
+                    ? l.intakeRetryStop
+                    : state.canRetry
+                    ? l.intakeRetry
+                    : l.intakeStop,
+              ),
             ),
           ],
         ],

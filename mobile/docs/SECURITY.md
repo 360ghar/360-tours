@@ -36,6 +36,9 @@
 - Sign-out empties the image caches (`purgeAccountCaches`). The local store is kept: it holds the user's unsent captures (TD-023).
 - Account deletion (Settings → "Delete account") calls `DELETE /users/me` after a confirm step. Only after a 204 does `LocalAccountPurge` delete the owner's local records and capture files (no backend call after the DELETE), then the app signs out. An error from the DELETE keeps the session and the local data. A failed purge step is logged and skipped, and the sign-out still runs. Capture session records use owner-specific keys. Purge deletes only records naming the owner. Another account’s record and earlier records without an owner stay on the device (TD-032). When the owned paths cannot be read, the purge deletes no session file. The confirm text does not promise that published tours are removed: the backend keeps them. The purge also deletes the owner's quarantined asset and room records, and their files under the same folder-delete guards. Gaps: records in a `.corrupt-<ts>` collection file, a failed purge step and a kill during the purge (TD-027). See RELIABILITY.md "Local data on sign-out".
 - Folder deletes of capture sessions run only inside the captures root (`<docs>/captures`, direct children only). The guided discard, the launch check and the purge also skip a folder that a remaining record owns (RELIABILITY.md, "Folder deletes").
+- Check the capture root and its parent before creating capture folders
+  or sweeping them. Keep folders referenced by surviving legacy frames.
+  A foreign or ownerless queue job cannot authorize deletion.
 - The API client keeps no response cache, so `Cache-Control: no-store` bodies are never written to disk.
 
 ## Gallery drafts

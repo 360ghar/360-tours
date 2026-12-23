@@ -744,6 +744,20 @@
     },
     "additionalProperties": false,
     "properties": {
+      "capture_mode": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Supply the actual mode if the session was created without one.",
+        "title": "Capture Mode"
+      },
       "replace": {
         "items": {
           "$ref": "#/$defs/CaptureReplace"
@@ -959,20 +973,12 @@
       },
       "CaptureSessionMeta": {
         "additionalProperties": false,
-        "description": "The client names the actual lens, tracking backend and mode.",
+        "description": "New metadata must name the actual capture mode.",
         "properties": {
           "capture_mode": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_-]{1,32}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Capture Mode"
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "title": "Capture Mode",
+            "type": "string"
           },
           "extra": {
             "anyOf": [
@@ -1013,6 +1019,9 @@
             "default": null
           }
         },
+        "required": [
+          "capture_mode"
+        ],
         "title": "CaptureSessionMeta",
         "type": "object"
       },
@@ -3629,6 +3638,7 @@
           }
         ],
         "default": null,
+        "description": "Required for a calibrated stitch. Legacy URL frames may omit it.",
         "title": "Capture Mode"
       },
       "frame_urls": {

@@ -208,11 +208,10 @@ class _Body extends ConsumerWidget {
         detail: '$framesDone of $framesTotal frames',
       );
     }
-    final bytes = fraction ?? 0.0;
     return AssetProgressCard(
       label: 'Uploading panorama',
-      fraction: bytes,
-      detail: '${(bytes * 100).round()}%',
+      fraction: fraction,
+      detail: fraction == null ? '' : '${(fraction * 100).round()}%',
     );
   }
 

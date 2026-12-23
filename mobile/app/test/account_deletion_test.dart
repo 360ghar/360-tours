@@ -160,9 +160,15 @@ void main() {
       file('${root.path}/8000/stitch/panorama.jpg').path,
     );
     await store.writeAll('upload_queue', [
-      {'id': 'job-a1', 'assetId': 'a1', 'step': 'presign'},
-      {'id': 'job-r1', 'assetId': 'a1', 'kind': 'room', 'step': 'presign'},
-      {'id': 'job-b1', 'assetId': 'b1', 'step': 'presign'},
+      {'id': 'job-a1', 'ownerId': owner, 'assetId': 'a1', 'step': 'presign'},
+      {
+        'id': 'job-r1',
+        'ownerId': owner,
+        'assetId': 'a1',
+        'kind': 'room',
+        'step': 'presign',
+      },
+      {'id': 'job-b1', 'ownerId': other, 'assetId': 'b1', 'step': 'presign'},
     ]);
     await saveLegacySession([
       '${root.path}/5000/frame_0.jpg',
@@ -364,6 +370,23 @@ void main() {
       expect(await store.readAll('capture_sessions'), isEmpty);
       expect(exists('${root.path}/7000/frames/0000.jpg'), isTrue);
     });
+
+    test(
+      'a remaining parent-folder reference protects legacy frames',
+      () async {
+        final frame = file('${root.path}/7100/frames/001.jpg').path;
+        await store.upsert('assets', {
+          ...guidedAsset('b1', other, '${root.path}/7100').toJson(),
+          'framePaths': <String>[],
+          'panoramaPath': null,
+          'thumbnailPath': null,
+        });
+        await saveLegacySession([frame]);
+        await purgeOf().purge(owner);
+        expect(await store.readAll('capture_sessions'), isEmpty);
+        expect(exists(frame), isTrue);
+      },
+    );
 
     test('legacy frames that a remaining record owns stay', () async {
       final frame = '${root.path}/7000/frames/0000.jpg';

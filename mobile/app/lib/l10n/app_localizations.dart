@@ -167,6 +167,102 @@ abstract class AppLocalizations {
   /// **'Loading tour…'**
   String get cloudWorldLoading;
 
+  /// No description provided for @permissionLocationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Location access'**
+  String get permissionLocationTitle;
+
+  /// No description provided for @cloudWorldCheckRooms.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the room shapes and orientation before building.'**
+  String get cloudWorldCheckRooms;
+
+  /// No description provided for @cloudWorldConfirming.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming the reviewed floor…'**
+  String get cloudWorldConfirming;
+
+  /// No description provided for @cloudWorldBuilding.
+  ///
+  /// In en, this message translates to:
+  /// **'Building your model…'**
+  String get cloudWorldBuilding;
+
+  /// No description provided for @cloudWorldParsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading room measurements…'**
+  String get cloudWorldParsing;
+
+  /// No description provided for @cloudWorldChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The plan changed. Review the latest version in your browser.'**
+  String get cloudWorldChanged;
+
+  /// No description provided for @cloudWorldIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Import interrupted. Start a new import with the original file.'**
+  String get cloudWorldIncomplete;
+
+  /// No description provided for @cloudWorldFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not finish this model. Your draft stays private.'**
+  String get cloudWorldFailed;
+
+  /// No description provided for @cloudWorldPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing private upload…'**
+  String get cloudWorldPreparing;
+
+  /// No description provided for @cloudWorldIllustrated.
+  ///
+  /// In en, this message translates to:
+  /// **'AI visualisation — artist’s impression'**
+  String get cloudWorldIllustrated;
+
+  /// No description provided for @cloudWorldReviewAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the current plan again.'**
+  String get cloudWorldReviewAgain;
+
+  /// No description provided for @cloudWorldConfirmPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm plan and build'**
+  String get cloudWorldConfirmPlan;
+
+  /// No description provided for @cloudWorldMapCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'© OpenStreetMap contributors'**
+  String get cloudWorldMapCredit;
+
+  /// No description provided for @intakeCancelProblem.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not stop the upload. Retry cancellation.'**
+  String get intakeCancelProblem;
+
+  /// No description provided for @intakeRetryStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry cancellation'**
+  String get intakeRetryStop;
+
+  /// No description provided for @shareUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing is unavailable on this device.'**
+  String get shareUnavailable;
+
   /// No description provided for @cloudWorldReady.
   ///
   /// In en, this message translates to:

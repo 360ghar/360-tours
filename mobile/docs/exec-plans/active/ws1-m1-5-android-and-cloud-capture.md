@@ -25,6 +25,13 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 
 ## Progress
 
+- [x] 2026-12-23. PR #108 review. The camera checks its grid on
+  resume, and Android rolls back incomplete outputs. Capture upload
+  requires a full planned target set, a recorded mode and a matching
+  stitch key. A failed gallery stop retries cancellation only. Cleanup
+  retains shared paths and unverified transfers. The ARCore platform
+  channel is owned by `pano_capture`. Device checks remain open.
+
 - [x] 2026-12-23. [Mobile Harness run 51301009121](https://github.com/360ghar/360-tours/actions/runs/51301009121)
   stopped before the contract suite when GitHub returned HTTP 429 for
   OpenCV 4.13.0. The app test runner now retries that native download

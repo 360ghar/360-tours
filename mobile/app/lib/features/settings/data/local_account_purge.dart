@@ -231,7 +231,9 @@ class LocalAccountPurge {
     if (session != null &&
         referenced != null &&
         !session.frames.any(
-          (f) => isFolderOwned(File(f.path).parent.path, referenced),
+          (f) =>
+              isFolderOwned(File(f.path).parent.path, referenced) ||
+              referenced.any((path) => isUnder(f.path, Directory(path))),
         ) &&
         !hasSetAsideCollections(_root.parent)) {
       CaptureSessionStore.deleteFrameFiles(session, capturesRoot: _root.path);

@@ -23,6 +23,7 @@ import 'package:flutter/widgets.dart';
 
 import 'src/messages.g.dart';
 
+export 'src/ar_core.dart';
 export 'src/messages.g.dart'
     show
         CapabilityMsg,
@@ -136,10 +137,10 @@ class PanoCapturePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform == TargetPlatform.iOS) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       return const UiKitView(viewType: kPanoCapturePreviewViewType);
     }
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return const AndroidView(viewType: kPanoCapturePreviewViewType);
     }
     return const ColoredBox(color: Color(0xFF000000));

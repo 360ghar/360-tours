@@ -8,6 +8,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/models/models.dart';
 import '../../../core/models/recipient_link.dart';
 import '../../../core/providers.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 
 /// A fresh request ID belongs to one explicit share action. Retain it on
@@ -62,7 +63,18 @@ class _RecipientLinksState extends ConsumerState<RecipientLinks> {
             opened = false;
           }
           if (!opened && current) {
-            await SharePlus.instance.share(ShareParams(text: link.url));
+            final result = await SharePlus.instance.share(
+              ShareParams(text: link.url),
+            );
+            if (mounted &&
+                current &&
+                result.status == ShareResultStatus.unavailable) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(AppLocalizations.of(context).shareUnavailable),
+                ),
+              );
+            }
           }
         } else if (revoke != null) {
           await api.revokeRecipientLink(tour, revoke);

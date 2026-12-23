@@ -22,6 +22,7 @@ class CloudFolder {
     'lens': 'wide',
     'pose_source': 'arkit',
     'yaw_origin_raw_deg': 90,
+    'target_count': 2,
   };
   File file(String name) => File('${dir.path}/$name');
   void write(String name, Object body) =>

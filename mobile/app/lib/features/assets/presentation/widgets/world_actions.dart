@@ -23,7 +23,18 @@ class WorldActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tour = asset.remoteTourId;
-    if (asset.status != AssetStatus.ready ||
+    bool changedPlan(ScanAsset current, Map<String, dynamic>? job) =>
+        current.status == AssetStatus.failed &&
+        job?['assetId'] == current.id &&
+        job?['ownerId'] == current.ownerId &&
+        job?['tourId'] == current.remoteTourId &&
+        job?['kind'] == 'world' &&
+        job?['step'] == 'failed' &&
+        job?['lastError'] == 'PLAN_MODEL_CHANGED';
+    final reviewOnly =
+        asset.status == AssetStatus.failed &&
+        changedPlan(asset, ref.watch(uploadJobProvider(asset.id)).value);
+    if ((!reviewOnly && asset.status != AssetStatus.ready) ||
         asset.deletePending ||
         asset.ownerId != ref.watch(activeOwnerIdProvider) ||
         tour == null ||
@@ -41,15 +52,23 @@ class WorldActions extends ConsumerWidget {
             latest.ownerId != asset.ownerId ||
             latest.remoteTourId != tour ||
             latest.deletePending ||
-            latest.status != AssetStatus.ready ||
+            (reviewOnly
+                ? !changedPlan(
+                    latest,
+                    ref.read(uploadJobProvider(asset.id)).value,
+                  )
+                : latest.status != AssetStatus.ready) ||
             latest.type != asset.type ||
             ref.read(activeOwnerIdProvider) != asset.ownerId ||
             ref.read(authRepositoryProvider).currentUser?.id != asset.ownerId) {
           return;
         }
-        final url = Uri.parse(
-          '${Env.viewerBase}/tours/$tour${edit ? '/edit?walkthrough=1' : ''}',
-        );
+        final suffix = reviewOnly
+            ? '?review=plan'
+            : edit
+            ? '/edit?walkthrough=1'
+            : '';
+        final url = Uri.parse('${Env.viewerBase}/tours/$tour$suffix');
         if (await ref.read(ownerBrowserProvider)(url)) return;
       } on Exception {
         // A device without a browser must not appear to have opened the tour.
@@ -68,21 +87,24 @@ class WorldActions extends ConsumerWidget {
           icon: const Icon(Icons.open_in_browser),
           label: Text(l.cloudWorldReview),
         ),
-        OutlinedButton.icon(
-          onPressed: () => browser(edit: true),
-          icon: const Icon(Icons.edit_outlined),
-          label: Text(l.cloudWorldEdit),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => context.push('/asset/${asset.id}/view'),
-          icon: const Icon(Icons.threesixty),
-          label: Text(l.cloudWorldView),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => context.push('/asset/${asset.id}/share'),
-          icon: const Icon(Icons.ios_share),
-          label: Text(l.cloudWorldShare),
-        ),
+        if (!reviewOnly)
+          OutlinedButton.icon(
+            onPressed: () => browser(edit: true),
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(l.cloudWorldEdit),
+          ),
+        if (!reviewOnly)
+          OutlinedButton.icon(
+            onPressed: () => context.push('/asset/${asset.id}/view'),
+            icon: const Icon(Icons.threesixty),
+            label: Text(l.cloudWorldView),
+          ),
+        if (!reviewOnly)
+          OutlinedButton.icon(
+            onPressed: () => context.push('/asset/${asset.id}/share'),
+            icon: const Icon(Icons.ios_share),
+            label: Text(l.cloudWorldShare),
+          ),
       ],
     );
   }

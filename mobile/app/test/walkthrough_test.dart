@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:tours360/core/models/world_input.dart';
 import 'package:tours360/core/permissions/permission_rationale.dart';
 import 'package:tours360/core/providers.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
@@ -28,6 +29,38 @@ class _Camera implements PermissionGate {
 }
 
 void main() {
+  for (final fail in [false, true]) {
+    test(
+      'discard defers removal until the queued recording copy finishes (failure $fail)',
+      () async {
+        final root = Directory.systemTemp.createTempSync('recording');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final file = File('${root.path}/input.mov')..writeAsBytesSync([1, 2]);
+        final walk = Walkthrough()
+          ..pending = (
+            owner: 'me',
+            file: file,
+            input: WorldInput.map(2, 1, 28, 77),
+          );
+        final accept = Completer<String>();
+        final submission = walk.submit(() => accept.future);
+        final discarded = walk.discard();
+        await Future<void>.delayed(Duration.zero);
+        expect(walk.pending, isNull);
+        expect(file.existsSync(), isTrue);
+        if (fail) {
+          accept.completeError(StateError('import failed'));
+          await expectLater(submission, throwsStateError);
+        } else {
+          accept.complete('asset');
+          expect(await submission, 'asset');
+        }
+        await discarded;
+        expect(file.existsSync(), isFalse);
+      },
+    );
+  }
+
   test('recording cannot silently fall back to untracked input', () {
     expect(
       () => Walkthrough.input({'duration_s': 2, 'poses': []}),

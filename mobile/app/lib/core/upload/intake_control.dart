@@ -76,19 +76,22 @@ extension _IntakeControl on UploadQueue {
     if (!_retrying.add(id)) return;
     try {
       final job = _copyJob(saved);
+      final cancelling = job['cancelRequested'] == true;
       if (job['step'] != 'failed' ||
-          job['cancelRequested'] == true ||
-          const {
-            'NO_READY_SCENES',
-            'SCENE_IMAGE_REPLACED',
-            'VISIBILITY_CHANGED',
-            'FILE_CHANGED',
-          }.contains(job['errorCode'])) {
+          (cancelling
+              ? job['errorCode'] == 'CANCELLED'
+              : const {
+                  'NO_READY_SCENES',
+                  'SCENE_IMAGE_REPLACED',
+                  'VISIBILITY_CHANGED',
+                  'FILE_CHANGED',
+                }.contains(job['errorCode']))) {
         return;
       }
       await _active(job);
       job
-        ..['step'] = resumeStep(job)
+        // Retry the failed abort only. Never return to uploading after cancellation.
+        ..['step'] = cancelling ? 'inCancel' : resumeStep(job)
         ..['attempts'] = 0
         ..remove('authHolds')
         ..remove('nextPollAt')
