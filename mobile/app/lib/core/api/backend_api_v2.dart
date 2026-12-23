@@ -56,16 +56,23 @@ mixin _PipelineApi on _ApiTransport {
         receipt: key,
       );
 
-  Future<RoomPlanReview> parseRoomPlan(String id, String key) => _post(
-    '/tours/$id/plan-model/parse',
-    {'source': 'roomplan', 'input_key': key, 'floor_index': 0},
-    (data) => RoomPlanReview.read(data, id, confirmed: false),
-  );
+  Future<RoomPlanReview> parseRoomPlan(String id, String key, String flow) =>
+      _post(
+        '/tours/$id/plan-model/parse',
+        {'source': 'roomplan', 'input_key': key, 'floor_index': 0},
+        (data) => RoomPlanReview.read(data, id, confirmed: false),
+        receipt: 'parse-$flow',
+      );
 
-  Future<RoomPlanReview> confirmRoomPlan(String id, String version) => _send(
+  Future<RoomPlanReview> confirmRoomPlan(
+    String id,
+    String version,
+    String flow,
+  ) => _send(
     () => _dio.post<dynamic>(
       '/tours/$id/plan-model/confirm',
       queryParameters: {'floor_index': 0, 'expected_updated_at': version},
+      options: _idempotency('confirm-$flow'),
     ),
     (data) => RoomPlanReview.read(asJsonMap(data, 'plan'), id, confirmed: true),
   );

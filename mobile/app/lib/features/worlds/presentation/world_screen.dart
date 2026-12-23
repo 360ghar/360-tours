@@ -68,7 +68,10 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     WidgetsBinding.instance.addObserver(this);
     setState(() => checking = true);
     ar.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'recording') {
+      if (mounted &&
+          consent &&
+          ref.read(activeOwnerIdProvider) == owner &&
+          call.method == 'recording') {
         setState(() => preview = call.arguments as Uint8List);
       }
     });
@@ -199,7 +202,11 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
                 .pipe(file.openWrite());
           }
       }
-      if (!mounted || ref.read(activeOwnerIdProvider) != owner) return;
+      // Any account transition clears consent, including a sign-out and
+      // sign-in as the same person while a native picker is still open.
+      if (!mounted || !consent || ref.read(activeOwnerIdProvider) != owner) {
+        return;
+      }
       final id = await queue.submitWorld(owner, input, source: file);
       if (mounted && ref.read(activeOwnerIdProvider) == owner) {
         context.replace('/asset/$id');

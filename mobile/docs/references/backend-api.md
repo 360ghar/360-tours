@@ -107,3 +107,15 @@ The app polls jobs over HTTPS. It has no WebSocket client and sends no viewer ev
 | `tool/api_fixtures.py` | Run `uv run --frozen --no-sync --project ../../../360ghar-backend python tool/api_fixtures.py` from `app/` to regenerate the Pydantic fixtures |
 | `tool/gen_enums.py` | Writes `lib/core/models/wire_enums.dart`. Use `--spec PATH` to override the source. Use `--check` to detect changes. |
 | `test/contract/` | Parses every fixture with the app's DTOs; checks request bodies against the OpenAPI request schemas |
+
+### Private RoomPlan receipts
+
+The authenticated queue sends the stable Idempotency-Key values
+`parse-{flowId}` and `confirm-{flowId}` on POST to the tour's
+`plan-model/parse` and `plan-model/confirm` endpoints. Parsing stays bound
+to the same private upload key. A 409 PLAN_PARSE_RUNNING retries with the
+existing backoff. Confirmation uses the exact reviewed UTC updated_at,
+including fractional seconds. A 409 PLAN_MODEL_CHANGED stops the flow for
+a fresh review. The app must never adopt an unrelated GET response as the
+result of an interrupted import. The build uses the confirmed revision
+and the original flow ID.

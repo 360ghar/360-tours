@@ -123,8 +123,10 @@ void main() {
         }),
       );
       final api = BackendApi(dioWith(adapter));
-      final model = await api.parseRoomPlan('T', 'private/key');
-      await api.confirmRoomPlan('T', model.version);
+      final model = await api.parseRoomPlan('T', 'private/key', 'flow');
+      await api.confirmRoomPlan('T', model.version, 'flow');
+      expect(adapter.requests.first.headers['Idempotency-Key'], 'parse-flow');
+      expect(adapter.requests.last.headers['Idempotency-Key'], 'confirm-flow');
       expect(adapter.requests.first.data['input_key'], 'private/key');
       expect(
         adapter.requests.last.queryParameters['expected_updated_at'],

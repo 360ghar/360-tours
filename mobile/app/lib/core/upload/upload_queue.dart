@@ -97,6 +97,7 @@ class UploadQueue {
   final R2Transfer _storage;
   final _tickets = <(String, String), UploadTicketDto>{};
   final _alarms = <String, Timer>{};
+  final _preparingWorlds = <String>{};
   final _retrying = <String>{};
   bool _disposed = false;
 
@@ -166,10 +167,7 @@ class UploadQueue {
       .map(
         (jobs) => jobs
             .where(
-              (j) =>
-                  j['assetId'] == assetId &&
-                  isAssetJob(j) &&
-                  (j['ownerId'] == null || _owns(j['ownerId'])),
+              (j) => j['assetId'] == assetId && isAssetJob(j) && _jobOwner(j),
             )
             .map(Map<String, dynamic>.from)
             .firstOrNull,
@@ -354,7 +352,7 @@ class UploadQueue {
         if (pending.isEmpty) break;
         for (final job in pending) {
           final id = job['id'] as String;
-          if (errored.contains(id)) continue;
+          if (errored.contains(id) || _preparingWorlds.contains(id)) continue;
           if (!_jobOwner(job)) continue;
           switch (await _advance(job)) {
             case _Step.progressed:
@@ -463,6 +461,14 @@ class UploadQueue {
   Future<void> _resumeJob(Map<String, dynamic> job) async {
     if (job['privatePano'] == true || job['kind'] == 'world') {
       if (!_jobOwner(job)) return;
+      if (job['kind'] == 'world' &&
+          const {
+            'PLAN_MODEL_CHANGED',
+            'WORLD_INPUT_INCOMPLETE',
+            'WORLD_BUILD_FAILED',
+          }.contains(job['lastError'])) {
+        return;
+      }
       job
         ..['step'] =
             job['lastStep'] == 'csFollow' && job['processorFailed'] == true
@@ -477,6 +483,12 @@ class UploadQueue {
         ..remove('lastError');
       try {
         await _checkpoint(job);
+        if (job['kind'] == 'world') {
+          await _saveIfAlive(
+            job.identifier('assetId'),
+            (a) => a.copyWith(status: AssetStatus.processing3d),
+          );
+        }
       } on _Stopped {
         return;
       }

@@ -15,20 +15,37 @@ final lidarCapabilityProvider = FutureProvider.autoDispose(
 
 /// LiDAR room scan via Apple RoomPlan. Unsupported devices get an honest
 /// explanation and the guided-photo path instead.
-class LidarScanScreen extends ConsumerStatefulWidget {
+class LidarScanScreen extends ConsumerWidget {
   const LidarScanScreen({super.key});
 
   @override
-  ConsumerState<LidarScanScreen> createState() => _LidarScanScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final owner = ref.watch(activeOwnerIdProvider);
+    if (owner == null || owner.isEmpty) {
+      return const Scaffold(body: Center(child: Text('Sign in to scan.')));
+    }
+    // Remount on account transitions so measurements, native callbacks
+    // and a pending export cannot follow a session into another account.
+    return _OwnerScan(key: ValueKey(owner), owner: owner);
+  }
 }
 
-class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
+class _OwnerScan extends ConsumerStatefulWidget {
+  const _OwnerScan({super.key, required this.owner});
+  final String owner;
+  @override
+  ConsumerState<_OwnerScan> createState() => _LidarScanScreenState();
+}
+
+class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
   StreamSubscription<LidarScanEvent>? _events;
   LidarScanEvent? _lastEvent;
   LidarScanResult? _result;
   List<Measurement> _measurements = const [];
   bool _scanning = false;
-  String? _owner;
+  bool _stopping = false;
+  bool get _current =>
+      mounted && ref.read(activeOwnerIdProvider) == widget.owner;
   String? _error;
 
   @override
@@ -37,14 +54,14 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
     // If the route is popped mid-scan the full-screen native RoomPlan modal
     // is only dismissed via its native Done button; explicitly stop the
     // session so the native side releases the camera capture session.
-    if (_scanning) {
+    if (_scanning && !_stopping) {
       unawaited(LidarScanner.stopScan().then((_) {}).catchError((Object _) {}));
     }
     super.dispose();
   }
 
   Future<void> _start() async {
-    _owner = ref.read(activeOwnerIdProvider);
+    if (!_current || _scanning || _stopping) return;
     setState(() {
       _scanning = true;
       _error = null;
@@ -53,6 +70,7 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
     });
     try {
       _events = LidarScanner.scanEvents().listen((e) {
+        if (!_current) return;
         setState(() => _lastEvent = e);
         if (e.phase == 'error') {
           _events?.cancel();
@@ -68,6 +86,7 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
       });
       await LidarScanner.startScan();
     } catch (e) {
+      if (!_current) return;
       setState(() {
         _scanning = false;
         _error = 'Could not start the scan: $e';
@@ -77,7 +96,7 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
 
   Future<void> _share() async {
     final result = _result;
-    if (result == null) return;
+    if (!_current || result == null) return;
     try {
       await SharePlus.instance.share(
         ShareParams(
@@ -95,22 +114,28 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
   }
 
   Future<void> _stop() async {
+    if (!_current || _stopping) return;
+    _stopping = true;
     try {
       final result = await LidarScanner.stopScan();
+      if (!_current) return;
       final measurements = await LidarScanner.getMeasurements(
         result.roomJsonPath,
       );
+      if (!_current) return;
       setState(() {
         _scanning = false;
         _result = result;
         _measurements = measurements;
       });
     } catch (e) {
+      if (!_current) return;
       setState(() {
         _scanning = false;
         _error = 'Scan failed: $e';
       });
     } finally {
+      _stopping = false;
       await _events?.cancel();
       _events = null;
     }
@@ -219,13 +244,14 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                       ),
                     ] else
                       const Spacer(),
-                    if (_result != null &&
-                        _owner != null &&
-                        _owner == ref.watch(activeOwnerIdProvider)) ...[
+                    if (_result != null) ...[
                       OutlinedButton(
                         onPressed: () => context.push(
                           '/world',
-                          extra: (owner: _owner!, path: _result!.roomJsonPath),
+                          extra: (
+                            owner: widget.owner,
+                            path: _result!.roomJsonPath,
+                          ),
                         ),
                         child: const Text('Build from this RoomPlan scan'),
                       ),

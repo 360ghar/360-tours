@@ -48,3 +48,17 @@ The Flutter suite passed 1,197 cases with three opt-in skips during integration.
 A later run of 144 focused cases with the final stage_room and atlas_draft
 contracts passed, including two owner-isolation widget tests. The Android
 native ArCoreSampleTest still requires the SDK toolchain.
+
+## Recovery review
+
+- Journal the owner and flow before creating a local asset. Persist the
+  request only once the asset exists. A private input must be complete at
+  its expected path before any remote draft is created. A stopped copy or
+  a pre-journal asset without a request requires a new import. Keep the
+  source untouched. No picker path is saved to the queue.
+- Use separate stable receipts for parse and confirm. Never adopt a newer
+  plan on retry. Keep the automatic retry specific to a running parse.
+- Remount the RoomPlan view on owner changes and ignore late native results.
+  This clears measurements and export actions on sign-out or account switch.
+- From app run `flutter test test/world_recovery_test.dart test/world_transfer_test.dart test/lidar_owner_test.dart`.
+  These checks use fake adapters and synthetic room data.

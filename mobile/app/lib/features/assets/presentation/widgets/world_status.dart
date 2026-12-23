@@ -14,6 +14,7 @@ class WorldStatus extends ConsumerWidget {
     final step = job['step'];
     final id = job['assetId'] as String;
     final queue = ref.read(uploadQueueProvider);
+    final issue = job['lastError'];
     final review = step == 'worldReview';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -24,6 +25,9 @@ class WorldStatus extends ConsumerWidget {
           'worldConfirm' => 'Confirming the reviewed floor…',
           'worldBuild' || 'worldPoll' => 'Building your model…',
           'worldParse' => 'Reading room measurements…',
+          'failed' when issue == 'PLAN_MODEL_CHANGED' => 'The plan changed. Review the latest plan in the Tours web editor before building.',
+          'failed' when issue == 'WORLD_INPUT_INCOMPLETE' =>
+            'Import interrupted. Start a new import with the original file.',
           'failed' => 'Could not finish this model. Your draft stays private.',
           'waiting-auth' => 'Sign in again to continue.',
           'done' =>
@@ -54,7 +58,12 @@ class WorldStatus extends ConsumerWidget {
             },
             child: const Text('Confirm plan and build'),
           ),
-        ] else if (step == 'failed' && job['lastError'] != 'WORLD_BUILD_FAILED')
+        ] else if (step == 'failed' &&
+            !const {
+              'WORLD_BUILD_FAILED',
+              'PLAN_MODEL_CHANGED',
+              'WORLD_INPUT_INCOMPLETE',
+            }.contains(issue))
           OutlinedButton(
             onPressed: () => queue.retry(id),
             child: const Text('Retry'),

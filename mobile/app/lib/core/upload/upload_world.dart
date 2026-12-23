@@ -35,10 +35,9 @@ extension WorldUploads on UploadQueue {
       'assetId': id,
       'ownerId': owner,
       'flowId': const Uuid().v4(),
-      'step': 'worldDraft',
+      'step': 'worldPrepare',
       'revision': 0,
       'mode': mode,
-      'request': input.fields,
     };
     File? local;
     if (mode != 'map') {
@@ -53,14 +52,9 @@ extension WorldUploads on UploadQueue {
       }
       local = _inputFile(id, ext);
       await local.parent.create(recursive: true);
-      await source.copy(local.path);
-      job['source'] = {
-        'sizeBytes': size,
-        'modified': (await local.lastModified()).millisecondsSinceEpoch,
-      };
+      job['source'] = {'sizeBytes': size};
     }
     if (!_owns(owner) || _disposed) {
-      if (local != null) await local.delete();
       throw StateError('Owner changed');
     }
     final asset = ScanAsset(
@@ -72,10 +66,73 @@ extension WorldUploads on UploadQueue {
       createdAt: DateTime.now(),
       framePaths: [if (local != null) local.path],
     );
-    await _saveAsset(asset);
-    await _store.upsert(UploadQueue._collection, _copyJob(job));
-    unawaited(pump());
-    return id;
+    // Journal the flow before creating an asset or writing any private
+    // bytes. Only add poses/location after the asset owns the job. Never
+    // persist a picker path or attempt to reopen it after a restart.
+    var accepted = false;
+    _preparingWorlds.add(id);
+    try {
+      await _store.upsert(UploadQueue._collection, _copyJob(job));
+      if (!_jobOwner(job)) throw StateError('Owner changed');
+      await _saveAsset(asset);
+      job['request'] = input.fields;
+      await _checkpoint(job);
+      accepted = true;
+      if (local != null) {
+        await _active(job);
+        // Sequential writes, without preallocation. A crash during the
+        // copy leaves a short file and fails closed on the next pump.
+        await local.create(exclusive: true);
+        await source!.openRead().pipe(local.openWrite());
+        try {
+          await _active(job);
+        } on _Stopped {
+          if (await _getAsset(id) == null) await local.delete();
+          rethrow;
+        }
+      }
+      return id;
+    } finally {
+      _preparingWorlds.remove(id);
+      if (accepted && _jobOwner(job)) unawaited(pump());
+    }
+  }
+
+  // Older submissions could persist an asset without its upload job. The
+  // missing request (including consent and pose data) cannot be inferred.
+  Future<void> markInterruptedWorld(ScanAsset asset) async {
+    if (asset.type == AssetType.pano360 ||
+        asset.status != AssetStatus.processing3d ||
+        asset.remoteTourId != null ||
+        asset.published ||
+        asset.deletePending ||
+        !_owns(asset.ownerId) ||
+        _disposed) {
+      return;
+    }
+    final id = asset.id;
+    final WireObject row;
+    try {
+      row = await _store.update(UploadQueue._collection, id, (old) {
+        if (old != null) return old;
+        if (!_owns(asset.ownerId) || _disposed) throw const _Stopped();
+        return {
+          'id': id,
+          'assetId': id,
+          'kind': 'world',
+          'ownerId': asset.ownerId,
+          'step': 'failed',
+          'lastError': 'WORLD_INPUT_INCOMPLETE',
+        };
+      });
+    } on _Stopped {
+      return;
+    }
+    if (row['ownerId'] == asset.ownerId &&
+        _jobOwner(row) &&
+        row['lastError'] == 'WORLD_INPUT_INCOMPLETE') {
+      await _saveIfAlive(id, (a) => a.copyWith(status: AssetStatus.failed));
+    }
   }
 
   Future<void> approveRoomPlan(String assetId, String version) async {
@@ -98,6 +155,31 @@ extension WorldUploads on UploadQueue {
         asset.type == AssetType.pano360 ||
         asset.remoteTourId != null && asset.remoteTourId != job['tourId']) {
       throw const _PipelineFailure('WORLD_CHANGED');
+    }
+    if (job['step'] == 'worldPrepare') {
+      if (job['request'] is! WireObject ||
+          job['id'] != asset.id ||
+          asset.remoteTourId != null ||
+          asset.type !=
+              (mode == 'floor_plan' ? AssetType.lidar : AssetType.model3d)) {
+        throw const _PipelineFailure('WORLD_INPUT_INCOMPLETE');
+      }
+      if (mode != 'map') {
+        final file = _inputFile(
+          asset.id,
+          mode == 'floor_plan' ? 'json' : 'mp4',
+        );
+        final item = job.field<WireObject>('source');
+        if (asset.framePaths.singleOrNull != file.path ||
+            !file.existsSync() ||
+            item.field<int>('sizeBytes') <= 0 ||
+            file.lengthSync() != item.field<int>('sizeBytes')) {
+          throw const _PipelineFailure('WORLD_INPUT_INCOMPLETE');
+        }
+        item['modified'] = file.lastModifiedSync().millisecondsSinceEpoch;
+      }
+      job['step'] = 'worldDraft';
+      return _progressPrivate(job);
     }
     if (job['step'] == 'worldDraft') {
       final draft = await _api.createWorldDraft(mode, asset.name, 'draft-$key');
@@ -140,7 +222,11 @@ extension WorldUploads on UploadQueue {
           job['inputKey'] = item.identifier('key');
         }
       case 'worldParse':
-        final plan = await _api.parseRoomPlan(id, job.identifier('inputKey'));
+        final plan = await _api.parseRoomPlan(
+          id,
+          job.identifier('inputKey'),
+          key,
+        );
         job
           ..['step'] = 'worldReview'
           ..['version'] = plan.version
@@ -148,7 +234,11 @@ extension WorldUploads on UploadQueue {
       case 'worldReview':
         return _Step.idle;
       case 'worldConfirm':
-        final plan = await _api.confirmRoomPlan(id, job.identifier('version'));
+        final plan = await _api.confirmRoomPlan(
+          id,
+          job.identifier('version'),
+          key,
+        );
         if (jsonEncode(plan.polygons) != jsonEncode(job['polygons'])) {
           throw const _PipelineFailure('PLAN_MODEL_CHANGED');
         }

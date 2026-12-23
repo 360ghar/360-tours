@@ -89,6 +89,10 @@ Future<void> sweepStuckUploads({
         .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .firstOrNull;
 
+    if (job == null && asset.type != AssetType.pano360) {
+      await queue.markInterruptedWorld(asset);
+      continue;
+    }
     if (job?['kind'] == 'world' ||
         asset.galleryUpload ||
         job?['csKey'] != null ||

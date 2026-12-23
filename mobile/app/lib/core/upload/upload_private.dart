@@ -163,6 +163,9 @@ extension _PrivateUpload on UploadQueue {
     String? code = switch (error) {
       _PipelineFailure() => error.code,
       CaptureUploadUnreadable() => 'LOG_UNREADABLE',
+      ApiException(statusCode: 409, code: 'PLAN_PARSE_RUNNING')
+          when job['kind'] == 'world' && job['step'] == 'worldParse' =>
+        null,
       ApiException() => cloudFailureCode(error),
       FormatException() => 'BAD_RESPONSE',
       _ => null,
@@ -208,6 +211,10 @@ extension _PrivateUpload on UploadQueue {
         ..['step'] = 'failed'
         ..['lastError'] = reason;
       await _checkpoint(job);
+      await _saveIfAlive(
+        asset.id,
+        (a) => a.copyWith(status: AssetStatus.failed),
+      );
       return _Step.errored;
     }
     if (job['kind'] == 'intake') return _failGallery(job, asset, reason);
