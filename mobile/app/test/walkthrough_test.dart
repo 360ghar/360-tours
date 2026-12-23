@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,11 +34,46 @@ void main() {
       throwsFormatException,
     );
   });
-  for (final interrupted in [true, false]) {
+  test('only tracked phones with impossible movement bounds are blocked', () {
+    bool limited(double span, double turn, {int count = 6}) =>
+        Walkthrough.input({
+          'duration_s': 5,
+          'poses': [
+            for (var i = 0; i < count; i++)
+              {
+                'time_s': i,
+                'x': i * span / (count - 1),
+                'y': 0,
+                'z': 0,
+                'qx': 0,
+                'qy':
+                    (i.isEven ? 1 : -1) *
+                    math.sin(i * turn * math.pi / (360 * (count - 1))),
+                'qz': 0,
+                'qw':
+                    (i.isEven ? 1 : -1) *
+                    math.cos(i * turn * math.pi / (360 * (count - 1))),
+              },
+          ],
+        }).insufficientMotion;
+    expect(limited(2, 20, count: 3), isTrue);
+    expect(limited(.24, 20), isTrue);
+    expect(limited(2, 0), isTrue);
+    expect(limited(2, 4), isTrue);
+    expect(limited(.25, 5), isFalse);
+    expect(limited(3, 60), isFalse);
+  });
+
+  for (final scenario in ['switch', 'retry', 'limited']) {
+    final interrupted = scenario == 'switch';
+    final limited = scenario == 'limited';
     testWidgets(
-      interrupted
-          ? 'account change cancels the matching native recorder'
-          : 'a failed local save retries the same completed recording',
+      switch (scenario) {
+        'switch' => 'account change cancels the matching native recorder',
+        'limited' =>
+          'insufficient motion keeps video for explicit owner export only',
+        _ => 'a failed local save retries the same completed recording',
+      },
       (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
         try {
@@ -69,6 +105,13 @@ void main() {
           final requests = <MethodCall>[];
           final messenger =
               TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+          const share = MethodChannel('dev.fluttercommunity.plus/share');
+          final exports = <MethodCall>[];
+          messenger.setMockMethodCallHandler(share, (call) async {
+            exports.add(call);
+            return null;
+          });
+          addTearDown(() => messenger.setMockMethodCallHandler(share, null));
           messenger.setMockMethodCallHandler(channel, (call) async {
             requests.add(call);
             if (call.method == 'cancel') {
@@ -81,18 +124,18 @@ void main() {
             }
             return {
               'path': file.path,
-              'duration_s': 2,
+              'duration_s': 5,
               'poses': [
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < 6; i++)
                   {
                     'time_s': i,
                     'x': i,
                     'y': 0,
                     'z': 0,
                     'qx': 0,
-                    'qy': 0,
+                    'qy': limited ? 0 : math.sin(i / 10),
                     'qz': 0,
-                    'qw': 1,
+                    'qw': limited ? 1 : math.cos(i / 10),
                   },
               ],
             };
@@ -132,7 +175,37 @@ void main() {
             await tester.pumpAndSettle();
           }
 
-          if (interrupted) {
+          expect(find.textContaining('avoid blank walls'), findsOneWidget);
+          if (limited) {
+            await tester.ensureVisible(find.text('Open camera'));
+            await tester.tap(find.text('Open camera'));
+            await tester.pumpAndSettle();
+            expect(attempts, 0);
+            expect(file.existsSync(), isTrue);
+            expect(find.textContaining('Nothing was uploaded'), findsOneWidget);
+            expect(find.text('Retry import'), findsNothing);
+            expect(exports, isEmpty);
+            final button = find.text('Export unredacted video');
+            await tester.ensureVisible(button);
+            final previous = tester.widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Export unredacted video'),
+            );
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+            expect((exports.single.arguments as Map)['paths'], [file.path]);
+            expect(
+              (exports.single.arguments as Map).containsKey('poses'),
+              isFalse,
+            );
+            owner = 'B';
+            scope.invalidate(activeOwnerIdProvider);
+            await tester.pumpAndSettle();
+            expect(button, findsNothing);
+            previous.onPressed!();
+            await tester.pumpAndSettle();
+            expect(exports, hasLength(1));
+          } else if (interrupted) {
+            await tester.ensureVisible(find.text('Open camera'));
             await tester.tap(find.text('Open camera'));
             await tester.pumpAndSettle();
             expect(requests.single.method, 'record');

@@ -8,7 +8,7 @@ import 'contract/support.dart';
 import 'fakes.dart';
 
 void main() {
-  test('phone sidecar rejects non-monotonic or unnormalised samples', () {
+  test('phone sidecar rejects non-monotonic or unnormalised samples', () async {
     final pose = {
       'time_s': 0,
       'x': 0,
@@ -70,6 +70,34 @@ void main() {
       ],
     );
     expect(valid.fields['kind'], 'splat');
+    expect(valid.insufficientMotion, isTrue);
+    final store = InMemoryStore();
+    final queue = UploadQueue(
+      store,
+      FakeBackendApi(),
+      currentOwnerId: () => 'A',
+      getAsset: (_) async => null,
+      saveAsset: (_) async => fail('invalid clips must stay outside the queue'),
+      connectivityChanges: const Stream.empty(),
+    );
+    addTearDown(queue.dispose);
+    await expectLater(
+      queue.submitWorld('A', valid),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('Walk farther'),
+        ),
+      ),
+    );
+    expect(await store.readAll('upload_queue'), isEmpty);
+    for (final mode in ['phone', '360', 'drone']) {
+      expect(
+        WorldInput.video(mode, 10, lat: 0, lng: 0).insufficientMotion,
+        isFalse,
+      );
+    }
     expect(() => WorldInput.video('drone', 2), throwsFormatException);
     expect(() => WorldInput.video('360', 601), throwsFormatException);
     expect(

@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'wire_object.dart';
 
 class WorldInput {
-  const WorldInput._(this.mode, this.fields);
+  const WorldInput._(this.mode, this.fields, {this.insufficientMotion = false});
+  final bool insufficientMotion;
   final String mode;
   final WireObject fields;
   const WorldInput.roomPlan() : this._('floor_plan', const {});
@@ -54,6 +55,7 @@ class WorldInput {
     // Recheck native measurements before starting a potentially paid upload.
     num last = -1;
     var moved = false;
+    final bounds = _WalkBounds();
     for (final p in poses) {
       final t = p.field<num>('time_s');
       final length = math.sqrt(
@@ -74,6 +76,7 @@ class WorldInput {
           )) {
         throw const FormatException('Invalid camera track');
       }
+      bounds.add(p, length);
       moved =
           moved ||
           ['x', 'y', 'z'].fold<double>(0, (sum, k) {
@@ -89,13 +92,18 @@ class WorldInput {
             last - poses.first.field<num>('time_s') < 2)) {
       throw const FormatException('Walk forward for at least two seconds');
     }
-    return WorldInput._('video', {
-      'kind': mode == 'drone' ? 'exterior' : 'splat',
-      'video_mode': mode,
-      'duration_s': seconds,
-      if (mode == 'drone') ...{'lat': lat, 'lng': lng},
-      if (poses.isNotEmpty) 'poses': poses,
-    });
+    return WorldInput._(
+      'video',
+      {
+        'kind': mode == 'drone' ? 'exterior' : 'splat',
+        'video_mode': mode,
+        'duration_s': seconds,
+        if (mode == 'drone') ...{'lat': lat, 'lng': lng},
+        if (poses.isNotEmpty) 'poses': poses,
+      },
+      insufficientMotion:
+          poses.isNotEmpty && (poses.length < 4 || bounds.insufficient),
+    );
   }
 }
 
@@ -145,4 +153,48 @@ class RoomPlanReview {
         for (final p in room) [p.$1, p.$2],
       ],
   ];
+}
+
+/// The worker needs six distinct image pairs (at least four frames), a
+/// centre at least 25 cm from the sampled centroid and a 5° turn. A box
+/// over *all* poses bounds any subset and its centroid. Deliberately allow
+/// borderline clips, since the encoder may drop frames before sampling.
+class _WalkBounds {
+  final low = List.filled(7, double.infinity);
+  final high = List.filled(7, double.negativeInfinity);
+  List<double>? reference;
+
+  void add(WireObject pose, double norm) {
+    final q = [
+      for (final key in ['qx', 'qy', 'qz', 'qw']) pose.field<num>(key) / norm,
+    ];
+    final first = reference ??= q;
+    var dot = 0.0;
+    for (var i = 0; i < 4; i++) {
+      dot += first[i] * q[i];
+    }
+    // q and -q represent the same orientation. Use a common hemisphere.
+    final point = [
+      for (final key in ['x', 'y', 'z']) pose.field<num>(key).toDouble(),
+      for (final v in q) dot < 0 ? -v : v,
+    ];
+    for (var i = 0; i < point.length; i++) {
+      low[i] = math.min(low[i], point[i]);
+      high[i] = math.max(high[i], point[i]);
+    }
+  }
+
+  double diagonal(int start, int end) {
+    var sum = 0.0;
+    for (var i = start; i < end; i++) {
+      final d = high[i] - low[i];
+      sum += d * d;
+    }
+    return math.sqrt(sum);
+  }
+
+  // A physical turn of angle a separates unit quaternions by 2 sin(a / 4).
+  bool get insufficient =>
+      diagonal(0, 3) < .25 - 1e-6 ||
+      diagonal(3, 7) < 2 * math.sin(5 * math.pi / 720) - 1e-6;
 }

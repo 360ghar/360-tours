@@ -22,6 +22,9 @@ extension WorldUploads on UploadQueue {
     File? source,
   }) async {
     if (!_owns(owner) || _disposed) throw StateError('Sign in again');
+    if (input.insufficientMotion) {
+      throw const FormatException('Walk farther and turn while moving');
+    }
     final mode = input.mode;
     final id = const Uuid().v4();
     final name = switch (mode) {

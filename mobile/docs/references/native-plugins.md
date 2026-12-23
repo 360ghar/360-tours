@@ -119,3 +119,20 @@ import leaves a valid recording available for retry while its owner remains
 on the screen. A successful import, explicit discard, account change or
 leaving the screen removes the temporary recording. Input files selected
 through the system picker are never deleted by this workflow.
+
+### Before a tracked build
+
+Walk several steps while turning gently. Keep nearby objects in overlapping
+views. Blank walls and straight motion can prevent camera calibration even
+when recording succeeds. The app rejects tracked phone clips with fewer
+than four poses (six distinct pairs are required), a position box diagonal
+under 25 cm, or a rotation box too small for a 5° turn. The bounds consider
+every measured pose, including frames the encoder or worker might drop.
+Passing this conservative check does not guarantee reconstruction.
+Untracked MP4 imports do not use these checks.
+
+A clip blocked by the motion check stays on this screen for the recording
+owner. Export requires an explicit tap and opens the system share sheet
+with the unredacted silent MP4 only. No camera track is shared. Discard
+and record again to try another walk. Verify local export on iPhone, iPad
+and allowlisted Android hardware before enabling release.

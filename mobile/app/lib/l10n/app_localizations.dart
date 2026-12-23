@@ -161,6 +161,30 @@ abstract class AppLocalizations {
   /// **'Capture hardware'**
   String get settingsCaptureHardwareSection;
 
+  /// No description provided for @captureWalkGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a short, slow walk in landscape. Move several steps and turn gently as you walk. Keep familiar objects in view and avoid blank walls. A model may still fail. Camera poses are recorded without audio.'**
+  String get captureWalkGuide;
+
+  /// No description provided for @captureWalkLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'This clip has too little movement or too few turns to build a model. Nothing was uploaded. Save the original before leaving, or discard it and record a longer walk with gentle turns.'**
+  String get captureWalkLimited;
+
+  /// No description provided for @captureWalkExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export unredacted video'**
+  String get captureWalkExport;
+
+  /// No description provided for @captureWalkExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not export the video. Try again before leaving.'**
+  String get captureWalkExportFailed;
+
   /// No description provided for @captureLidarConsent.
   ///
   /// In en, this message translates to:

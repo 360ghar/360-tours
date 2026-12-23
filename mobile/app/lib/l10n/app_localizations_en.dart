@@ -47,6 +47,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCaptureHardwareSection => 'Capture hardware';
 
   @override
+  String get captureWalkGuide =>
+      'Record a short, slow walk in landscape. Move several steps and turn gently as you walk. Keep familiar objects in view and avoid blank walls. A model may still fail. Camera poses are recorded without audio.';
+
+  @override
+  String get captureWalkLimited =>
+      'This clip has too little movement or too few turns to build a model. Nothing was uploaded. Save the original before leaving, or discard it and record a longer walk with gentle turns.';
+
+  @override
+  String get captureWalkExport => 'Export unredacted video';
+
+  @override
+  String get captureWalkExportFailed =>
+      'Could not export the video. Try again before leaving.';
+
+  @override
   String get captureLidarConsent => 'I have permission to scan this space.';
 
   @override

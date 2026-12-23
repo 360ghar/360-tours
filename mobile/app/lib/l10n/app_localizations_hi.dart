@@ -47,6 +47,21 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsCaptureHardwareSection => 'कैप्चर हार्डवेयर';
 
   @override
+  String get captureWalkGuide =>
+      'फ़ोन को आड़ा रखकर धीरे-धीरे चलते हुए छोटा वीडियो बनाएँ। कई कदम चलें और चलते हुए धीरे से मुड़ें। आसपास की चीज़ें फ़्रेम में रखें और खाली दीवारों से बचें। फिर भी मॉडल बनना तय नहीं है। कैमरे की स्थिति और दिशा रिकॉर्ड होती हैं, आवाज़ नहीं।';
+
+  @override
+  String get captureWalkLimited =>
+      'मॉडल बनाने के लिए इस वीडियो में बहुत कम हलचल या मोड़ हैं। कुछ भी अपलोड नहीं हुआ। जाने से पहले मूल वीडियो सेव करें या इसे हटाकर धीरे-धीरे मुड़ते हुए लंबा वीडियो बनाएँ।';
+
+  @override
+  String get captureWalkExport => 'बिना धुंधला किया वीडियो एक्सपोर्ट करें';
+
+  @override
+  String get captureWalkExportFailed =>
+      'वीडियो एक्सपोर्ट नहीं हुआ। जाने से पहले फिर से कोशिश करें।';
+
+  @override
   String get captureLidarConsent => 'मुझे इस जगह को स्कैन करने की अनुमति है।';
 
   @override

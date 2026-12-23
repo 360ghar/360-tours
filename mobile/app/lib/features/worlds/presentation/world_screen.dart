@@ -18,6 +18,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 import '../../capture/domain/arcore_gate.dart';
 import '../data/walkthrough.dart';
+import 'recording_review.dart';
 
 class WorldScreen extends ConsumerStatefulWidget {
   const WorldScreen({super.key, this.scan});
@@ -70,16 +71,12 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     if (model == null || !gate.eligible(model)) {
       throw StateError('Unverified device');
     }
-    if (!mounted || !authorized(owner)) {
-      return null;
-    }
+    if (!mounted || !authorized(owner)) return null;
     final granted = await requestCameraWithRationale(
       context,
       ref.read(permissionGateProvider),
     );
-    if (!granted || !authorized(owner)) {
-      return null;
-    }
+    if (!granted || !authorized(owner)) return null;
     WidgetsBinding.instance.addObserver(this);
     setState(() => checking = true);
     ar.setMethodCallHandler((call) async {
@@ -164,9 +161,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
               )) {
             throw StateError('Camera unavailable');
           }
-          if (!authorized(owner)) {
-            return;
-          }
+          if (!authorized(owner)) return;
           final data = defaultTargetPlatform == TargetPlatform.android
               ? await androidWalk(owner)
               : await walk.recordIos();
@@ -227,11 +222,10 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
       }
       // Any account transition clears consent, including a sign-out and
       // sign-in as the same person while a native picker is still open.
-      if (!authorized(owner)) {
-        return;
-      }
+      if (!authorized(owner)) return;
       if (recording != null) {
         walk.pending = (owner: owner, file: recording, input: input);
+        if (input.insufficientMotion) return;
       }
       final id = await queue.submitWorld(owner, input, source: file);
       walk.pending = null;
@@ -324,9 +318,7 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
             field('Duration in seconds'),
           ],
           if (mode == 'record')
-            const Text(
-              'Record in landscape. Walk at least 10 cm over two seconds or more. Camera poses are saved with the video. No microphone.',
-            ),
+            Text(AppLocalizations.of(context).captureWalkGuide),
           if (defaultTargetPlatform == TargetPlatform.android &&
               mode == 'record') ...[
             const Text(
@@ -355,17 +347,39 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
             const Text(
               'Check the room outlines before confirming. The result is an AI visualisation — artist’s impression.',
             ),
-          CheckboxListTile(
-            value: consent,
-            onChanged: busy
-                ? null
-                : (value) => setState(() => consent = value ?? false),
-            title: const Text('I have permission to process this property.'),
-            subtitle: const Text(
-              'I agree to private cloud upload and processing, including poses or location if supplied. Builds may use credits. Nothing is published automatically.',
+          if (walk.pending?.input.insufficientMotion == true)
+            RecordingReview(
+              walk: walk,
+              owner: owner,
+              current: () => authorized(owner),
+            )
+          else ...[
+            CheckboxListTile(
+              value: consent,
+              onChanged: busy
+                  ? null
+                  : (value) => setState(() => consent = value ?? false),
+              title: const Text('I have permission to process this property.'),
+              subtitle: const Text(
+                'I agree to private cloud upload and processing, including poses or location if supplied. Builds may use credits. Nothing is published automatically.',
+              ),
             ),
-          ),
-          if (error != null) Text(error!),
+            if (error != null) Text(error!),
+            FilledButton(
+              onPressed: busy || !consent ? null : () => submit(owner),
+              child: Text(
+                busy
+                    ? 'Preparing…'
+                    : walk.pending != null
+                    ? 'Retry import'
+                    : mode == 'record'
+                    ? 'Open camera'
+                    : mode == 'map' || widget.scan != null
+                    ? 'Start'
+                    : 'Choose file',
+              ),
+            ),
+          ],
           if (walk.pending != null && !busy)
             TextButton(
               onPressed: () {
@@ -377,20 +391,6 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
               },
               child: const Text('Discard recording'),
             ),
-          FilledButton(
-            onPressed: busy || !consent ? null : () => submit(owner),
-            child: Text(
-              busy
-                  ? 'Preparing…'
-                  : walk.pending != null
-                  ? 'Retry import'
-                  : mode == 'record'
-                  ? 'Open camera'
-                  : mode == 'map' || widget.scan != null
-                  ? 'Start'
-                  : 'Choose file',
-            ),
-          ),
         ],
       ),
     );
