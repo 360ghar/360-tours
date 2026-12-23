@@ -341,3 +341,21 @@ test.describe('Embed outbound messages', () => {
     });
   });
 });
+
+test('released tile pyramid, metric minimap and manual room link work together',async({page})=>{
+ await installMockAuth(page)
+ const tiles={base_url:'https://example.com/r1/tiles',tile_size:512,levels:[{width:1024,cols:2,rows:1}],format:'jpg'}
+ const scene={...SCENE_LIVING,position_m:{x:0,y:1,z:0,estimated:true},assets:{tiles},provenance:'ai_edited'}
+ const kitchen={...SCENE_KITCHEN,position_m:{x:1,y:1,z:2,estimated:false}}
+ await mockPublicTourApi(page,{tour:{...MOCK_TOUR,id:TOUR_ID,status:'published',visibility:'public',floor_plans:[],scenes:[scene,kitchen],plan_models:[{floor_index:0,verified:false,rooms:[{id:'k',polygon:[[0,0],[1,0],[1,1]]}]}]}})
+ const tile=page.waitForRequest(r=>r.url().includes('/r1/tiles/0/'))
+ await page.goto('/view/'+TOUR_ID)
+ await expect(page.getByText('AI edited')).toBeVisible()
+ await expect(page.getByLabel('Floor layout and viewing direction')).toBeVisible()
+ await tile
+ const button=page.getByRole('button',{name:'Go to Kitchen'})
+ await expect(button).toHaveCount(1)
+ await button.focus()
+ await button.press('Enter')
+ await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible()
+})

@@ -1,3 +1,6 @@
+import { readyWorlds } from '@/lib/viewerMedia';
+import { WorldLayer } from '@/components/features/viewer/WorldLayer';
+import type { ViewerPlan } from '@/components/features/viewer/RoomTools';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -284,6 +287,12 @@ export function PublicTourPage() {
     );
   }
 
+  if (!sortedScenes.length && readyWorlds(tour).length)
+    return (
+      <main className="h-dvh">
+        <WorldLayer worlds={readyWorlds(tour)} standalone />
+      </main>
+    );
   if (sortedScenes.length === 0) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black p-6">
@@ -333,9 +342,13 @@ export function PublicTourPage() {
       )}
 
       {/* Viewer */}
+      <WorldLayer worlds={readyWorlds(tour)} />
       {currentScene && (
         <div ref={viewerWrapRef} className="h-full w-full">
           <PanoramaViewer
+            key={(tour as { release_generation?: string }).release_generation ?? tour.id}
+            scenes={sortedScenes}
+            plans={(tour as { plan_models?: ViewerPlan[] }).plan_models}
             scene={currentScene}
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}

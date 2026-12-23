@@ -3,6 +3,10 @@ import { act, render } from '@testing-library/react';
 import { makeHotspot, makeScene } from '@/test/fixtures';
 import type { Scene } from '@/types';
 
+vi.mock('@photo-sphere-viewer/virtual-tour-plugin', () => ({ VirtualTourPlugin: class {} }));
+vi.mock('@photo-sphere-viewer/equirectangular-tiles-adapter', () => ({
+  EquirectangularTilesAdapter: class {},
+}));
 // --- Photo Sphere Viewer mocks -------------------------------------------
 // The real viewer needs WebGL/canvas; mock the minimum surface the component
 // touches so we can assert on construct/destroy lifecycle.

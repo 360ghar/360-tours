@@ -1,3 +1,6 @@
+import { readyWorlds } from '@/lib/viewerMedia';
+import { WorldLayer } from '@/components/features/viewer/WorldLayer';
+
 import { useSceneProcessing } from '@/hooks/useSceneProcessing';
 import { useState, useMemo } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
@@ -158,9 +161,11 @@ export function TourViewPage() {
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
-          <div className="aspect-video overflow-hidden rounded-t-xl">
+          <div className="relative aspect-video overflow-hidden rounded-t-xl">
+            <WorldLayer worlds={readyWorlds(tour)} standalone={!previewScene} />
             {previewScene ? (
               <PanoramaViewer
+                scenes={sortedScenes}
                 scene={previewScene}
                 hotspots={previewScene.hotspots.filter(
                   h =>
@@ -169,7 +174,7 @@ export function TourViewPage() {
                 onSceneChange={sceneId => setPreviewSceneId(sceneId)}
                 onHotspotClick={handlePreviewHotspotClick}
               />
-            ) : (
+            ) : readyWorlds(tour).length ? null : (
               <div className="flex h-full min-h-[400px] items-center justify-center bg-[var(--color-surface)]">
                 <p className="text-[var(--color-text-muted)]">
                   No scenes available. Add 360° images to view the tour.

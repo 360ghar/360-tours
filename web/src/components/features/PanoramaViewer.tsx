@@ -1,3 +1,7 @@
+import { ManualTour, manualLinks } from './viewer/ManualTour';
+import { EquirectangularTilesAdapter } from '@photo-sphere-viewer/equirectangular-tiles-adapter';
+import { tilePanorama } from '@/lib/viewerMedia';
+import { RoomTools, type ViewerPlan } from './viewer/RoomTools';
 import { coversSeam, partialPanoData } from '@/lib/partialPano';
 import { listenForMarkerDrag } from '@/lib/markerDrag';
 import { isEstimatedHotspot } from '@/utils/aiGeometry';
@@ -19,6 +23,8 @@ import { useLocalStorage } from '@/hooks';
 interface PanoramaViewerProps {
   /** A public scene; the editor's owner `Scene` is assignable to it. */
   scene: PublicScene;
+  scenes?: PublicScene[];
+  plans?: ViewerPlan[];
   hotspots: Hotspot[];
   isEditor?: boolean;
   tourSettings?: TourSettings;
@@ -140,7 +146,7 @@ function panoramaSource(scene: PublicScene) {
   const coverage = scene.assets?.coverage;
   const padded =
     coverage && coversSeam(coverage) ? scene.assets?.vr?.url || scene.vr_url : undefined;
-  const url = padded || scene.image_url;
+  const url = padded || scene.assets?.web?.url || scene.image_url;
   // Without a padded VR image PSV cannot wrap a single crop. Clamp its
   // right edge to the seam and preserve the angular span and pitch.
   const crop =
@@ -153,7 +159,7 @@ function panoramaSource(scene: PublicScene) {
       : coverage;
   return {
     url,
-    key: JSON.stringify([url, coverage]),
+    key: JSON.stringify([scene.id, url, coverage, scene.assets?.tiles]),
     // PSV reuses its last provider when the next provider is omitted.
     panoData: ({ width, height }: HTMLImageElement) =>
       (crop && !padded && partialPanoData(crop, width, height)) || {
@@ -174,11 +180,15 @@ export function PanoramaViewer(props: PanoramaViewerProps) {
         This scene has no panorama yet.
       </div>
     );
-  return <ReadyPanorama {...props} />;
+  const tiled = !!tilePanorama(props.scene);
+  const manual = !!(!props.isEditor && props.scenes?.length && props.scene.position_m);
+  return <ReadyPanorama key={JSON.stringify([manual, tiled])} {...props} />;
 }
 
 function ReadyPanorama({
   scene,
+  scenes,
+  plans,
   hotspots,
   isEditor = false,
   tourSettings,
@@ -193,6 +203,14 @@ function ReadyPanorama({
   className,
 }: PanoramaViewerProps) {
   const source = panoramaSource(scene);
+  const tiled = tilePanorama(scene);
+  const manual = !!(!isEditor && scenes?.length && scene.position_m);
+  const destinations = useRef(scenes);
+  const tourPlugin = useRef<ManualTour | null>(null);
+  const [readyViewer, setReadyViewer] = useState<Viewer | null>(null);
+  useEffect(() => {
+    destinations.current = scenes;
+  }, [scenes]);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   // Tracks the panorama URL currently loaded into the viewer. The Viewer
@@ -436,9 +454,43 @@ function ReadyPanorama({
 
       const initialView = scene.scene_metadata?.initial_view ?? tourSettings?.initial_view;
 
+      if (manual)
+        plugins.push([
+          ManualTour,
+          {
+            dataMode: 'server',
+            positionMode: 'manual',
+            renderMode: '2d',
+            preload: false,
+            showLinkTooltip: false,
+            getNode: (id: string) => {
+              const room = latestSceneRef.current;
+              if (room.id !== id) throw Error('Room changed');
+              const media = panoramaSource(room);
+              return {
+                id,
+                panorama: tilePanorama(room) ?? media.url,
+                panoData: media.panoData,
+                links: manualLinks(room, destinations.current ?? [], h => {
+                  if (latestSceneRef.current.id !== id || inFlightRef.current) return;
+                  onHotspotClickRef.current?.(h);
+                  if (h.target_scene_id) onSceneChangeRef.current?.(h.target_scene_id);
+                }),
+              };
+            },
+          },
+        ]);
       const viewer = new Viewer({
         container,
-        panorama: source.url,
+        ...(tiled
+          ? {
+              adapter: [EquirectangularTilesAdapter, { baseBlur: false, showErrorTile: false }] as [
+                typeof EquirectangularTilesAdapter,
+                object,
+              ],
+            }
+          : {}),
+        panorama: manual ? undefined : (tiled ?? source.url),
         panoData: source.panoData,
         defaultPitch: initialView?.pitch ?? VIEWER_DEFAULTS.defaultPitch,
         defaultYaw: initialView?.yaw ?? VIEWER_DEFAULTS.defaultYaw,
@@ -472,13 +524,25 @@ function ReadyPanorama({
         initialLoad = false;
         inFlightRef.current = false;
         setIsPanoramaLoading(false);
+        setReadyViewer(ok ? viewer : null);
         setIsViewerReady(ok);
         setPanoramaError(!ok);
         if (panoramaSource(latestSceneRef.current).key !== source.key)
           processQueueRef.current(false);
       }
-      viewer.addEventListener('ready', () => finishInitial(true));
-      viewer.addEventListener('panorama-error', () => finishInitial(false));
+      if (manual) {
+        tourPlugin.current = viewer.getPlugin<ManualTour>(ManualTour);
+        tourPlugin.current
+          .setCurrentNode(latestSceneRef.current.id, {
+            showLoader: false,
+            effect: 'none',
+            rotation: false,
+          })
+          .then(finishInitial, () => finishInitial(false));
+      } else {
+        viewer.addEventListener('ready', () => finishInitial(true));
+        viewer.addEventListener('panorama-error', () => finishInitial(false));
+      }
 
       // Get VR plugins if available
       if (tourSettings?.enable_vr !== false) {
@@ -530,6 +594,7 @@ function ReadyPanorama({
       // Cleanup VR states
       setGyroscopeEnabled(false);
       setStereoEnabled(false);
+      tourPlugin.current = null;
       viewerForCleanup?.destroy();
       viewerRef.current = null;
       loadedPanoramaKeyRef.current = null;
@@ -587,21 +652,31 @@ function ReadyPanorama({
         inFlightRef.current = false;
         setIsPanoramaLoading(false);
         loadedPanoramaKeyRef.current = ok ? next.key : null;
+        setReadyViewer(ok ? viewer : null);
         setIsViewerReady(ok);
         setPanoramaError(!ok);
         if (panoramaSource(latestSceneRef.current).key !== next.key) processQueueRef.current(false);
       };
 
-      viewer
-        .setPanorama(url, {
-          panoData: next.panoData,
-          transition: true,
-          // The app renders its own branded loading overlay; suppress PSV's.
-          showLoader: false,
-          position: { pitch: initialView?.pitch ?? 0, yaw: initialView?.yaw ?? 0 },
-          zoom: initialZoom(initialView),
-        })
-        .then(settle, () => settle(false));
+      const link = tourPlugin.current?.getCurrentNode()?.links?.find(l => l.nodeId === target.id);
+      const request = tourPlugin.current
+        ? tourPlugin.current.setCurrentNode(target.id, {
+            forceUpdate: true,
+            showLoader: false,
+            rotateTo: link?.position as { yaw: number; pitch: number } | undefined,
+            rotation: !!link,
+            effect: 'fade',
+            zoomTo: initialZoom(initialView),
+          })
+        : viewer.setPanorama(tilePanorama(target) ?? url, {
+            panoData: next.panoData,
+            transition: true,
+            // The app renders its own branded loading overlay; suppress PSV's.
+            showLoader: false,
+            position: { pitch: initialView?.pitch ?? 0, yaw: initialView?.yaw ?? 0 },
+            zoom: initialZoom(initialView),
+          });
+      request.then(settle, () => settle(false));
     },
     [scheduleAutoRotate, tourSettings?.initial_view]
   );
@@ -628,10 +703,11 @@ function ReadyPanorama({
     // Clear existing markers
     markersPluginRef.current.clearMarkers();
 
+    const arrows = new Set(tourPlugin.current?.getCurrentNode()?.links?.map(l => l.data?.id));
     // Add new markers
     hotspots.forEach(hotspot => {
       // `position` is null when the stored position failed validation: nothing to place.
-      if (!hotspot.is_active || !hotspot.position) return;
+      if (!hotspot.is_active || !hotspot.position || arrows.has(hotspot.id)) return;
       const markerId = escapeHtml(hotspot.id);
 
       const estimated = isEditor && isEstimatedHotspot(hotspot);
@@ -899,6 +975,17 @@ function ReadyPanorama({
 
   return (
     <div className={cn('relative h-full w-full', className)}>
+      {!isEditor && isViewerReady && readyViewer && (
+        <RoomTools key={source.key} scene={scene} plans={plans} viewer={readyViewer} />
+      )}
+      {isPanoramaLoading && scene.thumbnail_url && !panoramaError && (
+        <img
+          key={scene.id}
+          src={scene.thumbnail_url}
+          className="pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover blur-sm"
+          alt=""
+        />
+      )}
       {isPanoramaLoading && !panoramaError && (
         <div
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/50"
