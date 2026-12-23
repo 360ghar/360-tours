@@ -76,10 +76,13 @@ jobs:
         working-directory: mobile
         run: test -f ../docs/embed-parity-golden.html
 
+      - name: Check native build retry handling
+        run: bash scripts/test_run_flutter_tests.sh
+
       - name: Contract tests
         working-directory: mobile/app
-        run: flutter test --no-pub -j 2 test/contract
+        run: bash ../scripts/run_flutter_tests.sh test/contract
 
       - name: Test
         working-directory: mobile/app
-        run: flutter test --no-pub -j 2
+        run: bash ../scripts/run_flutter_tests.sh

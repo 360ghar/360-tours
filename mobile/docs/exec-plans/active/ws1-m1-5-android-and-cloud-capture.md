@@ -25,6 +25,16 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
 
 ## Progress
 
+- [x] 2026-12-23. [Mobile Harness run 51301009121](https://github.com/360ghar/360-tours/actions/runs/51301009121)
+  stopped before the contract suite when GitHub returned HTTP 429 for
+  OpenCV 4.13.0. The app test runner now retries that native download
+  failure after 60 and 120 seconds. It keeps the real native build and
+  both test commands. A third failure stops the job. Test failures and
+  other downloads do not trigger retries. From `mobile/`, run
+  `bash scripts/test_run_flutter_tests.sh` for the offline checks. From
+  `app/`, run `bash ../scripts/run_flutter_tests.sh test/contract`
+  followed by `bash ../scripts/run_flutter_tests.sh`.
+
 - [x] 2026-12-23. Review findings 1, 3, 5, 7 and 8. Standard panoramas now
   use private tickets and preprocessing. Guided rooms have sign-in and
   retry controls. Terminal cancellations verify the session before scene
