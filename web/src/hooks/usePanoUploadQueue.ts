@@ -180,6 +180,8 @@ function makeQueue(userId: number | undefined, notify: () => void) {
           if (owner.aborted) return;
           if (response.items.some(i => i.scene)) opts.onAttached?.();
           batch.forEach(({ id, file, relativePath }, index) => {
+            // A closed dialog cannot show the acknowledgement. Keep the key for reselect.
+            if (!controllers.has(id)) return;
             const item = response.items.find(
               x => x.index === index && x.original_key === items[index].original_key
             );

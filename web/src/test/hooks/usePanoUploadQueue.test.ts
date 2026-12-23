@@ -139,3 +139,25 @@ it('fails closed when browser quota would leave an abortable receipt on disk', a
   expect(transport).toHaveBeenCalledTimes(1);
   expect(result.current.doneCount).toBe(1);
 });
+
+it('reuses the same original after closing the dialog before attachment returns', async () => {
+  const dialog = renderHook(() => usePanoUploadQueue('tour', { userId: 1, transport, attach }));
+  const reply = attach.getMockImplementation()!;
+  attach.mockImplementationOnce(async (tour, items) => {
+    dialog.unmount();
+    return reply(tour, items);
+  });
+  await act(async () => {
+    dialog.result.current.addFiles([a]);
+    await dialog.result.current.start();
+  });
+  const reopened = setup();
+  await act(async () => {
+    reopened.current.addFiles([a]);
+    await reopened.current.start();
+  });
+  expect(attach.mock.calls[1]).toEqual(attach.mock.calls[0]);
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(reopened.current.rows[0].sceneId).toBe('private/1');
+  expect(accountResumeStore(1).load(fileFingerprint('tour', a.file, a.relativePath))).toBeNull();
+});
