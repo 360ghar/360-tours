@@ -89,7 +89,8 @@ Future<void> sweepStuckUploads({
         .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .firstOrNull;
 
-    if (asset.galleryUpload ||
+    if (job?['kind'] == 'world' ||
+        asset.galleryUpload ||
         job?['csKey'] != null ||
         job?['kind'] == 'intake') {
       byId[asset.id] = asset;

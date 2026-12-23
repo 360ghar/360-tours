@@ -34,6 +34,11 @@ class AssetListScreen extends ConsumerWidget {
         title: const Text('My Assets'),
         actions: [
           IconButton(
+            tooltip: 'Create a private model',
+            onPressed: () => context.push('/world'),
+            icon: const Icon(Icons.view_in_ar),
+          ),
+          IconButton(
             tooltip: AppLocalizations.of(context).intakeTitle,
             onPressed: () => context.push('/upload'),
             icon: const Icon(Icons.add_photo_alternate_outlined, size: 21),

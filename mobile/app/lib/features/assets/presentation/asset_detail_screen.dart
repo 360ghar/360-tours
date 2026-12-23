@@ -14,6 +14,7 @@ import 'widgets/asset_detail_actions.dart';
 import 'widgets/asset_detail_controls.dart';
 import 'widgets/cloud_refine_card.dart';
 import 'widgets/intake_progress_card.dart';
+import 'widgets/world_status.dart';
 
 class AssetDetailScreen extends ConsumerWidget {
   const AssetDetailScreen({super.key, required this.assetId});
@@ -104,7 +105,9 @@ class _Body extends ConsumerWidget {
               ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5),
         ),
         const SizedBox(height: 4),
-        if ((gallery || guided) && queued.isLoading && job == null)
+        if (job?['kind'] == 'world')
+          WorldStatus(job: job!)
+        else if ((gallery || guided) && queued.isLoading && job == null)
           const LinearProgressIndicator()
         else if (gallery)
           IntakeProgressCard(

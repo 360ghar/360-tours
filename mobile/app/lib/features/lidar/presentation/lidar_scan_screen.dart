@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../assets/presentation/asset_providers.dart';
 
-final lidarCapabilityProvider =
-    FutureProvider.autoDispose((ref) => LidarScanner.checkCapability());
+final lidarCapabilityProvider = FutureProvider.autoDispose(
+  (ref) => LidarScanner.checkCapability(),
+);
 
 /// LiDAR room scan via Apple RoomPlan. Unsupported devices get an honest
 /// explanation and the guided-photo path instead.
@@ -26,6 +28,7 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
   LidarScanResult? _result;
   List<Measurement> _measurements = const [];
   bool _scanning = false;
+  String? _owner;
   String? _error;
 
   @override
@@ -35,14 +38,13 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
     // is only dismissed via its native Done button; explicitly stop the
     // session so the native side releases the camera capture session.
     if (_scanning) {
-      unawaited(LidarScanner.stopScan()
-          .then((_) {})
-          .catchError((Object _) {}));
+      unawaited(LidarScanner.stopScan().then((_) {}).catchError((Object _) {}));
     }
     super.dispose();
   }
 
   Future<void> _start() async {
+    _owner = ref.read(activeOwnerIdProvider);
     setState(() {
       _scanning = true;
       _error = null;
@@ -77,15 +79,17 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
     final result = _result;
     if (result == null) return;
     try {
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile(result.usdzPath)],
-        subject: 'LiDAR room scan',
-      ));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(result.usdzPath)],
+          subject: 'LiDAR room scan',
+        ),
+      );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not share the scan: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not share the scan: $e')));
       }
     }
   }
@@ -93,8 +97,9 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
   Future<void> _stop() async {
     try {
       final result = await LidarScanner.stopScan();
-      final measurements =
-          await LidarScanner.getMeasurements(result.roomJsonPath);
+      final measurements = await LidarScanner.getMeasurements(
+        result.roomJsonPath,
+      );
       setState(() {
         _scanning = false;
         _result = result;
@@ -130,11 +135,9 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                       _scanning
                           ? 'Walk the room slowly.'
                           : _result != null
-                              ? 'Room captured.'
-                              : 'True-to-scale room capture.',
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
+                          ? 'Room captured.'
+                          : 'True-to-scale room capture.',
+                      style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.5,
@@ -144,30 +147,36 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                     Text(
                       _scanning
                           ? (_lastEvent?.instruction ??
-                              'Point the camera along the walls; corners '
-                                  'matter most.')
+                                'Point the camera along the walls; corners '
+                                    'matter most.')
                           : 'Uses the LiDAR sensor to build a parametric '
-                              'room model with real measurements '
-                              '(±2 cm class accuracy).',
+                                'room model with real measurements '
+                                '(±2 cm class accuracy).',
                       style: const TextStyle(
-                          color: AppColors.inkDim, height: 1.45),
+                        color: AppColors.inkDim,
+                        height: 1.45,
+                      ),
                     ),
                     const SizedBox(height: 24),
                     if (_scanning && _lastEvent != null) ...[
                       LinearProgressIndicator(
-                          value: _lastEvent!.progress.clamp(0, 1),
-                          minHeight: 6),
+                        value: _lastEvent!.progress.clamp(0, 1),
+                        minHeight: 6,
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         '${_lastEvent!.wallCount} walls detected',
                         style: const TextStyle(
-                            color: AppColors.inkDim, fontSize: 13),
+                          color: AppColors.inkDim,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                     if (_error != null)
-                      Text(_error!,
-                          style:
-                              const TextStyle(color: AppColors.dangerStrong)),
+                      Text(
+                        _error!,
+                        style: const TextStyle(color: AppColors.dangerStrong),
+                      ),
                     if (_measurements.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Expanded(
@@ -175,19 +184,22 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                           children: [
                             for (final m in _measurements)
                               Padding(
-                                padding:
-                                    const EdgeInsets.only(bottom: 10),
+                                padding: const EdgeInsets.only(bottom: 10),
                                 child: Row(
                                   children: [
                                     Expanded(
-                                      child: Text(m.label,
-                                          style: const TextStyle(
-                                              color: AppColors.ink)),
+                                      child: Text(
+                                        m.label,
+                                        style: const TextStyle(
+                                          color: AppColors.ink,
+                                        ),
+                                      ),
                                     ),
                                     Text(
                                       '${m.meters.toStringAsFixed(2)} m',
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.w600),
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
@@ -195,8 +207,9 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                                           ? '±2 cm'
                                           : 'estimate',
                                       style: const TextStyle(
-                                          color: AppColors.inkFaint,
-                                          fontSize: 12),
+                                        color: AppColors.inkFaint,
+                                        fontSize: 12,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -206,7 +219,16 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                       ),
                     ] else
                       const Spacer(),
-                    if (_result != null) ...[
+                    if (_result != null &&
+                        _owner != null &&
+                        _owner == ref.watch(activeOwnerIdProvider)) ...[
+                      OutlinedButton(
+                        onPressed: () => context.push(
+                          '/world',
+                          extra: (owner: _owner!, path: _result!.roomJsonPath),
+                        ),
+                        child: const Text('Build from this RoomPlan scan'),
+                      ),
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
@@ -221,11 +243,13 @@ class _LidarScanScreenState extends ConsumerState<LidarScanScreen> {
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: _scanning ? _stop : _start,
-                        child: Text(_scanning
-                            ? 'Finish scan'
-                            : _result != null
-                                ? 'Scan again'
-                                : 'Start scanning'),
+                        child: Text(
+                          _scanning
+                              ? 'Finish scan'
+                              : _result != null
+                              ? 'Scan again'
+                              : 'Start scanning',
+                        ),
                       ),
                     ),
                   ],
@@ -251,14 +275,14 @@ class _Unsupported extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'LiDAR not available on this device.',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                ),
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5),
           ),
           const SizedBox(height: 10),
-          Text(reason,
-              style: const TextStyle(color: AppColors.inkDim, height: 1.45)),
+          Text(
+            reason,
+            style: const TextStyle(color: AppColors.inkDim, height: 1.45),
+          ),
           const SizedBox(height: 6),
           const Text(
             'iPhone Pro models (12 Pro and later) carry the LiDAR sensor. '

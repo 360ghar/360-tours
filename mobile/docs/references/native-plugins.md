@@ -19,7 +19,7 @@ Path packages under `app/packages/`.
 
 ### What works without the NDA SDK
 
-- `isSdkLinked()` runtime detection
+- `isSdkLinked()` checks for an installed provider
 - `discoverCameras()` via WiFi SSID heuristics + TCP probe `192.168.42.1:6666`
 
 ### What throws until SDK is linked
@@ -29,7 +29,7 @@ Path packages under `app/packages/`.
 ### Linkage
 
 - Official `INSCameraSDK` is NDA-gated — **never commit the framework**.
-- Three `// SDK LINKAGE POINT` comments in the Swift plugin document exact swap-ins.
+- Inject an Insta360CameraProvider in the licensed application target. Bundling a framework alone never reports readiness.
 - Entitlements: local network, wifi-info as documented in plugin README.
 
 ## pano_capture
@@ -66,3 +66,14 @@ Path packages under `app/packages/`.
 ## Rule
 
 App feature code talks only to the Dart package APIs, never to private native symbols.
+
+## World capture
+
+WalkthroughRecorder uses an inline camera preview, ARKit world tracking and
+an AVAssetWriter silent MP4. Capture requires a separate opt-in. Verify the
+sidecar against video timestamps on hardware and test interruption, cancel,
+short tracking loss, storage exhaustion and retry before enabling release.
+ARCore is optional. ARCORE_ALLOWLIST is empty by default. On an allowed
+Android model the Settings check runs a short session with camera permission,
+measures tracking stability and rotation and leaves Quick available.
+This diagnostic does not enable positional stitching.

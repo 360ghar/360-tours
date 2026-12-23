@@ -20,6 +20,7 @@ import '../features/tours/presentation/floor_plan_screen.dart';
 import '../features/tours/presentation/hotspot_editor_screen.dart';
 import '../features/tours/presentation/room_list_screen.dart';
 import '../features/viewer/presentation/viewer_screen.dart';
+import '../features/worlds/presentation/world_screen.dart';
 import 'env.dart';
 import 'models/models.dart';
 import 'providers.dart';
@@ -108,6 +109,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
         ),
+      ),
+      GoRoute(
+        path: '/world',
+        builder: (_, state) =>
+            WorldScreen(scan: state.extra as ({String owner, String path})?),
       ),
       GoRoute(path: '/upload', builder: (_, _) => const IntakeScreen()),
       GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),

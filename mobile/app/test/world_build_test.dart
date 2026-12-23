@@ -1,0 +1,135 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tours360/core/api/backend_api.dart';
+import 'package:tours360/core/models/models.dart';
+import 'package:tours360/core/models/world_input.dart';
+import 'package:tours360/core/upload/upload_queue.dart';
+
+import 'contract/support.dart';
+import 'fakes.dart';
+
+void main() {
+  test('phone sidecar rejects non-monotonic or unnormalised samples', () {
+    final pose = {
+      'time_s': 0,
+      'x': 0,
+      'y': 0,
+      'z': 0,
+      'qx': 0,
+      'qy': 0,
+      'qz': 0,
+      'qw': 1,
+    };
+    for (final bad in [
+      pose,
+      {...pose, 'time_s': 4},
+      {...pose, 'time_s': 1, 'qw': 2},
+      {...pose, 'time_s': 1, 'gps': 'unsafe'},
+    ]) {
+      expect(
+        () => WorldInput.video('phone', 2, poses: [pose, bad]),
+        throwsFormatException,
+      );
+    }
+    final valid = WorldInput.video(
+      'phone',
+      2,
+      poses: [
+        pose,
+        {...pose, 'time_s': 1},
+      ],
+    );
+    expect(valid.fields['kind'], 'splat');
+    expect(() => WorldInput.video('drone', 2), throwsFormatException);
+    expect(() => WorldInput.video('360', 601), throwsFormatException);
+    expect(
+      WorldInput.video('drone', 2, lat: 0, lng: 0).fields['kind'],
+      'exterior',
+    );
+  });
+  test('draft massing only for selecting owner and stable build key', () async {
+    expect(() => WorldInput.map(2, 2, 0, 0), throwsFormatException);
+    final store = InMemoryStore();
+    String? owner = 'A';
+    ScanAsset? asset;
+    final adapter = FakeAdapter((o) {
+      if (o.path == '/tours') {
+        return jsonBody({
+          'id': 'T',
+          'title': 'Home',
+          'visibility': 'unlisted',
+          'status': 'draft',
+        });
+      }
+      if (o.path == '/tours/T/builds') {
+        return jsonBody({'world_id': 'W', 'job_id': 'J'});
+      }
+      return jsonBody({
+        'error': {'code': 'NO_JOB', 'message': 'Missing job'},
+      }, status: 404);
+    });
+    final queue = UploadQueue(
+      store,
+      BackendApi(dioWith(adapter)),
+      getAsset: (_) async => asset,
+      saveAsset: (a) async => asset = a,
+      currentOwnerId: () => owner,
+      connectivityChanges: const Stream.empty(),
+    );
+    addTearDown(queue.dispose);
+    await queue.submitWorld('A', WorldInput.map(3, 2, 28, 77));
+    await queue.pump();
+    final job = (await store.readAll('upload_queue')).single;
+    expect(job['worldId'], 'W');
+    expect(asset!.published, isFalse);
+    final build = adapter.requests.singleWhere(
+      (r) => r.path.endsWith('/builds'),
+    );
+    expect(build.headers['Idempotency-Key'], job['flowId']);
+    expect(build.data['unit_floor'], 2);
+    owner = 'B';
+    await expectLater(
+      queue.submitWorld('A', WorldInput.map(3, 1, 0, 0)),
+      throwsStateError,
+    );
+    await queue.retry(asset!.id);
+    await queue.pump();
+    expect(
+      adapter.requests.where((r) => r.path.endsWith('/builds')),
+      hasLength(1),
+    );
+  });
+  test(
+    'roomplan parse and confirmation use source key and exact version',
+    () async {
+      final adapter = FakeAdapter(
+        (o) => jsonBody({
+          'tour_id': 'T',
+          'source': 'roomplan',
+          'floor_index': 0,
+          'updated_at': '2026-01-01T12:34:56.987654Z',
+          'verified': o.path.endsWith('/confirm'),
+          'plan': {
+            'units': 'm',
+            'rooms': [
+              {
+                'polygon': [
+                  [0, 0],
+                  [0, 1],
+                  [1, 1],
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      final api = BackendApi(dioWith(adapter));
+      final model = await api.parseRoomPlan('T', 'private/key');
+      await api.confirmRoomPlan('T', model.version);
+      expect(adapter.requests.first.data['input_key'], 'private/key');
+      expect(
+        adapter.requests.last.queryParameters['expected_updated_at'],
+        '2026-01-01T12:34:56.987654Z',
+      );
+    },
+  );
+}

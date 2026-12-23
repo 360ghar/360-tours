@@ -27,6 +27,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.ar:core:1.48.0")
     val cameraX = "1.6.2"
     implementation("androidx.camera:camera-core:$cameraX")
     implementation("androidx.camera:camera-camera2:$cameraX")

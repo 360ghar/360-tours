@@ -8,6 +8,7 @@ import '../../../core/env.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../capture/presentation/widgets/arcore_check.dart';
 import '../domain/locale_preference.dart';
 import '../domain/processing_preference.dart';
 
@@ -90,6 +91,9 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           const _Insta360Tile(),
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              const String.fromEnvironment('ARCORE_ALLOWLIST').isNotEmpty)
+            const ArCoreCheck(),
           if (kDebugMode || Env.captureLab) ...[
             const SizedBox(height: 10),
             ListTile(

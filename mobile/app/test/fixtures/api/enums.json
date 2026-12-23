@@ -28,7 +28,9 @@
     "depth",
     "blur",
     "inpaint",
-    "pano_preprocess"
+    "pano_preprocess",
+    "floorplan_parse",
+    "building_massing"
   ],
   "CaptureSessionStatus": [
     "draft",

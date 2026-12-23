@@ -56,7 +56,9 @@ enum AIJobType {
   depth('depth'),
   blur('blur'),
   inpaint('inpaint'),
-  panoPreprocess('pano_preprocess');
+  panoPreprocess('pano_preprocess'),
+  floorplanParse('floorplan_parse'),
+  buildingMassing('building_massing');
 
   const AIJobType(this.wire);
 

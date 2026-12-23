@@ -17,6 +17,7 @@ import '../models/intake_dtos.dart';
 import '../models/models.dart';
 import '../models/wire_enums.dart';
 import '../models/wire_object.dart';
+import '../models/world_input.dart';
 import '../storage/capture_paths.dart';
 import '../storage/guided_preview.dart';
 import '../storage/intake_manifest.dart';
@@ -34,6 +35,7 @@ part 'upload_pipelines.dart';
 part 'upload_private.dart';
 part 'upload_spatial.dart';
 part 'upload_transfer.dart';
+part 'upload_world.dart';
 
 /// Outcome of advancing a single job one step.
 enum _Step { progressed, idle, errored }
@@ -459,7 +461,7 @@ class UploadQueue {
   }
 
   Future<void> _resumeJob(Map<String, dynamic> job) async {
-    if (job['privatePano'] == true) {
+    if (job['privatePano'] == true || job['kind'] == 'world') {
       if (!_jobOwner(job)) return;
       job
         ..['step'] =

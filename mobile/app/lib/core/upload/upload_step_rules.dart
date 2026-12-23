@@ -9,7 +9,10 @@ import '../api/api_exception.dart';
 
 /// Spatial and room jobs never stand in for a tour's main job.
 bool isAssetJob(Map<String, dynamic> job) =>
-    job['kind'] == null || job['kind'] == 'asset' || job['kind'] == 'intake';
+    job['kind'] == null ||
+    job['kind'] == 'asset' ||
+    job['kind'] == 'world' ||
+    job['kind'] == 'intake';
 
 /// Cloud failures leave the local preview usable. Backend overload and
 /// transport errors have a separate bounded retry budget.
@@ -54,6 +57,7 @@ bool presignStale(Map<String, dynamic> job) {
 String resumeStep(Map<String, dynamic> job) {
   if (job['privatePano'] == true ||
       job['csKey'] != null ||
+      job['kind'] == 'world' ||
       job['kind'] == 'intake') {
     return job['lastStep'] as String? ??
         (job['csKey'] != null ? 'csCreate' : 'createTour');

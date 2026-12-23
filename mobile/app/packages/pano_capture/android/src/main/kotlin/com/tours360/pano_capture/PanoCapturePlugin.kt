@@ -9,6 +9,7 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -27,11 +28,43 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
     private var anchor: MapAnchorReader? = null
     private var attached = false
     private var generation = 0
+    private var probe: ArCoreProbe? = null
+    private lateinit var probeChannel: MethodChannel
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
         main = ContextCompat.getMainExecutor(context)
         worker = Executors.newSingleThreadExecutor()
+        probeChannel = MethodChannel(binding.binaryMessenger, "tours360/arcore")
+        probeChannel.setMethodCallHandler { call, reply ->
+            val device = "${Build.MANUFACTURER}:${Build.MODEL}".lowercase()
+            when (call.method) {
+                "device" -> reply.success(device)
+                "cancel" -> {
+                    probe?.cancelled = true
+                    reply.success(null)
+                }
+                "measure" -> {
+                    if (!attached || probe != null || camera != null || anchor != null ||
+                        call.arguments != device ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
+                        PackageManager.PERMISSION_GRANTED) {
+                        reply.error("unavailable", "Camera unavailable", null)
+                    } else {
+                        val run = ArCoreProbe()
+                        probe = run
+                        worker.execute {
+                            val sample = runCatching { run.run(context) }.getOrNull()
+                            main.execute {
+                                if (probe === run) probe = null
+                                reply.success(if (attached && !run.cancelled) sample else null)
+                            }
+                        }
+                    }
+                }
+                else -> reply.notImplemented()
+            }
+        }
         PanoCaptureHostApi.setUp(binding.binaryMessenger, this)
         PoseUpdatesStreamHandler.register(binding.binaryMessenger, stream)
         binding.platformViewRegistry.registerViewFactory("pano_capture/preview", views)
@@ -40,6 +73,7 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         attached = false
         endSession()
+        probeChannel.setMethodCallHandler(null)
         PanoCaptureHostApi.setUp(binding.binaryMessenger, null)
         EventChannel(binding.binaryMessenger,
             "dev.flutter.pigeon.pano_capture.PanoCaptureEventApi.poseUpdates").setStreamHandler(null)
@@ -63,6 +97,7 @@ class PanoCapturePlugin : FlutterPlugin, ActivityAware, PanoCaptureHostApi {
         onAttachedToActivity(binding)
 
     private fun endSession() {
+        probe?.cancelled = true
         anchor?.cancel()
         anchor = null
         generation++

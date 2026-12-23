@@ -48,6 +48,57 @@ mixin _PipelineApi on _ApiTransport {
   Future<CaptureSessionDto> cancelCaptureSession(String id) =>
       _post('/capture-sessions/$id/cancel', {}, CaptureSessionDto.fromJson);
 
+  Future<TourDto> createWorldDraft(String mode, String title, String key) =>
+      _post(
+        '/tours',
+        {'title': title, 'visibility': 'unlisted', 'source_mode': mode},
+        TourDto.fromJson,
+        receipt: key,
+      );
+
+  Future<RoomPlanReview> parseRoomPlan(String id, String key) => _post(
+    '/tours/$id/plan-model/parse',
+    {'source': 'roomplan', 'input_key': key, 'floor_index': 0},
+    (data) => RoomPlanReview.read(data, id, confirmed: false),
+  );
+
+  Future<RoomPlanReview> confirmRoomPlan(String id, String version) => _send(
+    () => _dio.post<dynamic>(
+      '/tours/$id/plan-model/confirm',
+      queryParameters: {'floor_index': 0, 'expected_updated_at': version},
+    ),
+    (data) => RoomPlanReview.read(asJsonMap(data, 'plan'), id, confirmed: true),
+  );
+
+  Future<({String world, String job})> buildWorld(
+    String id,
+    WireObject body,
+    String key,
+  ) => _post(
+    '/tours/$id/builds',
+    body,
+    (data) =>
+        (world: data.identifier('world_id'), job: data.identifier('job_id')),
+    receipt: key,
+  );
+
+  Future<bool> worldReady(String tour, String world, String job, String kind) =>
+      _send(() => _dio.get<dynamic>('/tours/$tour'), (data) {
+        final dto = asJsonMap(data, 'tour');
+        if (dto['id'] != tour) return false;
+        final row = dto
+            .field<List>('worlds')
+            .whereType<WireObject>()
+            .where((w) => w['id'] == world)
+            .singleOrNull;
+        return row != null &&
+            row['tour_id'] == tour &&
+            row['kind'] == kind &&
+            row['status'] == 'ready' &&
+            row['job_id'] == job &&
+            (row.optional<String>('url') ?? '').isNotEmpty;
+      });
+
   Future<TourDto> createUploadTour({
     required String title,
     required String idempotencyKey,

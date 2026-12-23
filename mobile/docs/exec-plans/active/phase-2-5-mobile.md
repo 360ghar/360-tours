@@ -26,3 +26,15 @@ camera, physical ARKit interruption during a shutter, recording and re-anchor,
 and the comparative M5 tests pending real hardware. Keep the M5 table blank.
 Use synthetic data and fake transports. Hosted provider, storage and billing
 checks require a separate approved run.
+
+## Local implementation review
+
+The private queue now restores multipart receipts, pauses for a versioned
+RoomPlan polygon review, validates the build receipt and waits for the matching
+ready world on the owner's draft. Synthetic contract, pose, gate and transfer
+tests passed (132). Flutter analysis, architecture and docs checks passed.
+The licensed Insta360 target must supply its own camera provider. The default
+build retains WiFi discovery and rejects capture without a provider. Android
+build and native tests remain unverified because the SDK licenses have not
+been accepted here. iOS build, session interruption and camera checks require
+Xcode and devices. No store, hosted service or hardware result is implied.

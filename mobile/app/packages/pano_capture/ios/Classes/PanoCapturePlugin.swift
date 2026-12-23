@@ -17,6 +17,7 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   /// The last preview host view created (lifetime rule in
   /// `PreviewViewFactory.swift`).
   private weak var previewHost: PreviewHostView?
+  private var recorder: WalkthroughRecorder?
   private let poseHandler = PoseStreamHandler()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -26,10 +27,32 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       with: registrar.messenger(), streamHandler: instance.poseHandler)
     registrar.register(
       PreviewViewFactory(plugin: instance), withId: PreviewViewFactory.viewType)
+    let channel = FlutterMethodChannel(name: "tours360/walkthrough", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { [weak instance] call, reply in
+      guard call.method == "record" else { reply(FlutterMethodNotImplemented); return }
+      guard let plugin = instance, plugin.source == nil, plugin.recorder == nil,
+            ARWorldTrackingConfiguration.isSupported, AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+            let host = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+              .first(where: { $0.activationState == .foregroundActive })?.windows
+              .first(where: { $0.isKeyWindow })?.rootViewController,
+            host.presentedViewController == nil else {
+        reply(FlutterError(code: "unsupported", message: "Camera unavailable", details: nil))
+        return
+      }
+      let recorder = WalkthroughRecorder()
+      plugin.recorder = recorder
+      recorder.completion = { [weak plugin] result in
+        plugin?.recorder = nil
+        reply(result)
+      }
+      recorder.modalPresentationStyle = .fullScreen
+      host.present(recorder, animated: true)
+    }
     registrar.publish(instance)
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    recorder?.discard()
     endSource()
   }
 

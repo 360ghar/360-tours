@@ -8,6 +8,7 @@ import '../models/intake_dtos.dart';
 import '../models/recipient_link.dart';
 import '../models/wire_enums.dart';
 import '../models/wire_object.dart';
+import '../models/world_input.dart';
 import 'api_exception.dart';
 
 part 'backend_api_v2.dart';

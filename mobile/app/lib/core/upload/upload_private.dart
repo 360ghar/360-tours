@@ -15,6 +15,7 @@ WireObject _copyJob(WireObject job) =>
 bool _privateJob(WireObject job) =>
     job['privatePano'] == true ||
     job['csKey'] != null ||
+    job['kind'] == 'world' ||
     job['kind'] == 'intake';
 
 /// Only persist machine codes. Server messages, file paths and signed
@@ -138,6 +139,7 @@ extension _PrivateUpload on UploadQueue {
     try {
       await _active(job);
       try {
+        if (job['kind'] == 'world') return await _worldStep(job, asset);
         if (job['privatePano'] == true) return await _panoramaStep(job, asset);
         if (job['kind'] == 'intake') return await _intakeStep(job, asset);
         return await _captureStep(job, asset);
@@ -200,6 +202,14 @@ extension _PrivateUpload on UploadQueue {
       code = apiError?.code ?? 'UPLOAD_FAILED';
     }
     final reason = _jobCode(code, 'UPLOAD_FAILED');
+    if (job['kind'] == 'world') {
+      job
+        ..['lastStep'] = job['step']
+        ..['step'] = 'failed'
+        ..['lastError'] = reason;
+      await _checkpoint(job);
+      return _Step.errored;
+    }
     if (job['kind'] == 'intake') return _failGallery(job, asset, reason);
     if (job['privatePano'] == true) return _failPanorama(job, asset, reason);
     return _failCapture(job, asset, reason);

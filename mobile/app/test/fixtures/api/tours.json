@@ -242,8 +242,10 @@
     "like_count": 0,
     "location": null,
     "main_scene_id": "6b1d2f10-5b5e-4c0e-9d0e-0a1f6a7c1001",
+    "plan_models": [],
     "property_id": null,
     "published_at": null,
+    "release_generation": null,
     "scene_count": null,
     "scenes": [
       {
@@ -290,6 +292,7 @@
         "title": "Living room",
         "tour_id": "3f0c7a52-6a77-4a46-8f37-2c1d9e7b0a11",
         "updated_at": "2026-10-15T09:30:00Z",
+        "verified_capture": false,
         "vr_url": null
       }
     ],
