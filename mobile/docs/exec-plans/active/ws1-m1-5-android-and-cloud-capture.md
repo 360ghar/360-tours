@@ -66,8 +66,11 @@ Out of scope: the default-mode decision; ARCore (Phase 5); the tour location edi
   the architecture and docs checks, both analysis runs, 1,146 app tests
   with three skips, 11 plugin tests, the debug APK and 11 Kotlin tests.
   Swift syntax passed on 14 files. The iOS builds still require Xcode.
-- [ ] Finish the open mobile review items in the Phase 1 handoff. Keep
-  this plan active until the fixes and full checks are complete.
+- [x] 2026-12-23. Independent review checked owner changes, recovery and
+  attribution after the merge from main. The review run passed 202 tests.
+  Two more tests in `b2a9f2f` check the save error and retry after a read
+  failure. The focused run passed 20 tests.
+- [ ] Repeat native builds and device checks. Keep this plan active.
 
 ## Surprises & Discoveries
 

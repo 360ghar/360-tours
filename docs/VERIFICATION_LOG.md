@@ -2153,3 +2153,25 @@ Open item found in P0 and moved to P1 (backend): `GET /admin/tours/jobs?user_id=
 ### Customer attribution
 
 The web landing-label and referrer tests passed. The mobile deep-link and campaign suites passed 50 cases, covering account changes, repeated sessions and warm links. Static analysis passed on changed mobile files using the local Flutter toolchain. Live release-mode submission and signed-in device sessions still need validation against a migrated environment.
+
+## Tours v2 P1 — orchestrator reruns, 2026-12-23
+
+This is a draft checkpoint. Complete the remaining gates before release.
+The [handoff](TOURS_V2_HANDOFF.md) records the next steps and device checks.
+
+| Scope | Observed result |
+| --- | --- |
+| Backend | 53 tests passed after the main merge. The plan revision check then passed 13 API and 25 OpenAPI tests. Docs validation passed. The full 6,373-test run started at the earlier merge commit. Do not count it as verification of the later guard. |
+| Contract | All four JSON and TypeScript copies match the regenerated API. The optional plan query parameter adds no mobile model. |
+| Tours web | At `a3c2ddb`, type check, lint, build and 33 focused tests passed. Chromium passed 46 checks after integration and 18 after review. A full run started before the upload fix reported 941 passes and one failure. It sent a second key on reselect. The corrected suite retained the first key. Check the fresh full run. |
+| Tours mobile | Analysis passed after the merge. The earlier full suite passed 1,176 with three opt-in skips. After the review changes, 137 contract, embed and guided save tests passed. Docs and architecture passed with 11 soft size warnings. |
+| VR | Type check, 145 tests and build passed with the updated contract. |
+| Admin | Lint, type checks and build passed. Four property dialog tests timed out at five seconds. All 215 selected tests passed on retry. The integrated CI suite passed before the last generated schema update. |
+| Website | Lint and type check passed. The API origin override changed a mocked URL. With the default origin, 1,353 tests passed and one skipped. A canceled prerender request passed on a fresh build. |
+| Main app | Analysis and 450 targeted tests passed. One local account deletion case left a pending timer under load. It passed five isolated reruns and CI. Keep the full local run separate from CI. |
+
+NOT-RUN by engineering in this Linux environment: APK and Kotlin checks
+require authorized Android SDK components. Both iOS builds require Xcode.
+The owner supplies devices, real properties and service access. No live
+media or AI providers were used. Production preview failed before reading
+the ledger. No migrations ran.

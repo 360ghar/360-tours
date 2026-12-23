@@ -1,9 +1,10 @@
 # 360 Tours v2 — Phase 1 handoff
 
-**Start with web task T4.** Phase 0 is merged. Phase 1 is in progress.
-The web client has seven tasks left. The mobile review has five open
-findings, including a privacy issue that blocks release. Keep all six
-PRs in draft while this work continues. This checkpoint is dated 2026-12-22.
+**Check the latest CI results and release gates.** Phase 1 remains in draft.
+The 2026-12-23 implementation includes web T4–T9, the mobile privacy
+and recovery fixes, and the changes from customer operations in main.
+Keep all six PRs in draft pending verification, review and owner approval.
+The production migration preview could not connect. No migrations ran.
 
 ## Open the right branches
 
@@ -13,12 +14,12 @@ Each link in the last column opens the repository's own record.
 
 | Checkout | Draft | Progress and next step |
 | --- | --- | --- |
-| `360-tours` | [#108](https://github.com/360ghar/360-tours/pull/108) | [Finish the web client](#web-client) and [fix mobile review findings](#mobile-capture) |
+| `360-tours` | [#108](https://github.com/360ghar/360-tours/pull/108) | [Verify web changes](#web-client) and [check mobile builds](#mobile-capture) |
 | `360ghar-backend` | [#68](https://github.com/360ghar/360ghar-backend/pull/68) | [Implementation reviewed. Production preview pending.](https://github.com/360ghar/360ghar-backend/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 | `360-vr` | [#1](https://github.com/360ghar/360ghar-vr/pull/1) | [Viewer fixes complete. Recheck with finished client output and Quest.](https://github.com/360ghar/360ghar-vr/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 | `360ghar-web-ui` | [#57](https://github.com/360ghar/360ghar-web-ui/pull/57) | [Property links and map IDs fixed. Recheck live routing with owner.](https://github.com/360ghar/360ghar-web-ui/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 | `360-ghar-app` | [#42](https://github.com/360ghar/360-ghar-app/pull/42) | [Property and cache tests complete. Installed links need devices.](https://github.com/360ghar/360-ghar-app/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
-| `360ghar-admin-dashboard` | [#40](https://github.com/360ghar/360ghar-admin-dashboard/pull/40) | [Job filters reviewed. Rerun against the final API.](https://github.com/360ghar/360ghar-admin-dashboard/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
+| `360ghar-admin-dashboard` | [#40](https://github.com/360ghar/360ghar-admin-dashboard/pull/40) | [Job filters reviewed. Check generated types and CI.](https://github.com/360ghar/360ghar-admin-dashboard/blob/tours-v2/docs/TOURS_V2_HANDOFF.md) |
 
 1. Read the [approved design](design/2026-12-15-tours-v2-design.md),
    [research](research/2026-12-15-tours-v2-research.md), [repo guide](../AGENTS.md),
@@ -39,98 +40,50 @@ Each link in the last column opens the repository's own record.
 ## Web client
 
 Read the [web plan](../web/docs/plans/2026-12-17-tours-v2-p1-web.md).
-From `web/`, start with `npm run type-check` and failing regression tests.
-Use loopback hosts for Playwright. Task T4 has no committed changes.
+Use loopback hosts for Playwright. The web plan lists the original tasks
+and their validation. Check these cases before release.
 
-- [x] Sync the reviewed API (`5ddd9ca`). Add five create cards and let
-      a ready world continue (`54231c4`). Check folder images and GPano
-      crops (`84e5c09`). Add resumable private uploads (`646331a`).
-- [ ] **T4**. Label estimated hotspots and scene positions. Add individual
-      and bulk confirmation. Send only the current position for confirmation.
-      Preserve estimates on title edits. Refresh the cache on owner drag.
-      Cover editor and viewer behavior, including `tour-edit.spec.ts` and
-      `public-viewer.spec.ts`. See [the T4 steps](../web/docs/plans/2026-12-17-tours-v2-p1-web.md#t4-estimated-badges-and-hotspot-confirm).
-- [ ] **T5**. Resync before editing. Add the Phase 1 clients, scene state,
-      fixtures and job labels. Use the actual generated contract.
-- [ ] **T6**. Connect signed uploads to create, edit and folder entry points.
-      Require rights, EXIF and privacy consent. Keep owner-scoped receipts,
-      stop on account change, mark attachment before sending and reuse the
-      same keys after a lost reply. Clear only after acknowledgement.
-      Never remove an attached asset or an earlier draft.
-- [ ] **T7**. Finish the wizard, assembly, cancellation, retry and empty
-      scene handling. Reuse the idempotency key and body for retries.
-      Publishing must not start a second paid spatial job.
-- [ ] **T8**. Add scene status, cropped previews, property linking and retry
-      via `POST /scenes/{scene_id}/preprocess` with `{}`. Follow the job.
-      Require a processed scene image or ready world before continuing.
-- [ ] **T9**. Let the owner correct positions, north and the map pin,
-      start assembly and confirm the plan.
-- [ ] **T10**. Update web docs. Run `npm run type-check`, `npm run lint`,
-      `npm run test:run`, `npm run build` and the local Playwright suite.
-      Arrange independent review, fix verified issues and repeat the checks.
-
-T3 passed type checks, lint, 113 focused tests and 875 total unit tests.
-Two existing files had Prettier differences. T1 passed 14 focused Chromium
-checks. GitHub Web CI passed on `646331a`. Live R2 is NOT-RUN.
+- T1–T3 added the five choices, file and GPano checks and resumable uploads.
+- T4 and T5 added estimate labels, hotspot confirmation, owner drag, the
+  processing states and API clients. A text edit must keep the estimate.
+- T6 takes consent and sends original files to private storage. Close the
+  dialog during attachment. Select the same file again in the same tab.
+  The client must reuse the original key even if the first reply arrived late.
+- T7 keeps the draft on cancellation. A lost reply must not cause a second
+  paid job. Use the draft job list when the client has no job ID.
+- T8 shows processing, retry and cropped previews. Check property ownership.
+  Publication needs a processed image or a ready world.
+- T9 lets owners edit positions, north and the map pin. Confirm only the
+  displayed estimates. If a plan changes during review, the API rejects
+  the old timestamp. Review the replacement before confirming again.
+- T10 covers docs and full checks. See the [verification log](VERIFICATION_LOG.md)
+  for results and remaining work. Live R2 is NOT-RUN.
 
 ## Mobile capture
 
 Keep the [mobile plan](../mobile/docs/exec-plans/active/ws1-m1-5-android-and-cloud-capture.md)
-active. T1–T9 reached `e2ffbba` with CameraX Quick capture, optional pose
-and location, consent, private guided and gallery transfers, recovery,
-assembly, verified scene playback and English and Hindi UI. The independent
-review compared `78fa52c` through `e2ffbba`. Finding numbers below refer
-to that review. Paths start in `mobile/app/lib/`.
+active until build and device checks finish. Findings 2, 4 and 6 covered
+unpublish, deletion and retry timing. Commit `281e801` addresses the rest.
 
-- [x] **2 and 6**. Respect unpublish on another device. Restart the polling
-      clock on a privacy retry. Two queue suites passed 66 tests at `5b8af72`.
-- [x] **4**. Retain owner deletion requests across failures. Wait for a late
-      create, reconcile the server ID and retry after sign-in or on request.
-      Keep a known remote tour until success or a 404. The focused deletion
-      and queue run passed 212 tests, including concurrent requests (`288d7b1`).
-- [ ] **1 — release blocker**. `core/upload/upload_pipelines.dart` can send
-      standard panoramas and extra rooms to public storage before privacy
-      processing. Use private input and verified preprocessing for new and
-      resumed jobs. Test unsupported phones, published tours and processor
-      failure. Keep raw frames and previews private. Avoid a paid assembly.
-- [ ] **3**. In `features/tours/presentation/room_list_screen.dart` show
-      failed guided rooms and sign-in state. Route both retry buttons to
-      `retryRoomRefinement`. Require consent for a new five-credit stitch.
-      Retrying privacy on an existing stitch is free. On a terminal cancel
-      400, re-read the session as its owner. Match session, tour, room,
-      waypoint and scene before removing that scene. Preserve the room
-      on uncertainty. Never delete the main scene.
-- [ ] **5**. Wake a mixed tour at `awaitingPrivacyProcessing` after the last
-      held room finishes or is removed. Revalidate owner, scene, source and
-      delivered image in both the queue and share repository. Test sharing
-      and a stale response as well as the initial hold.
-- [ ] **7**. When Android advertises Quick but rejects camera metadata at
-      startup, recheck capabilities and offer a working fallback. Exercise
-      the transition with a fake host. Leave release support enabled.
-- [ ] **8**. Handle consent denial and storage failure when capture is the
-      only route. Test the LiDAR replacement path and `capture_access.dart`.
-- [ ] Cover fixes with regression tests, refresh [quality](../mobile/docs/QUALITY_SCORE.md)
-      and [the feature map](../mobile/docs/generated/feature-map.md), then
-      rerun the full mobile checks and independent review.
+- Finding 1. A standard panorama and each room use private intake and
+  verified processing. Uncalibrated frames stay on the device. Calibrated
+  guided captures use the private cloud stitch pipeline. Stop a legacy
+  retry if the original or scene cannot be identified safely.
+- Findings 3 and 5. Require consent for a new five-credit stitch. Privacy
+  retry is free. Check session ownership and room identity before deletion.
+  Resume a mixed tour when the last hold clears. Verify the delivered image
+  and publication state on share, including cached links.
+- Findings 7 and 8. Offer a fallback after unsupported Android startup.
+  Handle a denied consent request or a failed save on a single route.
+- R7 and R8. Test ARKit recovery with replay data. Inject a failed read for
+  both room and asset saves. Retry without duplicating the upload.
 
-The local rerun at `288d7b1` passed both analyzers, docs, architecture,
-1,146 app tests with three skips, 11 plugin tests, the debug APK and
-11 Kotlin tests. Swift 6.2.3 parsed 14 files on Linux. iOS builds and
-physical devices are NOT-RUN. On the opening head `646331a`,
-[Mobile Harness](https://github.com/360ghar/360-tours/actions/runs/51165280553)
-stopped at the contract step when the OpenCV 4.13.0 download returned
-HTTP 429. Check the run on the latest commit. All four browser schema
-copies matched the backend and the mobile fixture and enum checks passed.
-
-Use Flutter 3.50.4, JDK 21 and stable Android tools. From `mobile/` run
-`bash scripts/check_docs_harness.sh` and `dart run scripts/check_architecture.dart`.
-From `app/` run `flutter pub get --enforce-lockfile`, `flutter analyze`,
-`flutter test` and `flutter build apk --debug`. Also check the capture
-plugin, Pigeon bindings and `:pano_capture:testDebugUnitTest`.
-On macOS run `flutter build ios --simulator --debug` and
-`flutter build ios --debug --no-codesign`. Use only the existing iPhone 18 Pro
-simulator. Do not create or erase devices. Real camera and sensor checks
-need hardware.
+Use Flutter 3.50.4 and JDK 21. Run the docs and architecture checks, locked
+dependency install, both analyzers and test suites, Pigeon comparison,
+debug APK and `:pano_capture:testDebugUnitTest`. The GitHub harness does
+not build the APK or run Kotlin tests. On macOS run the debug iOS simulator
+and unsigned device builds. Use only the existing iPhone 18 Pro simulator.
+Camera and sensor tests require hardware.
 
 ## Decisions to preserve
 
@@ -153,10 +106,10 @@ need hardware.
 
 ## Phase 1 exit checklist
 
-- [ ] After any backend contract change, regenerate OpenAPI. Run
+- [x] Regenerated OpenAPI after the plan confirmation change. Ran Run
       `api:sync` and `api:types` in web, VR, admin and the website.
-      Compare each `openapi/openapi.json` with the backend using `cmp`.
-      Check mobile DTOs, enums and fixtures. Use the repository package manager.
+      Compared each `openapi/openapi.json` with the backend using `cmp`.
+      Checked mobile contracts, enums and fixtures.
 - [ ] Validate new GitHub comments against the code. Add tests for
       defects and explain rejected findings. Draft reviews can be skipped.
       WellMerged reported failures on multiple opening commits. Inspect
@@ -166,8 +119,9 @@ need hardware.
       [the verification log](VERIFICATION_LOG.md). Update [features and flows](FEATURES_AND_USER_FLOWS.md)
       once at phase end. Earlier results above are checkpoints.
 - [ ] Obtain the owner's read-only production migration preview and show
-      the actual list before backend merge. The owner offered to bind
-      `DATABASE_URL` in Cloud. Wait for confirmation. See [backend release steps](https://github.com/360ghar/360ghar-backend/blob/tours-v2/docs/TOURS_V2_HANDOFF.md).
+      the actual list before backend merge. The owner approved the read-only Cloud
+      binding. The pooler closed the connection. Retry only with read-only
+      access. The PR diff does not identify the production backlog. See [backend release steps](https://github.com/360ghar/360ghar-backend/blob/tours-v2/docs/TOURS_V2_HANDOFF.md).
       Never use a hosted test database. No production writes, provider calls,
       signing or store uploads are part of this checkpoint.
 - [ ] Ask before each merge. Merge the backend first after CI and review.
