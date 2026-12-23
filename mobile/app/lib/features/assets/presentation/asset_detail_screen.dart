@@ -166,7 +166,8 @@ class _Body extends ConsumerWidget {
       AssetStatus.uploading => _uploadingLine(job),
       AssetStatus.pendingCloudStitch => 'Preparing panorama…',
       AssetStatus.processing3d => 'Building the 3D world…',
-      AssetStatus.ready => 'Ready to share',
+      AssetStatus.ready =>
+        asset.type == AssetType.pano360 ? 'Ready to share' : 'Model ready',
       AssetStatus.failed =>
         asset.panoramaPath != null && File(asset.panoramaPath!).existsSync()
             ? 'Upload could not be completed. Your panorama is saved on this device.'

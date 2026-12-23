@@ -112,8 +112,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/world',
-        builder: (_, state) =>
-            WorldScreen(scan: state.extra as ({String owner, String path})?),
+        builder: (_, state) => WorldScreen(
+          scan: state.extra as ({String owner, String path})?,
+          walkthrough:
+              defaultTargetPlatform == TargetPlatform.iOS &&
+              state.uri.queryParameters['walkthrough'] == '1',
+        ),
       ),
       GoRoute(path: '/upload', builder: (_, _) => const IntakeScreen()),
       GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),

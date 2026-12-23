@@ -47,6 +47,39 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsCaptureHardwareSection => 'कैप्चर हार्डवेयर';
 
   @override
+  String get cloudWorldLoading => 'टूर लोड हो रहा है…';
+
+  @override
+  String get cloudWorldReady =>
+      'मॉडल तैयार है। ब्राउज़र में उसी खाते से साइन इन करके इसकी समीक्षा करें। ऐप में देखने और शेयर करने के लिए इसे वहीं प्रकाशित करें।';
+
+  @override
+  String get cloudWorldReview => 'ब्राउज़र में समीक्षा करें';
+
+  @override
+  String get cloudWorldEdit => 'वॉकथ्रू एडिट करें';
+
+  @override
+  String get cloudWorldView => 'प्रकाशित टूर देखें';
+
+  @override
+  String get cloudWorldShare => 'प्रकाशित टूर शेयर करें';
+
+  @override
+  String get cloudWorldBrowserError => 'ब्राउज़र नहीं खुला। फिर से कोशिश करें।';
+
+  @override
+  String get cloudWorldUnreleased =>
+      'टूर देखने या शेयर करने से पहले इसे एडिटर में प्रकाशित करें।';
+
+  @override
+  String get cloudWorldOffline =>
+      'प्रकाशन की पुष्टि नहीं हुई। अपना कनेक्शन जाँचकर फिर से कोशिश करें।';
+
+  @override
+  String get captureWalkShortcut => 'वॉकथ्रू रिकॉर्ड करें';
+
+  @override
   String get captureWalkGuide =>
       'फ़ोन को आड़ा रखकर धीरे-धीरे चलते हुए छोटा वीडियो बनाएँ। कई कदम चलें और चलते हुए धीरे से मुड़ें। आसपास की चीज़ें फ़्रेम में रखें और खाली दीवारों से बचें। फिर भी मॉडल बनना तय नहीं है। कैमरे की स्थिति और दिशा रिकॉर्ड होती हैं, आवाज़ नहीं।';
 

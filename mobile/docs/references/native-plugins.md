@@ -136,3 +136,19 @@ owner. Export requires an explicit tap and opens the system share sheet
 with the unredacted silent MP4 only. No camera track is shared. Discard
 and record again to try another walk. Verify local export on iPhone, iPad
 and allowlisted Android hardware before enabling release.
+
+### iPhone walkthrough timing
+
+The ARKit shortcut in the empty library opens the consent screen. A tap on
+record starts the native recorder after permission checks. The camera
+preview can rotate independently. The silent H.264 track uses the raw
+ARFrame pixel orientation and the camera-to-world transform from that same
+frame. WalkthroughRecorder timestamps accepted frames relative to the
+first one at a 60,000 Hz timescale. It appends each pose after the image
+append succeeds. Limited tracking and writer backpressure leave real
+time gaps. An interrupted AR session ends the recording.
+
+Before release, check a low-light recording with dropped frames on physical
+hardware. Compare decoded presentation timestamps against the submitted
+poses, confirm no display rotation metadata, and test interruption and
+account change. A synthetic video test cannot validate AVAssetWriter output.

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/providers.dart';
 import '../../../../core/upload/upload_queue.dart';
+import '../../../../l10n/app_localizations.dart';
 
 class WorldStatus extends ConsumerWidget {
   const WorldStatus({super.key, required this.job});
@@ -30,8 +31,7 @@ class WorldStatus extends ConsumerWidget {
             'Import interrupted. Start a new import with the original file.',
           'failed' => 'Could not finish this model. Your draft stays private.',
           'waiting-auth' => 'Sign in again to continue.',
-          'done' =>
-            'Model ready. Open the draft in the Tours web editor to review it.',
+          'done' => AppLocalizations.of(context).cloudWorldReady,
           _ => 'Preparing private upload…',
         }),
         if (job['mode'] == 'map') const Text('© OpenStreetMap contributors'),

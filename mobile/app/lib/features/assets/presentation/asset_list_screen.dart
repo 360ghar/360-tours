@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -147,7 +148,7 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -168,6 +169,14 @@ class _EmptyState extends StatelessWidget {
                 height: 1.4,
               ),
             ),
+            if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/world?walkthrough=1'),
+                icon: const Icon(Icons.videocam_outlined),
+                label: Text(AppLocalizations.of(context).captureWalkShortcut),
+              ),
+            ],
           ],
         ),
       ),

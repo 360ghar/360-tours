@@ -16,6 +16,63 @@ extension WorldUploads on UploadQueue {
     return file;
   }
 
+  /// Re-read the original job and current owner projection. Never persist a
+  /// release flag or private delivery URL after a browser editing session.
+  Future<TourDto?> releasedWorld(ScanAsset asset) =>
+      forApiOwner(asset.ownerId, () async {
+        final tour = asset.remoteTourId;
+        if (tour == null ||
+            !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(tour) ||
+            asset.type == AssetType.pano360 ||
+            asset.status != AssetStatus.ready ||
+            !_owns(asset.ownerId) ||
+            asset.deletePending) {
+          return null;
+        }
+        final job = (await _store.readAll(UploadQueue._collection))
+            .where((j) => j['assetId'] == asset.id && isAssetJob(j))
+            .singleOrNull;
+        if (job == null ||
+            job['kind'] != 'world' ||
+            job['step'] != 'done' ||
+            job['ownerId'] != asset.ownerId ||
+            job['id'] != asset.id ||
+            job['tourId'] != tour) {
+          return null;
+        }
+        Future<bool> current() async {
+          final saved = await _getAsset(asset.id);
+          return saved != null &&
+              saved.id == asset.id &&
+              saved.ownerId == asset.ownerId &&
+              saved.remoteTourId == tour &&
+              saved.type == asset.type &&
+              saved.status == AssetStatus.ready &&
+              !saved.deletePending &&
+              _jobOwner(job);
+        }
+
+        try {
+          await _active(job);
+          if (!await current()) return null;
+          final detail = await _api.worldRelease(
+            tour,
+            job.identifier('worldId'),
+            job.identifier('jobId'),
+            job.identifier('worldKind'),
+          );
+          if (detail == null || await _roomPrivacyPending(asset, detail)) {
+            return null;
+          }
+          await _active(job);
+          return await current() ? detail.tour : null;
+        } on _Stopped {
+          return null;
+        } on _PipelineFailure {
+          return null;
+        }
+      });
+
   Future<String> submitWorld(
     String owner,
     WorldInput input, {

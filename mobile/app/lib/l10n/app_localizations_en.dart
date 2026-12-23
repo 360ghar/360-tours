@@ -47,6 +47,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCaptureHardwareSection => 'Capture hardware';
 
   @override
+  String get cloudWorldLoading => 'Loading tour…';
+
+  @override
+  String get cloudWorldReady =>
+      'Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.';
+
+  @override
+  String get cloudWorldReview => 'Review in browser';
+
+  @override
+  String get cloudWorldEdit => 'Edit walkthrough';
+
+  @override
+  String get cloudWorldView => 'View published tour';
+
+  @override
+  String get cloudWorldShare => 'Share published tour';
+
+  @override
+  String get cloudWorldBrowserError => 'Could not open the browser. Try again.';
+
+  @override
+  String get cloudWorldUnreleased =>
+      'Publish the tour in the editor before viewing or sharing it.';
+
+  @override
+  String get cloudWorldOffline =>
+      'Could not verify the release. Check your connection and try again.';
+
+  @override
+  String get captureWalkShortcut => 'Record a walkthrough';
+
+  @override
   String get captureWalkGuide =>
       'Record a short, slow walk in landscape. Move several steps and turn gently as you walk. Keep familiar objects in view and avoid blank walls. A model may still fail. Camera poses are recorded without audio.';
 

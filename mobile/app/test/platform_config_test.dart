@@ -75,6 +75,11 @@ void main() {
       expect(schemes, {'https', 'tours360'});
     });
 
+    test('release networking does not depend on a sign-in plugin', () {
+      expect(manifest, contains('android.permission.INTERNET'));
+      expect(manifest, contains('android:hardwareAccelerated="true"'));
+    });
+
     test('the launcher filter stays', () {
       expect(
         filters.where(

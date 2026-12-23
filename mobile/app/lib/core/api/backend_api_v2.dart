@@ -89,22 +89,57 @@ mixin _PipelineApi on _ApiTransport {
     receipt: key,
   );
 
+  bool _readyWorld(
+    WireObject dto,
+    String tour,
+    String world,
+    String job,
+    String kind,
+  ) {
+    if (dto['id'] != tour) return false;
+    final row = dto
+        .field<List>('worlds')
+        .whereType<WireObject>()
+        .where((w) => w['id'] == world)
+        .singleOrNull;
+    return row != null &&
+        row['tour_id'] == tour &&
+        row['kind'] == kind &&
+        row['status'] == 'ready' &&
+        row['job_id'] == job &&
+        (row.optional<String>('url') ?? '').isNotEmpty;
+  }
+
   Future<bool> worldReady(String tour, String world, String job, String kind) =>
-      _send(() => _dio.get<dynamic>('/tours/$tour'), (data) {
-        final dto = asJsonMap(data, 'tour');
-        if (dto['id'] != tour) return false;
-        final row = dto
-            .field<List>('worlds')
-            .whereType<WireObject>()
-            .where((w) => w['id'] == world)
-            .singleOrNull;
-        return row != null &&
-            row['tour_id'] == tour &&
-            row['kind'] == kind &&
-            row['status'] == 'ready' &&
-            row['job_id'] == job &&
-            (row.optional<String>('url') ?? '').isNotEmpty;
-      });
+      _send(
+        () => _dio.get<dynamic>('/tours/$tour'),
+        (data) => _readyWorld(asJsonMap(data, 'tour'), tour, world, job, kind),
+      );
+
+  /// Anonymous projections omit user_id, moderation_status and job_id.
+  /// A signed URL on an owner draft is not a public release.
+  Future<TourDetailDto?> worldRelease(
+    String tour,
+    String world,
+    String job,
+    String kind,
+  ) => _send(() => _dio.get<dynamic>('/tours/$tour'), (data) {
+    final dto = asJsonMap(data, 'tour');
+    if (dto['user_id'] is! int ||
+        !const {'approved', 'none'}.contains(dto['moderation_status']) ||
+        !_readyWorld(dto, tour, world, job, kind)) {
+      return null;
+    }
+    final detail = TourDetailDto.fromJson(dto);
+    if (detail.tour.status != TourStatus.published ||
+        !const {
+          TourVisibility.public,
+          TourVisibility.unlisted,
+        }.contains(detail.tour.visibility)) {
+      return null;
+    }
+    return detail;
+  });
 
   Future<TourDto> createUploadTour({
     required String title,

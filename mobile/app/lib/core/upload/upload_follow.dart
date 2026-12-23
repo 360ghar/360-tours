@@ -12,6 +12,12 @@ extension _CaptureFollow on UploadQueue {
   /// Verify the actual delivery before minting or reusing a mixed-tour link.
   Future<void> _verifyShare(ScanAsset asset) =>
       forApiOwner(asset.ownerId, () async {
+        if (asset.type != AssetType.pano360) {
+          if (await releasedWorld(asset) == null) {
+            throw StateError('World release unavailable');
+          }
+          return;
+        }
         Future<void> checkOwner() async {
           final current = await _getAsset(asset.id);
           if (!_owns(asset.ownerId) ||

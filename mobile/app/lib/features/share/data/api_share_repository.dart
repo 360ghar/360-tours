@@ -37,7 +37,9 @@ class ApiShareRepository implements ShareRepository {
   @override
   Future<ShareLink> createLink(ScanAsset asset) async {
     final tourId = asset.remoteTourId;
-    if (tourId == null || asset.hasPrivatePreview) {
+    if (asset.type != AssetType.pano360 ||
+        tourId == null ||
+        asset.hasPrivatePreview) {
       throw StateError('Asset is not uploaded yet');
     }
     final verify = _verifyShare;

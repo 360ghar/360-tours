@@ -119,3 +119,13 @@ including fractional seconds. A 409 PLAN_MODEL_CHANGED stops the flow for
 a fresh review. The app must never adopt an unrelated GET response as the
 result of an interrupted import. The build uses the confirmed revision
 and the original flow ID.
+
+### World release check
+
+Viewer and share actions use the owner's authenticated GET `/tours/{id}`.
+Match the ready world's tour, id, kind and job against the completed local
+receipt. Require an owner projection with user_id, an allowed moderation
+status, published status and public or unlisted visibility. Also check
+pending local room privacy work. Share only the existing short_code.
+The mobile release check performs no publication write. The public embed
+uses the tour id and receives no owner media URL.

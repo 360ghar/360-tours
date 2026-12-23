@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +111,32 @@ void main() {
     expect(permissionCalls, isEmpty);
     return tester.widget<CaptureEntryScreen>(find.byType(CaptureEntryScreen));
   }
+
+  testWidgets(
+    'iOS owner can start a walkthrough from the empty library without opening the camera',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await pumpApp(tester);
+        await signIn(tester);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Record a walkthrough'));
+        await tester.pumpAndSettle();
+        expect(find.text('Record an ARKit walkthrough'), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Open camera'),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(permissionCalls, isEmpty);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets('/upload is protected and only opens the local consent screen', (
     tester,

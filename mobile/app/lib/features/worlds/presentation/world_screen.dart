@@ -21,7 +21,8 @@ import '../data/walkthrough.dart';
 import 'recording_review.dart';
 
 class WorldScreen extends ConsumerStatefulWidget {
-  const WorldScreen({super.key, this.scan});
+  const WorldScreen({super.key, this.scan, this.walkthrough = false});
+  final bool walkthrough;
   final ({String owner, String path})? scan;
   @override
   ConsumerState<WorldScreen> createState() => _WorldScreenState();
@@ -43,11 +44,8 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
 
   Future<void> signal(String method) async {
     try {
-      if (checking) {
-        await ar.invokeMethod<void>(method);
-      } else if (method == 'cancel') {
-        await walk.cancelIos();
-      }
+      if (checking) return await ar.invokeMethod<void>(method);
+      if (method == 'cancel') await walk.cancelIos();
     } on Exception {
       // Engine detach cancels the active worker.
     }
@@ -109,7 +107,11 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
     }
   }
 
-  late String mode = widget.scan == null ? '360' : 'roomplan';
+  late String mode = widget.scan != null
+      ? 'roomplan'
+      : widget.walkthrough
+      ? 'record'
+      : '360';
   final fields = <String, String>{};
   bool consent = false;
   bool busy = false;

@@ -89,3 +89,25 @@ owner's wait for that same receipt. A completed response at the timeout
 boundary still requires the expected ready world. A server failure stays
 terminal. The three polling cases in `test/world_recovery_test.dart` check
 that no retry posts another build or requests another credit reservation.
+
+## Owner review and playback
+
+The completed world screen needs a direct route to review and edit the
+matching tour. Open the protected web pages in the browser without a token.
+Read a new owner release before mobile playback or sharing. Keep the public
+embed snippet unchanged. Test broken connections, permissions, subresource
+failures, owner switches and retry with synthetic WebView and API adapters.
+
+Implemented the iOS library shortcut and the review, edit, view and share
+actions. The app opens protected pages in the browser so web authentication
+stays separate. Public playback and sharing check the completed job and a
+fresh release. This also prevents direct share navigation from publishing a
+draft. The Android release manifest now declares Internet access directly.
+
+From `mobile/app`, run `flutter test test/world_transfer_test.dart
+test/world_playback_test.dart test/viewer_screen_test.dart
+test/capture_route_test.dart test/platform_config_test.dart`. Local tests
+cover measured phone poses across a multipart retry, both browser targets,
+public playback and sharing, failure and timeout recovery and eager touch
+dispatch. Real camera, browser authentication, WebGL and multitouch checks
+remain required on supported phones.

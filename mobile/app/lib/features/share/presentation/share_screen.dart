@@ -9,6 +9,8 @@ import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
 import '../../../core/storage/guided_preview.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/upload/upload_queue.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 import '../domain/embed_code.dart';
 import 'recipient_links.dart';
@@ -21,7 +23,6 @@ final shareLinkProvider = FutureProvider.autoDispose.family<ShareLink, String>((
   final auth = ref.watch(authRepositoryProvider);
   if (owner == null || owner.isEmpty) throw StateError('Asset unavailable');
   final assets = ref.watch(assetRepositoryProvider);
-  final shares = ref.watch(shareRepositoryProvider);
   final asset = await assets.getAsset(assetId);
   if (!ref.mounted ||
       auth.currentUser?.id != owner ||
@@ -31,7 +32,20 @@ final shareLinkProvider = FutureProvider.autoDispose.family<ShareLink, String>((
       asset.hasPrivatePreview) {
     throw StateError('Asset unavailable');
   }
-  final link = await forApiOwner(owner, () => shares.createLink(asset));
+  final ShareLink link;
+  if (asset.type != AssetType.pano360) {
+    final release = await ref.read(uploadQueueProvider).releasedWorld(asset);
+    final code = release?.shortCode;
+    if (code == null || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(code)) {
+      throw StateError(
+        'Publish the current world in the editor before sharing.',
+      );
+    }
+    link = ShareLink(code: code, assetId: assetId, createdAt: DateTime.now());
+  } else {
+    final shares = ref.read(shareRepositoryProvider);
+    link = await forApiOwner(owner, () => shares.createLink(asset));
+  }
   if (!ref.mounted || auth.currentUser?.id != owner) {
     throw StateError('Asset unavailable');
   }
@@ -108,7 +122,11 @@ class ShareScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  describeError(e),
+                  asset.type != AssetType.pano360
+                      ? e is StateError
+                            ? AppLocalizations.of(context).cloudWorldUnreleased
+                            : AppLocalizations.of(context).cloudWorldOffline
+                      : describeError(e),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppColors.inkFaint),
                 ),
@@ -136,8 +154,13 @@ class _Body extends ConsumerWidget {
 
   Future<void> _openShareSheet(BuildContext context, ShareLink share) async {
     try {
+      final box = context.findRenderObject() as RenderBox;
       final result = await SharePlus.instance.share(
-        ShareParams(uri: Uri.parse(share.url), subject: asset.name),
+        ShareParams(
+          uri: Uri.parse(share.url),
+          subject: asset.name,
+          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+        ),
       );
       if (result.status == ShareResultStatus.unavailable && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

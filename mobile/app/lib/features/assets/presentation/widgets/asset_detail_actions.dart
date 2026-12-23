@@ -8,6 +8,7 @@ import '../../../../core/storage/guided_preview.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import 'asset_detail_controls.dart';
+import 'world_actions.dart';
 
 class AssetDetailActions extends ConsumerWidget {
   const AssetDetailActions({super.key, required this.asset});
@@ -36,31 +37,35 @@ class AssetDetailActions extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AssetAction(
-          icon: Icons.threesixty,
-          label: l.cloudViewTour,
-          enabled: viewable,
-          disabledHint: asset.hasPrivatePreview
-              ? l.cloudPrivateHint
-              : _viewDisabledHint(),
-          onTap: () => context.push('/asset/${asset.id}/view'),
-        ),
-        AssetAction(
-          icon: Icons.ios_share,
-          label: l.cloudShareLink,
-          enabled: viewable,
-          disabledHint: asset.hasPrivatePreview
-              ? l.cloudPrivateHint
-              : _viewDisabledHint(),
-          onTap: () => context.push('/asset/${asset.id}/share'),
-        ),
-        AssetAction(
-          icon: Icons.meeting_room_outlined,
-          label: l.cloudRooms,
-          enabled: editable,
-          disabledHint: l.cloudPrivateHint,
-          onTap: () => context.push('/asset/${asset.id}/rooms'),
-        ),
+        if (asset.type != AssetType.pano360)
+          WorldActions(asset: asset)
+        else ...[
+          AssetAction(
+            icon: Icons.threesixty,
+            label: l.cloudViewTour,
+            enabled: viewable,
+            disabledHint: asset.hasPrivatePreview
+                ? l.cloudPrivateHint
+                : _viewDisabledHint(),
+            onTap: () => context.push('/asset/${asset.id}/view'),
+          ),
+          AssetAction(
+            icon: Icons.ios_share,
+            label: l.cloudShareLink,
+            enabled: viewable,
+            disabledHint: asset.hasPrivatePreview
+                ? l.cloudPrivateHint
+                : _viewDisabledHint(),
+            onTap: () => context.push('/asset/${asset.id}/share'),
+          ),
+          AssetAction(
+            icon: Icons.meeting_room_outlined,
+            label: l.cloudRooms,
+            enabled: editable,
+            disabledHint: l.cloudPrivateHint,
+            onTap: () => context.push('/asset/${asset.id}/rooms'),
+          ),
+        ],
         AssetAction(
           icon: Icons.grid_on_outlined,
           label: l.cloudFloorPlan,

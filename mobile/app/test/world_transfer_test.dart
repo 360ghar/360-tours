@@ -1,19 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/backend_api.dart';
 import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/models/world_input.dart';
 import 'package:tours360/core/upload/upload_queue.dart';
+import 'package:tours360/features/worlds/data/walkthrough.dart';
 
 import 'contract/support.dart';
 import 'fakes.dart';
 
 void main() {
-  for (final plan in [false, true]) {
+  for (final mode in ['360', 'RoomPlan', 'phone']) {
+    final plan = mode == 'RoomPlan';
     test(
-      'private ${plan ? "RoomPlan" : "video"} resumes at second part and verifies delivery',
+      'private $mode resumes at second part and verifies delivery',
       () async {
         final root = Directory.systemTemp.createTempSync();
         addTearDown(() => root.deleteSync(recursive: true));
@@ -125,11 +128,31 @@ void main() {
             throw const FileSystemException('interrupted');
           }
         };
-        final id = await queue.submitWorld(
-          'owner',
-          plan ? const WorldInput.roomPlan() : WorldInput.video('360', 25),
-          source: source,
-        );
+        // The native recorder skips unavailable frames. Keep the original
+        // relative presentation times, pose convention and orientation.
+        final sidecar = [
+          for (int i = 0; i <= 60; i++)
+            if (i < 8 || i > 16)
+              {
+                'time_s': (i * 4000) / 60000,
+                'x': i * .05,
+                'y': 1.6,
+                'z': -i * .04,
+                'qx': 0.0,
+                'qy': math.sin(i / 200),
+                'qz': 0.0,
+                'qw': math.cos(i / 200),
+              },
+        ];
+        final id = await queue.submitWorld('owner', switch (mode) {
+          'RoomPlan' => const WorldInput.roomPlan(),
+          'phone' => Walkthrough.input({
+            'path': source.path,
+            'duration_s': 4.0,
+            'poses': sidecar,
+          }),
+          _ => WorldInput.video('360', 25),
+        }, source: source);
         await queue.pump();
         await queue.dispose();
         final row = (await store.readAll('upload_queue')).single;
@@ -167,6 +190,28 @@ void main() {
           build.data[plan ? 'expected_updated_at' : 'input_key'],
           plan ? version : 'private',
         );
+        expect(build.headers['Idempotency-Key'], row['flowId']);
+        if (mode == 'phone') {
+          expect(build.data, {
+            'kind': 'splat',
+            'video_mode': 'phone',
+            'duration_s': 4.0,
+            'poses': sidecar,
+            'input_key': 'private',
+          });
+          expect(
+            (await store.readAll('upload_queue')).single.containsKey('request'),
+            isFalse,
+          );
+          expect(adapter.requests.first.data['source_mode'], 'video');
+          expect(adapter.requests.first.data['visibility'], 'unlisted');
+          expect(
+            adapter.requests
+                .where((o) => o != build)
+                .any((o) => jsonEncode(o.data).contains('poses')),
+            isFalse,
+          );
+        }
         expect(
           adapter.requests.any((o) => o.path.endsWith('/publish')),
           isFalse,

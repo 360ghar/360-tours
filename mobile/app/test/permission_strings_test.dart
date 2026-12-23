@@ -141,7 +141,7 @@ void main() {
       }
     });
 
-    test('the app declares foreground location only, with optional GPS', () {
+    test('network and foreground location only, with optional GPS', () {
       final xml = read('android/app/src/main/AndroidManifest.xml');
       final uses = RegExp(r'<uses-permission[^>]*android:name="([^"]+)"')
           .allMatches(xml)
@@ -149,6 +149,7 @@ void main() {
       expect(
         uses,
         unorderedEquals([
+          'android.permission.INTERNET',
           'android.permission.ACCESS_FINE_LOCATION',
           'android.permission.ACCESS_COARSE_LOCATION',
         ]),

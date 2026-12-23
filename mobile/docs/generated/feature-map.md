@@ -110,7 +110,7 @@ API and storage responses for queue tests.
 | `capture_entry_screen_test.dart`, `guided_capture_screen_test.dart`, `support/capture_entry_overrides.dart` | `/capture` entry (mode picker with no default, a tap saves the mode, the stored mode and its "Change" chip, the one-runnable case in en and hi, legacy fallbacks, resume in the stored mode); guided screen (dots move with the pose, edge arrow, coverage sphere, pivot block prompt, step-back card, results and re-shoot, review and save, lifecycle forwarding, permission denied, Hindi) |
 | `guided_capture_resume_test.dart` | Guided recovery: launch check (offer, broken record, zero-frame record, kill window for an asset and a room), resume and re-anchor into the first world, discard guards, lifecycle phase groups |
 | `local_asset_repository_test.dart`, `capture_paths_test.dart` | Offline removal, account changes, concurrent requests, `deleteAsset` with a captures root (asset files, room panoramas, a guided room's folder, `captureLogDir`; nothing outside the root, no folder without a root); `isDirectChildOf` |
-| `viewer_screen_test.dart`, `asset_detail_screen_test.dart` | Viewer loads the canonical `/embed/{tourId}` URL, error and upload states; detail screen actions (no "3D world" action) |
+| `viewer_screen_test.dart`, `asset_detail_screen_test.dart` | Viewer loads the canonical `/embed/{tourId}` URL, error and upload states; detail screen actions |
 | `guided_capture_controller_test.dart`, `guided_capture_save_test.dart`, `support/guided_capture_harness.dart` | Guided capture controller with the fake plugin and pose replay: one frame per target, lock first, `session.json` per frame, pivot block, step-back, reject and hysteresis, Quick, stitch failure and retry; re-shoot in the same session, tour and room save, save retry |
 | `preview_stitch_perf_test.dart`, `preview_stitch_seed_eval_test.dart` | PERF only: stitch time of both modes, calibration at preview sizes, backend seed evaluation |
 | `pose_conversion_test.dart` | ARKit / CoreMotion pose to log convention, yaw and pitch |
@@ -144,10 +144,10 @@ API and storage responses for queue tests.
 | `settings_language_test.dart` | Language setting switches the UI to Hindi and back |
 | `account_deletion_test.dart` | Local purge with real files (the owner's records and files go; another account, folders outside the captures root and owned folders stay); controller order: DELETE, purge, done, sign-out; 503 keeps all; a closed screen still purges |
 | `account_deletion_screen_test.dart` | Deletion text (no promise on published tours), confirm and cancel, progress, 503 and retry, Hindi; Settings entry when signed in; the route in the app router |
-| `permission_strings_test.dart` | Six iOS usage keys in English and Hindi, `CFBundleLocalizations`, the `hi` variant group; Android rationale strings equal the ARB texts; no manifest permission |
+| `permission_strings_test.dart` | Six iOS usage keys in English and Hindi, `CFBundleLocalizations`, the `hi` variant group; Android rationale strings equal the ARB texts; exact manifest list for network and foreground location |
 | `permission_rationale_test.dart` | Camera rationale on Android (Continue, Not now, granted, restricted), none on iOS, Hindi, the legacy capture screen |
 | `capture_review_sheet_test.dart` | Review sheet text (en, hi), save, property preselect |
 | `capture_error_text_test.dart` | Capture error kinds and resume failure to en and hi text |
 | `support/l10n_app.dart` | `localizedApp` test wrapper (delegates, locale) |
 
-Private world tests in `world_build_test.dart`, `arcore_gate_test.dart` and `world_transfer_test.dart` cover import, pose limits, device eligibility and restart from signed part receipts.
+`world_playback_test.dart` covers owner review and editing from `world_actions.dart`, release checks and model playback. Private world tests in `world_build_test.dart`, `arcore_gate_test.dart` and `world_transfer_test.dart` cover import, pose limits, device eligibility and restart from signed part receipts.

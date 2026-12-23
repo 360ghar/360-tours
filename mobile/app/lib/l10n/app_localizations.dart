@@ -161,6 +161,66 @@ abstract class AppLocalizations {
   /// **'Capture hardware'**
   String get settingsCaptureHardwareSection;
 
+  /// No description provided for @cloudWorldLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading tour…'**
+  String get cloudWorldLoading;
+
+  /// No description provided for @cloudWorldReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.'**
+  String get cloudWorldReady;
+
+  /// No description provided for @cloudWorldReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review in browser'**
+  String get cloudWorldReview;
+
+  /// No description provided for @cloudWorldEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit walkthrough'**
+  String get cloudWorldEdit;
+
+  /// No description provided for @cloudWorldView.
+  ///
+  /// In en, this message translates to:
+  /// **'View published tour'**
+  String get cloudWorldView;
+
+  /// No description provided for @cloudWorldShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share published tour'**
+  String get cloudWorldShare;
+
+  /// No description provided for @cloudWorldBrowserError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the browser. Try again.'**
+  String get cloudWorldBrowserError;
+
+  /// No description provided for @cloudWorldUnreleased.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish the tour in the editor before viewing or sharing it.'**
+  String get cloudWorldUnreleased;
+
+  /// No description provided for @cloudWorldOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify the release. Check your connection and try again.'**
+  String get cloudWorldOffline;
+
+  /// No description provided for @captureWalkShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a walkthrough'**
+  String get captureWalkShortcut;
+
   /// No description provided for @captureWalkGuide.
   ///
   /// In en, this message translates to:
