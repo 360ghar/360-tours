@@ -307,7 +307,7 @@ function HotspotEditorModalForm({
       // over only while the type is unchanged.
       const stored = hotspot.type === type ? hotspot.content : null;
       const content = buildHotspotContent(values, stored);
-      updateMutation.mutate({ id: hotspot.id, data: buildHotspotUpdate(values, content) });
+      updateMutation.mutate({ id: hotspot.id, data: buildHotspotUpdate(values, content, hotspot) });
     }
   };
 

@@ -19,6 +19,7 @@ import {
   parseVideoHotspotFields,
 } from '@/types/hotspotContent';
 import type {
+  Hotspot,
   HotspotContent,
   HotspotCreateInput,
   HotspotPosition,
@@ -154,14 +155,24 @@ export function buildHotspotCreate(
  */
 export function buildHotspotUpdate(
   values: HotspotFormValues,
-  content: HotspotContent | null
+  content: HotspotContent | null,
+  original?: Pick<Hotspot, 'position' | 'target_scene_id'>
 ): HotspotUpdateInput {
+  const position = clampPosition(values.position);
+  const target = values.type === 'navigation' ? values.targetSceneId || null : null;
+  // Sending even unchanged geometry marks an AI estimate as manual.
+  const moved =
+    !original ||
+    position.yaw !== (original.position?.yaw ?? 0) ||
+    position.pitch !== (original.position?.pitch ?? 0);
   return {
     type: values.type,
-    position: clampPosition(values.position),
+    ...(moved ? { position } : {}),
     title: values.title.trim() || null,
     description: values.description.trim() || null,
-    target_scene_id: values.type === 'navigation' ? values.targetSceneId || null : null,
+    ...(!original || target !== (original.target_scene_id ?? null)
+      ? { target_scene_id: target }
+      : {}),
     icon_name: values.iconName,
     icon_color: values.iconColor,
     icon_size: clampIconSize(values.iconSize),

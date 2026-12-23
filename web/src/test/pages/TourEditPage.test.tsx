@@ -7,7 +7,7 @@ import { TourEditPage } from '@/pages/tours/TourEditPage';
 import { toursApi } from '@/api';
 import { useTourEditorStore } from '@/stores/tourEditorStore';
 import { DEFAULT_TOUR_SETTINGS } from '@/constants';
-import { makeScene, makeTourWithScenes } from '@/test/fixtures';
+import { makeHotspot, makeScene, makeTourWithScenes } from '@/test/fixtures';
 import type { Scene, TourWithScenes } from '@/types';
 
 vi.mock('@/api', () => ({
@@ -37,7 +37,13 @@ vi.mock('@/api', () => ({
 }));
 
 vi.mock('@/components/features/PanoramaViewer', () => ({
-  PanoramaViewer: () => <div data-testid="panorama-viewer" />,
+  PanoramaViewer: ({
+    onHotspotDrag,
+  }: {
+    onHotspotDrag: (id: string, p: { yaw: number; pitch: number }) => void;
+  }) => (
+    <div data-testid="panorama-viewer" onClick={() => onHotspotDrag('h', { yaw: 12, pitch: 3 })} />
+  ),
 }));
 
 const scene: Scene = makeScene({
@@ -57,10 +63,9 @@ function renderEditor() {
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   });
 
-  const router = createMemoryRouter(
-    [{ path: '/tours/:id/edit', element: <TourEditPage /> }],
-    { initialEntries: ['/tours/tour-1/edit'] }
-  );
+  const router = createMemoryRouter([{ path: '/tours/:id/edit', element: <TourEditPage /> }], {
+    initialEntries: ['/tours/tour-1/edit'],
+  });
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -86,6 +91,18 @@ describe('TourEditPage Preview', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     useTourEditorStore.getState().reset();
+  });
+
+  it('replaces an estimate after a drag without requiring a fresh read', async () => {
+    const estimate = makeHotspot({ id: 'h', auto_source: 'geometry' });
+    const moved = makeHotspot({ id: 'h', auto_source: 'manual', position: { yaw: 12, pitch: 3 } });
+    vi.mocked(toursApi.getScenes).mockResolvedValue([{ ...scene, hotspots: [estimate] }]);
+    vi.mocked(toursApi.updateHotspotPosition).mockResolvedValue(moved);
+    renderEditor();
+    const first = () => useTourEditorStore.getState().currentTour?.scenes?.[0]?.hotspots?.[0];
+    await waitFor(() => expect(first()).toEqual(estimate));
+    await userEvent.click(screen.getByTestId('panorama-viewer'));
+    await waitFor(() => expect(first()).toEqual(moved));
   });
 
   it('opens the authenticated owner view for a draft, not the public /view route', async () => {

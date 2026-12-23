@@ -101,9 +101,7 @@ describe('HotspotEditorModal video upload', () => {
     const urlInput = await screen.findByLabelText('Video URL');
     await userEvent.type(urlInput, 'https://youtube.com/watch?v=abc123');
 
-    await waitFor(() =>
-      expect(urlInput).toHaveValue('https://youtube.com/watch?v=abc123')
-    );
+    await waitFor(() => expect(urlInput).toHaveValue('https://youtube.com/watch?v=abc123'));
   });
 });
 
@@ -162,10 +160,7 @@ describe('HotspotEditorModal mutation-sync contract', () => {
 
     toursApiMock.createHotspot.mockImplementation(async () => {
       // After the mutation succeeds, refetched scenes include the new hotspot.
-      toursApiMock.getScenes.mockResolvedValue([
-        { ...scene1, hotspots: [createdHotspot] },
-        scene2,
-      ]);
+      toursApiMock.getScenes.mockResolvedValue([{ ...scene1, hotspots: [createdHotspot] }, scene2]);
       return createdHotspot;
     });
 
@@ -209,16 +204,11 @@ describe('HotspotEditorModal mutation-sync contract', () => {
     const updated = createMockHotspot({ id: 'hotspot-1', title: 'New Title' });
 
     toursApiMock.updateHotspot.mockImplementation(async () => {
-      toursApiMock.getScenes.mockResolvedValue([
-        { ...scene1, hotspots: [updated] },
-        scene2,
-      ]);
+      toursApiMock.getScenes.mockResolvedValue([{ ...scene1, hotspots: [updated] }, scene2]);
       return updated;
     });
 
-    useTourEditorStore
-      .getState()
-      .setCurrentTour({ ...tour, scenes: [scene1WithHotspot, scene2] });
+    useTourEditorStore.getState().setCurrentTour({ ...tour, scenes: [scene1WithHotspot, scene2] });
 
     render(
       <>
@@ -244,6 +234,9 @@ describe('HotspotEditorModal mutation-sync contract', () => {
       const storeTour = useTourEditorStore.getState().currentTour;
       expect(storeTour?.scenes?.[0]?.hotspots?.[0]?.title).toBe('New Title');
     });
+    const patch = toursApiMock.updateHotspot.mock.calls[0][1];
+    expect(patch).not.toHaveProperty('position');
+    expect(patch).not.toHaveProperty('target_scene_id');
     // The edited hotspot stays selected after saving.
     expect(useTourEditorStore.getState().selectedHotspotId).toBe('hotspot-1');
   });

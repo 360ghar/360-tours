@@ -1,3 +1,4 @@
+import { replaceHotspot } from '@/lib/hotspotCache';
 import { useParams, useNavigate, useBlocker } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -414,9 +415,9 @@ export function TourEditPage() {
   const handleHotspotDrag = useCallback(
     async (hotspotId: string, position: { yaw: number; pitch: number }) => {
       try {
-        await toursApi.updateHotspotPosition(hotspotId, position);
-        // Refresh scenes to update hotspot position in UI
-        queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES, id] });
+        if (!id) return;
+        const saved = await toursApi.updateHotspotPosition(hotspotId, position);
+        await replaceHotspot(queryClient, id, saved);
         toast('success', 'Position updated successfully.', { title: 'Hotspot moved' });
       } catch (error) {
         toast('error', errorText(error, 'Could not update hotspot position.'), {

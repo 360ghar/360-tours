@@ -1,3 +1,6 @@
+import { EstimatedBadge } from './EstimatedBadge';
+import { isEstimatedHotspot } from '@/utils/aiGeometry';
+import { replaceHotspot } from '@/lib/hotspotCache';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, ArrowRight, Info, Volume2, Play, Link, Code, X, Pencil } from 'lucide-react';
@@ -40,6 +43,25 @@ export function HotspotPanel({ sceneId, hotspots, scenes, className, onClose }: 
   const [editorMode, setEditorMode] = useState<'create' | 'edit'>('create');
 
   const selectedHotspot = hotspots.find(h => h.id === selectedHotspotId);
+
+  const estimated = hotspots.filter(h => isEstimatedHotspot(h) && h.position);
+  const tourId = scenes.find(scene => scene.id === sceneId)?.tour_id;
+  const confirmMutation = useMutation({
+    mutationFn: async (items: Hotspot[]) => {
+      // Reconcile individual successes even if another item failed.
+      for (const item of items) {
+        if (!item.position || !tourId) continue;
+        try {
+          const saved = await toursApi.updateHotspot(item.id, { position: item.position });
+          await replaceHotspot(queryClient, tourId, saved);
+        } catch (error) {
+          toast('error', errorText(error, 'Please try again.'), {
+            title: 'Could not confirm hotspot',
+          });
+        }
+      }
+    },
+  });
 
   // Delete hotspot mutation
   const deleteMutation = useMutation({
@@ -115,6 +137,17 @@ export function HotspotPanel({ sceneId, hotspots, scenes, className, onClose }: 
           </div>
         </div>
 
+        {estimated.length > 0 && (
+          <Button
+            className="m-2"
+            size="sm"
+            variant="outline"
+            disabled={!tourId || confirmMutation.isPending}
+            onClick={() => confirmMutation.mutate(estimated)}
+          >
+            Confirm all ({estimated.length})
+          </Button>
+        )}
         {/* Hotspot List */}
         <div className="flex-1 overflow-y-auto p-2">
           {hotspots.length === 0 ? (
@@ -203,6 +236,23 @@ export function HotspotPanel({ sceneId, hotspots, scenes, className, onClose }: 
                         </Button>
                       </div>
                     </div>
+                    {isEstimatedHotspot(hotspot) && (
+                      <div className="mt-2 flex items-center justify-between">
+                        <EstimatedBadge />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Confirm hotspot ${hotspot.title || hotspot.type}`}
+                          disabled={!hotspot.position || !tourId || confirmMutation.isPending}
+                          onClick={e => {
+                            e.stopPropagation();
+                            confirmMutation.mutate([hotspot]);
+                          }}
+                        >
+                          Confirm
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })}

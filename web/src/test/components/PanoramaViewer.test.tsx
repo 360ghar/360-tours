@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render } from '@testing-library/react';
-import { makeScene } from '@/test/fixtures';
+import { makeHotspot, makeScene } from '@/test/fixtures';
 import type { Scene } from '@/types';
 
 // --- Photo Sphere Viewer mocks -------------------------------------------
@@ -15,11 +15,12 @@ const psv = vi.hoisted(() => {
     setPanorama: ReturnType<typeof vi.fn>;
   }> = [];
 
+  const addMarker = vi.fn();
   const createPluginMock = () => ({
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     clearMarkers: vi.fn(),
-    addMarker: vi.fn(),
+    addMarker,
     start: vi.fn().mockResolvedValue(undefined),
     stop: vi.fn(),
   });
@@ -38,7 +39,7 @@ const psv = vi.hoisted(() => {
     rotate = vi.fn();
   }
 
-  return { constructorSpy, destroySpy, addEventListenerSpy, instances, MockViewer };
+  return { addMarker, constructorSpy, destroySpy, addEventListenerSpy, instances, MockViewer };
 });
 
 vi.mock('@photo-sphere-viewer/core', () => ({
@@ -75,6 +76,16 @@ describe('PanoramaViewer viewer lifecycle stability', () => {
     psv.instances.length = 0;
   });
 
+  it.each([true, false])('marks estimates only in the editor (editor=%s)', async isEditor => {
+    const hotspot = makeHotspot({ auto_source: 'llm', title: '<room>' });
+    render(<PanoramaViewer scene={createScene()} hotspots={[hotspot]} isEditor={isEditor} />);
+    await waitForViewerInit();
+    act(() => psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'ready')![1]());
+    const marker = psv.addMarker.mock.calls.at(-1)![0];
+    expect(marker.html.includes('psv-hotspot--estimated')).toBe(isEditor);
+    expect(marker.html.includes('dashed')).toBe(isEditor);
+    expect(marker.tooltip).toBe('&lt;room&gt;' + (isEditor ? ' (estimated)' : ''));
+  });
   it('does not destroy/recreate the viewer when callback or scene changes', async () => {
     const sceneA = createScene();
     const fn1 = vi.fn();

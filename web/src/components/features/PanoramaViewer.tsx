@@ -1,10 +1,8 @@
+import { listenForMarkerDrag } from '@/lib/markerDrag';
+import { isEstimatedHotspot } from '@/utils/aiGeometry';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Viewer, type ViewerConfig } from '@photo-sphere-viewer/core';
-import {
-  MarkersPlugin,
-  events as MarkersEvents,
-  type MarkerConfig,
-} from '@photo-sphere-viewer/markers-plugin';
+import { MarkersPlugin, type MarkerConfig } from '@photo-sphere-viewer/markers-plugin';
 import { GyroscopePlugin } from '@photo-sphere-viewer/gyroscope-plugin';
 import { StereoPlugin } from '@photo-sphere-viewer/stereo-plugin';
 import '@photo-sphere-viewer/core/index.css';
@@ -97,8 +95,10 @@ const PUCK_MARKERS: Record<string, { className: string; defaultColor: string; ic
     },
   };
 
+const estimateOutline = 'outline: 2px dashed white; outline-offset: 3px;';
 function puckMarkerHtml({
   className,
+  estimated,
   markerId,
   label,
   size,
@@ -106,6 +106,7 @@ function puckMarkerHtml({
   iconPaths,
 }: {
   className: string;
+  estimated: boolean;
   markerId: string;
   /** Already HTML-escaped. */
   label: string;
@@ -114,7 +115,8 @@ function puckMarkerHtml({
   iconPaths: string;
 }): string {
   return `
-            <div class="${className}" role="button" tabindex="0" aria-label="${label}" data-marker-id="${markerId}" style="
+            <div class="${className}${estimated ? ' psv-hotspot--estimated' : ''}" role="button" tabindex="0" aria-label="${label}" data-marker-id="${markerId}" style="
+              ${estimated ? estimateOutline : ''}
               width: ${size}px;
               height: ${size}px;
               background-color: ${color};
@@ -594,7 +596,8 @@ export function PanoramaViewer({
       if (!hotspot.is_active || !hotspot.position) return;
       const markerId = escapeHtml(hotspot.id);
 
-      const markerConfig: MarkerConfig & { draggable?: boolean } = {
+      const estimated = isEditor && isEstimatedHotspot(hotspot);
+      const markerConfig: MarkerConfig = {
         id: hotspot.id,
         // Convert from degrees (API) to radians (viewer)
         position: degreesToViewerPosition({
@@ -603,17 +606,19 @@ export function PanoramaViewer({
         }),
         // Navigation pucks carry their own room-name label, so suppress the PSV
         // tooltip for them to avoid a duplicate; keep it for info/media markers.
-        tooltip: hotspot.type === 'navigation' ? undefined : hotspot.title || undefined,
+        tooltip: estimated
+          ? escapeHtml(hotspot.title || hotspot.type) + ' (estimated)'
+          : hotspot.type === 'navigation' || !hotspot.title
+            ? undefined
+            : escapeHtml(hotspot.title),
         data: hotspot,
-        // Enable dragging in editor mode
-        draggable: isEditor,
       };
 
       // Set marker appearance based on type
       if (hotspot.type === 'navigation') {
         const label = escapeHtml(hotspot.title || '');
         markerConfig.html = `
-            <div class="psv-nav-marker" role="button" tabindex="0" aria-label="${label || 'Go to room'}" data-marker-id="${markerId}">
+            <div class="psv-nav-marker${estimated ? ' psv-hotspot--estimated' : ''}" style="${estimated ? estimateOutline : ''}" role="button" tabindex="0" aria-label="${label || 'Go to room'}" data-marker-id="${markerId}">
               <span class="psv-nav-pulse" aria-hidden="true"></span>
               <span class="psv-nav-core" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -628,6 +633,7 @@ export function PanoramaViewer({
           PUCK_MARKERS[hotspot.type] ?? PUCK_MARKERS.default;
         markerConfig.html = puckMarkerHtml({
           className,
+          estimated,
           markerId,
           label: escapeHtml(hotspot.title || 'Hotspot'),
           size: safeSize(hotspot.icon_size),
@@ -653,39 +659,22 @@ export function PanoramaViewer({
       onHotspotClickRef.current?.(hotspot);
     };
 
-    // Handle marker drag (editor mode only)
-    const handleMarkerDropped = (e: {
-      type: string;
-      marker?: { data?: unknown; position?: { yaw: number; pitch: number } };
-    }) => {
-      const hotspot = e.marker?.data as Hotspot;
-      if (!hotspot || !onHotspotDragRef.current) return;
-      if (!e.marker?.position) return;
-
-      // Convert from radians (viewer) to degrees (API)
-      const newPosition = viewerPositionToDegrees({
-        yaw: e.marker.position.yaw,
-        pitch: e.marker.position.pitch,
-      });
-
-      onHotspotDragRef.current(hotspot.id, newPosition);
-    };
-
     markersPluginRef.current.addEventListener('select-marker', handleMarkerSelect);
 
-    // Add drag listener in editor mode
-    if (isEditor && hasDragHandler) {
-      // 'marker-dropped' is not part of the v5 markers-plugin event union, but
-      // the plugin still emits it for draggable markers; cast to the event type.
-      markersPluginRef.current.addEventListener(
-        'marker-dropped' as MarkersEvents.MarkersPluginEvents['type'],
-        handleMarkerDropped
-      );
-    }
-
-    // Delegated keyboard handler so accessible markers (role="button",
-    // tabindex="0") can be activated with Enter/Space.
     const container = containerRef.current;
+    const stopDrag =
+      isEditor && hasDragHandler && container && viewerRef.current
+        ? listenForMarkerDrag(
+            container,
+            viewerRef.current,
+            (id, position) => onHotspotDragRef.current?.(id, position),
+            id => {
+              const hotspot = hotspots.find(item => item.id === id);
+              if (hotspot) handleMarkerSelect({ type: 'select-marker', marker: { data: hotspot } });
+            }
+          )
+        : undefined;
+
     const onMarkerKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const target = e.target as HTMLElement | null;
@@ -704,18 +693,13 @@ export function PanoramaViewer({
 
     return () => {
       markersPluginRef.current?.removeEventListener('select-marker', handleMarkerSelect);
-      if (isEditor && hasDragHandler) {
-        markersPluginRef.current?.removeEventListener(
-          'marker-dropped' as MarkersEvents.MarkersPluginEvents['type'],
-          handleMarkerDropped
-        );
-      }
+      stopDrag?.();
       container?.removeEventListener('keydown', onMarkerKey);
     };
     // The callbacks are read through refs: callers pass fresh inline arrows on
     // every render (PublicTourPage, EmbedTourPage, TourEditPage), so depending
     // on their identity tore down and re-added every marker each render.
-  }, [hotspots, isViewerReady, isEditor, hasDragHandler]);
+  }, [hotspots, isViewerReady, isEditor, hasDragHandler, scene.id]);
 
   useEffect(() => {
     if (!containerRef.current) return;

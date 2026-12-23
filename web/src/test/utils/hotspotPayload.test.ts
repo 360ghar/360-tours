@@ -31,16 +31,20 @@ describe('buildHotspotContent', () => {
       buildHotspotContent({ ...base, type: 'audio', audioUrl: 'https://cdn/a.mp3' }, null)
     ).toEqual({ audio_url: 'https://cdn/a.mp3' });
     expect(
-      buildHotspotContent({ ...base, type: 'link', linkUrl: 'mailto:a@b.com', linkNewTab: false }, null)
+      buildHotspotContent(
+        { ...base, type: 'link', linkUrl: 'mailto:a@b.com', linkNewTab: false },
+        null
+      )
     ).toEqual({ url: 'mailto:a@b.com', target: '_self' });
-    expect(
-      buildHotspotContent({ ...base, type: 'custom', customHtml: '<p>x</p>' }, null)
-    ).toEqual({ html: '<p>x</p>' });
+    expect(buildHotspotContent({ ...base, type: 'custom', customHtml: '<p>x</p>' }, null)).toEqual({
+      html: '<p>x</p>',
+    });
     expect(buildHotspotContent({ ...base, type: 'navigation' }, null)).toBeNull();
   });
 
   it('sends a YouTube or Vimeo link as youtube_id or vimeo_id, other hosts as video_url', () => {
-    const video = (videoUrl: string) => buildHotspotContent({ ...base, type: 'video', videoUrl }, null);
+    const video = (videoUrl: string) =>
+      buildHotspotContent({ ...base, type: 'video', videoUrl }, null);
     expect(video('https://www.youtube.com/watch?v=abcDEF12345')).toEqual({
       youtube_id: 'abcDEF12345',
     });
@@ -94,9 +98,9 @@ describe('buildHotspotCreate', () => {
     expect(
       buildHotspotCreate({ ...base, type: 'navigation', targetSceneId: 'scene-2' }, null)
     ).toMatchObject({ target_scene_id: 'scene-2' });
-    expect(buildHotspotCreate({ ...base, type: 'info', targetSceneId: 'scene-2' }, null)).not.toHaveProperty(
-      'target_scene_id'
-    );
+    expect(
+      buildHotspotCreate({ ...base, type: 'info', targetSceneId: 'scene-2' }, null)
+    ).not.toHaveProperty('target_scene_id');
   });
 });
 
@@ -120,4 +124,20 @@ describe('buildHotspotUpdate', () => {
     expect(body.type).not.toBeNull();
     expect(body.icon_size).not.toBeNull();
   });
+});
+
+it('leaves geometry unchanged on icon edits and sends only changed geometry', () => {
+  const original = { position: base.position, target_scene_id: 's' };
+  const nav = { ...base, type: 'navigation' as const, targetSceneId: 's', iconName: 'arrow' };
+  const icon = buildHotspotUpdate(nav, null, original);
+  expect(icon).not.toHaveProperty('position');
+  expect(icon).not.toHaveProperty('target_scene_id');
+  expect(buildHotspotUpdate(base, null, original)).toHaveProperty('target_scene_id', null);
+  expect(buildHotspotUpdate({ ...nav, targetSceneId: 's2' }, null, original)).toHaveProperty(
+    'target_scene_id',
+    's2'
+  );
+  expect(
+    buildHotspotUpdate({ ...nav, position: { yaw: 21, pitch: 5 } }, null, original)
+  ).toHaveProperty('position', { yaw: 21, pitch: 5 });
 });
