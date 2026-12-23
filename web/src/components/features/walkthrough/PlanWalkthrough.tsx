@@ -390,7 +390,7 @@ function Session({
           ? '3D unavailable · 2D plan'
           : editing
             ? 'Furniture layout'
-            : 'Plan reconstruction'}
+            : 'Artist’s impression'}
       </div>
       {!editing && !fallback && (
         <>

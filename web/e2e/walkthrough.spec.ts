@@ -358,3 +358,25 @@ test('SVG focus stays inside the floor plan after pointer exit and highlights ke
   await expect(wall).not.toHaveCSS('stroke', stroke);
   await expect(wall).toHaveCSS('outline-style', 'none');
 });
+
+test('a short landscape map keeps rooms clear of the door action', async ({ page }) => {
+  test.setTimeout(90000);
+  await routes(page);
+  await page.goto(path);
+  const stage = page.getByTestId('plan-walkthrough');
+  // Embedded hosts can give the viewer less height than the browser viewport.
+  await stage.evaluate(el => {
+    el.style.width = '667px';
+    el.style.height = '216px';
+  });
+  await stage.getByRole('button', { name: 'Floor plan', exact: true }).click();
+  const door = stage.getByRole('button', { name: 'Open door' });
+  await expect(door).toBeVisible();
+  const chart = stage.locator('.walk-chart');
+  const panel = await chart.boundingBox();
+  const action = await door.boundingBox();
+  if (!panel || !action) throw new Error('Missing floor plan or door control');
+  expect(panel.x + panel.width <= action.x || panel.y + panel.height <= action.y).toBe(true);
+  await stage.getByRole('button', { name: 'Go to Room 2' }).click();
+  await expect(stage.getByLabel('Go to room', { exact: true })).toHaveValue('back');
+});

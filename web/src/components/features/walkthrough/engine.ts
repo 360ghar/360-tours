@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   bounds,
   canSwing,
+  cutsInterior,
   distance,
   doorSlab,
   free,
@@ -51,7 +52,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
   host.appendChild(canvas);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.035, 350);
   const overhead = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 120);
-  const model = makeModel(scene, layout);
+  const model = makeModel(scene, layout, renderer, draw);
   const doors = layout.doors.map((gap, index) => ({
     gap,
     node: model.doors[index],
@@ -109,6 +110,11 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
     disposed = false,
     frame = 0,
     last = 0;
+  let settle: number | undefined;
+  let detail = 1;
+  let previousMotion: number | undefined;
+  let fastFrames = 0;
+  let lastDrag = -Infinity;
   function draw() {
     dirty = true;
     if (!disposed && !frame) {
@@ -138,7 +144,13 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
   function resize() {
     const w = Math.max(1, host.clientWidth),
       h = Math.max(1, host.clientHeight);
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio, Math.sqrt(2400000 / (w * h))));
+    renderer.setPixelRatio(
+      Math.min(
+        2,
+        window.devicePixelRatio,
+        Math.sqrt((matchMedia('(pointer:fine)').matches ? 1650000 : 950000) / (w * h))
+      )
+    );
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov = Math.min(90, 70 + Math.max(0, 1 - camera.aspect) * 34);
@@ -167,7 +179,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
       lastHint = value;
     }
   }
-  function enter(next: Room) {
+  function enter(next: Room, jump = false) {
     const p = spawn(layout, next, blocks());
     if (!p && !editing) {
       actions.note('There is no free standing space in this room.');
@@ -204,6 +216,28 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
         }
       }
       pitch = -0.19;
+      // A bedroom jump should show the room on arrival. Preserve the first
+      // doorway and pose on ordinary entry or a return from the editor.
+      const bed = jump && furniture.find(f => f.room_id === room.id && f.kind === 'bed');
+      if (bed) {
+        const b = itemBox(bed);
+        for (const side of [-0.83, 0.83, 0]) {
+          const view = offset(b, b.angle, b.width * side, b.depth / 2 + 1.36);
+          if (!inside(view, room.polygon) || !free(layout, view, solids)) continue;
+          if (
+            layout.barriers.some(wall => cutsInterior(wall, view, b)) ||
+            doors.some(d => cutsInterior(doorSlab(d.gap, d.angle), view, b)) ||
+            furniture.some(
+              item => item !== bed && item.height_m >= 1 && cutsInterior(itemBox(item), view, b)
+            )
+          )
+            continue;
+          player = view;
+          yaw = Math.atan2(b.x - view.x, b.z - view.z);
+          pitch = -0.27;
+          break;
+        }
+      }
     }
     focusMap();
     updateDoor();
@@ -249,6 +283,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
       }
       door.angle = angle;
       door.node.rotation.y = door.gap.angle + angle;
+      renderer.shadowMap.needsUpdate = true;
       dirty = true;
       changing = true;
     }
@@ -280,6 +315,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
     last = now;
     try {
       const changing = step(dt);
+      if (!changing && !drag) previousMotion = undefined;
       if (dirty) {
         if (player) camera.position.set(player.x, Math.min(1.56, layout.ceiling - 0.16), -player.z);
         camera.rotation.set(pitch, -yaw, 0, 'YXZ');
@@ -290,7 +326,22 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
             yaw,
             doors.map(d => d.angle + d.gap.angle)
           );
-        renderer.render(scene, editing ? overhead : camera);
+        // Keep input responsive on a slow GPU. Restore full detail when the
+        // camera comes to rest. The editor always uses the full-size buffer.
+        window.clearTimeout(settle);
+        const moving = !editing && (changing || (drag && now - lastDrag < 100));
+        if (moving && previousMotion !== undefined) {
+          const ms = now - previousMotion;
+          fastFrames = ms < 23 ? fastFrames + 1 : 0;
+          if (ms > 65) detail = Math.min(detail, ms > 160 ? 0.4 : 0.7);
+          if (fastFrames >= 30) {
+            detail = detail < 0.7 ? 0.7 : 1;
+            fastFrames = 0;
+          }
+        } else fastFrames = 0;
+        previousMotion = moving ? now : undefined;
+        model.render(editing ? overhead : camera, moving ? detail : 1);
+        if (moving && detail < 1) settle = window.setTimeout(draw, 150);
         dirty = false;
       }
       if (changing && !disposed) frame = requestAnimationFrame(tick);
@@ -321,35 +372,55 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
   }
   function sync(next: Furniture[], selected: string) {
     chosen = selected;
-    if (JSON.stringify(furniture) !== JSON.stringify(next)) {
+    const changed = JSON.stringify(furniture) !== JSON.stringify(next);
+    if (changed) {
       drag = undefined;
+      renderer.shadowMap.needsUpdate = true;
       for (const node of nodes.values()) scene.remove(node);
       nodes.clear();
+      model.resetStaging(next);
       furniture = next;
       for (const item of furniture) nodes.set(item.id, model.furnish(item));
+      const obstacles = next.map(itemBox);
       for (const d of doors) {
-        if (
-          d.angle !== 0 &&
-          !canSwing(d.gap, d.angle, d.angle, { x: Infinity, z: Infinity }, next.map(itemBox))
-        ) {
+        if (d.angle === 0 && d.target === 0) continue;
+        // An imported object can trap an open leaf or interrupt a pending swing.
+        // Keep the pose only if the whole path to and from closed remains clear.
+        const extent = Math.abs(d.angle) > Math.abs(d.target) ? d.angle : d.target;
+        if (!canSwing(d.gap, 0, extent, undefined, obstacles)) {
           d.target = d.angle = 0;
           d.node.rotation.y = d.gap.angle;
         }
       }
     }
-    if (!player && !editing) enter(room);
+    if (!editing && (changed || !player)) checkStandingSpace();
     mark(furniture.find(f => f.id === chosen));
     draw();
+  }
+  function checkStandingSpace() {
+    const solids = blocks();
+    if (player && free(layout, player, solids)) return;
+    player = undefined;
+    if (spawn(layout, room, solids)) return enter(room);
+    const other = layout.rooms.find(r => r !== room && spawn(layout, r, solids));
+    if (other) {
+      enter(other);
+      actions.note('Moved to a room with free standing space.');
+    } else {
+      updateDoor();
+      actions.note('There is no free standing space on this floor.');
+    }
   }
   function setEditing(value: boolean) {
     if (editing === value) return;
     editing = value;
     clear();
     model.overhead.visible = !editing;
+    renderer.shadowMap.needsUpdate = true;
     scene.background = new THREE.Color(editing ? 0x23333b : 0xd5e5f0);
     canvas.style.cursor = editing ? 'default' : 'grab';
     if (editing) focusMap();
-    else if (!player || !free(layout, player, blocks())) enter(room);
+    else checkStandingSpace();
     mark(furniture.find(f => f.id === chosen));
     draw();
   }
@@ -390,6 +461,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
     if (!drag || drag.id !== event.pointerId) return;
     if (!editing) {
       const scale = (camera.fov * radians) / Math.max(1, canvas.clientHeight);
+      lastDrag = performance.now();
       yaw -= (event.clientX - drag.x) * scale;
       pitch = THREE.MathUtils.clamp(pitch + (event.clientY - drag.y) * scale, -1.36, 1.36);
       drag.x = event.clientX;
@@ -404,6 +476,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
       const next = { ...drag.item, ...pos, room_id: roomAt(layout, pos)?.id ?? '' };
       drag.pending = next;
       nodes.get(next.id)?.position.set(pos.x, 0, -pos.z);
+      renderer.shadowMap.needsUpdate = true;
       mark(next, !!placementError(plan, next, furniture));
     }
     draw();
@@ -412,11 +485,13 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
     if (drag?.item) {
       const item = drag.item;
       nodes.get(item.id)?.position.set(item.x, 0, -item.z);
+      renderer.shadowMap.needsUpdate = true;
       mark(item);
       draw();
     }
     if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
     drag = undefined;
+    previousMotion = undefined;
   }
   function up(event: PointerEvent) {
     if (!drag || drag.id !== event.pointerId) return;
@@ -493,7 +568,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
     setEditing,
     enter: (room: Room) => {
       clear();
-      enter(room);
+      enter(room, true);
     },
     hold: (code: string, pressed: boolean) => {
       if (pressed) {
@@ -514,6 +589,7 @@ export function createEngine(host: HTMLDivElement, plan: WalkPlan, actions: Acti
     toggle: () => toggle(),
     dispose() {
       disposed = true;
+      window.clearTimeout(settle);
       abort.abort();
       observer.disconnect();
       cancelAnimationFrame(frame);

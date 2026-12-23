@@ -279,8 +279,12 @@
     font-size: 11px;
   }
 }
-@container (height<365px) {
-  .walk-caption,
+@container (height<375px) {
+  .walk-caption {
+    top: 54px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
   .walk-help,
   .walk-tip {
     display: none;
@@ -362,6 +366,27 @@
     width: min(160px, 39cqw);
   }
   .walk-chart span {
+    display: none;
+  }
+}
+/* In short embeds the chart and door action cannot stack. Use the space
+   between the two control groups so the bottom rooms remain selectable. */
+@container (height<375px) and (width>=500px) {
+  .walk-chart {
+    position: absolute;
+    right: calc(50cqw - 12px);
+    top: 0;
+    transform: translateX(50%);
+    margin: 0;
+    z-index: 1;
+  }
+  .walk-chart svg {
+    width: min(216px, calc(100cqw - 384px));
+    height: min(220px, calc(100cqh - 84px));
+  }
+}
+@container (height<250px) and (width<500px) {
+  .walk-map:has(.walk-chart:not([hidden])) ~ .walk-door {
     display: none;
   }
 }

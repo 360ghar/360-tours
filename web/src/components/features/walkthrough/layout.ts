@@ -158,7 +158,7 @@ export function near(b: Box, p: Point, r: number) {
   );
 }
 // Separating axes of the two oriented footprints.
-function overlap(a: Box, b: Box) {
+export function overlap(a: Box, b: Box) {
   const fit = (box: Box, angle: number) =>
     (Math.abs(Math.cos(box.angle - angle)) * box.width +
       Math.abs(Math.sin(box.angle - angle)) * box.depth) /
@@ -170,7 +170,7 @@ function overlap(a: Box, b: Box) {
   );
 }
 // A concave room can have an edge crossing the footprint even with all corners inside.
-function cutsInterior(box: Box, p: Point, q: Point) {
+export function cutsInterior(box: Box, p: Point, q: Point) {
   const a = local(box, p),
     b = local(box, q);
   let min = 0,
@@ -229,11 +229,18 @@ export function placementError(plan: WalkPlan, f: Furniture, others: Furniture[]
     return 'Another item occupies this space.';
   return null;
 }
-export function canSwing(d: Gap, from: number, to: number, player: Point, obstacles: Box[]) {
+export function canSwing(
+  d: Gap,
+  from: number,
+  to: number,
+  player: Point | undefined,
+  obstacles: Box[]
+) {
   const steps = Math.max(1, Math.ceil((Math.abs(to - from) * d.width) / 0.04));
   for (let i = 1; i <= steps; i++) {
     const slab = doorSlab(d, from + ((to - from) * i) / steps);
-    if (near(slab, player, radius) || obstacles.some(b => overlap(b, slab))) return false;
+    if ((player && near(slab, player, radius)) || obstacles.some(b => overlap(b, slab)))
+      return false;
   }
   return true;
 }
