@@ -1202,6 +1202,6 @@ The mobile `viewer` and `share` features load web routes at runtime over WebView
 
 ### Customer attribution
 
-The web entry captures allowlisted campaign tags in the current tab for 30 minutes. The authenticated profile flow reports the session to the shared customer API. Production tracking respects browser Do Not Track and Global Privacy Control. The mobile link handler keeps campaign tags for a recognized link in memory and consumes them on the next authenticated tour read. Release builds can opt out with `--dart-define=CUSTOMER_ANALYTICS=false`. Measurement failure leaves sign-in and navigation intact.
+The web entry captures allowlisted campaign tags in the current tab for 30 minutes. The authenticated profile flow reports the session to the shared customer API. Production tracking respects browser Do Not Track and Global Privacy Control. The mobile link handler reports a recognized link’s campaign tags and landing category immediately for signed-in users. Otherwise it keeps them in memory for up to 30 minutes and reports them on sign-in. Release builds can opt out with `--dart-define=CUSTOMER_ANALYTICS=false`. Measurement failure leaves sign-in and navigation intact.
 
 See `web/src/lib/customerTouch.ts`, `web/src/api/auth.ts`, `mobile/app/lib/core/deep_link_coordinator.dart` and `mobile/app/lib/core/api/api_client.dart`.

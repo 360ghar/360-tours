@@ -1,3 +1,5 @@
+import 'deep_links.dart';
+
 /// Carries only campaign labels from a recognized content link into the
 /// next authenticated event. Never persist links or authentication parameters.
 abstract final class CampaignTouch {
@@ -36,7 +38,14 @@ abstract final class CampaignTouch {
   }
 
   static void _capture(Uri link) {
-    final labels = <String, String>{};
+    final labels = <String, String>{
+      'landing': switch (parseDeepLink(link)) {
+        CreateTourIntent() => 'Create tour',
+        OpenAssetIntent(:final toViewer) =>
+          toViewer ? 'Tour viewer' : 'Shared tour',
+        null => 'Other',
+      },
+    };
     for (final key in ['source', 'medium', 'campaign', 'content', 'referral']) {
       final value = link.queryParameters[key == 'referral' ? 'ref' : 'utm_$key']
           ?.trim();

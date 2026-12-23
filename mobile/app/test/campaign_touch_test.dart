@@ -12,9 +12,11 @@ void main() {
     Map<String, String>? received;
     CampaignTouch.onCapture = () => received = CampaignTouch.session('A');
     CampaignTouch.capture(
-      Uri.parse('https://example.org/?utm_source=listing&ref=98765-43210'),
+      Uri.parse(
+        'https://example.org/view/42?utm_source=listing&ref=98765-43210',
+      ),
     );
-    expect(received, {'source': 'listing'});
+    expect(received, {'source': 'listing', 'landing': 'Tour viewer'});
     expect(CampaignTouch.session('A'), isNull);
   });
   test('logout and account switches clear unconsumed touches', () {
