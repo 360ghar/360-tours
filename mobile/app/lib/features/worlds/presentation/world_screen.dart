@@ -219,7 +219,8 @@ class _WorldScreenState extends ConsumerState<WorldScreen>
           !await supportsRoomPlanBuild(file!, captured: widget.scan != null)) {
         if (mounted && ref.read(activeOwnerIdProvider) == owner) {
           setState(
-            () => error = AppLocalizations.of(context).roomPlanInvalidInput,
+            () =>
+                error = AppLocalizations.of(context).cloudRoomPlanInvalidInput,
           );
         }
         return;

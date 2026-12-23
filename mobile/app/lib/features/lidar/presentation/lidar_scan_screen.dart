@@ -252,7 +252,7 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
                   ],
                   if (_result != null) ...[
                     if (!_buildable)
-                      Text(l.lidarMissingGeometry)
+                      Text(l.captureLidarMissingGeometry)
                     else
                       OutlinedButton(
                         onPressed: () => context.push(
@@ -279,8 +279,8 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
                       value: _consent,
                       onChanged: (checked) =>
                           setState(() => _consent = checked ?? false),
-                      title: Text(l.lidarConsent),
-                      subtitle: Text(l.lidarPrivacy),
+                      title: Text(l.captureLidarConsent),
+                      subtitle: Text(l.captureLidarPrivacy),
                     ),
                   SizedBox(
                     width: double.infinity,

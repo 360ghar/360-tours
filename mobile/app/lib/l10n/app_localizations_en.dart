@@ -47,18 +47,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCaptureHardwareSection => 'Capture hardware';
 
   @override
-  String get lidarConsent => 'I have permission to scan this space.';
+  String get captureLidarConsent => 'I have permission to scan this space.';
 
   @override
-  String get lidarPrivacy =>
+  String get captureLidarPrivacy =>
       'Keep people and private documents out of view. This scan stays on this device until you choose to share or upload it.';
 
   @override
-  String get lidarMissingGeometry =>
+  String get captureLidarMissingGeometry =>
       'This scan lacks usable room geometry. You can still share the 3D scan. To build a tour, rescan the full floor and walls with a current version of RoomPlan.';
 
   @override
-  String get roomPlanInvalidInput =>
+  String get cloudRoomPlanInvalidInput =>
       'Choose a RoomPlan JSON file with floor outlines, walls and linked openings. You can also rescan the entire room.';
 
   @override
