@@ -9,7 +9,7 @@
  * (vacuous — always true), so it could not catch viewer regressions.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { installMockAuth, MOCK_TOUR, TINY_PNG } from './fixtures/mockAuth';
+import { cursorPage, installMockAuth, MOCK_TOUR, TINY_PNG } from './fixtures/mockAuth';
 
 const TOUR_ID = 'test-tour-id';
 
@@ -528,4 +528,80 @@ test('building-first walkthrough renders GLB, retains attribution and offers roo
   await expect(model.getByText('Model unavailable. Retry')).toBeVisible();
   await model.getByRole('button', { name: 'Walk in' }).click();
   await expect(page.locator('[data-marker-id="hs-info-1"]')).toBeVisible();
+});
+
+test('expiring co-view invitations require an explicit join and accept only released rooms', async ({
+  page,
+}) => {
+  await installMockAuth(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const invite = 'k'.repeat(43);
+  const messages: string[] = [];
+  await mockPublicTourApi(page, {
+    tour: {
+      ...MOCK_TOUR,
+      id: TOUR_ID,
+      status: 'published',
+      visibility: 'public',
+      release_generation: 'g',
+      scenes: [SCENE_LIVING, SCENE_KITCHEN],
+    },
+  });
+  await page.routeWebSocket('**/public/tours/*/co-view', socket => {
+    socket.onMessage(data => {
+      messages.push(String(data));
+      socket.send(JSON.stringify({ type: 'scene', scene_id: 'scene-2' }));
+    });
+  });
+  await page.goto('/view/' + TOUR_ID + '#co_view=' + invite);
+  const join = page.getByRole('button', { name: 'Join live tour' });
+  await expect(join).toBeVisible();
+  expect(page.url()).not.toContain(invite);
+  expect(messages).toHaveLength(0);
+  await join.click();
+  await expect(page.locator('[data-marker-id="hs-kitchen"]')).toBeVisible();
+  expect(JSON.parse(messages[0])).toEqual({ type: 'join', invite });
+  await page.getByRole('button', { name: 'Leave live tour' }).click();
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(join).toHaveCount(0);
+});
+test('the signed-in owner can lead room changes and end the invitation', async ({ page }) => {
+  await installMockAuth(page);
+  const tour = {
+    ...MOCK_TOUR,
+    id: TOUR_ID,
+    status: 'published',
+    visibility: 'public',
+    release_generation: 'g',
+    scenes: [SCENE_LIVING, SCENE_KITCHEN],
+  };
+  await mockPublicTourApi(page, { tour });
+  await page.route('**/api/v1/tours/test-tour-id', route => route.fulfill({ json: tour }));
+  await page.route(/\/api\/v1\/tours\/test-tour-id\/scenes(\?.*)?$/, route =>
+    route.fulfill({ json: cursorPage(tour.scenes) })
+  );
+  const frames: string[] = [];
+  await page.routeWebSocket('**/public/tours/*/co-view', socket => {
+    socket.onMessage(data => {
+      const frame = JSON.parse(String(data));
+      frames.push(frame.type === 'scene' ? frame.scene_id : frame.type);
+      if (frame.type === 'host' && frame.token)
+        socket.send(
+          JSON.stringify({
+            type: 'ready',
+            scene_id: frame.scene_id,
+            expires_in: 1800,
+            invite: 'i'.repeat(43),
+          })
+        );
+    });
+  });
+  await page.goto('/tours/' + TOUR_ID);
+  await page.getByRole('button', { name: 'Lead a live tour' }).click();
+  await page.getByRole('button', { name: 'Start live tour' }).click();
+  await expect(page.getByRole('button', { name: 'Copy private invitation' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Live room' }).selectOption('scene-2');
+  await expect.poll(() => frames).toContain('scene-2');
+  await page.getByRole('button', { name: 'End live tour' }).click();
+  await expect.poll(() => frames).toContain('end');
 });

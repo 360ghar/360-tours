@@ -74,3 +74,9 @@ Linked listings support authenticated callback, visit and stay requests with the
 ## Optional Street View publication
 
 Configure a browser OAuth client ID in `VITE_GOOGLE_STREET_VIEW_CLIENT_ID` only when the Street View integration is available. The owner preview offers export solely for an approved, published, public tour and a released scene with server-verified capture. It stays unavailable while trusted capture evidence cannot be issued. No script loads before the owner explicitly agrees to share the panorama, location and capture time publicly. Google authorisation uses the Street View Publish scope. The client sends the temporary access token to the export endpoint once and never saves it. If confirmation fails, check Google before retrying. Unpublishing in 360 Tours cannot remove a Google copy.
+
+## Lead a remote live tour
+
+On the owner preview of a published tour, choose **Lead a live tour** and **Start live tour**. Copy the private invitation and send it only to intended participants. A recipient must choose **Join live tour** before connecting. Use the room selector or owner preview navigation to guide viewers. The session shares room changes without camera angles, audio or video.
+
+The invite expires after 30 minutes and is bound to the tour. The viewer removes it from the URL before landing analytics and keeps it only in memory. Leaving disconnects immediately. Dismiss the invitation to remove it from the current page. End the session or close the owner panel to disconnect everyone. If the network drops or the tour is republished, start a new session and send a new invitation.

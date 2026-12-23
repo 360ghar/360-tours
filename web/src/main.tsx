@@ -1,9 +1,11 @@
+import { takeCoViewInvite } from './lib/coView';
 import { captureLanding } from './lib/customerTouch';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
 import { takeRecipientUrl } from './lib/recipient';
+takeCoViewInvite();
 takeRecipientUrl();
 captureLanding();
 

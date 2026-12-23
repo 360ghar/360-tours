@@ -1,3 +1,5 @@
+import { GuestPanel } from '@/components/features/viewer/CoViewPanel';
+import { invitationFor } from '@/lib/coView';
 import { PresentRoom } from '@/components/features/viewer/PresentRoom';
 import { applyVariant } from '@/lib/tourGuide';
 import { TourGuide } from '@/components/features/viewer/TourGuide';
@@ -357,12 +359,15 @@ export function PublicTourPage() {
           navigate={setCurrentScene}
         />
       )}
+      {currentScene && (
+        <GuestPanel release={tour} scene={currentScene.id} select={setCurrentScene} />
+      )}
       {/* Viewer */}
       <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
       <WorldLayer
         key={tour.release_generation ?? tour.id}
         worlds={readyWorlds(tour)}
-        openBuilding={!searchParams.get('scene')}
+        openBuilding={!searchParams.get('scene') && !invitationFor(tour.id)}
       />
       {currentScene && (
         <TourGuide

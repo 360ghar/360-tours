@@ -1,3 +1,4 @@
+import { HostPanel } from '@/components/features/viewer/CoViewPanel';
 import { StageRoom } from '@/components/features/StageRoom';
 import { applyVariant } from '@/lib/tourGuide';
 import { StreetViewExport } from '@/components/features/StreetViewExport';
@@ -225,6 +226,14 @@ export function TourViewPage() {
             ))}
           </select>
         </label>
+      )}
+      {previewScene && (
+        <HostPanel
+          key={'lead:' + tour.id}
+          tour={tour}
+          scene={previewScene.id}
+          select={setPreviewSceneId}
+        />
       )}
       {/* Preview */}
       <Card>
