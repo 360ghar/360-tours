@@ -35,8 +35,29 @@ it('matches individual scene checks across status combinations and overlapping j
   for (const batch of [[], jobs, [...jobs].reverse(), jobs.slice(0, 15)]) {
     const states = indexSceneStates(scenes, batch);
     expect(states.size).toBe(scenes.length);
+    expect(states.get('4')).toBe('not_processed'); // failed job, no scene error
+    expect(states.get('5')).toBe('failed'); // unrelated job type
+    expect(states.get('1')).toBe(batch.length ? 'processing' : 'failed');
     for (const scene of scenes) expect(states.get(scene.id)).toBe(sceneProcessingState(scene, batch));
   }
+});
+
+it('does not rescan unrelated jobs while computing each scene state', () => {
+  let reads = 0;
+  const scenes = Array.from({ length: 20 }, (_, i) =>
+    makeScene({ id: String(i), image_url: '', processing_error: null })
+  );
+  const jobs = scenes.map(scene => ({
+    get scene_id() {
+      reads++;
+      return scene.id;
+    },
+    status: 'pending' as const,
+    job_type: 'pano_derive' as const,
+  }));
+  const states = indexSceneStates(scenes, jobs);
+  for (const scene of scenes) expect(states.get(scene.id)).toBe('processing');
+  expect(reads).toBeLessThanOrEqual(5 * jobs.length);
 });
 
 it.each([
