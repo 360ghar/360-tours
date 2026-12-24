@@ -14,20 +14,15 @@ doorways, and produces a deterministic tour-quality score.
 
 This client's role:
 
-1. **Trigger** — `UploadQueue` enqueues a separate `kind: 'spatial'` job at
-   the `publish` step (gated by `UploadQueue.spatialAiEnabled`; production
-   default OFF via `Env.spatialAiEnabled` until `POST /ai/tours/{tour_id}/
-   spatial` is deployed to canonical `main` — set `SPATIAL_AI_ENABLED=true`
-   to opt in once it is; the endpoint currently exists only on backend
-   `feat/metadata-stitching-v2`, so the default-off protects uploads from
-   404ing the non-fatal AI job).
-2. **Report capture metrics** — the local stitch's measured metrics
-   (coverage, seam, exposure, sharpness) plus honest capture counts
-   (frames, low-quality frames, plan targets, skipped angles) are persisted
-   on `ScanAsset` at stitch time and sent with the spatial request so the
-   backend quality score works even before/without a cloud-stitch report.
-3. **Poll** — `requestSpatial → pollSpatial → done | spatialFailed` with a
-   persisted `spatialJobId` (crash-resume) and bounded polls (~11 min cap).
+1. **Trigger** — At publish, the queue can enqueue a separate spatial job.
+   `Env.spatialAiEnabled` defaults to false. Set `SPATIAL_AI_ENABLED=true`
+   to enable it.
+2. **Capture metrics** — The app keeps local measurements and frame counts
+   on `ScanAsset`. The spatial endpoint uses the tour ID alone.
+3. **Poll** — The queue persists the job ID and poll or retry deadline.
+   A pump after restart restores any future alarm. The job allows 60
+   pending responses before the next pending response marks it failed.
+   A transport failure consumes a separate retry budget.
 4. **Surface state** — asset detail shows "building AI navigation…" while
    running and "AI navigation could not be generated" with a Retry button
    on failure; the deterministic quality score is stored in
@@ -46,14 +41,11 @@ This client's role:
 
 ## Backend contract
 
-- `POST /ai/tours/{tour_id}/spatial` — optional body
-  `{"capture_metrics": [{scene_id, coverage_percent, seam_score,
-  exposure_score, sharpness_score, low_quality:{total,low_quality},
-  skipped:{total,skipped}}]}` → `{job}`.
-- `GET /ai/jobs/{job_id}` — poll; completed result carries
-  `quality` (deterministic report), `graph`, `applied`, `scenes`.
-- `GET /ai/jobs?tour_id=…` — filter (web panel discovery).
-- 409 when a spatial job for the tour is already pending/processing.
+- `POST /ai/tours/{tour_id}/connect-spatial` takes no request body
+  and returns `{"job": {...}}`. The client also accepts a bare job for compatibility. See `connect_tour_spatial` in
+  `app/api/api_v1/endpoints/ai.py` in the backend repository.
+- `GET /ai/jobs/{job_id}` supplies status. On completion the app saves
+  `quality.overall_score` when supplied in the result or output data.
 
 ## Quality rules (enforced backend-side)
 

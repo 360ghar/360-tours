@@ -11,10 +11,14 @@ export function clampLimit(limit: number | undefined): number | undefined {
 /** Hard stop so a server that keeps returning `has_more` cannot loop forever. */
 export const MAX_PAGES = 200;
 
-/** Thrown when a caller asks for every row but the safety cap is reached. */
+/** Every-row reads must fail if the server cannot supply the rest of the list. */
 export class ListTruncatedError<T> extends Error {
-  constructor(readonly items: T[], readonly maxPages: number) {
-    super(`List has more rows than the ${maxPages} pages read`);
+  constructor(
+    readonly items: T[],
+    readonly maxPages: number,
+    message = `List has more rows than the ${maxPages} pages read`
+  ) {
+    super(message);
     this.name = 'ListTruncatedError';
   }
 }
@@ -31,7 +35,6 @@ export async function fetchAllPages<T>(
   const rows: T[] = [];
   let cursor: string | null = null;
   const seen = new Set<string>();
-  let complete = false;
   const pageCap = Number.isFinite(maxPages)
     ? Math.min(Math.max(1, Math.trunc(maxPages)), MAX_PAGES)
     : MAX_PAGES;
@@ -39,13 +42,13 @@ export async function fetchAllPages<T>(
   for (let page = 0; page < pageCap; page += 1) {
     const result = await fetchPage(cursor);
     rows.push(...result.items);
-    if (!result.has_more || !result.next_cursor || seen.has(result.next_cursor)) {
-      complete = true;
-      break;
+    if (result.has_more === false) return rows;
+    const next = result.next_cursor;
+    if (result.has_more !== true || typeof next !== 'string' || !next.trim() || seen.has(next)) {
+      throw new ListTruncatedError(rows, pageCap, 'Incomplete list. Invalid or repeated cursor.');
     }
-    seen.add(result.next_cursor);
-    cursor = result.next_cursor;
+    seen.add(next);
+    cursor = next;
   }
-  if (!complete) throw new ListTruncatedError(rows, pageCap);
-  return rows;
+  throw new ListTruncatedError(rows, pageCap);
 }

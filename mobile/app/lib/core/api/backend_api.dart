@@ -359,16 +359,14 @@ class BackendApi extends _ApiTransport with _PipelineApi {
 
   /// Starts optional AI spatial navigation for a published tour. The current
   /// deployed route accepts no request body, so capture metrics stay local.
-  Future<Map<String, dynamic>> requestSpatialAi(
-    String tourId, {
-    List<Map<String, dynamic>>? captureMetrics,
-  }) => _send(() => _dio.post<dynamic>('/ai/tours/$tourId/connect-spatial'), (
-    data,
-  ) {
-    final response = asJsonMap(data, 'spatial job');
-    final job = response['job'];
-    return job is Map ? Map<String, dynamic>.from(job) : response;
-  });
+  Future<Map<String, dynamic>> requestSpatialAi(String tourId) => _send(
+    () => _dio.post<dynamic>('/ai/tours/$tourId/connect-spatial'),
+    (data) {
+      final response = asJsonMap(data, 'spatial job');
+      final job = response['job'];
+      return job is Map ? Map<String, dynamic>.from(job) : response;
+    },
+  );
 
   // ---- Auth helpers ----------------------------------------------------------
 

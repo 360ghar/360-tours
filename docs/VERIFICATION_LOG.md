@@ -1,5 +1,22 @@
 # 360-tours — Verification Log
 
+## Web lists, scene processing and mobile upload recovery · 2026-12-24
+
+### Web
+
+- `225f0da` passed 206 API and integration tests. Generated cursor walks preserve row order and reject every return to a previous cursor through eight continuations. Missing or malformed continuations, request failures and page limits have separate checks.
+- `0358a8a` passed 181 upload, validation and creation tests. The live panorama queue covers consent, invalid files, mixed batches, retry and a ready world during an interrupted upload. The retired helper's test cases used states absent from this queue.
+- `7f49f05` indexed scene jobs per snapshot. Checks compare individual and indexed states across 24 scenes and four job batches. From `web/`, `npm run test:run -- --maxWorkers=2 --minWorkers=1` passed all 1,249 tests in 131 files. This total includes the affected suites. ESLint passed on the changed source and tests.
+- `npm run build` passed after each change, including metadata, JSON-LD and internal link checks for 26 sitemap pages. Large client bundles still trigger a warning.
+
+### Mobile
+
+- `d6d409e` passed 113 queue, step, intake and spatial tests. The checks cover restart before a deadline, cancellation of scheduled work on an account change or disposal, and separate poll and transport retry limits.
+- `b5bbbc8` passed 125 tests across those suites and two API suites. An intercepted request verifies that `POST /ai/tours/{tour_id}/connect-spatial` sends no body or query and returns a nested job. Capture measurements stay on the local asset. Another 247 tests across 15 affected files passed for a combined 372 distinct tests on this revision.
+- In `mobile/app/`, `flutter analyze --no-pub lib/core/api lib/core/upload test/spatial_ai_queue_test.dart` reported no issues and `flutter build bundle --no-pub --target-platform=linux-x64` produced the Flutter kernel bundle. In `mobile/`, `bash scripts/check_docs_harness.sh` and `dart run scripts/check_architecture.dart` passed. The architecture scan reported 12 file-length warnings across 167 files.
+
+These checks used local fixtures. Live service responses, device behavior and signed mobile releases remain unverified.
+
 ## Public search and viewer checks · 2026-12-23
 
 The web build checked the 26 sitemap URLs for canonical URLs, titles, descriptions, headings, social URLs, parseable structured data and discovery within three links. Vitest covered the public Worker status and privacy branches with simulated API responses. Local Chromium checked desktop and mobile public pages, a local panorama and the interactive viewer. Production edge connectivity, mobile app handoff, Search Console coverage and live rankings remain unverified.

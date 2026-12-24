@@ -40,7 +40,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 | `/auth/callback` | `src/pages/auth/AuthCallbackPage.tsx` | Google OAuth code exchange, then redirect; no chrome | public |
 | `/dashboard` | `src/pages/dashboard/DashboardPage.tsx` | Overview: stats cards, storage bar, weekly views chart, recent tours | protected |
 | `/tours` | `src/pages/tours/ToursPage.tsx` | Tour list: search, status filter, grid/list, cursor pagination, row actions | protected |
-| `/tours/create` | `src/pages/tours/TourCreatePage.tsx` | Create tour: choose path (capture with the app / upload / AI), info form, upload scenes; reads `?property_id=` for the capture card | protected |
+| `/tours/create` | `src/pages/tours/TourCreatePage.tsx` | Choose capture, panorama upload, AI, video, plan or building. Capture passes on a valid `?property_id=`. Drafts can link to the property. | protected |
 | `/tours/capture` | `src/pages/tours/GuidedCapturePage.tsx` | "Capture with the app": QR code and link that open the 360 Tours phone app (no browser camera); reads `?property_id=` | protected |
 | `/tours/capture/:sessionId` | — (loader in `src/lib/router.tsx:276-277`) | Legacy link of the removed web capture; redirects to `/tours/capture` | redirect |
 | `/tours/:id/edit` | `src/pages/tours/TourEditPage.tsx` | Tour editor: scenes, hotspots, settings, branding, floor plans, AI, publish | protected |
@@ -255,6 +255,14 @@ describe the site and application.
   - Given an archived tour, when "Unarchive" is clicked, then its status becomes `draft` and the list refreshes.
   - Given a delete confirmation accepted, when Delete is clicked, then `DELETE /tours/:id` runs and the list refreshes; on rejection nothing changes.
 
+#### Reading a complete list
+
+When a creator loads all rooms or reviews pending jobs, a missing page can hide part of the tour. The same rule applies to complete lists of tours, worlds, properties and floor plans.
+
+1. `api/pagination.ts` follows each opaque cursor at most once and keeps the original filters. Only an explicit `has_more: false` completes the list.
+2. A missing or malformed flag, missing or repeated continuation, or exhaustion of the page cap (at most 200) raises `ListTruncatedError`. The error carries the rows already read. A failed request propagates its original error.
+3. A valid walk returns all rows in order. An incomplete walk must never resolve as a complete list. The interactive Previous and Next controls keep their own history.
+
 #### Feature: Tour actions (duplicate, archive, delete, view live)
 - **Pages/Components:** `pages/tours/ToursPage.tsx`, `stores/confirm.ts`
 - **User flow:** 1. User opens the row/card menu. 2. Duplicate → `POST /tours/:id/duplicate`, list refreshes, toast on error only. 3. Archive/Unarchive → `PATCH /tours/:id {status: archived|draft}`, list refreshes. 4. Delete → confirm dialog → `DELETE /tours/:id`. 5. View Live → opens `/view/:id` in a new tab (published only).
@@ -280,21 +288,14 @@ describe the site and application.
 ### 4. Tour Creation (Upload & Capture Hand-off)
 
 #### Feature: Create-tour wizard
-- **Pages/Components:** `pages/tours/TourCreatePage.tsx`, `utils/validation.ts` (tourSchema), `utils/appLinks.ts` (`parsePropertyId`), `constants/routes.ts`
-- **User flow:**
-  1. User opens `/tours/create` (or clicks Create Tour / New Tour); a three-card chooser offers "Capture with the app" ("Use the 360 Tours app on your phone. It guides each shot and uploads the photos."; → `/tours/capture`), "Upload panoramas" (→ info step), and "AI generate" (→ AITourWizard). When the URL has a valid `?property_id=<n>` (for example the backend fallback link `/tours/create?property_id=42`), the capture card opens `/tours/capture?property_id=<n>` (TourCreatePage.tsx:68-71, 410-416). `property_id=new` or an invalid value gives no property.
-  2. Info step: title (required), description, defaults `status=draft`, `visibility=private`, `settings=DEFAULT_TOUR_SETTINGS`; submit → `POST /tours` (or `PATCH /tours/:id` when returning to edit an already-created tour).
-  3. Upload step: drag-drop or file picker accepts images (JPG/PNG/WebP, ≤50MB per `VITE_MAX_UPLOAD_SIZE_MB`); invalid files are marked `error` with a reason; the file list shows per-file progress.
-  4. "Upload N Files" → each file: `POST /upload` (folder `scenes`, visibility `public`) then `POST /tours/:id/scenes` (title = filename without extension). Overall progress bar = bytes-based.
-  5. When nothing is pending and not uploading, "Continue to Editor" → `/tours/:id/edit`. "Edit Info" returns to the info step pre-filled. The AI Generate button is available on non-chooser steps.
-- **User story:** "As a creator, I want to create a tour shell and batch-upload panoramas, so that I can start editing quickly."
-- **Expected behavior:** Parallel uploads (`Promise.allSettled`), per-file success/error states, upload status label ("X uploaded, Y files need attention"), invalid files removable.
-- **Acceptance criteria:**
-  - Given valid images, when upload completes, then each file becomes a scene and the tour list refreshes.
-  - Given an invalid file type, when added, then the file is marked with an error and is not uploaded.
-  - Given a tour already created, when "Edit Info" then submit, then `PATCH /tours/:id` runs and the user returns to upload.
-- **Known gap:** Failed uploads cannot be retried (only removed) and, because "Continue to Editor" shows whenever `!isUploading && pendingCount === 0` — which is also true when **all** files errored — the user can continue with a zero-scene tour (TourCreatePage.tsx:546-548).
-- **Known gap:** only the capture card uses `?property_id=`. The upload and AI paths ignore it, so a tour made by those paths from the fallback link is not linked to the property (TourCreatePage.tsx:68-71).
+
+Creators can make a draft and upload panoramas before entering the editor. See `pages/tours/TourCreatePage.tsx`, `components/features/PanoUploadList.tsx`, `hooks/usePanoUploadQueue.ts` and `lib/panoIntake.ts`.
+
+1. Open `/tours/create`. Choose Capture with the app, Upload 360 photos (Build with AI or Upload only), Video, Floor plan or Map/building. Capture forwards a valid property ID to `/tours/capture`.
+2. For Upload only, submit the title and optional description to create a private draft. A valid property ID triggers `PUT /tours/:id/property`. If linking fails, the creator keeps the draft and can retry linking from settings. Edit Info saves changes with `PATCH /tours/:id` before returning to uploads.
+3. Select photos, confirm their source and give processing consent. The queue checks JPEG, PNG, WebP, HEIC and HEIF panoramas up to 200 MiB per file. Raw Insta360 files require export first. The queue uploads originals and attaches them to the tour using `createScenesFromUploads`.
+4. A rejected file shows its reason. A failed transfer can be retried when marked retryable. Reading, queued or active work blocks Continue to Editor, even with a ready world.
+5. Once the queue is idle, a successful attachment or a ready world enables Continue to Editor. Rejected or failed photos alone must leave the creator on the upload step. A mixed batch with at least one successful attachment can proceed.
 
 #### Feature: Capture with the app (hand-off to the phone)
 - **Pages/Components:** `pages/tours/GuidedCapturePage.tsx`, `utils/appLinks.ts`, `utils/qrCode.ts`, `lib/router.tsx:187` (protected route), `lib/router.tsx:276-277` (legacy redirect)
@@ -317,22 +318,15 @@ describe the site and application.
 ### 5. AI Tour Generation
 
 #### Feature: AI tour wizard (generate a full tour)
-- **Pages/Components:** `components/features/ai/AITourWizard.tsx`, `api/ai.ts` (generateTour), `components/features/ai/AIJobStatus.tsx`, `lib/sceneUpload.ts`
-- **User flow:**
-  1. User opens the wizard from TourCreatePage ("AI generate" card, or header button on info/upload steps). Step 1: drag-drop images (JPG/PNG/WebP, ≤50MB, ≤50 files; rejections combined into one message).
-  2. Step 2 (optional title/description) → Step 3 (toggles: auto-detect rooms, auto-place hotspots, auto-generate descriptions; summary list).
-  3. "Generate Tour" → `POST /ai/tours/generate` (multipart; upload progress shown) returns a job id; the processing step renders `AIJobStatus` (WebSocket `ws/jobs/:jobId` + 2s polling fallback) with a Cancel button (`POST /ai/jobs/:id/cancel`).
-  4. On completion, the review step shows the generated tour title + scenes; when the job ran spatial linking it also shows a **Room Connections** block (`spatial_summary`: links, rooms, and one warning per room with no doorway, one-way link, unreachable scene, doorway with no matching room, or doorway whose room was left unlinked). A **Floor plan** row offers "Sketch plan" (`POST /tours/:id/floor-plans/generate`), which stays on the review step and flips to "Added". "Complete" calls `onComplete` (TourCreatePage navigates to `/tours/:id/edit` and invalidates tour queries).
-- **User story:** "As a busy creator, I want AI to build a whole tour from raw images, so that I skip manual setup."
-- **Expected behavior:** Wizard state resets on close; failures return to the options step with an error; invalid files are rejected with reasons; count cap enforced; the linking summary is advisory (never blocks completing) and a failed sketch shows a toast without losing the review step.
-- **Acceptance criteria:**
-  - Given ≥1 valid image, when "Generate Tour" is clicked, then a job starts and progress is shown.
-  - Given job completion with a tour+scenes payload, when the review step is reached, then "Complete" navigates to the editor.
-  - Given a job failure, when the status flips to failed, then the user returns to options with the error message.
-  - Given a finished spatial run with warnings, when the review step renders, then each warning is listed under Room Connections.
-  - Given the review step, when "Sketch plan" is clicked, then `POST /tours/:id/floor-plans/generate` runs for the new tour and the row reads "Added".
-- **Known gap:** Closing the dialog (X / overlay / Cancel) calls `handleClose`, which clears wizard state but never cancels a running job — the backend job continues orphaned (AITourWizard.tsx:236-249).
-- **Known gap (tours v2 P0 backend):** AI jobs now cost monthly credits (for example `generate_tour` costs 10; the free tier gets 30 per UTC month; values are provisional, `360ghar-backend/app/services/tour_credits/costs.py`). When the balance is too low, `POST /ai/tours/generate` gives HTTP 402 `QUOTA_EXCEEDED`; burst limits give 429. The wizard only shows the server message on the options step (AITourWizard.tsx:229). The web has no credits balance or upgrade UI.
+
+Creators can use AI to connect rooms in a private draft. See `components/features/ai/AITourWizard.tsx`, `lib/sceneState.ts` and `api/ai.ts`.
+
+1. Choose Build with AI, select photos, confirm processing consent, enter optional details and select generation options. The wizard creates a private draft and attempts to link any supplied property. It uses the same panorama queue as Upload only.
+2. Check open jobs and the uploaded rooms together. A scene with an image is ready. For a scene without one, an active panorama job takes precedence over a previous processing error. The editor refreshes scenes when a tracked job disappears.
+3. Retry failures or explicitly build with the ready rooms. If none is ready, a ready world can open the editor directly. Otherwise the wizard asks the creator to check the photos.
+4. Submit `POST /ai/tours/:id/assemble` with an idempotency key. An interrupted response leaves an account-specific receipt for a retry with the same key. Confirming Stop requests cancellation and keeps the draft. A missing job ID can require the creator to identify the job before cancellation.
+5. Review opens only after the completed result matches the draft and contains scenes. A failed or cancelled job displays an error. A lost status response leaves the receipt available for another check.
+6. When a spatial summary is present, Room Connections shows the link and room counts and any warnings. Without an assembly report, Sketch plan creates an optional floor plan that can be adjusted later in the editor.
 
 #### Feature: AI job status monitoring
 - **Pages/Components:** `components/features/ai/AIJobStatus.tsx`, `hooks/useAIJobWebSocket.ts`, `api/ai.ts` (getJobStatus, cancelJob)
@@ -406,10 +400,10 @@ describe the site and application.
 - **Pages/Components:** `components/features/ScenePanel.tsx`, `components/features/BulkUploader.tsx`, `lib/sceneUpload.ts`
 - **User flow:**
   1. The left ScenePanel lists scenes by `order_index` with thumbnails and hotspot counts; selecting a scene loads it in the viewer.
-  2. "+" upload: file picker validates (JPG/PNG/WebP, ≤50MB), then `uploadSceneFiles` uploads with concurrency 4 (`POST /upload` → `POST /tours/:id/scenes`), reporting per-file progress and a combined toast.
+  2. The add button opens `BulkUploader`, which uses the same `PanoUploadList` checks, consent, progress and retries as the create-tour wizard.
   3. Drag-and-drop reorders (dnd-kit): optimistic `setQueryData` then `POST /tours/:id/scenes/reorder`; failure refetches to restore order.
   4. Delete: confirm dialog → `DELETE /scenes/:id`; if the current scene was deleted, the selection moves to the first remaining scene.
-  5. The BulkUploader (editor "Upload" button) is a dialog with previews, per-file states, overall progress, "Retry Failed" (transport errors only), and a close-during-upload confirmation.
+  5. Closing the uploader while it is busy requires confirmation.
 - **User story:** "As a creator, I want to add, reorder, and remove scenes, so that the tour reflects the real walkthrough order."
 - **Expected behavior:** Panel collapses to a rail; uploads never block other edits; invalid files get inline reasons.
 - **Acceptance criteria:**
@@ -950,6 +944,14 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 - **Known gap (tours v2 P0 backend):** the cloud re-stitch now costs monthly credits (`panorama_stitch`, provisional cost 2; `360ghar-backend/app/services/tour_credits/costs.py`) and runs only when the backend worker service runs. A 402 (`QUOTA_EXCEEDED`) is a 4xx, so the queue fails the job at once with no retry (by code reading: `core/upload/upload_step_rules.dart:109-111`). The app shows no credit balance.
 
 ### 5. Upload Queue & Background Reliability
+
+#### Spatial processing after publication
+
+When spatial AI is enabled, the queue can request room connections after publishing. See `mobile/app/lib/core/upload/upload_spatial.dart`, `upload_queue.dart` and `mobile/app/test/spatial_ai_queue_test.dart`.
+
+1. Send `POST /ai/tours/{tour_id}/connect-spatial` without a body or query parameters. Keep the local scene and capture measurements on the asset.
+2. Save the job ID and the next poll or retry deadline. Reopening the app or asking the queue to run again before that deadline must restore at most one alarm for the job and make no early request. Disposing the queue or changing accounts cancels pending alarms.
+3. A transport failure consumes a separate retry allowance. The queue tolerates 60 pending responses and fails on the next one. Completion records the quality score when supplied. A spatial failure leaves the published tour intact.
 
 #### Feature: Persistent, resumable publish pipeline
 

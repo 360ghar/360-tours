@@ -185,11 +185,22 @@ describe('TourCreatePage manual upload', () => {
     await reachUploadStep();
     expect(await screen.findByRole('button', { name: 'Continue to Editor' })).toBeVisible();
     expect(toursApi.getWorlds).toHaveBeenCalledWith('tour-new');
+    let interrupt!: (error: Error) => void;
+    vi.mocked(uploadTourFile).mockImplementationOnce(
+      () => new Promise((_, reject) => { interrupt = reject; })
+    );
     await userEvent.upload(
       document.querySelector<HTMLInputElement>('input[type=file]')!,
       pngFile('one.png')
     );
     expect(screen.queryByRole('button', { name: 'Continue to Editor' })).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
+    await waitFor(() => expect(uploadTourFile).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Continue to Editor' })).toBeNull();
+    interrupt(new Error('Interrupted'));
+    expect(await screen.findByRole('button', { name: 'Retry failed uploads' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Continue to Editor' })).toBeEnabled();
   });
 
   it('keeps Continue closed when the world check fails', async () => {
@@ -246,11 +257,14 @@ describe('TourCreatePage manual upload', () => {
     await reachUploadStep();
 
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
-    await userEvent.upload(input!, pngFile('living-room.png'));
+    const tooLarge = pngFile('bedroom.png');
+    Object.defineProperty(tooLarge, 'size', { value: 201 * 1024 * 1024 });
+    await userEvent.upload(input!, [pngFile('living-room.png'), tooLarge]);
 
-    expect(screen.getByRole('button', { name: 'Upload 1 file' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Upload 2 files' })).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox'));
-    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 2 files' }));
+    expect(await screen.findByText(/File size exceeds/)).toBeVisible();
 
     await waitFor(() => {
       expect(uploadTourFile).toHaveBeenCalled();

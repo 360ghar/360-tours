@@ -23,7 +23,7 @@ import { useAuthStore, confirm } from '@/stores';
 import { usePanoUploadQueue } from '@/hooks/usePanoUploadQueue';
 import { filesFromList, filesFromDataTransfer } from '@/lib/folderFiles';
 import { SCENE_UPLOAD_ACCEPT_ATTRIBUTE } from '@/lib/sceneUpload';
-import { sceneProcessingState, describeSceneFailure } from '@/lib/sceneState';
+import { indexSceneStates, describeSceneFailure } from '@/lib/sceneState';
 import { accountGeneration, accountSignal } from '@/lib/accountStorage';
 import {
   readAssembly,
@@ -336,14 +336,14 @@ function Wizard({
         if (inactive()) return;
         client.setQueryData([QUERY_KEYS.SCENES, id], all);
         const scenes = all.filter(scene => ids.has(scene.id));
-        const state = (scene: Scene) => sceneProcessingState(scene, jobs);
-        if (scenes.some(s => state(s) === 'processing')) {
+        const states = indexSceneStates(scenes, jobs);
+        if (scenes.some(s => states.get(s.id) === 'processing')) {
           await wait();
           continue;
         }
-        const failedScenes = scenes.filter(s => state(s) !== 'ready');
+        const failedScenes = scenes.filter(s => states.get(s.id) !== 'ready');
         setFailed(failedScenes);
-        const hasReady = scenes.some(s => state(s) === 'ready');
+        const hasReady = scenes.some(s => states.get(s.id) === 'ready');
         setReady(hasReady);
         if (!hasReady) {
           const worlds = await toursApi.getWorlds(id);

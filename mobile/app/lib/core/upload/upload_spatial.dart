@@ -9,6 +9,7 @@ extension _Spatial on UploadQueue {
     await _store.upsert(UploadQueue._collection, {
       'id': 'spatial-${asset.id}',
       'kind': 'spatial',
+      'ownerId': asset.ownerId,
       'assetId': asset.id,
       'step': 'requestSpatial',
       'attempts': 0,
@@ -23,6 +24,10 @@ extension _Spatial on UploadQueue {
     try {
       final tourId = asset.remoteTourId;
       if (tourId == null) return _Step.idle;
+      // Older spatial jobs have no owner field. _advance has verified the
+      // asset's owner before we can bind its timer to the active account.
+      job['ownerId'] ??= asset.ownerId;
+      if (_deferUntilDue(job)) return _Step.idle;
       switch (job['step'] as String) {
         case 'requestSpatial':
           final existing = job['spatialJobId'] as String?;
@@ -31,10 +36,7 @@ extension _Spatial on UploadQueue {
             job['step'] = 'pollSpatial';
             break;
           }
-          final response = await _api.requestSpatialAi(
-            tourId,
-            captureMetrics: _captureMetrics(asset),
-          );
+          final response = await _api.requestSpatialAi(tourId);
           final jobId = response['id'];
           if (jobId is! String || jobId.isEmpty) {
             throw StateError('The spatial job response had no id.');
@@ -55,8 +57,6 @@ extension _Spatial on UploadQueue {
             job['step'] = 'spatialFailed';
             break;
           }
-          final nextAt = job['nextPollAt'] as int? ?? 0;
-          if (DateTime.now().millisecondsSinceEpoch < nextAt) return _Step.idle;
           final snapshot = await _api.getAiJob(jobId);
           switch (snapshot.job.status) {
             case AIJobStatus.completed:
@@ -119,36 +119,4 @@ extension _Spatial on UploadQueue {
     asset.id,
     (c) => c.copyWith(spatialAiPending: false, spatialAiFailed: true),
   );
-
-  List<Map<String, dynamic>>? _captureMetrics(ScanAsset asset) {
-    final sceneId = asset.remoteSceneId;
-    if (sceneId == null) return null;
-    final entry = <String, dynamic>{'scene_id': sceneId};
-    if (asset.captureCoveragePercent != null) {
-      entry['coverage_percent'] = asset.captureCoveragePercent;
-    }
-    if (asset.captureSeamScore != null) {
-      entry['seam_score'] = asset.captureSeamScore;
-    }
-    if (asset.captureExposureScore != null) {
-      entry['exposure_score'] = asset.captureExposureScore;
-    }
-    if (asset.captureSharpnessScore != null) {
-      entry['sharpness_score'] = asset.captureSharpnessScore;
-    }
-    if (asset.captureFrameCount != null && asset.captureFrameCount! > 0) {
-      entry['low_quality'] = {
-        'total': asset.captureFrameCount,
-        'low_quality': asset.captureLowQualityCount ?? 0,
-      };
-    }
-    if (asset.capturePlanTargetCount != null &&
-        asset.capturePlanTargetCount! > 0) {
-      entry['skipped'] = {
-        'total': asset.capturePlanTargetCount,
-        'skipped': asset.captureSkippedCount ?? 0,
-      };
-    }
-    return [entry];
-  }
 }

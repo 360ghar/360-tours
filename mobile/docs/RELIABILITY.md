@@ -34,6 +34,11 @@ createTour → pUpload → pCreate → csFollow → csVerify → done
   or temporary outage uses bounded backoff. Authentication holds and
   signed storage retries use the private transfer rules below.
 
+**Spatial jobs.** A pending poll or transient failure saves its deadline.
+Every pump, including after a restart, respects that deadline and schedules
+one alarm per job. Switching accounts or disposing the queue cancels these
+alarms. Polls keep their own budget across transport retries.
+
 **Startup sweep.** `sweepStuckUploads` (`upload_sweep.dart`) runs at app start and
 after each sign-in, for the signed-in account only. It re-enqueues an asset or
 room that has a panorama but no job, marks one with no panorama `failed`, and

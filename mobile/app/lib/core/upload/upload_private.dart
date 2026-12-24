@@ -99,16 +99,6 @@ extension _PrivateUpload on UploadQueue {
     return _Step.progressed;
   }
 
-  void _alarm(WireObject job, Duration delay) {
-    if (_disposed) return;
-    final id = job.identifier('id');
-    _alarms.remove(id)?.cancel();
-    _alarms[id] = Timer(delay, () {
-      _alarms.remove(id);
-      pump();
-    });
-  }
-
   Future<_Step> _waitPrivate(WireObject job, {Duration? delay}) async {
     final polls = job.optional<int>('pollCount') ?? 0;
     delay ??= pollInterval(polls) * min(12, 1 << min(4, polls));
@@ -124,18 +114,7 @@ extension _PrivateUpload on UploadQueue {
 
   Future<_Step> _advancePrivate(WireObject source, ScanAsset asset) async {
     final job = _copyJob(source);
-    final due =
-        job.optional<int>('nextRetryAt') ??
-        job.optional<int>('nextPollAt') ??
-        0;
-    final remaining = due - DateTime.now().millisecondsSinceEpoch;
-    if (remaining > 0) {
-      _alarm(job, Duration(milliseconds: remaining));
-      return _Step.idle;
-    }
-    job
-      ..remove('nextPollAt')
-      ..remove('nextRetryAt');
+    if (_deferUntilDue(job)) return _Step.idle;
     try {
       await _active(job);
       try {
@@ -188,10 +167,7 @@ extension _PrivateUpload on UploadQueue {
     if (code == null) {
       final attempts = (job.optional<int>('attempts') ?? 0) + 1;
       if (attempts < UploadQueue._maxAttempts) {
-        var delay = const Duration(seconds: 5) * (1 << attempts);
-        final backoff = apiError?.retryAfter;
-        if (backoff != null && backoff > delay) delay = backoff;
-        if (delay > UploadQueue._maxDelay) delay = UploadQueue._maxDelay;
+        final delay = _retryDelay(attempts, apiError?.retryAfter);
         if (job['privatePano'] == true) {
           job['lastError'] = 'Check your connection and try again.';
         }

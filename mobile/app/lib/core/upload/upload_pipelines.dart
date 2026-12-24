@@ -12,7 +12,7 @@ extension _Pipelines on UploadQueue {
   Future<_Step> _pollLater(Map<String, dynamic> job, Duration delay) async {
     job['lastError'] = null;
     await _saveProgress(job);
-    Timer(delay, pump);
+    _alarm(job, delay);
     return _Step.errored;
   }
 
