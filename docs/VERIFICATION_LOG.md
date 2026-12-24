@@ -2308,3 +2308,7 @@ NOT-RUN on this Linux host or without separate authorization are iOS builds, dev
   `flutter build apk --debug --no-pub` could not start because the
   Android SDK is missing. The Linux host cannot build iOS or exercise
   camera hardware. No production upload or paid processing was run.
+
+### Owner release checks
+
+The publicTour and TourViewPage tests passed (14 cases), including a legacy published record with no playable media release.
