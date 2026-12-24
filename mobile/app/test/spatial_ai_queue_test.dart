@@ -104,6 +104,7 @@ void main() {
   void setUpQueue({
     required bool spatialAiEnabled,
     Duration pollDelay = Duration.zero,
+    String? Function()? currentOwner,
   }) {
     queue = UploadQueue(
       store,
@@ -114,6 +115,7 @@ void main() {
       connectivityChanges: const Stream.empty(),
       pollInterval: (_) => pollDelay,
       spatialAiEnabled: spatialAiEnabled,
+      currentOwnerId: currentOwner,
     );
   }
 
@@ -389,6 +391,94 @@ void main() {
         api.calls.where((c) => c == 'getAiJob:spatial-job-1'),
         hasLength(1),
       );
+    },
+  );
+
+  for (final deadline in ['nextRetryAt', 'nextPollAt']) {
+    test(
+      'spatial $deadline survives restart, repeated pumps and owner changes',
+      () async {
+        var owner = 'u1';
+        setUpQueue(spatialAiEnabled: true, currentOwner: () => owner);
+        assets['a1'] = makeAsset('a1', tourId: 'tour');
+        final job = {
+          'id': 'spatial-a1',
+          'kind': 'spatial',
+          'assetId': 'a1',
+          'step': 'pollSpatial',
+          'spatialJobId': 'spatial-job-1',
+          'attempts': 2,
+          'pollCount': 12,
+          deadline: DateTime.now()
+              .add(const Duration(minutes: 1))
+              .millisecondsSinceEpoch,
+        };
+        await store.upsert('upload_queue', job);
+
+        final alarms = <Timer>[];
+        await runZoned(
+          () async {
+            for (var i = 0; i < 3; i++) {
+              await queue.pump();
+              expect(alarms.where((timer) => timer.isActive), hasLength(1));
+              expect(api.calls, isEmpty);
+            }
+            expect((await store.readAll('upload_queue')).single, job);
+
+            owner = 'u2';
+            queue.accountChanged();
+            await queue.pump();
+            expect(alarms.where((timer) => timer.isActive), isEmpty);
+            expect(api.calls, isEmpty);
+
+            owner = 'u1';
+            queue.accountChanged();
+            await queue.pump();
+            expect(alarms.where((timer) => timer.isActive), hasLength(1));
+            await queue.dispose();
+            expect(alarms.where((timer) => timer.isActive), isEmpty);
+          },
+          zoneSpecification: ZoneSpecification(
+            createTimer: (self, parent, zone, duration, callback) {
+              final timer = parent.createTimer(zone, duration, callback);
+              if (duration > const Duration(seconds: 1)) alarms.add(timer);
+              return timer;
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  test(
+    'a failed spatial poll consumes one attempt before its retry deadline',
+    () async {
+      setUpQueue(spatialAiEnabled: true);
+      addTearDown(queue.dispose);
+      assets['a1'] = makeAsset('a1', tourId: 'tour');
+      await store.upsert('upload_queue', {
+        'id': 'spatial-a1',
+        'kind': 'spatial',
+        'assetId': 'a1',
+        'step': 'pollSpatial',
+        'spatialJobId': 'spatial-job-1',
+        'pollCount': 5,
+      });
+      api.failSpatialPoll = true;
+      for (var i = 0; i < 12; i++) {
+        await queue.pump();
+      }
+      final job = (await store.readAll('upload_queue')).single;
+      expect(api.calls, ['getAiJob:spatial-job-1']);
+      expect(job['attempts'], 1);
+      expect(job['pollCount'], 5);
+      expect(job['step'], 'pollSpatial');
+      await store.upsert('upload_queue', {...job, 'nextRetryAt': 0});
+      api.failSpatialPoll = false;
+      api.spatialPollResults.add({'status': 'completed'});
+      await queue.pump();
+      expect(api.calls, ['getAiJob:spatial-job-1', 'getAiJob:spatial-job-1']);
+      expect((await store.readAll('upload_queue')).single['step'], 'done');
     },
   );
 

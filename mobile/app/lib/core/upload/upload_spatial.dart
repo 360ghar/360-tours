@@ -9,6 +9,7 @@ extension _Spatial on UploadQueue {
     await _store.upsert(UploadQueue._collection, {
       'id': 'spatial-${asset.id}',
       'kind': 'spatial',
+      'ownerId': asset.ownerId,
       'assetId': asset.id,
       'step': 'requestSpatial',
       'attempts': 0,
@@ -23,6 +24,10 @@ extension _Spatial on UploadQueue {
     try {
       final tourId = asset.remoteTourId;
       if (tourId == null) return _Step.idle;
+      // Older spatial jobs have no owner field. _advance has verified the
+      // asset's owner before we can bind its timer to the active account.
+      job['ownerId'] ??= asset.ownerId;
+      if (_deferUntilDue(job)) return _Step.idle;
       switch (job['step'] as String) {
         case 'requestSpatial':
           final existing = job['spatialJobId'] as String?;
@@ -55,8 +60,6 @@ extension _Spatial on UploadQueue {
             job['step'] = 'spatialFailed';
             break;
           }
-          final nextAt = job['nextPollAt'] as int? ?? 0;
-          if (DateTime.now().millisecondsSinceEpoch < nextAt) return _Step.idle;
           final snapshot = await _api.getAiJob(jobId);
           switch (snapshot.job.status) {
             case AIJobStatus.completed:

@@ -444,17 +444,49 @@ class UploadQueue {
     return _Step.progressed;
   }
 
+  void _alarm(WireObject job, Duration delay) {
+    if (!_jobOwner(job)) return;
+    final id = job.identifier('id');
+    _alarms.remove(id)?.cancel();
+    _alarms[id] = Timer(delay, () {
+      _alarms.remove(id);
+      pump();
+    });
+  }
+
+  // A connectivity event or another job can pump the queue early. Restore
+  // one cancellable alarm per job, including on the first pump after restart.
+  bool _deferUntilDue(WireObject job) {
+    final due =
+        job.optional<int>('nextRetryAt') ??
+        job.optional<int>('nextPollAt') ??
+        0;
+    final remaining = due - DateTime.now().millisecondsSinceEpoch;
+    if (remaining > 0) {
+      _alarm(job, Duration(milliseconds: remaining));
+      return true;
+    }
+    job
+      ..remove('nextPollAt')
+      ..remove('nextRetryAt');
+    return false;
+  }
+
+  Duration _retryDelay(int attempts, Duration? serverWait) {
+    final delay = const Duration(seconds: 5) * (1 << attempts);
+    final wait = serverWait != null && serverWait > delay ? serverWait : delay;
+    return wait > _maxDelay ? _maxDelay : wait;
+  }
+
   Future<_Step> _retryLater(
     Map<String, dynamic> job,
     int attempts,
     Duration? serverWait,
   ) async {
-    var delay = const Duration(seconds: 5) * pow(2, attempts);
-    if (serverWait != null && serverWait > delay) delay = serverWait;
-    if (delay > _maxDelay) delay = _maxDelay;
+    final delay = _retryDelay(attempts, serverWait);
     job['nextRetryAt'] = DateTime.now().add(delay).millisecondsSinceEpoch;
     await _store.upsert(_collection, job);
-    Timer(delay, pump);
+    _alarm(job, delay);
     return _Step.errored;
   }
 
