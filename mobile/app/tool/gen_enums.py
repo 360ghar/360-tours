@@ -1,6 +1,6 @@
 """Write the wire enums the app uses as one Dart file.
 
-Source: web/openapi/openapi.json (the committed copy of the backend's OpenAPI document).
+Source: web/openapi/openapi.json, the checked-in backend spec. Override with --spec when needed.
 Output: lib/core/models/wire_enums.dart
 
 Each enum has `fromJson` (an unknown value gives null and is logged, never a
@@ -14,6 +14,7 @@ Run from the app root:
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -27,9 +28,13 @@ OUT = APP / "lib" / "core" / "models" / "wire_enums.dart"
 USED = [
     "AIJobStatus",
     "AIJobType",
+    "CaptureSessionStatus",
+    "CaptureTrackingBackend",
     "HotspotType",
     "StorageFolderType",
+    "TourSourceMode",
     "TourStatus",
+    "TourUploadKind",
     "TourVisibility",
     "UploadStatus",
 ]
@@ -99,10 +104,14 @@ def render(enums: dict[str, list[str]]) -> str:
 
 
 def main() -> int:
-    schemas = json.loads(SPEC.read_text())["components"]["schemas"]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--spec", type=Path, default=SPEC)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    schemas = json.loads(args.spec.read_text())["components"]["schemas"]
     enums = {name: schemas[name]["enum"] for name in USED}
     text = render(enums)
-    if "--check" in sys.argv:
+    if args.check:
         if not OUT.exists() or OUT.read_text() != text:
             print(f"{OUT} is out of date. Run python3 tool/gen_enums.py")
             return 1

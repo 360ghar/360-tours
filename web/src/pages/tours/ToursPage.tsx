@@ -1,3 +1,5 @@
+import { ownerShareBlock } from '@/utils/publicTour';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -372,7 +374,7 @@ function TourCard({ tour, propertyTitle, onEdit, onDelete, onDuplicate }: TourCa
     <Card className="group transition-shadow hover:shadow-md">
       <div className="relative aspect-video overflow-hidden rounded-t-lg bg-[var(--color-surface)]">
         {tour.thumbnail_url ? (
-          <img
+          <MediaImage
             src={tour.thumbnail_url}
             alt={tour.title}
             loading="lazy"
@@ -454,7 +456,7 @@ function TourCard({ tour, propertyTitle, onEdit, onDelete, onDuplicate }: TourCa
                     <Copy className="h-4 w-4" />
                     Duplicate
                   </button>
-                  {tour.status === 'published' && (
+                  {!ownerShareBlock(tour) && (
                     <a
                       href={`/view/${tour.id}`}
                       target="_blank"
@@ -494,7 +496,7 @@ function TourListItem({ tour, propertyTitle, onEdit, onDelete, onDuplicate }: To
       <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
         <div className="h-36 w-full flex-shrink-0 overflow-hidden rounded-lg bg-[var(--color-surface)] sm:h-16 sm:w-24">
           {tour.thumbnail_url ? (
-            <img
+            <MediaImage
               src={tour.thumbnail_url}
               alt={tour.title}
               loading="lazy"

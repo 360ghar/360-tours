@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -639,7 +640,7 @@ function TourRow({
         <div className="flex items-center gap-3">
           <div className="h-8 w-12 flex-shrink-0 overflow-hidden rounded bg-[var(--color-surface)]">
             {tour.thumbnail_url ? (
-              <img
+              <MediaImage
                 src={tour.thumbnail_url}
                 alt=""
                 className="h-full w-full object-cover"

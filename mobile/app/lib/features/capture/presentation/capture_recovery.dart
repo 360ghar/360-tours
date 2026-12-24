@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/repositories/repositories.dart';
+import '../../../core/storage/capture_paths.dart';
 import '../../../core/storage/local_store.dart';
 import '../../../core/upload/upload_queue.dart';
 import '../data/capture_references.dart';
@@ -77,19 +78,20 @@ Future<void> sweepOrphanedCaptures({
 }) async {
   final root = docsDir ?? await getApplicationDocumentsDirectory();
   final captures = Directory('${root.path}/captures');
-  if (!await captures.exists()) return;
+  if (!isSafeCapturePath(captures.path, root) || !await captures.exists()) {
+    return;
+  }
   // A collection file set aside as corrupt may still hold records that name
   // these folders, and nothing can read it yet: delete nothing until it is
   // restored or removed.
   if (hasSetAsideCollections(root)) return;
   final referenced = await referencedCapturePaths(store);
   final sessions = CaptureSessionStore(store);
-  final guided = await sessions.guidedSessionDir();
-  if (guided != null) referenced.add(guided);
-  referenced.addAll(await sessions.legacyFramePaths());
+  referenced.addAll(await sessions.heldPaths());
   final now = DateTime.now();
-  await for (final entry in captures.list()) {
-    if (entry is! Directory) continue;
+  await for (final entry in captures.list(followLinks: false)) {
+    // Only the owner manifest can authorize removing gallery originals.
+    if (entry is! Directory || isIntakePath(entry.path)) continue;
     try {
       // Session dirs are named with their creation epoch-ms, which is more
       // reliable than mtime (writing frames bumps the dir mtime). Fall back
@@ -100,7 +102,11 @@ Future<void> sweepOrphanedCaptures({
           ? DateTime.fromMillisecondsSinceEpoch(nameTs)
           : entry.statSync().modified;
       if (now.difference(created) < maxAge) continue;
-      if (isFolderOwned(entry.path, referenced)) continue;
+      if (!isSafeCapturePath(captures.path, root) ||
+          !isSafeCapturePath(entry.path, captures) ||
+          isFolderOwned(entry.path, referenced)) {
+        continue;
+      }
       await entry.delete(recursive: true);
       debugPrint('sweepOrphanedCaptures: deleted ${entry.path}/');
     } catch (e) {

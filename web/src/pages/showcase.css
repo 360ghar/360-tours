@@ -1,0 +1,22 @@
+/* The canvas consumes drag gestures. Keep the view switcher and disclosure
+   reachable without scrolling the page on short landscape screens. */
+@media (orientation: landscape) and (max-height: 490px) {
+  .showcase-tour {
+    min-height: 0;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .showcase-tour > header {
+    padding-block: max(4px, env(safe-area-inset-top)) 4px;
+  }
+
+  .showcase-tour > section {
+    min-height: 180px;
+  }
+
+  .showcase-tour > footer {
+    padding-block: 2px max(4px, env(safe-area-inset-bottom));
+    gap: 2px;
+  }
+}

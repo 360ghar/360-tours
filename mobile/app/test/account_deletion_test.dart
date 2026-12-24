@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/providers.dart';
+import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 import 'package:tours360/features/capture/data/capture_providers.dart';
 import 'package:tours360/features/capture/data/capture_session_store.dart';
@@ -159,9 +161,15 @@ void main() {
       file('${root.path}/8000/stitch/panorama.jpg').path,
     );
     await store.writeAll('upload_queue', [
-      {'id': 'job-a1', 'assetId': 'a1', 'step': 'presign'},
-      {'id': 'job-r1', 'assetId': 'a1', 'kind': 'room', 'step': 'presign'},
-      {'id': 'job-b1', 'assetId': 'b1', 'step': 'presign'},
+      {'id': 'job-a1', 'ownerId': owner, 'assetId': 'a1', 'step': 'presign'},
+      {
+        'id': 'job-r1',
+        'ownerId': owner,
+        'assetId': 'a1',
+        'kind': 'room',
+        'step': 'presign',
+      },
+      {'id': 'job-b1', 'ownerId': other, 'assetId': 'b1', 'step': 'presign'},
     ]);
     await saveLegacySession([
       '${root.path}/5000/frame_0.jpg',
@@ -211,6 +219,40 @@ void main() {
   }
 
   group('LocalAccountPurge', () {
+    test(
+      'deletes only the matching private gallery drafts after a kill',
+      () async {
+        Directory draft(int i, String owner) {
+          final id = 'aabbccdd-1010-4321-a321-00000000000$i';
+          final dir = Directory('${docs.path}/intake/$id')
+            ..createSync(recursive: true);
+          File('${dir.path}/.draft.json').writeAsStringSync(
+            jsonEncode({
+              'schema': 'tours360.intake-draft/1',
+              'owner_id': owner,
+              'asset_id': id,
+            }),
+          );
+          file('${dir.path}/001.jpg');
+          file('${dir.path}/002.part');
+          return dir;
+        }
+
+        final mine = draft(1, 'me');
+        final other = draft(2, 'someone-else');
+        final untrusted = draft(3, 'me');
+        final unrelated = draft(4, 'me');
+        final untouched = file('${docs.path}/outside.jpg');
+        Link('${untrusted.path}/003.jpg').createSync(untouched.path);
+        file('${unrelated.path}/manifest.json');
+        await purgeOf().purge('me');
+        expect(mine.existsSync(), isFalse);
+        expect(other.listSync(), hasLength(3));
+        expect(untrusted.listSync(), hasLength(4));
+        expect(unrelated.listSync(), hasLength(4));
+        expect(untouched.existsSync(), isTrue);
+      },
+    );
     test('deletes the records and files of the owner only', () async {
       await seedTwoAccounts();
 
@@ -219,6 +261,83 @@ void main() {
       await expectOwnerPurged();
       expect(cachePurges, 1);
     });
+
+    test(
+      'a corrupt duplicate cannot delete a live foreign asset or job',
+      () async {
+        final foreign = guidedAsset('same', other, '${root.path}/foreign');
+        await store.writeAll('assets', [
+          foreign.toJson(),
+          {'id': 'same', 'ownerId': owner},
+        ]);
+        await store.writeAll('upload_queue', [
+          {'id': 'other', 'assetId': 'same', 'ownerId': other},
+          {'id': 'mine', 'assetId': 'same', 'ownerId': owner},
+        ]);
+        await purgeOf().purge(owner);
+        expect(await store.readAll('assets'), [foreign.toJson()]);
+        expect(await ids('upload_queue'), ['other']);
+        expect(exists('${root.path}/foreign'), isTrue);
+      },
+    );
+
+    test(
+      'owner cleanup preserves a concurrent upsert for another account',
+      () async {
+        const queue = 'upload_queue';
+        const replacement = {'id': 'job', 'assetId': 'same', 'ownerId': other};
+        await store.upsert(queue, {
+          'id': 'job',
+          'assetId': 'same',
+          'ownerId': owner,
+        });
+        await Future.wait([
+          LocalAssetRepository(store).deleteOwnedUploadJobs(owner, {'same'}),
+          store.upsert(queue, replacement),
+        ]);
+        expect(await store.readAll(queue), [replacement]);
+      },
+    );
+
+    test(
+      'corrupt and quarantined assets purge only matching owned jobs',
+      () async {
+        final disk = LocalStore(docs);
+        await disk.writeAll('assets', [
+          {'id': 'corrupt', 'ownerId': owner},
+        ]);
+        await disk.writeAll('assets_quarantine', [
+          {
+            'id': 'q',
+            'record': {'id': 'held', 'ownerId': owner},
+          },
+        ]);
+        final keep = [
+          {'id': 'same-id', 'assetId': 'corrupt', 'ownerId': other},
+          {'id': 'foreign', 'assetId': 'held', 'ownerId': other},
+          {'id': 'ownerless', 'assetId': 'held'},
+          {'id': 'unrelated', 'assetId': 'different', 'ownerId': owner},
+        ];
+        await disk.writeAll('upload_queue', [
+          {
+            'id': 'same-id',
+            'assetId': 'corrupt',
+            'ownerId': owner,
+            'kind': 'world',
+          },
+          {'id': 'intake-held', 'assetId': 'held', 'ownerId': owner},
+          ...keep,
+        ]);
+        await LocalAccountPurge(
+          disk,
+          capturesRoot: root,
+          purgeCaches: () async {},
+        ).purge(owner);
+        expect(await disk.readAll('assets'), isEmpty);
+        expect(await disk.readAll('assets_quarantine'), isEmpty);
+        expect(await LocalStore(docs).readAll('upload_queue'), keep);
+      },
+    );
 
     test('set-aside records of the owner go with their files; those of '
         'another account stay (review F18)', () async {
@@ -329,6 +448,23 @@ void main() {
       expect(await store.readAll('capture_sessions'), isEmpty);
       expect(exists('${root.path}/7000/frames/0000.jpg'), isTrue);
     });
+
+    test(
+      'a remaining parent-folder reference protects legacy frames',
+      () async {
+        final frame = file('${root.path}/7100/frames/001.jpg').path;
+        await store.upsert('assets', {
+          ...guidedAsset('b1', other, '${root.path}/7100').toJson(),
+          'framePaths': <String>[],
+          'panoramaPath': null,
+          'thumbnailPath': null,
+        });
+        await saveLegacySession([frame]);
+        await purgeOf().purge(owner);
+        expect(await store.readAll('capture_sessions'), isEmpty);
+        expect(exists(frame), isTrue);
+      },
+    );
 
     test('legacy frames that a remaining record owns stay', () async {
       final frame = '${root.path}/7000/frames/0000.jpg';

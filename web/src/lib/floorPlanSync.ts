@@ -93,29 +93,42 @@ function changedKeys(stored: FloorPlanDraft, edited: FloorPlanDraft): FloorPlanU
 export async function syncFloorPlans(
   tourId: string,
   stored: FloorPlan[],
-  edited: FloorPlanDraft[]
+  edited: FloorPlanDraft[],
+  signal: AbortSignal
 ): Promise<void> {
+  // A write may already have committed when its owner signs out. Never
+  // continue the sequence under the new session, even after a late success.
+  signal.throwIfAborted();
   const storedDrafts = new Map(stored.map(plan => [plan.id, toDraft(plan)]));
   const editedIds = new Set(edited.map(draft => draft.id));
 
   for (const id of storedDrafts.keys()) {
-    if (!editedIds.has(id)) await toursApi.deleteFloorPlan(tourId, id);
+    if (!editedIds.has(id)) {
+      await toursApi.deleteFloorPlan(tourId, id, signal);
+      signal.throwIfAborted();
+    }
   }
 
   for (const draft of edited) {
     const before = storedDrafts.get(draft.id);
     if (!before || isNewFloorPlan(draft)) {
-      await toursApi.createFloorPlan(tourId, {
-        name: draft.name.trim(),
-        image_url: draft.image_url,
-        floor_number: draft.floor_number,
-        markers: draft.markers,
-      });
+      await toursApi.createFloorPlan(
+        tourId,
+        {
+          name: draft.name.trim(),
+          image_url: draft.image_url,
+          floor_number: draft.floor_number,
+          markers: draft.markers,
+        },
+        signal
+      );
+      signal.throwIfAborted();
       continue;
     }
     const changes = changedKeys(before, draft);
     if (Object.keys(changes).length > 0) {
-      await toursApi.updateFloorPlan(tourId, draft.id, changes);
+      await toursApi.updateFloorPlan(tourId, draft.id, changes, signal);
+      signal.throwIfAborted();
     }
   }
 }

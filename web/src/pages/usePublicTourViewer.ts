@@ -1,3 +1,4 @@
+import { releasedRoom } from '@/lib/viewerMedia';
 import { queryOptions } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
 import { toursApi } from '@/api';
@@ -12,7 +13,20 @@ export function publicTourQuery(id: string | undefined) {
   // The server counts the view at fetch time, once per viewer per 30 minutes.
   return queryOptions({
     queryKey: ['public-tour', id],
-    queryFn: () => toursApi.getPublicTour(id!),
+    queryFn: ({ client, queryKey }) =>
+      navigator.doNotTrack === '1' ||
+      (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl ||
+      client.getQueryData(queryKey)
+        ? toursApi.getPublicTour(id!, { track: false })
+        : toursApi.getPublicTour(id!),
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+    refetchInterval: query =>
+      (query.state.data as { release_generation?: string } | undefined)?.release_generation
+        ? 60000
+        : false,
     enabled: !!id,
   });
 }
@@ -53,9 +67,13 @@ export function usePublicTourViewer(
   const { selectedId, setCurrentScene } = useSceneSelection(route, id, start);
   const playableTour = tour && isPlayablePublicTour(tour) ? tour : undefined;
   const scenes = playableTour?.scenes;
+  const release = playableTour?.release_generation;
   const sortedScenes = useMemo(
-    () => [...(scenes ?? [])].sort((a, b) => a.order_index - b.order_index),
-    [scenes]
+    () =>
+      (scenes ?? [])
+        .map(scene => releasedRoom(scene, id ?? '', release))
+        .sort((a, b) => a.order_index - b.order_index),
+    [scenes, id, release]
   );
   const validId = (candidate?: string | null) =>
     candidate && sortedScenes.some(scene => scene.id === candidate) ? candidate : undefined;
@@ -80,8 +98,9 @@ export function usePublicTourViewer(
     void request?.catch(() => undefined);
   }, [fullscreenEnabled]);
 
-  const { trackEvent } = usePublicTourTracking({
+  const { trackEvent, sessionId } = usePublicTourTracking({
     tourId: id,
+    generation: playableTour?.release_generation,
     tourLoaded: !!playableTour,
     currentSceneId: currentScene?.id,
     currentSceneView: sceneViewDirection(currentScene, tour?.settings),
@@ -100,5 +119,6 @@ export function usePublicTourViewer(
     fullscreenEnabled,
     toggleFullscreen,
     trackEvent,
+    sessionId,
   };
 }

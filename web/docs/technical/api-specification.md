@@ -124,7 +124,7 @@ Response (200):
 
 ## Uploads (MVP)
 
-Uploads support a direct upload flow:
+For private floor plan images, follow [Floor plans](#floor-plans-mvp). Reserve the following upload routes for intentionally public media.
 
 1. **Direct upload** (recommended): Client uploads via multipart form to the backend, which stores to Cloudinary.
 
@@ -379,13 +379,32 @@ Response (200): `Hotspot`
 
 ## Floor plans (MVP)
 
-Floor plan schema is defined in `../00-conventions.md`.
+To create or replace a [floor plan image](../00-conventions.md), use a still **JPEG, PNG or WebP up to 16 MiB**. The image must fit within 12,000 pixels per side and 32 million pixels overall. The general `floor_plan` upload limit is 50 MiB. Before requesting a ticket, the editor checks file size, image format and dimensions, and decodes the image locally. The create and update endpoints independently validate the original on save.
+
+**PDFs cannot be attached.** If the drawing is a PDF, export the page as a supported image before requesting a ticket. Use the exported image throughout this workflow.
+
+1. Request a private ticket for the same tour at `POST /api/v1/tours/{tour_id}/uploads`. Send the image filename, MIME type and exact size in bytes.
+
+   ```json
+   {
+     "kind": "floor_plan",
+     "filename": "ground-floor.png",
+     "content_type": "image/png",
+     "size_bytes": 124800
+   }
+   ```
+
+2. PUT the image bytes to the ticket's `url` with the signed headers, including `Content-Type: image/png` for this example. Keep the API bearer token off the storage request.
+3. Confirm the transfer at `POST /api/v1/tours/{tour_id}/uploads/complete` with `{ "key": "<ticket-key>" }`. Retry failed transfers privately.
+4. Preview the image locally until save. For `image_url`, prepend `r2://` to the confirmed image key returned by the API. The examples below use illustrative PNG keys.
+
+For private images, the owner receives a protected HTTPS `image_url` in the saved `FloorPlan` and subsequent reads. Fetch the returned `/api/v1/tours/{tour_id}/preview/media/{token}` URL on the configured API origin with the owner's bearer token, then display the response blob. Revoke its object URL when the preview closes or the account changes. Public viewers use the media URLs from the published tour without credentials.
 
 ### List floor plans
 
 `GET /api/v1/tours/{tour_id}/floor-plans`
 
-Response (200): array of `FloorPlan`.
+Returns a `CursorPage` of `FloorPlan` (200) in floor number order. Follow `next_cursor` for subsequent pages.
 
 ### Create floor plan
 
@@ -396,23 +415,24 @@ Request:
 {
   "name": "Ground Floor",
   "floor_number": 1,
-  "image_url": "https://... (uploaded image URL)",
+  "image_url": "r2://t/0123456789abcdef01234567/plans/0123456789abcdef0123456789abcdef.png",
   "markers": [{ "scene_id": "string", "x": 50, "y": 20, "label": "Lobby" }]
 }
 ```
 
-Response (201): `FloorPlan`
+Returns the saved `FloorPlan` (201) with the owner preview URL for the uploaded image.
 
 ### Update floor plan
 
 `PUT /api/v1/tours/{tour_id}/floor-plans/{floor_plan_id}`
 
-Request:
+Omit `image_url` to keep the current image. To replace it, complete a new private upload and send its key.
+
 ```json
-{ "name": "Updated Name", "markers": [...] }
+{ "name": "Updated Name", "image_url": "r2://t/0123456789abcdef01234567/plans/abcdef0123456789abcdef0123456789.png" }
 ```
 
-Response (200): `FloorPlan`
+Returns the updated `FloorPlan` (200) with the owner preview URL for the private image.
 
 ### Replace markers (bulk)
 
@@ -529,15 +549,17 @@ Response (200):
 All AI job routes require authentication. A job is `AIJobBase`: `id`, `job_type`, `status`, `progress`, `tour_id`, `scene_id`, `error_message`, `started_at`, `completed_at`, `created_at`, `updated_at`, `actual_duration`.
 
 - `status` is `pending`, `processing`, `completed`, `failed` or `cancelled`. The last three are final.
-- `job_type` is one of `analyze_scene`, `analyze_scenes`, `generate_description`, `generate_descriptions`, `generate_tour`, `optimize_tour`, `spatial_connect`, `analyze_floor_plan`, `suggest_hotspots`, `suggest_tour_hotspots`, `panorama_stitch`. It is `null` when the stored value is outside this list.
+- The generated `AIJobType` values are `analyze_scene | analyze_scenes | generate_description | generate_descriptions | generate_tour | optimize_tour | spatial_connect | analyze_floor_plan | suggest_hotspots | suggest_tour_hotspots | panorama_stitch | pano_derive | tour_media_purge | pano_stitch_v3 | floorplan_build | floorplan_render | video_to_tour | video_to_world | depth | blur | inpaint | pano_preprocess | floorplan_parse | building_massing | atlas_draft | stage_room`. A stored unknown type can be null.
 
-### Generate tour (multipart)
+### Assemble a draft
 
-`POST /api/v1/ai/tours/generate`
+`POST /api/v1/ai/tours/{tour_id}/assemble` accepts a JSON `TourAssembleRequest` and an `Idempotency-Key` header. Attach the private photos first and check that the scenes are ready.
 
-Request: `multipart/form-data` with `images` (files) and the optional fields `title`, `description`, `generate_titles`, `suggest_hotspots`, `generate_descriptions`, `spatial`, `apply_to_scenes`, `language`. Unknown fields are not read. The client always sends `spatial`: its server default decides how hotspots are placed.
-
-Response (200): `{ "job": AIJobBase, "tour_id": "string", "scene_ids": ["string"] }`
+- The optional booleans `generate_titles`, `positions`, `hotspots`, `plan` and `replace_ai_hotspots` default to true.
+- The optional booleans `generate_descriptions` and `skip_processing_scenes` default to false. The optional `language` accepts a string or null.
+- HTTP 202 returns `{job: AIJobBase}`. Poll the returned job ID and read the assembly report from the result.
+- HTTP 402 requires sufficient credits. For 409, check the conflict code and active jobs before retrying. For 422, correct the inputs. For 429, respect `Retry-After`.
+- Reuse the same request body and key after a lost response. A changed request needs a new key.
 
 ### Analyze scenes
 

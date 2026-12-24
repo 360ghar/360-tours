@@ -168,3 +168,25 @@ describe('readHotspotSuggestions', () => {
     expect(rows![0].target_scene_id).toBe('s2');
   });
 });
+
+it('reads the assembly report and ignores malformed skipped rooms', () => {
+  const generated = readTourGenerationResult({
+    tour_id: 't',
+    tour: { id: 't' },
+    assembly: {
+      scenes: 2,
+      positions: { status: 'estimated' },
+      hotspots: { source: 'geometry', created: 3 },
+      plan_model: { status: 'written' },
+      skipped_scenes: [null, {}, { scene_id: 's', reason: 'failed' }],
+    },
+  });
+  expect(generated?.assembly).toEqual({
+    scenes: 2,
+    estimated: true,
+    source: 'geometry',
+    hotspots: 3,
+    plan: 'written',
+    skipped: [{ id: 's', reason: 'failed' }],
+  });
+});

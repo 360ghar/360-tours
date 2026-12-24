@@ -15,19 +15,34 @@ Future<GuidedRun> reopenGuidedRun({
   required CaptureSessionStore store,
   required GuidedResumeOffer offer,
   required void Function(PoseMsg) onPose,
+  required VoidCallback onLost,
+  required CapabilityMsg capability,
 }) async {
   final r = offer.record;
-  final poses = capture.poses.listen(
-    onPose,
-    onError: (Object e) => debugPrint('guided capture: pose error $e'),
-  );
+  if (offer.log.device.platform != capability.device.platform) {
+    throw const PanoCaptureException(PanoCaptureException.unsupported);
+  }
+  final poses = watchCameraPoses(capture, onPose, onLost);
   try {
-    final k = intrinsicsFromMsg(
-      await capture.start(GuidedRun._configFor(r.mode, r.sessionDir)),
+    final k = await openGuidedCamera(
+      capture,
+      r.mode,
+      r.sessionDir,
+      capability.device.platform,
+      expectedRotation: capability.sensorOrientationDeg,
     );
-    final aim = GuidedAim(hasPosition: r.mode.hasPosition)
-      ..yawOriginRawDeg = r.yawOriginRawDeg
-      ..pivot.anchor = r.pivotAnchor;
+    if (offer.log.frames.any(
+      (frame) => frame.width != k.width || frame.height != k.height,
+    )) {
+      throw const PanoCaptureException(PanoCaptureException.unsupported);
+    }
+    final aim =
+        GuidedAim(
+            hasPosition: r.mode.hasPosition,
+            sensorOrientationDeg: k.sensorOrientationDeg,
+          )
+          ..yawOriginRawDeg = r.yawOriginRawDeg
+          ..pivot.anchor = r.pivotAnchor;
     final run = GuidedRun._(
       capture: capture,
       store: store,
@@ -52,7 +67,9 @@ Future<GuidedRun> reopenGuidedRun({
       for (final t in r.plan.targets)
         if (open(t.index) && !run.skipped.contains(t.index)) t.index,
     ]);
-    run._reanchor = GuidedReanchor();
+    run._reanchor = GuidedReanchor(
+      sensorOrientationDeg: k.sensorOrientationDeg,
+    );
     return run;
   } on Object {
     await poses.cancel();
@@ -80,14 +97,23 @@ extension GuidedRunResume on GuidedRun {
   /// re-anchor ([confirmReanchor]); a run without frames takes a new yaw
   /// origin. The next shot locks exposure again. On failure it stops the
   /// plugin and rethrows; nothing is deleted.
-  Future<void> restart(void Function(PoseMsg) onPose) async {
+  Future<void> restart(
+    void Function(PoseMsg) onPose,
+    VoidCallback onLost,
+  ) async {
     await stop();
-    _poses = capture.poses.listen(
-      onPose,
-      onError: (Object e) => debugPrint('guided capture: pose error $e'),
-    );
+    _poses = watchCameraPoses(capture, onPose, onLost);
     try {
-      await capture.start(GuidedRun._configFor(_record.mode, sessionDir));
+      final started = await openGuidedCamera(
+        capture,
+        _record.mode,
+        sessionDir,
+        frames.device.platform,
+        expectedRotation: k.sensorOrientationDeg,
+      );
+      if (started.width != k.width || started.height != k.height) {
+        throw const PanoCaptureException(PanoCaptureException.unsupported);
+      }
     } on Object {
       await _poses?.cancel();
       _poses = null;
@@ -99,7 +125,7 @@ extension GuidedRunResume on GuidedRun {
     if (frames.frames.isEmpty) {
       aim.newSession();
     } else {
-      _reanchor = GuidedReanchor();
+      _reanchor = GuidedReanchor(sensorOrientationDeg: k.sensorOrientationDeg);
     }
   }
 

@@ -13,7 +13,6 @@ vi.mock('@/lib/supabaseAuth', () => ({
 import { apiClient } from '@/api/client';
 import { uploadApi } from '@/api/upload';
 import { usersApi } from '@/api/users';
-import { aiApi } from '@/api/ai';
 
 /**
  * Regression guard for the JSON-instead-of-multipart upload bug.
@@ -86,47 +85,11 @@ describe('FormData requests', () => {
     expect(contentTypeOf(captured[0])).not.toContain('application/json');
   });
 
-  it('aiApi.generateTour sends the FormData body, not a JSON string', async () => {
-    await aiApi.generateTour({ images: [panoramaFile()], title: 'Loft' });
-
-    expect(captured).toHaveLength(1);
-    expect(captured[0].data).toBeInstanceOf(FormData);
-    expect(contentTypeOf(captured[0])).not.toContain('application/json');
-  });
-
   it('leaves the JSON content type on ordinary object bodies', async () => {
     await apiClient.post('/tours', { title: 'Loft' });
 
     expect(captured).toHaveLength(1);
     expect(contentTypeOf(captured[0])).toContain('application/json');
     expect(typeof captured[0].data).toBe('string');
-  });
-
-  it('aiApi.generateTour sends the renamed option fields and never the retired names', async () => {
-    await aiApi.generateTour({
-      images: [panoramaFile()],
-      title: 'Loft',
-      generate_titles: true,
-      suggest_hotspots: false,
-      generate_descriptions: true,
-      spatial: true,
-    });
-
-    const form = captured[0].data as FormData;
-    expect(form.get('generate_titles')).toBe('true');
-    expect(form.get('suggest_hotspots')).toBe('false');
-    expect(form.get('generate_descriptions')).toBe('true');
-    expect(form.get('spatial')).toBe('true');
-    expect(form.has('auto_detect_rooms')).toBe(false);
-    expect(form.has('auto_place_hotspots')).toBe(false);
-    expect(form.has('auto_generate_descriptions')).toBe(false);
-    expect(form.has('status')).toBe(false);
-  });
-
-  it('aiApi.generateTour cuts a title to the 255 character limit', async () => {
-    await aiApi.generateTour({ images: [panoramaFile()], title: 't'.repeat(400) });
-
-    const form = captured[0].data as FormData;
-    expect((form.get('title') as string).length).toBe(255);
   });
 });

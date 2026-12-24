@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -29,21 +30,142 @@ class AppLocalizationsHi extends AppLocalizations {
       'पसंद सेव नहीं हो सकी। फिर से कोशिश करें।';
 
   @override
-  String get settingsProcessingDeviceFirst => 'पहले फ़ोन पर';
+  String get settingsProcessingDeviceFirst => 'फ़ोन पर सुधारें';
 
   @override
   String get settingsProcessingDeviceFirstHint =>
-      'फ़ोटो फ़ोन पर ही जोड़ी जाती हैं; ऐसा न हो पाने पर ही क्लाउड मदद करता है।';
+      'सामान्य कैमरे की फ़ोटो के जोड़ सुधारने के लिए OpenCV आज़माएँ।';
 
   @override
-  String get settingsProcessingCloudFirst => 'पहले क्लाउड';
+  String get settingsProcessingCloudFirst => 'जल्दी जोड़ें';
 
   @override
   String get settingsProcessingCloudFirstHint =>
-      'मूल फ़ोटो जोड़ने के लिए सर्वर पर भेजें। पुराने फ़ोन के लिए बेहतर; इंटरनेट कनेक्शन चाहिए।';
+      'सामान्य कैमरे की फ़ोटो जल्दी जोड़ने के लिए OpenCV छोड़ें। जोड़ दिख सकते हैं।';
 
   @override
   String get settingsCaptureHardwareSection => 'कैप्चर हार्डवेयर';
+
+  @override
+  String get cloudWorldLoading => 'टूर लोड हो रहा है…';
+
+  @override
+  String get permissionLocationTitle => 'लोकेशन की अनुमति';
+
+  @override
+  String get cloudWorldCheckRooms =>
+      'मॉडल बनाने से पहले कमरों के आकार और दिशा की जाँच करें।';
+
+  @override
+  String get cloudWorldConfirming =>
+      'जाँचे गए फ़्लोर प्लान की पुष्टि हो रही है…';
+
+  @override
+  String get cloudWorldBuilding => 'आपका मॉडल बन रहा है…';
+
+  @override
+  String get cloudWorldParsing => 'कमरों के माप पढ़े जा रहे हैं…';
+
+  @override
+  String get cloudWorldChanged =>
+      'फ़्लोर प्लान बदल गया है। ब्राउज़र में नया प्लान देखें।';
+
+  @override
+  String get cloudWorldIncomplete =>
+      'इम्पोर्ट रुक गया। मूल फ़ाइल से दोबारा इम्पोर्ट करें।';
+
+  @override
+  String get cloudWorldFailed =>
+      'मॉडल पूरा नहीं हुआ। आपका ड्राफ़्ट निजी रहेगा।';
+
+  @override
+  String get cloudWorldPreparing => 'निजी अपलोड की तैयारी हो रही है…';
+
+  @override
+  String get cloudWorldIllustrated => 'AI से बना कल्पित चित्रण';
+
+  @override
+  String get cloudWorldReviewAgain => 'मौजूदा प्लान फिर से देखें।';
+
+  @override
+  String get cloudWorldConfirmPlan => 'प्लान की पुष्टि करके मॉडल बनाएँ';
+
+  @override
+  String get cloudWorldMapCredit => '© OpenStreetMap के योगदानकर्ता';
+
+  @override
+  String get intakeCancelProblem =>
+      'अपलोड रुक नहीं पाया। इसे रोकने के लिए फिर कोशिश करें।';
+
+  @override
+  String get intakeRetryStop => 'फिर से रोकें';
+
+  @override
+  String get cloudShareUnavailable => 'इस डिवाइस पर शेयर नहीं कर सकते।';
+
+  @override
+  String get cloudWorldReady =>
+      'मॉडल तैयार है। ब्राउज़र में उसी खाते से साइन इन करके इसकी समीक्षा करें। ऐप में देखने और शेयर करने के लिए इसे वहीं प्रकाशित करें।';
+
+  @override
+  String get cloudWorldReview => 'ब्राउज़र में समीक्षा करें';
+
+  @override
+  String get cloudWorldEdit => 'वॉकथ्रू एडिट करें';
+
+  @override
+  String get cloudWorldView => 'प्रकाशित टूर देखें';
+
+  @override
+  String get cloudWorldShare => 'प्रकाशित टूर शेयर करें';
+
+  @override
+  String get cloudWorldBrowserError => 'ब्राउज़र नहीं खुला। फिर से कोशिश करें।';
+
+  @override
+  String get cloudWorldUnreleased =>
+      'टूर देखने या शेयर करने से पहले इसे एडिटर में प्रकाशित करें।';
+
+  @override
+  String get cloudWorldOffline =>
+      'प्रकाशन की पुष्टि नहीं हुई। अपना कनेक्शन जाँचकर फिर से कोशिश करें।';
+
+  @override
+  String get capturePhoneFilesGuide =>
+      'Files से MOV या MP4 चुनें (2–600 सेकंड, अधिकतम 4 GiB)। iPhone में Photos से Share → Save to Files चुनें। मूल वीडियो में मौजूद आवाज़ और मेटाडेटा भी अपलोड होंगे, लेकिन कैमरा ट्रैकिंग के बिना। ट्रैकिंग के लिए ऐप में ARKit से रिकॉर्ड करें।';
+
+  @override
+  String get captureWalkShortcut => 'वॉकथ्रू रिकॉर्ड करें';
+
+  @override
+  String get captureWalkGuide =>
+      'फ़ोन को आड़ा रखकर धीरे-धीरे चलते हुए छोटा वीडियो बनाएँ। कई कदम चलें और चलते हुए धीरे से मुड़ें। आसपास की चीज़ें फ़्रेम में रखें और खाली दीवारों से बचें। फिर भी मॉडल बनना तय नहीं है। कैमरे की स्थिति और दिशा रिकॉर्ड होती हैं, आवाज़ नहीं।';
+
+  @override
+  String get captureWalkLimited =>
+      'मॉडल बनाने के लिए इस वीडियो में बहुत कम हलचल या मोड़ हैं। कुछ भी अपलोड नहीं हुआ। जाने से पहले मूल वीडियो सेव करें या इसे हटाकर धीरे-धीरे मुड़ते हुए लंबा वीडियो बनाएँ।';
+
+  @override
+  String get captureWalkExport => 'बिना धुंधला किया वीडियो एक्सपोर्ट करें';
+
+  @override
+  String get captureWalkExportFailed =>
+      'वीडियो एक्सपोर्ट नहीं हुआ। जाने से पहले फिर से कोशिश करें।';
+
+  @override
+  String get captureLidarConsent => 'मुझे इस जगह को स्कैन करने की अनुमति है।';
+
+  @override
+  String get captureLidarPrivacy =>
+      'लोगों और निजी दस्तावेज़ों को कैमरे से दूर रखें। जब तक आप स्कैन को शेयर या अपलोड नहीं करते, यह इसी डिवाइस पर रहेगा।';
+
+  @override
+  String get captureLidarMissingGeometry =>
+      'इस स्कैन में कमरे की पूरी जानकारी नहीं है। आप 3D स्कैन शेयर कर सकते हैं। टूर बनाने के लिए RoomPlan के नए संस्करण में पूरे फ़र्श और दीवारों को फिर स्कैन करें।';
+
+  @override
+  String get cloudRoomPlanInvalidInput =>
+      'फ़र्श की रूपरेखा, दीवारों और उनसे जुड़े दरवाज़ों और खिड़कियों वाली RoomPlan JSON फ़ाइल चुनें या पूरे कमरे को फिर स्कैन करें।';
 
   @override
   String get settingsLidarTitle => 'LiDAR रूम स्कैन';
@@ -434,8 +556,7 @@ class AppLocalizationsHi extends AppLocalizations {
       locale: localeName,
       other:
           '$count फ़ोटो शायद पास की फ़ोटो से ठीक से न मिलें। कमरे में रहते हुए इन्हें फिर से ले सकते हैं, या जारी रखें।',
-      one:
-          '1 फ़ोटो शायद पास की फ़ोटो से ठीक से न मिले। कमरे में रहते हुए इसे फिर से ले सकते हैं, या जारी रखें।',
+      one: '1 फ़ोटो शायद पास की फ़ोटो से ठीक से न मिले। कमरे में रहते हुए इसे फिर से ले सकते हैं, या जारी रखें।',
     );
     return '$_temp0';
   }
@@ -573,4 +694,317 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get permissionRationaleNotNow => 'अभी नहीं';
+
+  @override
+  String get captureConsentTitle => 'फ़ोटो लेने से पहले';
+
+  @override
+  String get captureConsentRights =>
+      'मुझे इस जगह की फ़ोटो लेने, उन्हें अपलोड करने और टूर शेयर करने की अनुमति है।';
+
+  @override
+  String get captureConsentUpload =>
+      'सेव करने पर मूल फ़ोटो अपलोड होंगी और नए टूर के लिए एक ऐसा लिंक बनेगा जिससे टूर देखा जा सकेगा। टूर सार्वजनिक सूची में नहीं दिखेगा। गाइडेड प्रीव्यू इस फ़ोन पर रहेगा। क्लाउड पर फ़ोटो जोड़ने के हर प्रयास में 5 क्रेडिट लगेंगे। गोपनीयता जाँच दोबारा करने पर कोई शुल्क नहीं लगेगा।';
+
+  @override
+  String get captureStandardCamera => 'सामान्य कैमरा इस्तेमाल करें';
+
+  @override
+  String get captureConsentPrivacy =>
+      'क्लाउड प्रोसेसिंग में चेहरे और नंबर प्लेट अपने आप धुंधले होते हैं। GPS या EXIF डेटा से जगह की जानकारी सार्वजनिक हो सकती है।';
+
+  @override
+  String get captureConsentAccept => 'मैं सहमत हूँ और आगे बढ़ना चाहता हूँ';
+
+  @override
+  String get captureOwnerlessTitle => 'इस फ़ोन पर अधूरा कैप्चर';
+
+  @override
+  String get captureOwnerlessBody =>
+      'इस पुराने कैप्चर में खाते की जानकारी नहीं है। इसे खोला नहीं जा सकता। इसकी स्थानीय फ़ाइलें हटाएँ या इस फ़ोन पर रखें।';
+
+  @override
+  String get captureOwnerlessRemove => 'इस फ़ोन से हटाएँ';
+
+  @override
+  String get captureOwnerlessKeep => 'फ़ाइलें रखें';
+
+  @override
+  String get captureOwnerlessError =>
+      'इस फ़ोन की फ़ाइलें जाँची नहीं जा सकीं। फिर से कोशिश करें।';
+
+  @override
+  String get capturePrivatePreview => 'निजी प्रीव्यू इस फ़ोन पर सेव है';
+
+  @override
+  String get captureCameraInterrupted =>
+      'कैमरा रुक गया है। आपकी सेव की गई फ़ोटो सुरक्षित हैं।';
+
+  @override
+  String get capturePrivacyPending =>
+      'गाइडेड कमरों की गोपनीयता जाँच पूरी होने तक शेयर करना रुका है।';
+
+  @override
+  String get intakeTitle => '360 फ़ोटो अपलोड करें';
+
+  @override
+  String get intakeConsentTitle => 'फ़ोटो चुनने से पहले';
+
+  @override
+  String get intakeRights =>
+      'मुझे इन फ़ोटो का उपयोग करने, मूल फ़ोटो अपलोड करने और टूर शेयर करने की अनुमति है।';
+
+  @override
+  String get intakePrivacy =>
+      'अपलोड करने पर मूल फ़ोटो और उनका मेटाडेटा सर्वर पर जाता है। चेहरों और नंबर प्लेट को डिफ़ॉल्ट रूप से धुंधला किया जाता है। GPS या EXIF डेटा से लोकेशन सार्वजनिक हो सकती है।';
+
+  @override
+  String get intakeCost =>
+      'फ़ोन पर फ़ोटो की जाँच मुफ़्त है। अपने आप टूर बनाने के हर प्रयास में 10 क्रेडिट लगते हैं।';
+
+  @override
+  String get intakeAccept => 'मैं सहमत हूँ। फ़ोटो चुनें';
+
+  @override
+  String get intakeInstructions =>
+      'हर कमरे के लिए एक पैनोरमा चुनें। हर JPEG, PNG, WebP या HEIC फ़ाइल 200 MiB तक की हो सकती है।';
+
+  @override
+  String get intakeHandoff =>
+      'अपलोड करने पर ऐसा टूर बनेगा जो सार्वजनिक सूची में नहीं दिखेगा। लिंक वाला कोई भी व्यक्ति इसे देख सकेगा। अपलोड से पहले यहाँ से जाने पर फ़ोन से निजी प्रतियाँ हट जाएँगी।';
+
+  @override
+  String get intakeTourName => '360° फ़ोटो टूर';
+
+  @override
+  String get intakeUploadFailed =>
+      'अपलोड सेव नहीं हो सका। फ़ोन में खाली जगह जाँचकर फिर कोशिश करें।';
+
+  @override
+  String get intakePhotos => 'फ़ोटो';
+
+  @override
+  String get intakeFiles => 'फ़ाइलें';
+
+  @override
+  String get intakeRemove => 'फ़ोटो हटाएँ';
+
+  @override
+  String intakeUpload(int count) {
+    return '$count फ़ोटो अपलोड करें';
+  }
+
+  @override
+  String get intakeFull => 'पूरा 360° फ़ोटो';
+
+  @override
+  String get intakePartial => 'आंशिक पैनोरमा';
+
+  @override
+  String get intakeUnknown => 'अपलोड पर जाँच होगी';
+
+  @override
+  String get intakeInsta360 =>
+      'पहले Insta360 ऐप से 360 फ़ोटो के रूप में एक्सपोर्ट करें';
+
+  @override
+  String get intakeNotPanorama => 'यह पैनोरमा नहीं है';
+
+  @override
+  String get intakeTooLarge => 'फ़ाइल का आकार या फ़ोटो के आयाम बहुत बड़े हैं';
+
+  @override
+  String get intakeUnsupported => 'JPEG, PNG, WebP या HEIC फ़ोटो चुनें';
+
+  @override
+  String get intakeReadFailed => 'चुनी हुई फ़ोटो नहीं पढ़ सके। फिर कोशिश करें।';
+
+  @override
+  String get intakeClosed => 'आपका खाता बदल गया है। फ़ोटो फिर से चुनें।';
+
+  @override
+  String cloudFrames(int sent, int total) {
+    return '$total में से $sent फ़्रेम अपलोड हुए';
+  }
+
+  @override
+  String get cloudPreparing => 'निजी अपलोड तैयार हो रहा है';
+
+  @override
+  String get cloudStitching => 'पैनोरमा जोड़ा जा रहा है';
+
+  @override
+  String get cloudFinishing =>
+      'गोपनीयता की जाँच हो रही है और टूर तैयार हो रहा है';
+
+  @override
+  String get cloudReady => 'बेहतर पैनोरमा तैयार है';
+
+  @override
+  String get cloudView => 'देखें';
+
+  @override
+  String get cloudRetry => 'फिर से सुधारें';
+
+  @override
+  String get cloudConfirmRetry => 'जाँचकर फिर कोशिश करें';
+
+  @override
+  String get cloudUseCurrent => 'मौजूदा पैनोरमा इस्तेमाल करें';
+
+  @override
+  String get cloudPaid =>
+      'पहले पिछले प्रयास की जाँच होगी। पैनोरमा फिर से जोड़ने पर 5 क्रेडिट लगेंगे।';
+
+  @override
+  String get cloudFree =>
+      'पैनोरमा जुड़ गया है। गोपनीयता की जाँच दोबारा करने पर कोई क्रेडिट नहीं लगेगा।';
+
+  @override
+  String get cloudQuality =>
+      'साफ़ पैनोरमा बनाने के लिए फ़ोटो ठीक से मेल नहीं खाए।';
+
+  @override
+  String get cloudNotStitchable =>
+      'इन फ़ोटो को जोड़ा नहीं जा सकता। कमरे की फ़ोटो दोबारा लें।';
+
+  @override
+  String get cloudQuota =>
+      'इस पैनोरमा को बेहतर बनाने के लिए पर्याप्त क्रेडिट नहीं हैं।';
+
+  @override
+  String get cloudStorage =>
+      'अपलोड के लिए स्टोरेज उपलब्ध नहीं है। कुछ देर बाद फिर कोशिश करें।';
+
+  @override
+  String get cloudTimeout =>
+      'प्रोसेसिंग में ज़्यादा समय लग रहा है। फिर जाँचें।';
+
+  @override
+  String get cloudLog =>
+      'कैप्चर की जानकारी पढ़ी नहीं जा सकी। यह प्रीव्यू आपके फ़ोन पर रहेगा।';
+
+  @override
+  String get cloudModeration =>
+      'समीक्षा पूरी होने तक साझा करना बंद है। आपका प्रीव्यू अभी निजी है।';
+
+  @override
+  String get cloudPrivacy => 'गोपनीयता की जाँच पूरी नहीं हो सकी।';
+
+  @override
+  String get cloudChanged =>
+      'यह टूर किसी और जगह बदला गया है। आपके बदलाव सुरक्षित हैं।';
+
+  @override
+  String get cloudFailure => 'पैनोरमा को बेहतर बनाने का काम पूरा नहीं हो सका।';
+
+  @override
+  String get cloudSignIn => 'अपलोड जारी रखने के लिए फिर साइन इन करें।';
+
+  @override
+  String get cloudActionFailed => 'बदलाव सेव नहीं हो सका। फिर कोशिश करें।';
+
+  @override
+  String get cloudPrivateHint => 'टूर प्रकाशित होने पर उपलब्ध होगा';
+
+  @override
+  String get cloudViewTour => '360° में देखें';
+
+  @override
+  String get cloudShareLink => 'लिंक शेयर करें';
+
+  @override
+  String get cloudRooms => 'कमरे और हॉटस्पॉट';
+
+  @override
+  String get cloudFloorPlan => 'फ़्लोर प्लान';
+
+  @override
+  String get cloudAnalytics => 'आँकड़े';
+
+  @override
+  String get cloudDelete => 'स्कैन हटाएँ';
+
+  @override
+  String intakeUploaded(int sent, int total) {
+    return '$total में से $sent फ़ोटो अपलोड हुए';
+  }
+
+  @override
+  String intakeReadyCount(int count) {
+    return '$count दृश्य तैयार हैं';
+  }
+
+  @override
+  String intakeIssue(int index, String reason) {
+    return 'फ़ोटो $index — $reason';
+  }
+
+  @override
+  String get intakeAssembling => 'आपका टूर तैयार हो रहा है';
+
+  @override
+  String get intakeAssemblySkipped =>
+      'टूर अपने आप तैयार नहीं हो सका। तैयार दृश्य शेयर किए जा सकते हैं।';
+
+  @override
+  String get intakeAssemblyQuota =>
+      'टूर तैयार करने के लिए पर्याप्त क्रेडिट नहीं हैं। तैयार दृश्य शेयर किए जा सकते हैं।';
+
+  @override
+  String get intakePublishing => 'शेयर लिंक बन रहा है';
+
+  @override
+  String get intakePublished => 'टूर शेयर करने के लिए तैयार है';
+
+  @override
+  String get intakeChecking =>
+      'फ़ोटो की जाँच हो रही है और दृश्य तैयार हो रहे हैं';
+
+  @override
+  String get intakeNoScenes =>
+      'इनमें से कोई फ़ोटो इस्तेमाल नहीं हो सका। दूसरे पैनोरमा चुनें।';
+
+  @override
+  String get intakeProblem =>
+      'अपलोड पूरा नहीं हो सका। आपकी निजी प्रतियाँ इसी फ़ोन पर हैं।';
+
+  @override
+  String get intakeBadFile => 'निजी प्रति उपलब्ध नहीं है या बदल गई है।';
+
+  @override
+  String get intakeRejected => 'यह फ़ोटो तैयार नहीं हो सका।';
+
+  @override
+  String get intakeCancelled =>
+      'अपलोड रोक दिया गया है। निजी प्रतियाँ हटाने के लिए स्कैन हटाएँ।';
+
+  @override
+  String get intakeStop => 'अपलोड रोकें';
+
+  @override
+  String get intakeStopping => 'अपलोड रोका जा रहा है';
+
+  @override
+  String get intakeRetry => 'फिर से अपलोड करें';
+
+  @override
+  String get cloudDeletePending =>
+      'टूर हटने की पुष्टि नहीं हुई है। लिंक अब भी काम कर सकता है। कनेक्शन जाँचें और फिर कोशिश करें।';
+
+  @override
+  String get cloudDeleteRetry => 'फिर से हटाएँ';
+
+  @override
+  String get cloudRemoveTitle => 'यह स्कैन हटाएँ?';
+
+  @override
+  String get cloudRemoveBody =>
+      'इससे फ़ोन की प्रतियाँ हट जाएँगी और टूर व शेयर लिंक हटाने का अनुरोध भेजा जाएगा।';
+
+  @override
+  String get cloudRemoveAction => 'हटाएँ';
+
+  @override
+  String get cloudNoAccess => 'स्कैन उपलब्ध नहीं है';
 }

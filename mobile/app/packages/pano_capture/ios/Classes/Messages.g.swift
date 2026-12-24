@@ -180,16 +180,23 @@ func deepHashMessages(value: Any?, hasher: inout Hasher) {
 enum PoseFrameMsg: Int {
   case arkitCamera = 0
   case coremotionDevice = 1
+  case androidDevice = 2
 }
 
 enum PoseSourceMsg: Int {
   case arkit = 0
   case coremotion = 1
+  case gameRotationVector = 2
 }
 
 enum LensMsg: Int {
   case wide = 0
   case ultraWide = 1
+}
+
+enum HeadingFrameMsg: Int {
+  case trueNorthNwu = 0
+  case magneticEnu = 1
 }
 
 /// Device fields of capture log v1 (`device`).
@@ -253,6 +260,9 @@ struct CapabilityMsg: Hashable {
   /// the app builds a localized reason per mode from the booleans.
   var reason: String? = nil
   var device: DeviceMsg
+  /// Android back sensor orientation and minimum zoom. Null on iOS.
+  var sensorOrientationDeg: Int64? = nil
+  var minZoomRatio: Double? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -262,13 +272,17 @@ struct CapabilityMsg: Hashable {
     let motionAvailable = pigeonVar_list[2] as! Bool
     let reason: String? = nilOrValue(pigeonVar_list[3])
     let device = pigeonVar_list[4] as! DeviceMsg
+    let sensorOrientationDeg: Int64? = nilOrValue(pigeonVar_list[5])
+    let minZoomRatio: Double? = nilOrValue(pigeonVar_list[6])
 
     return CapabilityMsg(
       arkitHighRes: arkitHighRes,
       ultraWideAvailable: ultraWideAvailable,
       motionAvailable: motionAvailable,
       reason: reason,
-      device: device
+      device: device,
+      sensorOrientationDeg: sensorOrientationDeg,
+      minZoomRatio: minZoomRatio
     )
   }
   func toList() -> [Any?] {
@@ -278,13 +292,15 @@ struct CapabilityMsg: Hashable {
       motionAvailable,
       reason,
       device,
+      sensorOrientationDeg,
+      minZoomRatio,
     ]
   }
   static func == (lhs: CapabilityMsg, rhs: CapabilityMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.arkitHighRes, rhs.arkitHighRes) && deepEqualsMessages(lhs.ultraWideAvailable, rhs.ultraWideAvailable) && deepEqualsMessages(lhs.motionAvailable, rhs.motionAvailable) && deepEqualsMessages(lhs.reason, rhs.reason) && deepEqualsMessages(lhs.device, rhs.device)
+    return deepEqualsMessages(lhs.arkitHighRes, rhs.arkitHighRes) && deepEqualsMessages(lhs.ultraWideAvailable, rhs.ultraWideAvailable) && deepEqualsMessages(lhs.motionAvailable, rhs.motionAvailable) && deepEqualsMessages(lhs.reason, rhs.reason) && deepEqualsMessages(lhs.device, rhs.device) && deepEqualsMessages(lhs.sensorOrientationDeg, rhs.sensorOrientationDeg) && deepEqualsMessages(lhs.minZoomRatio, rhs.minZoomRatio)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -294,6 +310,8 @@ struct CapabilityMsg: Hashable {
     deepHashMessages(value: motionAvailable, hasher: &hasher)
     deepHashMessages(value: reason, hasher: &hasher)
     deepHashMessages(value: device, hasher: &hasher)
+    deepHashMessages(value: sensorOrientationDeg, hasher: &hasher)
+    deepHashMessages(value: minZoomRatio, hasher: &hasher)
   }
 }
 
@@ -349,6 +367,8 @@ struct IntrinsicsMsg: Hashable {
   var cy: Double
   var width: Int64
   var height: Int64
+  /// 90 or 270 on Android. Null on iOS.
+  var sensorOrientationDeg: Int64? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -359,6 +379,7 @@ struct IntrinsicsMsg: Hashable {
     let cy = pigeonVar_list[3] as! Double
     let width = pigeonVar_list[4] as! Int64
     let height = pigeonVar_list[5] as! Int64
+    let sensorOrientationDeg: Int64? = nilOrValue(pigeonVar_list[6])
 
     return IntrinsicsMsg(
       fx: fx,
@@ -366,7 +387,8 @@ struct IntrinsicsMsg: Hashable {
       cx: cx,
       cy: cy,
       width: width,
-      height: height
+      height: height,
+      sensorOrientationDeg: sensorOrientationDeg
     )
   }
   func toList() -> [Any?] {
@@ -377,13 +399,14 @@ struct IntrinsicsMsg: Hashable {
       cy,
       width,
       height,
+      sensorOrientationDeg,
     ]
   }
   static func == (lhs: IntrinsicsMsg, rhs: IntrinsicsMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return deepEqualsMessages(lhs.fx, rhs.fx) && deepEqualsMessages(lhs.fy, rhs.fy) && deepEqualsMessages(lhs.cx, rhs.cx) && deepEqualsMessages(lhs.cy, rhs.cy) && deepEqualsMessages(lhs.width, rhs.width) && deepEqualsMessages(lhs.height, rhs.height)
+    return deepEqualsMessages(lhs.fx, rhs.fx) && deepEqualsMessages(lhs.fy, rhs.fy) && deepEqualsMessages(lhs.cx, rhs.cx) && deepEqualsMessages(lhs.cy, rhs.cy) && deepEqualsMessages(lhs.width, rhs.width) && deepEqualsMessages(lhs.height, rhs.height) && deepEqualsMessages(lhs.sensorOrientationDeg, rhs.sensorOrientationDeg)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -394,6 +417,7 @@ struct IntrinsicsMsg: Hashable {
     deepHashMessages(value: cy, hasher: &hasher)
     deepHashMessages(value: width, hasher: &hasher)
     deepHashMessages(value: height, hasher: &hasher)
+    deepHashMessages(value: sensorOrientationDeg, hasher: &hasher)
   }
 }
 
@@ -669,6 +693,131 @@ struct LockResultMsg: Hashable {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct MapAnchorRequestMsg: Hashable {
+  var timeoutMs: Int64
+  var wantLocation: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> MapAnchorRequestMsg? {
+    let timeoutMs = pigeonVar_list[0] as! Int64
+    let wantLocation = pigeonVar_list[1] as! Bool
+
+    return MapAnchorRequestMsg(
+      timeoutMs: timeoutMs,
+      wantLocation: wantLocation
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      timeoutMs,
+      wantLocation,
+    ]
+  }
+  static func == (lhs: MapAnchorRequestMsg, rhs: MapAnchorRequestMsg) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsMessages(lhs.timeoutMs, rhs.timeoutMs) && deepEqualsMessages(lhs.wantLocation, rhs.wantLocation)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("MapAnchorRequestMsg")
+    deepHashMessages(value: timeoutMs, hasher: &hasher)
+    deepHashMessages(value: wantLocation, hasher: &hasher)
+  }
+}
+
+/// One optional GPS fix and a device-to-north attitude, taken before AR.
+/// The monotonic timestamp belongs to the attitude, not to the GPS callback.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct MapAnchorMsg: Hashable {
+  var qw: Double? = nil
+  var qx: Double? = nil
+  var qy: Double? = nil
+  var qz: Double? = nil
+  var attitudeTimestampS: Double? = nil
+  var headingFrame: HeadingFrameMsg? = nil
+  var declinationDeg: Double? = nil
+  var headingAccuracyDeg: Double? = nil
+  var latitude: Double? = nil
+  var longitude: Double? = nil
+  var altitudeM: Double? = nil
+  var accuracyM: Double? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> MapAnchorMsg? {
+    let qw: Double? = nilOrValue(pigeonVar_list[0])
+    let qx: Double? = nilOrValue(pigeonVar_list[1])
+    let qy: Double? = nilOrValue(pigeonVar_list[2])
+    let qz: Double? = nilOrValue(pigeonVar_list[3])
+    let attitudeTimestampS: Double? = nilOrValue(pigeonVar_list[4])
+    let headingFrame: HeadingFrameMsg? = nilOrValue(pigeonVar_list[5])
+    let declinationDeg: Double? = nilOrValue(pigeonVar_list[6])
+    let headingAccuracyDeg: Double? = nilOrValue(pigeonVar_list[7])
+    let latitude: Double? = nilOrValue(pigeonVar_list[8])
+    let longitude: Double? = nilOrValue(pigeonVar_list[9])
+    let altitudeM: Double? = nilOrValue(pigeonVar_list[10])
+    let accuracyM: Double? = nilOrValue(pigeonVar_list[11])
+
+    return MapAnchorMsg(
+      qw: qw,
+      qx: qx,
+      qy: qy,
+      qz: qz,
+      attitudeTimestampS: attitudeTimestampS,
+      headingFrame: headingFrame,
+      declinationDeg: declinationDeg,
+      headingAccuracyDeg: headingAccuracyDeg,
+      latitude: latitude,
+      longitude: longitude,
+      altitudeM: altitudeM,
+      accuracyM: accuracyM
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      qw,
+      qx,
+      qy,
+      qz,
+      attitudeTimestampS,
+      headingFrame,
+      declinationDeg,
+      headingAccuracyDeg,
+      latitude,
+      longitude,
+      altitudeM,
+      accuracyM,
+    ]
+  }
+  static func == (lhs: MapAnchorMsg, rhs: MapAnchorMsg) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return deepEqualsMessages(lhs.qw, rhs.qw) && deepEqualsMessages(lhs.qx, rhs.qx) && deepEqualsMessages(lhs.qy, rhs.qy) && deepEqualsMessages(lhs.qz, rhs.qz) && deepEqualsMessages(lhs.attitudeTimestampS, rhs.attitudeTimestampS) && deepEqualsMessages(lhs.headingFrame, rhs.headingFrame) && deepEqualsMessages(lhs.declinationDeg, rhs.declinationDeg) && deepEqualsMessages(lhs.headingAccuracyDeg, rhs.headingAccuracyDeg) && deepEqualsMessages(lhs.latitude, rhs.latitude) && deepEqualsMessages(lhs.longitude, rhs.longitude) && deepEqualsMessages(lhs.altitudeM, rhs.altitudeM) && deepEqualsMessages(lhs.accuracyM, rhs.accuracyM)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("MapAnchorMsg")
+    deepHashMessages(value: qw, hasher: &hasher)
+    deepHashMessages(value: qx, hasher: &hasher)
+    deepHashMessages(value: qy, hasher: &hasher)
+    deepHashMessages(value: qz, hasher: &hasher)
+    deepHashMessages(value: attitudeTimestampS, hasher: &hasher)
+    deepHashMessages(value: headingFrame, hasher: &hasher)
+    deepHashMessages(value: declinationDeg, hasher: &hasher)
+    deepHashMessages(value: headingAccuracyDeg, hasher: &hasher)
+    deepHashMessages(value: latitude, hasher: &hasher)
+    deepHashMessages(value: longitude, hasher: &hasher)
+    deepHashMessages(value: altitudeM, hasher: &hasher)
+    deepHashMessages(value: accuracyM, hasher: &hasher)
+  }
+}
+
 private class MessagesPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -691,21 +840,31 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 132:
-      return DeviceMsg.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return HeadingFrameMsg(rawValue: enumResultAsInt)
+      }
+      return nil
     case 133:
-      return CapabilityMsg.fromList(self.readValue() as! [Any?])
+      return DeviceMsg.fromList(self.readValue() as! [Any?])
     case 134:
-      return SessionConfigMsg.fromList(self.readValue() as! [Any?])
+      return CapabilityMsg.fromList(self.readValue() as! [Any?])
     case 135:
-      return IntrinsicsMsg.fromList(self.readValue() as! [Any?])
+      return SessionConfigMsg.fromList(self.readValue() as! [Any?])
     case 136:
-      return PoseMsg.fromList(self.readValue() as! [Any?])
+      return IntrinsicsMsg.fromList(self.readValue() as! [Any?])
     case 137:
-      return FrameMsg.fromList(self.readValue() as! [Any?])
+      return PoseMsg.fromList(self.readValue() as! [Any?])
     case 138:
-      return LockConfigMsg.fromList(self.readValue() as! [Any?])
+      return FrameMsg.fromList(self.readValue() as! [Any?])
     case 139:
+      return LockConfigMsg.fromList(self.readValue() as! [Any?])
+    case 140:
       return LockResultMsg.fromList(self.readValue() as! [Any?])
+    case 141:
+      return MapAnchorRequestMsg.fromList(self.readValue() as! [Any?])
+    case 142:
+      return MapAnchorMsg.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -723,29 +882,38 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? LensMsg {
       super.writeByte(131)
       super.writeValue(value.rawValue)
-    } else if let value = value as? DeviceMsg {
+    } else if let value = value as? HeadingFrameMsg {
       super.writeByte(132)
-      super.writeValue(value.toList())
-    } else if let value = value as? CapabilityMsg {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? DeviceMsg {
       super.writeByte(133)
       super.writeValue(value.toList())
-    } else if let value = value as? SessionConfigMsg {
+    } else if let value = value as? CapabilityMsg {
       super.writeByte(134)
       super.writeValue(value.toList())
-    } else if let value = value as? IntrinsicsMsg {
+    } else if let value = value as? SessionConfigMsg {
       super.writeByte(135)
       super.writeValue(value.toList())
-    } else if let value = value as? PoseMsg {
+    } else if let value = value as? IntrinsicsMsg {
       super.writeByte(136)
       super.writeValue(value.toList())
-    } else if let value = value as? FrameMsg {
+    } else if let value = value as? PoseMsg {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? LockConfigMsg {
+    } else if let value = value as? FrameMsg {
       super.writeByte(138)
       super.writeValue(value.toList())
-    } else if let value = value as? LockResultMsg {
+    } else if let value = value as? LockConfigMsg {
       super.writeByte(139)
+      super.writeValue(value.toList())
+    } else if let value = value as? LockResultMsg {
+      super.writeByte(140)
+      super.writeValue(value.toList())
+    } else if let value = value as? MapAnchorRequestMsg {
+      super.writeByte(141)
+      super.writeValue(value.toList())
+    } else if let value = value as? MapAnchorMsg {
+      super.writeByte(142)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -772,7 +940,8 @@ var messagesPigeonMethodCodec = FlutterStandardMethodCodec(readerWriter: Message
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol PanoCaptureHostApi {
-  func checkCapability() throws -> CapabilityMsg
+  func checkCapability(completion: @escaping (Result<CapabilityMsg, Error>) -> Void)
+  func readMapAnchor(request: MapAnchorRequestMsg, completion: @escaping (Result<MapAnchorMsg, Error>) -> Void)
   /// Returns the intrinsics of the frames [captureFrame] will write.
   func startSession(config: SessionConfigMsg, completion: @escaping (Result<IntrinsicsMsg, Error>) -> Void)
   /// Locks exposure, white balance and focus. With
@@ -794,15 +963,34 @@ class PanoCaptureHostApiSetup {
     let checkCapabilityChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.checkCapability\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       checkCapabilityChannel.setMessageHandler { _, reply in
-        do {
-          let result = try api.checkCapability()
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        api.checkCapability { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
         }
       }
     } else {
       checkCapabilityChannel.setMessageHandler(nil)
+    }
+    let readMapAnchorChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.readMapAnchor\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      readMapAnchorChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! MapAnchorRequestMsg
+        api.readMapAnchor(request: requestArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      readMapAnchorChannel.setMessageHandler(nil)
     }
     /// Returns the intrinsics of the frames [captureFrame] will write.
     let startSessionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pano_capture.PanoCaptureHostApi.startSession\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

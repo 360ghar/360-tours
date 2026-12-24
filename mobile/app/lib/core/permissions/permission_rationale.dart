@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -41,9 +41,20 @@ final permissionGateProvider = Provider<PermissionGate>(
 Future<bool> requestCameraWithRationale(
   BuildContext context,
   PermissionGate gate,
+) => _request(context, gate, Permission.camera);
+
+Future<bool> requestLocationWithRationale(
+  BuildContext context,
+  PermissionGate gate,
+) => _request(context, gate, Permission.locationWhenInUse);
+
+Future<bool> _request(
+  BuildContext context,
+  PermissionGate gate,
+  Permission permission,
 ) async {
   if (defaultTargetPlatform == TargetPlatform.android) {
-    final status = await gate.status(Permission.camera);
+    final status = await gate.status(permission);
     if (status.isGranted || status.isLimited) return true;
     if (status.isRestricted) return false;
     if (!context.mounted) return false;
@@ -52,13 +63,17 @@ Future<bool> requestCameraWithRationale(
       context: context,
       barrierDismissible: false,
       builder: (_) => PermissionRationaleDialog(
-        title: l.permissionRationaleTitle,
-        message: l.permissionCameraRationale,
+        title: permission == Permission.camera
+            ? l.permissionRationaleTitle
+            : l.permissionLocationTitle,
+        message: permission == Permission.camera
+            ? l.permissionCameraRationale
+            : l.permissionLocationRationale,
       ),
     );
-    if (proceed != true) return false;
+    if (proceed != true || !context.mounted) return false;
   }
-  final result = await gate.request(Permission.camera);
+  final result = await gate.request(permission);
   return result.isGranted || result.isLimited;
 }
 

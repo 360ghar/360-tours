@@ -1,10 +1,13 @@
+import { useAuthStore } from '@/stores';
+import { makeUser, makeProperty } from '@/test/fixtures';
+import { propertiesApi } from '@/api/properties';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, within, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TourCreatePage } from '@/pages/tours/TourCreatePage';
-import { toursApi, uploadApi } from '@/api';
+import { toursApi } from '@/api';
 import { DEFAULT_TOUR_SETTINGS, ROUTES } from '@/constants';
 import { makeScene, makeTour } from '@/test/fixtures';
 import type { Tour } from '@/types';
@@ -22,16 +25,32 @@ vi.mock('react-router-dom', async () => {
 vi.mock('@/api', () => ({
   toursApi: {
     createTour: vi.fn(),
+    getWorlds: vi.fn(),
     updateTour: vi.fn(),
-    createScene: vi.fn(),
-  },
-  uploadApi: {
-    uploadFile: vi.fn(),
+    createScenesFromUploads: vi.fn(),
+    setTourProperty: vi.fn(),
   },
 }));
+vi.mock('@/lib/r2Upload', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/r2Upload')>();
+  return {
+    ...actual,
+    uploadTourFile: vi.fn(async (tourId, file, options) => {
+      const key = 'private/living.png';
+      options.resume.save({
+        fingerprint: actual.fileFingerprint(tourId, file),
+        key,
+        stage: 'uploaded',
+        doneParts: [],
+      });
+      return { key };
+    }),
+  };
+});
+import { uploadTourFile } from '@/lib/r2Upload';
 
 vi.mock('@/components/features', () => ({
-  AITourWizard: () => null,
+  AITourWizard: ({ open }: { open: boolean }) => (open ? <div role="dialog">AI wizard</div> : null),
 }));
 
 const createdTour: Tour = makeTour({
@@ -55,7 +74,7 @@ function renderPage(initialEntry = '/tours/create') {
 }
 
 async function reachUploadStep() {
-  await userEvent.click(screen.getByRole('button', { name: 'Upload panoramas' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Upload only' }));
   await userEvent.type(screen.getByLabelText('Tour Title'), 'Manual Draft');
   await userEvent.click(screen.getByRole('button', { name: 'Continue to Upload' }));
   expect(await screen.findByRole('heading', { name: 'Upload 360° Images' })).toBeInTheDocument();
@@ -67,25 +86,118 @@ function pngFile(name: string) {
 
 describe('TourCreatePage manual upload', () => {
   beforeEach(() => {
+    useAuthStore.setState({ user: makeUser() });
     navigateMock.mockReset();
+    vi.mocked(toursApi.getWorlds).mockReset().mockResolvedValue([]);
     vi.mocked(toursApi.createTour).mockReset().mockResolvedValue(createdTour);
     vi.mocked(toursApi.updateTour).mockReset();
-    vi.mocked(toursApi.createScene).mockReset().mockResolvedValue(
-      makeScene({
-        id: 'scene-1',
-        tour_id: 'tour-new',
-        title: 'living-room',
-        image_url: 'https://cdn.example.com/living.png',
-      })
-    );
-    vi.mocked(uploadApi.uploadFile).mockReset().mockResolvedValue({
-      file_path: 'scenes/living.png',
-      public_url: 'https://cdn.example.com/living.png',
-      file_type: 'image',
-      file_size: 9,
-      content_type: 'image/png',
-      original_filename: 'living-room.png',
+    vi.clearAllMocks();
+    vi.mocked(toursApi.createScenesFromUploads).mockResolvedValue({
+      items: [{ index: 0, original_key: 'private/living.png', scene: makeScene() }],
     });
+  });
+
+  it('offers five ways to create a tour and only enables available modes', async () => {
+    renderPage();
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
+      'Capture with the app',
+      'Upload 360 photos',
+      'Video',
+      'Floor plan',
+      'Map/building',
+    ]);
+    for (const name of ['Video', 'Floor plan', 'Map/building']) {
+      const card = within(screen.getByRole('region', { name }));
+      expect(card.getByRole('button', { name: 'Create from ' + name })).toBeEnabled();
+      expect(card.queryByRole('link')).toBeNull();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Build with AI' }));
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(toursApi.getWorlds).not.toHaveBeenCalled();
+  });
+
+  it('creates a map draft and requires consent before processing', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Create from Map/building' }));
+    await userEvent.type(screen.getByLabelText('Tour Title'), 'Map draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to Upload' }));
+    expect(await screen.findByRole('button', { name: 'Start build' })).toBeDisabled();
+    expect(toursApi.createTour).toHaveBeenCalledWith(
+      expect.objectContaining({ source_mode: 'map' }),
+      expect.any(String)
+    );
+    expect(toursApi.getWorlds).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: /permission/ })).toBeDisabled();
+    for (const [name, value] of [
+      ['Latitude', '0'],
+      ['Longitude', '77'],
+      ['Floors', '5'],
+      ['Unit floor (ground = 1)', '1'],
+    ]) {
+      await userEvent.type(screen.getByLabelText(name), value);
+    }
+    await userEvent.click(screen.getByLabelText('Use OpenStreetMap'));
+    await userEvent.click(screen.getByRole('button', { name: 'Review building' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /permission/ }));
+    expect(screen.getByRole('button', { name: 'Start build' })).toBeEnabled();
+  });
+  it.each(['linked', 'failed', 'wrong-tour'] as const)(
+    'uses the saved link for a map draft (%s)',
+    async result => {
+      const listings = vi
+        .spyOn(propertiesApi, 'getMyProperties')
+        .mockResolvedValue([makeProperty({ id: 42 })]);
+      const link = vi.mocked(toursApi.setTourProperty);
+      if (result === 'failed') link.mockRejectedValueOnce(Error('Link failed'));
+      else
+        link.mockResolvedValueOnce({
+          tour_id: result === 'linked' ? 'tour-new' : 'other',
+          property_id: 42,
+        });
+      try {
+        renderPage('/tours/create?property_id=42');
+        await userEvent.click(screen.getByRole('button', { name: 'Create from Map/building' }));
+        await userEvent.type(screen.getByLabelText('Tour Title'), 'Map draft');
+        await userEvent.click(screen.getByRole('button', { name: 'Continue to Upload' }));
+        await screen.findByRole('button', { name: 'Review building' });
+        if (result === 'linked')
+          expect(await screen.findByText('Linked property #42')).toBeVisible();
+        else expect(listings).not.toHaveBeenCalled();
+      } finally {
+        listings.mockRestore();
+      }
+    }
+  );
+  it('allows a ready world alone and still waits for pending files', async () => {
+    vi.mocked(toursApi.getWorlds).mockResolvedValue([
+      {
+        id: 'world',
+        tour_id: 'tour-new',
+        kind: 'mesh',
+        format: 'glb',
+        provenance: 'uploaded',
+        created_at: createdTour.created_at,
+        updated_at: createdTour.updated_at,
+        status: 'ready',
+      },
+    ]);
+    renderPage();
+    await reachUploadStep();
+    expect(await screen.findByRole('button', { name: 'Continue to Editor' })).toBeVisible();
+    expect(toursApi.getWorlds).toHaveBeenCalledWith('tour-new');
+    await userEvent.upload(
+      document.querySelector<HTMLInputElement>('input[type=file]')!,
+      pngFile('one.png')
+    );
+    expect(screen.queryByRole('button', { name: 'Continue to Editor' })).toBeNull();
+  });
+
+  it('keeps Continue closed when the world check fails', async () => {
+    vi.mocked(toursApi.getWorlds).mockRejectedValue(new Error('Unavailable'));
+    renderPage();
+    await reachUploadStep();
+    await waitFor(() => expect(toursApi.getWorlds).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Continue to Editor' })).toBeNull();
   });
 
   it('does not create scenes for invalid files and does not continue with zero scenes', async () => {
@@ -100,11 +212,33 @@ describe('TourCreatePage manual upload', () => {
       target: { files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })] },
     });
 
-    expect(await screen.findByText(/Invalid file type/)).toBeInTheDocument();
-    expect(toursApi.createScene).not.toHaveBeenCalled();
-    expect(uploadApi.uploadFile).not.toHaveBeenCalled();
+    expect(await screen.findByText(/1 file skipped/)).toBeInTheDocument();
+    expect(toursApi.createScenesFromUploads).not.toHaveBeenCalled();
+    expect(uploadTourFile).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Continue to Editor' })).not.toBeInTheDocument();
-    expect(screen.getByText('No scenes were uploaded')).toBeInTheDocument();
+  });
+
+  it('keeps the selected source through retries and unlocks it for the next batch', async () => {
+    vi.mocked(toursApi.createScenesFromUploads).mockRejectedValueOnce(Error('Interrupted'));
+    renderPage();
+    await reachUploadStep();
+    const source = screen.getByRole('combobox', { name: /Panorama source/ });
+    await userEvent.selectOptions(source, 'phone_stitch');
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, pngFile('phone.png'));
+    expect(source).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
+    const retry = await screen.findByRole('button', { name: 'Retry failed uploads' });
+    expect(source).toBeDisabled();
+    await userEvent.click(retry);
+    await waitFor(() => expect(source).toBeEnabled());
+    expect(vi.mocked(toursApi.createScenesFromUploads).mock.calls.map(([, rows]) => rows[0].provenance))
+      .toEqual(['phone_stitch', 'phone_stitch']);
+    await userEvent.selectOptions(source, 'camera_360');
+    await userEvent.upload(input, pngFile('camera.png'));
+    expect(source).toBeDisabled();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
   it('creates a scene for a valid panorama and then allows Continue to Editor', async () => {
@@ -114,16 +248,28 @@ describe('TourCreatePage manual upload', () => {
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     await userEvent.upload(input!, pngFile('living-room.png'));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 Files' }));
+    expect(screen.getByRole('button', { name: 'Upload 1 file' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
 
     await waitFor(() => {
-      expect(uploadApi.uploadFile).toHaveBeenCalled();
-      expect(toursApi.createScene).toHaveBeenCalledWith('tour-new', {
-        image_url: 'https://cdn.example.com/living.png',
-        title: 'living-room',
-      });
+      expect(uploadTourFile).toHaveBeenCalled();
+      expect(toursApi.createScenesFromUploads).toHaveBeenCalledWith(
+        'tour-new',
+        [
+          {
+            original_key: 'private/living.png',
+            provenance: 'camera_360',
+            title: 'living-room',
+          },
+        ],
+        expect.any(AbortSignal)
+      );
     });
 
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Info' }));
+    vi.mocked(toursApi.updateTour).mockResolvedValueOnce(createdTour);
+    await userEvent.click(screen.getByRole('button', { name: 'Save & Return to Upload' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Continue to Editor' }));
     expect(navigateMock).toHaveBeenCalledWith('/tours/tour-new/edit');
   });
@@ -133,13 +279,15 @@ describe('TourCreatePage manual upload', () => {
     await reachUploadStep();
 
     const huge = new File(['x'], 'huge.jpg', { type: 'image/jpeg' });
-    Object.defineProperty(huge, 'size', { value: 51 * 1024 * 1024 });
+    Object.defineProperty(huge, 'size', { value: 201 * 1024 * 1024 });
 
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     await userEvent.upload(input!, huge);
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
 
     expect(await screen.findByText(/File size exceeds/)).toBeInTheDocument();
-    expect(toursApi.createScene).not.toHaveBeenCalled();
+    expect(toursApi.createScenesFromUploads).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Continue to Editor' })).not.toBeInTheDocument();
   });
 
@@ -161,18 +309,12 @@ describe('TourCreatePage manual upload', () => {
     expect(body).toMatchObject({ title: 'Manual Draft', visibility: 'private' });
   });
 
-  it('uploads a panorama as tour_original with the tour id (the scene folder needs a scene id)', async () => {
-    renderPage();
+  it('keeps the draft if linking the listing fails', async () => {
+    vi.mocked(toursApi.setTourProperty).mockRejectedValueOnce(Error('link failed'));
+    renderPage('/tours/create?property_id=42');
     await reachUploadStep();
-
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
-    await userEvent.upload(input!, pngFile('living-room.png'));
-    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 Files' }));
-
-    await waitFor(() => expect(uploadApi.uploadFile).toHaveBeenCalled());
-    const [, options] = vi.mocked(uploadApi.uploadFile).mock.calls[0];
-    expect(options).toMatchObject({ folderType: 'tour_original', tourId: 'tour-new' });
-    expect(options).not.toHaveProperty('folder');
+    expect(toursApi.setTourProperty).toHaveBeenCalledWith('tour-new', 42);
+    expect(toursApi.createTour).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,8 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/core/providers.dart';
 import 'package:tours360/features/capture/domain/capture_mode.dart';
@@ -27,9 +28,9 @@ Finder option(CaptureMode m) => find.byKey(Key('mode-option-${m.wire}'));
 bool enabled(WidgetTester tester, CaptureMode m) =>
     tester.widget<InkWell>(option(m)).onTap != null;
 
-GuidedCaptureState guided(WidgetTester tester) => ProviderScope.containerOf(
-  tester.element(find.byType(GuidedCaptureScreen)),
-).read(guidedCaptureControllerProvider);
+GuidedCaptureState guided(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(GuidedCaptureScreen)))
+        .read(guidedCaptureControllerProvider);
 
 void main() {
   late CaptureEntryFakes f;
@@ -41,6 +42,7 @@ void main() {
     Locale locale = const Locale('en'),
     String? assetId,
     int? propertyId,
+    bool accept = true,
   }) async {
     await tester.pumpWidget(
       localizedApp(
@@ -57,6 +59,64 @@ void main() {
       ),
     );
     await tester.pump();
+    if (accept) {
+      await tester.tap(find.byKey(const Key('capture-consent-accept')));
+      await tester.pump();
+    }
+  }
+
+  for (final locale in [const Locale('en'), const Locale('hi')]) {
+    testWidgets(
+      'consent can be declined before capture in ${locale.languageCode}',
+      (tester) async {
+        f = CaptureEntryFakes(storedMode: CaptureMode.quick);
+        await pumpEntry(tester, locale: locale, accept: false);
+        expect(find.textContaining('EXIF'), findsOneWidget);
+        expect(
+          find.textContaining(
+            locale.languageCode == 'hi' ? 'क्रेडिट' : 'credits',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('capture-consent-decline')));
+        await tester.pump();
+        expect(f.api.started, isEmpty);
+        expect(find.byType(GuidedCaptureScreen), findsNothing);
+        expect(find.byType(CaptureScreen), findsNothing);
+      },
+    );
+  }
+
+  for (final remove in [true, false]) {
+    testWidgets('old capture removal is explicit: remove=$remove', (
+      tester,
+    ) async {
+      f = CaptureEntryFakes();
+      final folder = Directory('${f.captures.path}/old')
+        ..createSync(recursive: true);
+      await f.store.upsert('capture_sessions', {
+        'id': 'active_guided',
+        'sessionDir': folder.path,
+      });
+      await pumpEntry(tester, accept: false);
+      final choice = find.byKey(
+        Key(remove ? 'capture-ownerless-remove' : 'capture-ownerless-keep'),
+      );
+      await pumpUntil(tester, () => choice.evaluate().isNotEmpty);
+      expect(find.textContaining(folder.path), findsNothing);
+      await tester.tap(choice);
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(const Key('capture-consent-accept'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(folder.existsSync(), !remove);
+      expect((await f.store.readAll('capture_sessions')).isEmpty, remove);
+      expect(f.api.started, isEmpty);
+    });
   }
 
   /// Pumps until the picker or the guided screen shows.
@@ -67,7 +127,140 @@ void main() {
         find.byType(GuidedCaptureScreen).evaluate().isNotEmpty,
   );
 
+  group('Android', () {
+    testWidgets('only Quick is shown and nothing is picked automatically', (
+      tester,
+    ) async {
+      f = CaptureEntryFakes(capability: fakeAndroidCapability(90));
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+      expect(option(CaptureMode.precise), findsNothing);
+      expect(enabled(tester, CaptureMode.quick), isTrue);
+      expect(await f.storedModeWire(), isNull);
+      expect(f.api.started, isEmpty);
+    });
+
+    testWidgets('a stored Precise is never replaced on its own', (
+      tester,
+    ) async {
+      f = CaptureEntryFakes(
+        capability: fakeAndroidCapability(270),
+        storedMode: CaptureMode.precise,
+      );
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+      expect(find.byType(ModePickerSheet), findsOneWidget);
+      expect(option(CaptureMode.precise), findsNothing);
+      expect(await f.storedModeWire(), 'precise');
+      expect(f.api.started, isEmpty);
+    });
+
+    testWidgets(
+      'stored Android Quick starts after permission, Change shows Quick only',
+      (tester) async {
+        f = CaptureEntryFakes(
+          capability: fakeAndroidCapability(270),
+          storedMode: CaptureMode.quick,
+        );
+        f.api.intrinsics = smallUltraWideK()..sensorOrientationDeg = 270;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('flutter.baseflow.com/permissions/methods'),
+              (call) async => 1,
+            );
+        await pumpEntry(tester);
+        final chip = find.byKey(const Key('guided-mode-chip'));
+        await pumpUntil(tester, () => chip.evaluate().isNotEmpty);
+        expect(
+          f.api.started.single.poseSource,
+          PoseSourceMsg.gameRotationVector,
+        );
+        await tester.tap(chip);
+        await pumpUntil(
+          tester,
+          () => option(CaptureMode.quick).evaluate().isNotEmpty,
+        );
+        expect(option(CaptureMode.precise), findsNothing);
+        expect(f.api.running, isFalse);
+        expect(await f.storedModeWire(), 'quick');
+      },
+    );
+
+    testWidgets('camera denial after choosing Quick never starts the plugin', (
+      tester,
+    ) async {
+      mockPermissionsDenied();
+      f = CaptureEntryFakes(capability: fakeAndroidCapability(90));
+      await pumpEntry(tester);
+      await pumpToStep(tester);
+      await tester.tap(option(CaptureMode.quick));
+      final decline = find.byKey(const Key('permission-rationale-not-now'));
+      await pumpUntil(tester, () => decline.evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(decline);
+      await tester.pumpAndSettle();
+      expect(guided(tester).error, GuidedError.permissionDenied);
+      expect(f.api.started, isEmpty);
+    });
+
+    testWidgets(
+      'unsupported Quick startup offers standard camera and checks again',
+      (tester) async {
+        f = CaptureEntryFakes(
+          capability: fakeAndroidCapability(90),
+          storedMode: CaptureMode.quick,
+        );
+        f.api.queueError(
+          FakePanoCall.start,
+          const PanoCaptureException(PanoCaptureException.unsupported),
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('flutter.baseflow.com/permissions/methods'),
+              (call) async => 1,
+            );
+        await pumpEntry(tester, assetId: 'parent', propertyId: 42);
+        final action = find.text('Use standard camera');
+        await pumpUntil(tester, () => action.evaluate().isNotEmpty);
+        mockPermissionsDenied();
+        await tester.tap(action);
+        await pumpUntil(
+          tester,
+          () => find.byType(CaptureScreen).evaluate().isNotEmpty,
+        );
+        final standard = tester.widget<CaptureScreen>(
+          find.byType(CaptureScreen),
+        );
+        expect(standard.assetId, 'parent');
+        expect(standard.propertyId, 42);
+        expect(f.api.started, hasLength(1));
+        expect(f.checks, 2);
+      },
+    );
+
+    testWidgets('no ultra-wide uses legacy capture', (tester) async {
+      mockPermissionsDenied();
+      f = CaptureEntryFakes(
+        capability: fakeAndroidCapability(90)..minZoomRatio = 1,
+      );
+      await pumpEntry(tester);
+      await pumpUntil(
+        tester,
+        () => find.byType(CaptureScreen).evaluate().isNotEmpty,
+      );
+      expect(find.byType(ModePickerSheet), findsNothing);
+      expect(f.api.started, isEmpty);
+    });
+  });
+
   group('mode rule', () {
+    setUp(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('flutter.baseflow.com/permissions/methods'),
+            (call) async => 1,
+          );
+    });
     testWidgets('first run: the picker shows both modes, none chosen, and '
         'nothing starts', (tester) async {
       f = CaptureEntryFakes();
@@ -102,6 +295,7 @@ void main() {
       await tester.tap(option(CaptureMode.quick));
       await pumpUntil(tester, () => f.api.started.isNotEmpty);
       await pumpUntil(tester, () => guided(tester).phase == GuidedPhase.aiming);
+      await tester.pump();
 
       expect(await f.storedModeWire(), 'quick');
       expect(f.api.started.single.lens, LensMsg.ultraWide);
@@ -119,6 +313,7 @@ void main() {
       await pumpToStep(tester);
       expect(find.byType(ModePickerSheet), findsNothing);
       await pumpUntil(tester, () => guided(tester).phase == GuidedPhase.aiming);
+      await tester.pump();
       expect(f.api.started.single.lens, LensMsg.wide);
       final sessionDir = Directory(f.api.config!.outputDir);
       expect(sessionDir.existsSync(), isTrue);
@@ -196,8 +391,17 @@ void main() {
         expect(await f.storedModeWire(), isNull);
         expect(find.byType(ModePickerSheet), findsOneWidget);
 
+        mockPermissionsDenied();
         await tester.tap(option(CaptureMode.quick));
+        final decline = find.byKey(const Key('permission-rationale-not-now'));
+        await pumpUntil(tester, () => decline.evaluate().isNotEmpty);
+        // The camera spinner remains animated while permission is pending.
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(f.api.anchorCalls, isEmpty);
+        await tester.tap(decline);
+        await tester.pump(const Duration(milliseconds: 350));
         await pumpUntil(tester, () => f.api.started.isNotEmpty);
+        expect(f.api.anchorCalls.single.wantLocation, isFalse);
         expect(await f.storedModeWire(), 'quick');
       });
     }
@@ -290,6 +494,7 @@ void main() {
       expect(screen.mode, CaptureMode.quick);
       expect(screen.assetId, 'parent-1');
       expect(screen.resumed, isTrue);
+      await tester.pump();
       expect(find.text('Line up again'), findsOneWidget);
       expect(find.byKey(const Key('guided-mode-chip')), findsNothing);
       expect(h.api.started.last.lens, LensMsg.ultraWide);

@@ -17,13 +17,7 @@ const chunkGroups: Record<string, string[]> = {
     '@photo-sphere-viewer/markers-plugin',
     '@photo-sphere-viewer/stereo-plugin',
   ],
-  'ui-vendor': [
-    '@radix-ui',
-    'class-variance-authority',
-    'clsx',
-    'lucide-react',
-    'tailwind-merge',
-  ],
+  'ui-vendor': ['@radix-ui', 'class-variance-authority', 'clsx', 'lucide-react', 'tailwind-merge'],
   network: ['@supabase/supabase-js', 'axios'],
 };
 
@@ -40,7 +34,7 @@ function manualChunks(id: string): string | undefined {
   }
 
   for (const [chunkName, packages] of Object.entries(chunkGroups)) {
-    if (packages.some((packageName) => matchesPackage(id, packageName))) {
+    if (packages.some(packageName => matchesPackage(id, packageName))) {
       return chunkName;
     }
   }
@@ -106,6 +100,7 @@ function servePropertiesDevDir(): PluginOption {
 export default defineConfig({
   plugins: [react(), tailwindcss(), servePropertiesDevDir()],
   resolve: {
+    dedupe: ['three'],
     alias: {
       '@': `${import.meta.dirname}/src`,
     },

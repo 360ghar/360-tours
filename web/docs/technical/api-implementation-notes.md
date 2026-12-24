@@ -68,10 +68,11 @@ The machine-readable contract is `openapi/openapi.json` (a copy of the backend `
 
 ### AI jobs
 
-- Routes the web client calls: `POST /ai/tours/generate` (multipart: `images`, `title`, `description`, `generate_titles`, `suggest_hotspots`, `generate_descriptions`, `spatial`, `apply_to_scenes`, `language`), `POST /ai/tours/{id}/analyze`, `POST /ai/scenes/{id}/hotspots`, `POST /ai/tours/{id}/descriptions`, `GET /ai/jobs/{id}` and `POST /ai/jobs/{id}/cancel`. The client sends `spatial` explicitly.
+- Use `POST /ai/tours/{id}/assemble` for an existing draft with ready scenes (nonempty `image_url`). Check both `GET /ai/jobs?tour_id={id}&status=pending` and `GET /ai/jobs?tour_id={id}&status=processing`. Follow each cursor to the end and deduplicate job IDs. See [AI assembly](../ai-features/automatic-tour-creation.md).
+
 - A job has `job_type` (null when the stored value is outside the enum), `status`, `progress`, `tour_id`, `scene_id`, `error_message`, `started_at`, `completed_at`, `created_at`, `updated_at` and `actual_duration` (seconds, null until complete).
 - `GET /ai/jobs/{id}` and `POST /ai/jobs/{id}/cancel` answer `{job, result}`. `result` is the model of the job type; a `generate_tour` result is `{tour_id, tour, scenes, generated, created_hotspots}`. Cancel answers 409 `JOB_NOT_CANCELLABLE` when the job already ended.
-- There is no reel route and no job list route.
+- Assembly results include an `assembly` report.
 
 ### Users and settings
 

@@ -237,7 +237,8 @@ void main() {
     await h.assets.saveAsset(parent);
     await h.start(intoAssetId: parent.id);
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
 
     final first = await h.c.save('Kitchen', 'user-1', defaultName: 'Untitled');
     expect(first, isNull);
@@ -264,7 +265,8 @@ void main() {
     h = GuidedHarness();
     await h.start();
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
 
     final first = await h.c.save('Hall', 'user-1', defaultName: 'Untitled');
     expect(first, isNull);
@@ -307,7 +309,8 @@ void main() {
     await h.assets.saveAsset(parent);
     await h.start(intoAssetId: parent.id);
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
     expect(await h.c.save('Kitchen', 'user-1', defaultName: 'U'), isNull);
     h.store.refuseDelete = null;
     final queued = (await h.assets.getRooms(parent.id)).single;
@@ -328,7 +331,8 @@ void main() {
     h = GuidedHarness();
     await h.start();
     await captureToNaming(h);
-    h.store.refuseDelete = (_, id) => id == CaptureSessionStore.activeGuidedId;
+    h.store.refuseDelete = (_, id) =>
+        id.startsWith(CaptureSessionStore.activeGuidedId);
     expect(await h.c.save('Hall', 'user-1', defaultName: 'U'), isNull);
     h.store.refuseDelete = null;
     final queued = h.enqueued.single;
@@ -348,6 +352,49 @@ void main() {
     expect(asset.status, AssetStatus.ready);
     expect(h.enqueued.last.remoteTourId, 'remote-tour-1');
   });
+
+  for (final collection in ['assets', 'rooms']) {
+    test(
+      'R8 a failed $collection merge read keeps the capture retryable',
+      () async {
+        h = GuidedHarness();
+        final room = collection == 'rooms';
+        if (room) {
+          await h.assets.saveAsset(
+            ScanAsset(
+              id: 'parent',
+              ownerId: 'user-1',
+              name: 'Flat',
+              createdAt: DateTime.utc(2026),
+            ),
+          );
+        }
+        await h.start(intoAssetId: room ? 'parent' : null);
+        await captureToNaming(h);
+        final sessionId = (await h.sessions.loadGuided())!.sessionId;
+        Future<String?> save() =>
+            h.c.save('Kitchen', 'user-1', defaultName: 'Untitled');
+
+        h.store.readErrors[collection] = const FileSystemException(
+          'unreadable',
+        );
+        expect(await save(), isNull);
+        expect(h.s.phase, GuidedPhase.error);
+        expect(h.s.error, GuidedError.saveFailed);
+        expect((await h.sessions.loadGuided())!.sessionId, sessionId);
+        expect(h.enqueued, isEmpty);
+        expect(h.queue.rooms, isEmpty);
+
+        h.store.readErrors.remove(collection);
+        expect(await h.store.readAll(collection), isEmpty);
+        expect(await save(), room ? 'parent' : sessionId);
+        expect((await h.store.readAll(collection)).single['id'], sessionId);
+        expect(h.enqueued, hasLength(room ? 0 : 1));
+        expect(h.queue.rooms, hasLength(room ? 1 : 0));
+        expect(await h.sessions.loadGuided(), isNull);
+      },
+    );
+  }
 
   test('a failed save keeps the record; the retry writes one asset', () async {
     h = GuidedHarness();

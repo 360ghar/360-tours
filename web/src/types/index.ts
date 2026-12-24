@@ -28,6 +28,15 @@ export type TourStatus = Schemas['TourStatus'];
  */
 export type TourVisibility = Schemas['TourVisibility'];
 
+export type TourUploadAbort = Schemas['TourUploadAbort'];
+export type TourUploadComplete = Schemas['TourUploadComplete'];
+export type TourUploadCreate = Schemas['TourUploadCreate'];
+export type TourUploadKind = Schemas['TourUploadKind'];
+export type TourUploadRefresh = Schemas['TourUploadRefresh'];
+export type TourUploadResult = Schemas['TourUploadResult'];
+export type TourUploadTicket = Schemas['TourUploadTicket'];
+
+export type TourWorld = Schemas['TourWorld'];
 /** List rows and mutation responses (`GET /tours`, `PATCH /tours/{id}`, ...). */
 export type Tour = Schemas['Tour'];
 /** `GET /tours/{id}` for the owner: scenes and the floor_plans table rows (always lists). */
@@ -83,7 +92,8 @@ export type FloorPlanUpdateInput = Schemas['FloorPlanUpdate'];
 /** Owner scene (`processing_error`, `gps` and `exif` included); `hotspots` is always a list. */
 export type Scene = Schemas['Scene'] & Required<Pick<Schemas['Scene'], 'hotspots'>>;
 /** Public scene. An owner `Scene` is assignable to it, so viewers take this type. */
-export type PublicScene = Schemas['PublicScene'] & Required<Pick<Schemas['PublicScene'], 'hotspots'>>;
+export type PublicScene = Schemas['PublicScene'] &
+  Required<Pick<Schemas['PublicScene'], 'hotspots'>>;
 export type SceneMetadata = Schemas['SceneMetadata'];
 export type SceneCreateInput = Schemas['SceneCreate'];
 export type SceneUpdateInput = Schemas['SceneUpdate'];
@@ -188,3 +198,23 @@ export type AIJobStatus = Schemas['AIJobStatus'];
 export type AIProcessingJob = Schemas['AIJobBase'];
 export type TourGenerationResult = Schemas['TourGenerationResult'];
 export type TourGenerationSceneSummary = Schemas['TourGenerationSceneSummary'];
+
+// Owner tools for panorama processing, assembly and geometry review.
+export type SceneFromUpload = Schemas['SceneFromUpload'] & {
+  provenance: NonNullable<Schemas['SceneFromUpload']['provenance']>;
+};
+export type ScenePreprocessOptions = Schemas['ScenePreprocessOptions'];
+export type SceneBatchDeriveResponse = Schemas['SceneBatchDeriveResponse'];
+export type SceneBatchItem = Schemas['SceneBatchItem'];
+export type TourAssembleRequest = Schemas['TourAssembleRequest'];
+export type TourAssemblyReport = Schemas['TourAssemblyReport'];
+export type TourLocation = Schemas['TourLocation'];
+export type TourLocationResponse = Schemas['TourLocationResponse'];
+export type TourLocationPatch = Schemas['TourLocationPatch'];
+export type ScenePosition = Schemas['ScenePosition'];
+export type ScenePositionItem = Schemas['ScenePositionItem'];
+export type ScenePositionsPut = Schemas['ScenePositionsPut'];
+export type ScenePositionsResponse = Schemas['ScenePositionsResponse'];
+export type PlanModelResponse = Schemas['PlanModelResponse'];
+export type TourPropertyLinkResponse = Schemas['TourPropertyLinkResponse'];
+export type PanoCoverage = Schemas['PanoCoverage'];

@@ -35,3 +35,7 @@ Response (201): new `Tour` object.
 **Document Links**:
 - [Tour Likes](tour-likes.md) ← Previous
 - [Features Index](README.md) ← Back
+
+## Reuse a layout for another unit
+
+From an eligible tour, **Create another unit from this layout** reads the confirmed model at floor index 0. It creates a private draft and writes only the geometry and plan source via the plan-model endpoint. No scene assets, source plan image, world, property link or prior confirmation is transferred. Confirm the new plan separately. If the write response is lost, resume on the same page. The browser checks for an existing plan before retrying.

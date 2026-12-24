@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -29,21 +30,141 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save the preference. Try again.';
 
   @override
-  String get settingsProcessingDeviceFirst => 'On-device first';
+  String get settingsProcessingDeviceFirst => 'Refine on this phone';
 
   @override
   String get settingsProcessingDeviceFirstHint =>
-      'Stitch on the phone; the cloud only steps in when that fails.';
+      'Try OpenCV to improve seams in standard camera panoramas.';
 
   @override
-  String get settingsProcessingCloudFirst => 'Cloud first';
+  String get settingsProcessingCloudFirst => 'Quick blend';
 
   @override
   String get settingsProcessingCloudFirstHint =>
-      'Ship raw frames to the backend stitcher. Better on older phones; needs a connection.';
+      'Skip OpenCV for a faster standard camera stitch. Seams may be visible.';
 
   @override
   String get settingsCaptureHardwareSection => 'Capture hardware';
+
+  @override
+  String get cloudWorldLoading => 'Loading tour…';
+
+  @override
+  String get permissionLocationTitle => 'Location access';
+
+  @override
+  String get cloudWorldCheckRooms =>
+      'Check the room shapes and orientation before building.';
+
+  @override
+  String get cloudWorldConfirming => 'Confirming the reviewed floor…';
+
+  @override
+  String get cloudWorldBuilding => 'Building your model…';
+
+  @override
+  String get cloudWorldParsing => 'Reading room measurements…';
+
+  @override
+  String get cloudWorldChanged =>
+      'The plan changed. Review the latest version in your browser.';
+
+  @override
+  String get cloudWorldIncomplete =>
+      'Import interrupted. Start a new import with the original file.';
+
+  @override
+  String get cloudWorldFailed =>
+      'Could not finish this model. Your draft stays private.';
+
+  @override
+  String get cloudWorldPreparing => 'Preparing private upload…';
+
+  @override
+  String get cloudWorldIllustrated => 'AI visualisation — artist’s impression';
+
+  @override
+  String get cloudWorldReviewAgain => 'Review the current plan again.';
+
+  @override
+  String get cloudWorldConfirmPlan => 'Confirm plan and build';
+
+  @override
+  String get cloudWorldMapCredit => '© OpenStreetMap contributors';
+
+  @override
+  String get intakeCancelProblem =>
+      'Could not stop the upload. Retry cancellation.';
+
+  @override
+  String get intakeRetryStop => 'Retry cancellation';
+
+  @override
+  String get cloudShareUnavailable => 'Sharing is unavailable on this device.';
+
+  @override
+  String get cloudWorldReady =>
+      'Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.';
+
+  @override
+  String get cloudWorldReview => 'Review in browser';
+
+  @override
+  String get cloudWorldEdit => 'Edit walkthrough';
+
+  @override
+  String get cloudWorldView => 'View published tour';
+
+  @override
+  String get cloudWorldShare => 'Share published tour';
+
+  @override
+  String get cloudWorldBrowserError => 'Could not open the browser. Try again.';
+
+  @override
+  String get cloudWorldUnreleased =>
+      'Publish the tour in the editor before viewing or sharing it.';
+
+  @override
+  String get cloudWorldOffline =>
+      'Could not verify the release. Check your connection and try again.';
+
+  @override
+  String get capturePhoneFilesGuide =>
+      'Choose MOV or MP4 from Files (2–600 seconds, up to 4 GiB). On iPhone, use Share → Save to Files in Photos. The original uploads with any audio and metadata, without camera tracking. For tracking, record in the app with ARKit.';
+
+  @override
+  String get captureWalkShortcut => 'Record a walkthrough';
+
+  @override
+  String get captureWalkGuide =>
+      'Record a short, slow walk in landscape. Move several steps and turn gently as you walk. Keep familiar objects in view and avoid blank walls. A model may still fail. Camera poses are recorded without audio.';
+
+  @override
+  String get captureWalkLimited =>
+      'This clip has too little movement or too few turns to build a model. Nothing was uploaded. Save the original before leaving, or discard it and record a longer walk with gentle turns.';
+
+  @override
+  String get captureWalkExport => 'Export unredacted video';
+
+  @override
+  String get captureWalkExportFailed =>
+      'Could not export the video. Try again before leaving.';
+
+  @override
+  String get captureLidarConsent => 'I have permission to scan this space.';
+
+  @override
+  String get captureLidarPrivacy =>
+      'Keep people and private documents out of view. This scan stays on this device until you choose to share or upload it.';
+
+  @override
+  String get captureLidarMissingGeometry =>
+      'This scan lacks usable room geometry. You can still share the 3D scan. To build a tour, rescan the full floor and walls with a current version of RoomPlan.';
+
+  @override
+  String get cloudRoomPlanInvalidInput =>
+      'Choose a RoomPlan JSON file with floor outlines, walls and linked openings. You can also rescan the entire room.';
 
   @override
   String get settingsLidarTitle => 'LiDAR room scan';
@@ -435,8 +556,7 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other:
           '$count photos may not line up exactly with the photos next to them. You can re-shoot them while you are still in the room, or continue.',
-      one:
-          '1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.',
+      one: '1 photo may not line up exactly with the photos next to it. You can re-shoot it while you are still in the room, or continue.',
     );
     return '$_temp0';
   }
@@ -574,4 +694,327 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionRationaleNotNow => 'Not now';
+
+  @override
+  String get captureConsentTitle => 'Before you capture';
+
+  @override
+  String get captureConsentRights =>
+      'I have permission to photograph this space, upload the photos and share the tour.';
+
+  @override
+  String get captureConsentUpload =>
+      'Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.';
+
+  @override
+  String get captureStandardCamera => 'Use standard camera';
+
+  @override
+  String get captureConsentPrivacy =>
+      'Cloud processing blurs faces and number plates by default. GPS or EXIF data can make the location public.';
+
+  @override
+  String get captureConsentAccept => 'I agree and want to continue';
+
+  @override
+  String get captureOwnerlessTitle => 'Unfinished capture on this phone';
+
+  @override
+  String get captureOwnerlessBody =>
+      'This older capture has no account information. It cannot be opened. Remove its local files or keep them on this phone.';
+
+  @override
+  String get captureOwnerlessRemove => 'Remove from this phone';
+
+  @override
+  String get captureOwnerlessKeep => 'Keep files';
+
+  @override
+  String get captureOwnerlessError =>
+      'Could not check the files on this phone. Try again.';
+
+  @override
+  String get capturePrivatePreview => 'Private preview saved on this phone';
+
+  @override
+  String get captureCameraInterrupted =>
+      'The camera stopped. Your saved photos are safe.';
+
+  @override
+  String get capturePrivacyPending =>
+      'Sharing is paused until the guided rooms pass privacy processing.';
+
+  @override
+  String get intakeTitle => 'Upload 360 photos';
+
+  @override
+  String get intakeConsentTitle => 'Before you choose photos';
+
+  @override
+  String get intakeRights =>
+      'I have permission to use these photos, upload the originals and share the tour.';
+
+  @override
+  String get intakePrivacy =>
+      'If uploaded, original photos and their metadata go to the server. Faces and number plates are blurred by default. GPS or EXIF data can make the location public.';
+
+  @override
+  String get intakeCost =>
+      'Checking photos on this phone is free. Automatic tour assembly costs 10 credits per attempt.';
+
+  @override
+  String get intakeAccept => 'I agree. Choose photos';
+
+  @override
+  String get intakeInstructions =>
+      'Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.';
+
+  @override
+  String get intakeHandoff =>
+      'Upload creates an unlisted tour that anyone with the link can view. Leaving before upload removes the private copies from this phone.';
+
+  @override
+  String get intakeTourName => '360° photo tour';
+
+  @override
+  String get intakeUploadFailed =>
+      'Couldn’t save this upload. Check your phone’s storage and try again.';
+
+  @override
+  String get intakePhotos => 'Photos';
+
+  @override
+  String get intakeFiles => 'Files';
+
+  @override
+  String get intakeRemove => 'Remove photo';
+
+  @override
+  String intakeUpload(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Upload $count photos',
+      one: 'Upload 1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeFull => 'Full 360° photo';
+
+  @override
+  String get intakePartial => 'Partial panorama';
+
+  @override
+  String get intakeUnknown => 'Check on upload';
+
+  @override
+  String get intakeInsta360 =>
+      'Export as 360 photo from the Insta360 app first';
+
+  @override
+  String get intakeNotPanorama => 'Not a panorama';
+
+  @override
+  String get intakeTooLarge => 'The file or image dimensions are too large';
+
+  @override
+  String get intakeUnsupported => 'Choose a JPEG, PNG, WebP or HEIC photo';
+
+  @override
+  String get intakeReadFailed =>
+      'Could not read the selected photo. Try again.';
+
+  @override
+  String get intakeClosed => 'Your account changed. Choose photos again.';
+
+  @override
+  String cloudFrames(int sent, int total) {
+    return 'Uploading frames $sent/$total';
+  }
+
+  @override
+  String get cloudPreparing => 'Preparing private upload';
+
+  @override
+  String get cloudStitching => 'Stitching the panorama';
+
+  @override
+  String get cloudFinishing => 'Checking privacy and preparing the tour';
+
+  @override
+  String get cloudReady => 'Refined panorama ready';
+
+  @override
+  String get cloudView => 'View';
+
+  @override
+  String get cloudRetry => 'Retry refinement';
+
+  @override
+  String get cloudConfirmRetry => 'Check and retry';
+
+  @override
+  String get cloudUseCurrent => 'Use current panorama';
+
+  @override
+  String get cloudPaid =>
+      'We’ll check the previous attempt first. A new stitch costs 5 credits.';
+
+  @override
+  String get cloudFree =>
+      'The panorama is stitched. Retrying privacy processing is free.';
+
+  @override
+  String get cloudQuality =>
+      'The photos did not align well enough for a clear panorama.';
+
+  @override
+  String get cloudNotStitchable =>
+      'These photos cannot be stitched. Capture the room again.';
+
+  @override
+  String get cloudQuota =>
+      'There aren’t enough credits to refine this panorama.';
+
+  @override
+  String get cloudStorage => 'Upload storage is unavailable. Try again later.';
+
+  @override
+  String get cloudTimeout =>
+      'Processing is taking longer than expected. Check again.';
+
+  @override
+  String get cloudLog =>
+      'Capture details are unreadable. This preview stays on your phone.';
+
+  @override
+  String get cloudModeration =>
+      'Sharing is paused for review. Your preview is still private.';
+
+  @override
+  String get cloudPrivacy => 'The privacy check could not finish.';
+
+  @override
+  String get cloudChanged =>
+      'This tour changed elsewhere. Your edits are safe.';
+
+  @override
+  String get cloudFailure => 'Couldn’t finish refining this panorama.';
+
+  @override
+  String get cloudSignIn => 'Sign in again to resume this upload.';
+
+  @override
+  String get cloudActionFailed => 'Couldn’t save this change. Try again.';
+
+  @override
+  String get cloudPrivateHint => 'Available after publication';
+
+  @override
+  String get cloudViewTour => 'View 360°';
+
+  @override
+  String get cloudShareLink => 'Share link';
+
+  @override
+  String get cloudRooms => 'Rooms & hotspots';
+
+  @override
+  String get cloudFloorPlan => 'Floor plan';
+
+  @override
+  String get cloudAnalytics => 'Analytics';
+
+  @override
+  String get cloudDelete => 'Delete scan';
+
+  @override
+  String intakeUploaded(int sent, int total) {
+    return 'Photos uploaded $sent/$total';
+  }
+
+  @override
+  String intakeReadyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count scenes ready',
+      one: '1 scene ready',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeIssue(int index, String reason) {
+    return 'Photo $index — $reason';
+  }
+
+  @override
+  String get intakeAssembling => 'Assembling your tour';
+
+  @override
+  String get intakeAssemblySkipped =>
+      'Automatic assembly couldn’t finish. You can share the ready scenes.';
+
+  @override
+  String get intakeAssemblyQuota =>
+      'Not enough credits for assembly. You can share the ready scenes.';
+
+  @override
+  String get intakePublishing => 'Creating your share link';
+
+  @override
+  String get intakePublished => 'Tour ready to share';
+
+  @override
+  String get intakeChecking => 'Checking photos and preparing scenes';
+
+  @override
+  String get intakeNoScenes =>
+      'None of these photos could be used. Choose other panoramas.';
+
+  @override
+  String get intakeProblem =>
+      'Couldn’t complete the upload. Your private copies are on this phone.';
+
+  @override
+  String get intakeBadFile => 'The private copy is unavailable or has changed.';
+
+  @override
+  String get intakeRejected => 'Couldn’t prepare this photo.';
+
+  @override
+  String get intakeCancelled =>
+      'Upload stopped. Delete this scan to remove the private copies.';
+
+  @override
+  String get intakeStop => 'Stop upload';
+
+  @override
+  String get intakeStopping => 'Stopping upload';
+
+  @override
+  String get intakeRetry => 'Retry upload';
+
+  @override
+  String get cloudDeletePending =>
+      'Deletion is not confirmed. The link can still work. Check your connection and try again.';
+
+  @override
+  String get cloudDeleteRetry => 'Retry deletion';
+
+  @override
+  String get cloudRemoveTitle => 'Delete this scan?';
+
+  @override
+  String get cloudRemoveBody =>
+      'This removes the local copies and requests removal of the tour and share link.';
+
+  @override
+  String get cloudRemoveAction => 'Delete';
+
+  @override
+  String get cloudNoAccess => 'Scan unavailable';
 }

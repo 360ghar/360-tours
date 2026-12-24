@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers.dart';
 import '../../../core/storage/account_caches.dart';
 import '../../../core/storage/capture_paths.dart';
+import '../../../core/storage/intake_drafts.dart';
+import '../../../core/storage/intake_manifest.dart';
 import '../../../core/storage/local_store.dart';
 import '../../assets/data/local_asset_repository.dart';
 import '../../capture/data/capture_providers.dart';
@@ -41,7 +43,8 @@ class LocalAccountPurge {
   ///     record;
   /// (c) the guided capture session of [ownerId]: its folder when no
   ///     remaining record owns it, then its record;
-  /// then the caches of the account ([purgeAccountCaches]).
+  /// (d) the account's local gallery drafts, then the caches of the
+  ///     account ([purgeAccountCaches]).
   ///
   /// The session records are device-wide: a record of another account, or
   /// one with no `ownerId` (an older build), stays with its files (TD-032).
@@ -54,12 +57,13 @@ class LocalAccountPurge {
   Future<void> purge(String ownerId) async {
     final setAside = (files: <String>[], folders: <String>[]);
     await _step('assets', () => _deleteAssets(ownerId, setAside));
-    final sessions = CaptureSessionStore(_store);
+    final sessions = CaptureSessionStore(_store).forOwner(ownerId);
     // Read after (a): the records that remain own their files. Null when
     // the read failed: then no file can be shown to be unowned.
     Set<String>? referenced;
     await _step('references', () async {
-      referenced = await referencedCapturePaths(_store);
+      referenced = await referencedCapturePaths(_store)
+        ..addAll(await sessions.heldPaths(excludingOwner: ownerId));
     });
     await _step(
       'set-aside files',
@@ -73,6 +77,12 @@ class LocalAccountPurge {
       'guided session',
       () => _deleteGuided(sessions, ownerId, referenced),
     );
+    await _step('gallery uploads', () async {
+      IntakeManifest.purge(_root, ownerId);
+    });
+    await _step('gallery drafts', () async {
+      IntakeDraft.sweep(_root.parent, ownerId, deletingAccount: true);
+    });
     await _step('caches', _purgeCaches);
   }
 
@@ -80,17 +90,34 @@ class LocalAccountPurge {
     // No remote callbacks: deleteAsset then touches only this phone.
     final repo = LocalAssetRepository(_store, capturesRoot: _root);
     // The raw owner field, so a record that does not parse goes too.
-    final ids = [
-      for (final raw in await _store.readAll('assets'))
+    final assets = await _store.readAll('assets');
+    final ids = {
+      for (final raw in assets)
         if (raw['ownerId'] == ownerId && raw['id'] is String)
           raw['id'] as String,
-    ];
-    for (final id in ids) {
+    };
+    // Duplicate IDs in damaged storage make an ID-only delete unsafe. Keep
+    // shared rooms and files for the remaining owner and the orphan sweep.
+    final shared = {
+      for (final raw in assets)
+        if (raw['ownerId'] != ownerId && ids.contains(raw['id']))
+          raw['id'] as String,
+    };
+    if (shared.isNotEmpty) {
+      await _step(
+        'shared asset IDs',
+        () => _store.deleteWhere(
+          'assets',
+          (row) => row['ownerId'] == ownerId && shared.contains(row['id']),
+        ),
+      );
+    }
+    for (final id in ids.difference(shared)) {
       await _step('asset $id', () => repo.deleteAsset(id));
     }
     await _step(
       'set-aside assets',
-      () => _deleteQuarantined(repo, ownerId, ids.toSet(), setAside),
+      () => _deleteQuarantined(repo, ownerId, ids, setAside),
     );
   }
 
@@ -127,14 +154,21 @@ class LocalAccountPurge {
       }
       if (a['captureLogDir'] case final String dir) folders.add(dir);
     }
+    // Use the raw owner IDs from both collections, even when getAsset
+    // moved a corrupt record into quarantine during this purge.
+    await _step(
+      'owned upload jobs',
+      () => repo.deleteOwnedUploadJobs(ownerId, assetIds),
+    );
     if (keepAssets.length != assets.length) {
       await _store.writeAll('assets_quarantine', keepAssets);
     }
+    final removedIds = assetIds.difference({...await _liveAssetIds()});
     final rooms = await _store.readAll('rooms_quarantine');
     final keepRooms = <Map<String, dynamic>>[];
     for (final entry in rooms) {
       final r = recordOf(entry);
-      if (r == null || !assetIds.contains(r['assetId'])) {
+      if (r == null || !removedIds.contains(r['assetId'])) {
         keepRooms.add(entry);
         continue;
       }
@@ -151,8 +185,8 @@ class LocalAccountPurge {
     if (keepRooms.length != rooms.length) {
       await _store.writeAll('rooms_quarantine', keepRooms);
     }
-    // The live rooms and upload jobs of a set-aside asset.
-    for (final id in assetIds.difference({...await _liveAssetIds()})) {
+    // The live rooms of a set-aside asset without a remaining live record.
+    for (final id in removedIds) {
       await _step('set-aside asset $id', () => repo.deleteAsset(id));
     }
   }
@@ -170,9 +204,7 @@ class LocalAccountPurge {
   ) async {
     if (setAside.files.isEmpty && setAside.folders.isEmpty) return;
     if (referenced == null || hasSetAsideCollections(_root.parent)) return;
-    final held = {...referenced, ...await sessions.legacyFramePaths()};
-    final guided = await sessions.guidedSessionDir();
-    if (guided != null) held.add(guided);
+    final held = {...referenced, ...await sessions.heldPaths()};
     final root = _root.absolute.path;
     bool owned(String path) {
       final p = File(path).absolute.path;
@@ -185,7 +217,7 @@ class LocalAccountPurge {
     }
 
     for (final path in setAside.files) {
-      if (!isUnder(path, _root) || owned(path)) continue;
+      if (isIntakePath(path) || !isUnder(path, _root) || owned(path)) continue;
       try {
         await File(path).delete();
       } on FileSystemException {
@@ -193,7 +225,11 @@ class LocalAccountPurge {
       }
     }
     for (final dir in setAside.folders) {
-      if (!isDirectChildOf(dir, _root) || isFolderOwned(dir, held)) continue;
+      if (isIntakePath(dir) ||
+          !isDirectChildOf(dir, _root) ||
+          isFolderOwned(dir, held)) {
+        continue;
+      }
       try {
         await Directory(dir).delete(recursive: true);
       } on FileSystemException {
@@ -218,7 +254,11 @@ class LocalAccountPurge {
     // save and the session clear): then only the session record goes.
     if (session != null &&
         referenced != null &&
-        !session.frames.any((f) => referenced.contains(f.path)) &&
+        !session.frames.any(
+          (f) =>
+              isFolderOwned(File(f.path).parent.path, referenced) ||
+              referenced.any((path) => isUnder(f.path, Directory(path))),
+        ) &&
         !hasSetAsideCollections(_root.parent)) {
       CaptureSessionStore.deleteFrameFiles(session, capturesRoot: _root.path);
     }
@@ -237,8 +277,10 @@ class LocalAccountPurge {
     // that own the folder.
     final dir = await sessions.guidedSessionDir();
     if (dir != null &&
+        !isIntakePath(dir) &&
         referenced != null &&
         isDirectChildOf(dir, _root) &&
+        isSafeCapturePath(dir, _root) &&
         !isFolderOwned(dir, referenced) &&
         !hasSetAsideCollections(_root.parent)) {
       try {

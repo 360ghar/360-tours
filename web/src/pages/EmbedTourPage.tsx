@@ -1,3 +1,8 @@
+import { applyVariant } from '@/lib/tourGuide';
+import { TourGuide } from '@/components/features/viewer/TourGuide';
+import { ViewerActions } from '@/components/features/viewer/ViewerActions';
+import { readyWorlds } from '@/lib/viewerMedia';
+import { WorldLayer } from '@/components/features/viewer/WorldLayer';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -42,6 +47,7 @@ export function EmbedTourPage() {
     fullscreenEnabled,
     toggleFullscreen,
     trackEvent,
+    sessionId,
     initialScene,
   } = usePublicTourViewer('embed', id, tour, searchParams);
   const floorPlans = tour?.floor_plans ?? [];
@@ -50,6 +56,13 @@ export function EmbedTourPage() {
   const minimalChrome = parseBooleanParam(searchParams.get('minimal')) ?? false;
   const autoHideControls = parseBooleanParam(searchParams.get('autohide')) ?? false;
   const editMode = searchParams.get('editmode') === '1';
+  const modelDialog = useRef<HTMLDialogElement>(null);
+  const buyerControls = !minimalChrome && !editMode;
+  const modelOnly =
+    !!playableTour && !currentScene && readyWorlds(playableTour).length > 0 && !editMode;
+  const [style, chooseStyle] = useState({ scope: '', key: '' });
+  const scope = JSON.stringify([id, playableTour?.release_generation, currentScene?.id]);
+  const variant = buyerControls && style.scope === scope ? style.key : '';
 
   // When public/embed.js loaded us it appends the embedding page's `origin` param,
   // which we validate and prefer as the targetOrigin — this keeps outbound tour
@@ -130,7 +143,7 @@ export function EmbedTourPage() {
   }, [id]);
 
   useEffect(() => {
-    if (!playableTour || !initialScene || hasPostedReadyRef.current) return;
+    if (!playableTour || (!initialScene && !modelOnly) || hasPostedReadyRef.current) return;
     hasPostedReadyRef.current = true;
     postMessage({
       type: 'ready',
@@ -140,11 +153,10 @@ export function EmbedTourPage() {
         title: playableTour.title,
         sceneCount: sortedScenes.length,
         scene_count: sortedScenes.length,
-        currentSceneId: initialScene,
-        current_scene_id: initialScene,
+        ...(initialScene ? { currentSceneId: initialScene, current_scene_id: initialScene } : {}),
       },
     });
-  }, [playableTour, sortedScenes.length, initialScene, id, postMessage]);
+  }, [playableTour, sortedScenes.length, initialScene, id, postMessage, modelOnly]);
 
   // Notify parent on scene change (scene_view analytics handled by usePublicTourTracking)
   useEffect(() => {
@@ -181,12 +193,14 @@ export function EmbedTourPage() {
       switch (command.type) {
         case 'goToScene':
           if (sortedScenes.some(scene => scene.id === command.sceneId)) {
+            modelDialog.current?.close();
             setCurrentScene(command.sceneId);
           }
           break;
         case 'nextScene':
           if (currentScene?.id) {
             if (currentIndex < sortedScenes.length - 1) {
+              modelDialog.current?.close();
               setCurrentScene(sortedScenes[currentIndex + 1].id);
             }
           }
@@ -194,6 +208,7 @@ export function EmbedTourPage() {
         case 'previousScene':
           if (currentScene?.id) {
             if (currentIndex > 0) {
+              modelDialog.current?.close();
               setCurrentScene(sortedScenes[currentIndex - 1].id);
             }
           }
@@ -301,6 +316,7 @@ export function EmbedTourPage() {
       hasPostedTourErrorRef.current ||
       tourError ||
       isLoadingTour ||
+      modelOnly ||
       currentScene
     )
       return;
@@ -311,7 +327,7 @@ export function EmbedTourPage() {
       tour_id: id!,
       data: { message: 'Tour not available' },
     });
-  }, [currentScene, id, isLoadingTour, postMessage, tourError]);
+  }, [currentScene, id, isLoadingTour, postMessage, tourError, modelOnly]);
 
   if (isLoadingTour) {
     return (
@@ -333,6 +349,19 @@ export function EmbedTourPage() {
     );
   }
 
+  if (playableTour && modelOnly)
+    return (
+      <main className="h-dvh">
+        <ViewerActions tour={playableTour} sessionId={sessionId} />
+        <WorldLayer
+          worlds={readyWorlds(playableTour)}
+          scenes={playableTour.scenes}
+          plans={playableTour.plan_models}
+          location={playableTour.location}
+          standalone
+        />
+      </main>
+    );
   if (!tour || !currentScene) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-black">
@@ -345,6 +374,7 @@ export function EmbedTourPage() {
   const hasNext = currentIndex < sortedScenes.length - 1;
 
   const branding = viewerSettings?.branding;
+  const hasSceneStrip = !minimalChrome && showNavbar && sortedScenes.length > 1;
   const primaryColor = branding?.primary_color || '#FF5733';
 
   return (
@@ -354,10 +384,36 @@ export function EmbedTourPage() {
     >
       <MetaTags noindex title="Embedded tour" />
       {/* Viewer */}
+      <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
+      <WorldLayer
+        key={tour.release_generation ?? tour.id}
+        worlds={readyWorlds(tour)}
+        scenes={tour.scenes}
+        plans={tour.plan_models}
+        location={tour.location}
+        dialogRef={modelDialog}
+        openBuilding={buyerControls && !searchParams.get('scene')}
+        walkIn={() => setCurrentScene(sortedScenes[0].id)}
+      />
+      {buyerControls && !!currentScene.assets?.variants?.length && (
+        <TourGuide
+          key={scope}
+          scene={currentScene}
+          tour={tour}
+          variant={variant}
+          onVariant={key => chooseStyle({ scope, key })}
+        />
+      )}
       <PanoramaViewer
-        scene={currentScene}
+        key={(tour.release_generation ?? tour.id) + ':' + variant}
+        scenes={sortedScenes}
+        plans={tour.plan_models}
+        scene={applyVariant(currentScene, variant)}
         hotspots={currentScene.hotspots || []}
         tourSettings={viewerSettings}
+        showControls={showControls}
+        sceneStrip={hasSceneStrip ? 'embed' : 'none'}
+        className="[&_.viewer-container]:min-h-0!"
         onSceneChange={sceneId => setCurrentScene(sceneId)}
         onHotspotClick={handleHotspotClick}
         // isEditor is required for PanoramaViewer to register its position-click listener
@@ -377,8 +433,8 @@ export function EmbedTourPage() {
           src={branding.logo_url}
           alt={`${tour.title} logo`}
           className={cn(
-            'absolute left-3 top-3 z-10 h-8 max-w-[120px] object-contain transition-opacity duration-300',
-            showControls ? 'opacity-100' : 'opacity-0'
+            'pointer-events-none absolute left-3 top-3 z-10 h-8 max-w-[120px] object-contain transition-opacity duration-300',
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           )}
         />
       )}
@@ -393,16 +449,17 @@ export function EmbedTourPage() {
           position="bottom-left"
           className={cn(
             'transition-opacity duration-300',
-            showControls ? 'opacity-100' : 'opacity-0'
+            hasSceneStrip ? 'bottom-36' : showNavbar && 'bottom-12',
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           )}
         />
       )}
 
       {/* Navigation Controls (if not minimal chrome and navbar enabled) */}
-      {!minimalChrome && showNavbar && sortedScenes.length > 1 && (
+      {hasSceneStrip && (
         <div
           className={cn(
-            'absolute left-0 right-0 bottom-0 z-10 transition-opacity duration-300',
+            'absolute left-0 right-0 bottom-10 z-10 transition-opacity duration-300',
             showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           )}
         >
@@ -483,7 +540,7 @@ export function EmbedTourPage() {
               aria-label="Previous scene"
               className={cn(
                 'absolute left-2 top-1/2 -translate-y-1/2 z-10 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-opacity duration-300',
-                showControls ? 'opacity-100' : 'opacity-0'
+                showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
               )}
             >
               <ChevronLeft className="h-6 w-6" />
@@ -495,7 +552,7 @@ export function EmbedTourPage() {
               aria-label="Next scene"
               className={cn(
                 'absolute right-2 top-1/2 -translate-y-1/2 z-10 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-opacity duration-300',
-                showControls ? 'opacity-100' : 'opacity-0'
+                showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
               )}
             >
               <ChevronRight className="h-6 w-6" />
@@ -508,8 +565,9 @@ export function EmbedTourPage() {
       {minimalChrome && sortedScenes.length > 1 && (
         <div
           className={cn(
-            'absolute bottom-2 left-1/2 -translate-x-1/2 z-10 rounded-full bg-black/60 px-3 py-1 text-xs text-white/80 transition-opacity duration-300',
-            showControls ? 'opacity-100' : 'opacity-0'
+            'pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 rounded-full bg-black/60 px-3 py-1 text-xs text-white/80 transition-opacity duration-300',
+            showNavbar ? 'bottom-12' : 'bottom-2',
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           )}
         >
           {currentIndex + 1} / {sortedScenes.length}
@@ -522,7 +580,7 @@ export function EmbedTourPage() {
           onClick={toggleFullscreen}
           className={cn(
             'absolute top-3 right-3 z-10 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-opacity duration-300',
-            showControls ? 'opacity-100' : 'opacity-0'
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           )}
           aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
@@ -535,7 +593,7 @@ export function EmbedTourPage() {
       {showWatermark && (
         <div
           className={cn(
-            'absolute z-10 transition-opacity duration-300',
+            'pointer-events-none absolute z-10 transition-opacity duration-300',
             watermarkPositionClass(branding?.watermark_position, 'embed'),
             showControls ? 'opacity-100' : 'opacity-50'
           )}

@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/permissions/permission_rationale.dart';
 import '../../../core/theme/app_theme.dart';
 import 'capture_lab_controller.dart';
 
@@ -65,7 +66,14 @@ class _CaptureLabScreenState extends ConsumerState<CaptureLabScreen> {
           const SizedBox(height: 12),
           if (idle)
             FilledButton(
-              onPressed: s.unavailableReason(s.mode) == null ? c.start : null,
+              onPressed: s.mode != null && s.unavailableReason(s.mode!) == null
+                  ? () => c.start(
+                      requestAndroidCamera: () => requestCameraWithRationale(
+                        context,
+                        ref.read(permissionGateProvider),
+                      ),
+                    )
+                  : null,
               child: const Text('Start'),
             ),
           if (s.phase == CaptureLabPhase.starting)
@@ -84,7 +92,7 @@ class _CaptureLabScreenState extends ConsumerState<CaptureLabScreen> {
                 onPressed: c.shareAgain,
                 child: const Text('Share again'),
               )
-            else
+            else if (s.frameCount > 0)
               FilledButton.tonal(
                 onPressed: c.retryExport,
                 child: const Text('Save and share again'),
@@ -101,7 +109,7 @@ class _CaptureLabScreenState extends ConsumerState<CaptureLabScreen> {
               child: Text(
                 s.error!,
                 key: const ValueKey('lab-error'),
-                style: const TextStyle(color: AppColors.danger),
+                style: const TextStyle(color: AppColors.dangerStrong),
               ),
             ),
         ],

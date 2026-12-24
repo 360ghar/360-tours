@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/features/capture/data/pano_capture_provider.dart';
 
+import 'package:tours360/features/capture/domain/capture_mode.dart';
+
 import 'support/fake_pano_capture.dart';
 
 /// `captureCapabilityProvider`: the only platform check of the guided
@@ -33,8 +35,39 @@ List<String> _captureDebugPrint() {
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  test('not iOS: null, and the plugin is never called', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  test(
+    'Android asks host and filters Quick from actual zoom + motion',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final api = FakePanoHostApi(capability: fakeAndroidCapability(270));
+      final container = _container(api);
+      final cap = await container.read(captureCapabilityProvider.future);
+      expect(cap, same(api.capability));
+      expect(api.capabilityCalls, 1);
+      final modes = modeBlocksOf(cap!);
+      expect(modes[CaptureMode.precise], [ModeBlockReason.arkitUnavailable]);
+      expect(modes[CaptureMode.quick], isEmpty);
+      for (final zoom in [null, 0.0, 1.0, 1.1]) {
+        cap.minZoomRatio = zoom;
+        expect(modeBlocksOf(cap)[CaptureMode.quick], [
+          ModeBlockReason.noUltraWideCamera,
+        ]);
+      }
+      cap.minZoomRatio = 0.5;
+      cap.sensorOrientationDeg = null;
+      expect(modeBlocksOf(cap)[CaptureMode.quick], [
+        ModeBlockReason.noUltraWideCamera,
+      ]);
+      cap.sensorOrientationDeg = 90;
+      cap.motionAvailable = false;
+      expect(modeBlocksOf(cap)[CaptureMode.quick], [
+        ModeBlockReason.noMotionSensors,
+      ]);
+    },
+  );
+
+  test('desktop: null, and the plugin is never called', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     final api = FakePanoHostApi();
     final container = _container(api);
 

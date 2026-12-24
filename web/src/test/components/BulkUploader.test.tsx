@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/stores';
+import { makeUser } from '@/test/fixtures';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor, fireEvent, screen } from '../test-utils';
 
@@ -23,7 +25,7 @@ const createOversizedImageFile = (name: string) =>
   ({
     name,
     type: 'image/jpeg',
-    size: 50 * 1024 * 1024 + 1,
+    size: 200 * 1024 * 1024 + 1,
   }) as File;
 
 describe('BulkUploader preview URL cleanup', () => {
@@ -34,6 +36,7 @@ describe('BulkUploader preview URL cleanup', () => {
   let revokeObjectURLSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    useAuthStore.setState({ user: makeUser() });
     let counter = 0;
     createObjectURLSpy = vi.fn(() => `blob:mock-preview-${++counter}`);
     revokeObjectURLSpy = vi.fn();
@@ -46,7 +49,7 @@ describe('BulkUploader preview URL cleanup', () => {
     URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
-  it('revokes every created preview object URL on unmount', async () => {
+  it('does not expose unprocessed images through preview URLs', async () => {
     const { unmount } = render(<BulkUploader tourId="tour-1" open onOpenChange={vi.fn()} />);
 
     // The dialog renders a hidden multi-file input (portaled to document.body).
@@ -59,20 +62,12 @@ describe('BulkUploader preview URL cleanup', () => {
     fireEvent.change(fileInput!, { target: { files: [fileA, fileB] } });
 
     await waitFor(() => {
-      expect(screen.getByText('2 files selected')).toBeInTheDocument();
+      expect(screen.getByText(/2 files selected/)).toBeInTheDocument();
     });
 
-    expect(createObjectURLSpy).toHaveBeenCalledTimes(2);
-    const createdUrls = createObjectURLSpy.mock.results.map(r => r.value as string);
-    expect(createdUrls).toEqual(['blob:mock-preview-1', 'blob:mock-preview-2']);
-
+    expect(createObjectURLSpy).not.toHaveBeenCalled();
     unmount();
-
-    // Every preview URL created must be revoked on unmount (no blob leaks).
-    expect(revokeObjectURLSpy).toHaveBeenCalledTimes(2);
-    for (const url of createdUrls) {
-      expect(revokeObjectURLSpy).toHaveBeenCalledWith(url);
-    }
+    expect(revokeObjectURLSpy).not.toHaveBeenCalled();
   });
 
   it('does not offer retry for validation failures', async () => {
@@ -84,10 +79,12 @@ describe('BulkUploader preview URL cleanup', () => {
     fireEvent.change(fileInput!, { target: { files: [createOversizedImageFile('huge.jpg')] } });
 
     await waitFor(() => {
-      expect(screen.getByText('1 file selected')).toBeInTheDocument();
+      expect(screen.getByText(/1 file selected/)).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/File size exceeds/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 file' }));
+    expect(await screen.findByText(/File size exceeds/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /retry failed/i })).not.toBeInTheDocument();
   });
 
@@ -100,10 +97,21 @@ describe('BulkUploader preview URL cleanup', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Invalid file type/i)).toBeInTheDocument();
+      expect(screen.getByText(/1 file skipped/i)).toBeInTheDocument();
     });
 
     expect(toursApi.createScene).not.toHaveBeenCalled();
     expect(uploadApi.uploadFile).not.toHaveBeenCalled();
   });
+});
+
+it('requires fresh consent for a changed folder selection', () => {
+  useAuthStore.setState({ user: makeUser() });
+  render(<BulkUploader tourId="tour" open onOpenChange={vi.fn()} />);
+  const input = document.querySelector('input[webkitdirectory]')!;
+  fireEvent.change(input, { target: { files: [createImageFile('room.jpg')] } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByRole('button', { name: 'Upload 1 file' })).toBeEnabled();
+  fireEvent.change(input, { target: { files: [createImageFile('hall.jpg')] } });
+  expect(screen.getByRole('button', { name: 'Upload 2 files' })).toBeDisabled();
 });

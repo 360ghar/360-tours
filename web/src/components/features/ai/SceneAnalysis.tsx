@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState } from 'react';
 import {
   Sparkles,
@@ -302,7 +303,7 @@ export function SceneAnalysis({
                         <div className="flex gap-4">
                           {/* Scene thumbnail */}
                           <div className="w-24 h-16 rounded overflow-hidden shrink-0 bg-[var(--color-surface)]">
-                            <img
+                            <MediaImage
                               src={scene?.thumbnail_url || scene?.image_url}
                               alt={scene?.title || 'Scene'}
                               className="w-full h-full object-cover"

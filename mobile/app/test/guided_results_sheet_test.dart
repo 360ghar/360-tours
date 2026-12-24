@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tours360/features/capture/domain/guided_plan.dart';
 import 'package:tours360/features/capture/domain/stitching/overlap_residual.dart';
 import 'package:tours360/features/capture/presentation/widgets/guided_results_sheet.dart';

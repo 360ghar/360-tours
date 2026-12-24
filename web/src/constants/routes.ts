@@ -19,6 +19,7 @@ export const ROUTES = {
   ANALYTICS: '/analytics',
   PROFILE: '/profile',
   SETTINGS: '/settings',
+  SHOWCASE: '/showcase/:propertyId',
   PUBLIC_TOUR: '/view/:id',
   EMBED_TOUR: '/embed/:id',
   LOCAL_TOUR: '/local/:propertyId',

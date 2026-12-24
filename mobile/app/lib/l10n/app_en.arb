@@ -18,11 +18,46 @@
     "description": "Settings section for where stitching runs."
   },
   "settingsProcessingSaveFailed": "Could not save the preference. Try again.",
-  "settingsProcessingDeviceFirst": "On-device first",
-  "settingsProcessingDeviceFirstHint": "Stitch on the phone; the cloud only steps in when that fails.",
-  "settingsProcessingCloudFirst": "Cloud first",
-  "settingsProcessingCloudFirstHint": "Ship raw frames to the backend stitcher. Better on older phones; needs a connection.",
+  "settingsProcessingDeviceFirst": "Refine on this phone",
+  "settingsProcessingDeviceFirstHint": "Try OpenCV to improve seams in standard camera panoramas.",
+  "settingsProcessingCloudFirst": "Quick blend",
+  "settingsProcessingCloudFirstHint": "Skip OpenCV for a faster standard camera stitch. Seams may be visible.",
   "settingsCaptureHardwareSection": "Capture hardware",
+  "cloudWorldLoading": "Loading tour…",
+  "permissionLocationTitle": "Location access",
+  "cloudWorldCheckRooms": "Check the room shapes and orientation before building.",
+  "cloudWorldConfirming": "Confirming the reviewed floor…",
+  "cloudWorldBuilding": "Building your model…",
+  "cloudWorldParsing": "Reading room measurements…",
+  "cloudWorldChanged": "The plan changed. Review the latest version in your browser.",
+  "cloudWorldIncomplete": "Import interrupted. Start a new import with the original file.",
+  "cloudWorldFailed": "Could not finish this model. Your draft stays private.",
+  "cloudWorldPreparing": "Preparing private upload…",
+  "cloudWorldIllustrated": "AI visualisation — artist’s impression",
+  "cloudWorldReviewAgain": "Review the current plan again.",
+  "cloudWorldConfirmPlan": "Confirm plan and build",
+  "cloudWorldMapCredit": "© OpenStreetMap contributors",
+  "intakeCancelProblem": "Could not stop the upload. Retry cancellation.",
+  "intakeRetryStop": "Retry cancellation",
+  "cloudShareUnavailable": "Sharing is unavailable on this device.",
+  "cloudWorldReady": "Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.",
+  "cloudWorldReview": "Review in browser",
+  "cloudWorldEdit": "Edit walkthrough",
+  "cloudWorldView": "View published tour",
+  "cloudWorldShare": "Share published tour",
+  "cloudWorldBrowserError": "Could not open the browser. Try again.",
+  "cloudWorldUnreleased": "Publish the tour in the editor before viewing or sharing it.",
+  "cloudWorldOffline": "Could not verify the release. Check your connection and try again.",
+  "capturePhoneFilesGuide": "Choose MOV or MP4 from Files (2–600 seconds, up to 4 GiB). On iPhone, use Share → Save to Files in Photos. The original uploads with any audio and metadata, without camera tracking. For tracking, record in the app with ARKit.",
+  "captureWalkShortcut": "Record a walkthrough",
+  "captureWalkGuide": "Record a short, slow walk in landscape. Move several steps and turn gently as you walk. Keep familiar objects in view and avoid blank walls. A model may still fail. Camera poses are recorded without audio.",
+  "captureWalkLimited": "This clip has too little movement or too few turns to build a model. Nothing was uploaded. Save the original before leaving, or discard it and record a longer walk with gentle turns.",
+  "captureWalkExport": "Export unredacted video",
+  "captureWalkExportFailed": "Could not export the video. Try again before leaving.",
+  "captureLidarConsent": "I have permission to scan this space.",
+  "captureLidarPrivacy": "Keep people and private documents out of view. This scan stays on this device until you choose to share or upload it.",
+  "captureLidarMissingGeometry": "This scan lacks usable room geometry. You can still share the 3D scan. To build a tour, rescan the full floor and walls with a current version of RoomPlan.",
+  "cloudRoomPlanInvalidInput": "Choose a RoomPlan JSON file with floor outlines, walls and linked openings. You can also rescan the entire room.",
   "settingsLidarTitle": "LiDAR room scan",
   "settingsLidarSubtitle": "iPhone Pro models",
   "settingsInsta360Title": "Insta360 camera",
@@ -421,5 +456,140 @@
   "@permissionRationaleContinue": {
     "description": "Closes the rationale and opens the system permission prompt."
   },
-  "permissionRationaleNotNow": "Not now"
+  "permissionRationaleNotNow": "Not now",
+  "captureConsentTitle": "Before you capture",
+  "captureConsentRights": "I have permission to photograph this space, upload the photos and share the tour.",
+  "captureConsentUpload": "Saving uploads the source photos and creates an unlisted share link for a new tour. The guided preview stays on this phone. Cloud stitching costs 5 credits per attempt. Retrying privacy processing is free.",
+  "captureStandardCamera": "Use standard camera",
+  "captureConsentPrivacy": "Cloud processing blurs faces and number plates by default. GPS or EXIF data can make the location public.",
+  "captureConsentAccept": "I agree and want to continue",
+  "captureOwnerlessTitle": "Unfinished capture on this phone",
+  "captureOwnerlessBody": "This older capture has no account information. It cannot be opened. Remove its local files or keep them on this phone.",
+  "captureOwnerlessRemove": "Remove from this phone",
+  "captureOwnerlessKeep": "Keep files",
+  "captureOwnerlessError": "Could not check the files on this phone. Try again.",
+  "capturePrivatePreview": "Private preview saved on this phone",
+  "captureCameraInterrupted": "The camera stopped. Your saved photos are safe.",
+  "capturePrivacyPending": "Sharing is paused until the guided rooms pass privacy processing.",
+  "intakeTitle": "Upload 360 photos",
+  "intakeConsentTitle": "Before you choose photos",
+  "intakeRights": "I have permission to use these photos, upload the originals and share the tour.",
+  "intakePrivacy": "If uploaded, original photos and their metadata go to the server. Faces and number plates are blurred by default. GPS or EXIF data can make the location public.",
+  "intakeCost": "Checking photos on this phone is free. Automatic tour assembly costs 10 credits per attempt.",
+  "intakeAccept": "I agree. Choose photos",
+  "intakeInstructions": "Choose one panorama per room. JPEG, PNG, WebP and HEIC files up to 200 MiB each are supported.",
+  "intakeHandoff": "Upload creates an unlisted tour that anyone with the link can view. Leaving before upload removes the private copies from this phone.",
+  "intakeTourName": "360° photo tour",
+  "intakeUploadFailed": "Couldn’t save this upload. Check your phone’s storage and try again.",
+  "intakePhotos": "Photos",
+  "intakeFiles": "Files",
+  "intakeRemove": "Remove photo",
+  "intakeUpload": "{count, plural, =1{Upload 1 photo} other{Upload {count} photos}}",
+  "intakeFull": "Full 360° photo",
+  "intakePartial": "Partial panorama",
+  "intakeUnknown": "Check on upload",
+  "intakeInsta360": "Export as 360 photo from the Insta360 app first",
+  "intakeNotPanorama": "Not a panorama",
+  "intakeTooLarge": "The file or image dimensions are too large",
+  "intakeUnsupported": "Choose a JPEG, PNG, WebP or HEIC photo",
+  "intakeReadFailed": "Could not read the selected photo. Try again.",
+  "intakeClosed": "Your account changed. Choose photos again.",
+  "@intakeUpload": {
+    "description": "Number of accepted panorama files",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cloudFrames": "Uploading frames {sent}/{total}",
+  "@cloudFrames": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "cloudPreparing": "Preparing private upload",
+  "cloudStitching": "Stitching the panorama",
+  "cloudFinishing": "Checking privacy and preparing the tour",
+  "cloudReady": "Refined panorama ready",
+  "cloudView": "View",
+  "cloudRetry": "Retry refinement",
+  "cloudConfirmRetry": "Check and retry",
+  "cloudUseCurrent": "Use current panorama",
+  "cloudPaid": "We’ll check the previous attempt first. A new stitch costs 5 credits.",
+  "cloudFree": "The panorama is stitched. Retrying privacy processing is free.",
+  "cloudQuality": "The photos did not align well enough for a clear panorama.",
+  "cloudNotStitchable": "These photos cannot be stitched. Capture the room again.",
+  "cloudQuota": "There aren’t enough credits to refine this panorama.",
+  "cloudStorage": "Upload storage is unavailable. Try again later.",
+  "cloudTimeout": "Processing is taking longer than expected. Check again.",
+  "cloudLog": "Capture details are unreadable. This preview stays on your phone.",
+  "cloudModeration": "Sharing is paused for review. Your preview is still private.",
+  "cloudPrivacy": "The privacy check could not finish.",
+  "cloudChanged": "This tour changed elsewhere. Your edits are safe.",
+  "cloudFailure": "Couldn’t finish refining this panorama.",
+  "cloudSignIn": "Sign in again to resume this upload.",
+  "cloudActionFailed": "Couldn’t save this change. Try again.",
+  "cloudPrivateHint": "Available after publication",
+  "cloudViewTour": "View 360°",
+  "cloudShareLink": "Share link",
+  "cloudRooms": "Rooms & hotspots",
+  "cloudFloorPlan": "Floor plan",
+  "cloudAnalytics": "Analytics",
+  "cloudDelete": "Delete scan",
+  "intakeUploaded": "Photos uploaded {sent}/{total}",
+  "@intakeUploaded": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeReadyCount": "{count, plural, =1{1 scene ready} other{{count} scenes ready}}",
+  "@intakeReadyCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeIssue": "Photo {index} — {reason}",
+  "@intakeIssue": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "intakeAssembling": "Assembling your tour",
+  "intakeAssemblySkipped": "Automatic assembly couldn’t finish. You can share the ready scenes.",
+  "intakeAssemblyQuota": "Not enough credits for assembly. You can share the ready scenes.",
+  "intakePublishing": "Creating your share link",
+  "intakePublished": "Tour ready to share",
+  "intakeChecking": "Checking photos and preparing scenes",
+  "intakeNoScenes": "None of these photos could be used. Choose other panoramas.",
+  "intakeProblem": "Couldn’t complete the upload. Your private copies are on this phone.",
+  "intakeBadFile": "The private copy is unavailable or has changed.",
+  "intakeRejected": "Couldn’t prepare this photo.",
+  "intakeCancelled": "Upload stopped. Delete this scan to remove the private copies.",
+  "intakeStop": "Stop upload",
+  "intakeStopping": "Stopping upload",
+  "intakeRetry": "Retry upload",
+  "cloudDeletePending": "Deletion is not confirmed. The link can still work. Check your connection and try again.",
+  "cloudDeleteRetry": "Retry deletion",
+  "cloudRemoveTitle": "Delete this scan?",
+  "cloudRemoveBody": "This removes the local copies and requests removal of the tour and share link.",
+  "cloudRemoveAction": "Delete",
+  "cloudNoAccess": "Scan unavailable"
 }

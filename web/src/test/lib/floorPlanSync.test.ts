@@ -17,6 +17,7 @@ import {
 } from '@/lib/floorPlanSync';
 import { makeFloorPlan } from '@/test/fixtures';
 
+const signal = new AbortController().signal;
 const stored = [
   makeFloorPlan({
     id: 'fp-1',
@@ -35,26 +36,41 @@ describe('syncFloorPlans: the floor_plans table is the only source', () => {
   it('deletes the removed plan, creates the new one and updates only the changed keys', async () => {
     const drafts: FloorPlanDraft[] = [
       { ...toDraft(stored[0]), name: 'Ground floor' }, // renamed
-      { id: newFloorPlanId(), name: 'Roof', image_url: 'https://cdn/roof.png', floor_number: 3, markers: [] },
+      {
+        id: newFloorPlanId(),
+        name: 'Roof',
+        image_url: 'https://cdn/roof.png',
+        floor_number: 3,
+        markers: [],
+      },
     ]; // fp-2 is gone
 
-    await syncFloorPlans('tour-1', stored, drafts);
+    await syncFloorPlans('tour-1', stored, drafts, signal);
 
-    expect(toursApiMock.deleteFloorPlan).toHaveBeenCalledWith('tour-1', 'fp-2');
-    expect(toursApiMock.createFloorPlan).toHaveBeenCalledWith('tour-1', {
-      name: 'Roof',
-      image_url: 'https://cdn/roof.png',
-      floor_number: 3,
-      markers: [],
-    });
+    expect(toursApiMock.deleteFloorPlan).toHaveBeenCalledWith('tour-1', 'fp-2', signal);
+    expect(toursApiMock.createFloorPlan).toHaveBeenCalledWith(
+      'tour-1',
+      {
+        name: 'Roof',
+        image_url: 'https://cdn/roof.png',
+        floor_number: 3,
+        markers: [],
+      },
+      signal
+    );
     // Only `name` changed: the PUT carries that key and nothing else.
-    expect(toursApiMock.updateFloorPlan).toHaveBeenCalledWith('tour-1', 'fp-1', {
-      name: 'Ground floor',
-    });
+    expect(toursApiMock.updateFloorPlan).toHaveBeenCalledWith(
+      'tour-1',
+      'fp-1',
+      {
+        name: 'Ground floor',
+      },
+      signal
+    );
   });
 
   it('sends no request for a plan that did not change', async () => {
-    await syncFloorPlans('tour-1', stored, stored.map(toDraft));
+    await syncFloorPlans('tour-1', stored, stored.map(toDraft), signal);
 
     expect(toursApiMock.deleteFloorPlan).not.toHaveBeenCalled();
     expect(toursApiMock.createFloorPlan).not.toHaveBeenCalled();
@@ -63,24 +79,71 @@ describe('syncFloorPlans: the floor_plans table is the only source', () => {
 
   it('sends the markers when they change, with scene_id, x, y and label only', async () => {
     const draft = toDraft(stored[0]);
-    await syncFloorPlans('tour-1', [stored[0]], [
-      { ...draft, markers: [...draft.markers, { scene_id: 's2', x: 50, y: 60, label: 'Kitchen' }] },
-    ]);
-
-    expect(toursApiMock.updateFloorPlan).toHaveBeenCalledWith('tour-1', 'fp-1', {
-      markers: [
-        { scene_id: 's1', x: 10, y: 20 },
-        { scene_id: 's2', x: 50, y: 60, label: 'Kitchen' },
+    await syncFloorPlans(
+      'tour-1',
+      [stored[0]],
+      [
+        {
+          ...draft,
+          markers: [...draft.markers, { scene_id: 's2', x: 50, y: 60, label: 'Kitchen' }],
+        },
       ],
+      signal
+    );
+
+    expect(toursApiMock.updateFloorPlan).toHaveBeenCalledWith(
+      'tour-1',
+      'fp-1',
+      {
+        markers: [
+          { scene_id: 's1', x: 10, y: 20 },
+          { scene_id: 's2', x: 50, y: 60, label: 'Kitchen' },
+        ],
+      },
+      signal
+    );
+  });
+
+  it.each([
+    ['deleteFloorPlan', 0, 0],
+    ['createFloorPlan', 1, 0],
+    ['updateFloorPlan', 1, 1],
+  ] as const)(
+    'stops after %s even when the request resolves after an account change',
+    async (operation, creates, updates) => {
+      const owner = new AbortController();
+      toursApiMock[operation].mockImplementationOnce(async () => owner.abort());
+      const draft = toDraft(stored[0]);
+      const edits = [
+        { ...draft, id: newFloorPlanId() },
+        { ...draft, name: 'Renamed' },
+        { ...draft, id: newFloorPlanId() },
+      ];
+
+      await expect(syncFloorPlans('tour-1', stored, edits, owner.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+      expect(toursApiMock.deleteFloorPlan).toHaveBeenCalledTimes(1);
+      expect(toursApiMock.createFloorPlan).toHaveBeenCalledTimes(creates);
+      expect(toursApiMock.updateFloorPlan).toHaveBeenCalledTimes(updates);
+    }
+  );
+
+  it('never starts a write for a signed-out account', async () => {
+    const owner = new AbortController();
+    owner.abort();
+    await expect(syncFloorPlans('tour-1', stored, [], owner.signal)).rejects.toMatchObject({
+      name: 'AbortError',
     });
+    expect(toursApiMock.deleteFloorPlan).not.toHaveBeenCalled();
   });
 
   it('stops at the first failure', async () => {
     toursApiMock.deleteFloorPlan.mockRejectedValue(new Error('boom'));
 
-    await expect(
-      syncFloorPlans('tour-1', stored, [toDraft(stored[0])])
-    ).rejects.toThrow('boom');
+    await expect(syncFloorPlans('tour-1', stored, [toDraft(stored[0])], signal)).rejects.toThrow(
+      'boom'
+    );
     expect(toursApiMock.createFloorPlan).not.toHaveBeenCalled();
   });
 });

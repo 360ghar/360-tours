@@ -8,7 +8,9 @@
 // Fixtures in test/fixtures/api come from the backend's own Pydantic models
 // (tool/api_fixtures.py) and test/contract parses each one with these classes.
 
+import 'pipeline_result.dart';
 import 'wire_enums.dart';
+import 'wire_object.dart';
 
 /// Backend limit for tour, scene and hotspot titles (characters).
 const kMaxNameLength = 255;
@@ -118,7 +120,9 @@ class TourDto {
     required this.status,
     required this.visibility,
     required this.shortCode,
+    this.moderationStatus,
     this.propertyId,
+    this.sourceMode,
   });
 
   final String id;
@@ -128,9 +132,13 @@ class TourDto {
 
   /// Set when the tour is published. The public link is `/v/{short_code}`.
   final String? shortCode;
+  final String? moderationStatus;
+  bool get restricted =>
+      !const {null, 'none', 'approved'}.contains(moderationStatus);
 
   /// The listing this tour shows (`property_id`), or null when unlinked.
   final int? propertyId;
+  final TourSourceMode? sourceMode;
 
   factory TourDto.fromJson(Map<String, dynamic> j) => TourDto(
     id: _str(j, 'id', 'tour'),
@@ -138,7 +146,9 @@ class TourDto {
     status: TourStatus.fromJson(_required(j, 'status', 'tour')),
     visibility: TourVisibility.fromJson(_required(j, 'visibility', 'tour')),
     shortCode: _optStr(j, 'short_code'),
+    moderationStatus: j.optional<String>('moderation_status'),
     propertyId: (j['property_id'] as num?)?.toInt(),
+    sourceMode: TourSourceMode.fromJson(j.optional<String>('source_mode')),
   );
 
   /// The wire keys this DTO reads, with the backend's names.
@@ -148,7 +158,9 @@ class TourDto {
     'status': status?.toJson(),
     'visibility': visibility?.toJson(),
     'short_code': shortCode,
+    'moderation_status': ?moderationStatus,
     'property_id': propertyId,
+    'source_mode': sourceMode?.wire,
   };
 }
 
@@ -214,6 +226,10 @@ class SceneDto {
     required this.title,
     required this.imageUrl,
     required this.orderIndex,
+    this.isProcessed = false,
+    this.processingError,
+    this.vrUrl,
+    this.originalKey,
   });
 
   final String id;
@@ -221,12 +237,21 @@ class SceneDto {
   final String? title;
   final String imageUrl;
   final int orderIndex;
+  final bool isProcessed;
+  final String? processingError, vrUrl, originalKey;
 
   factory SceneDto.fromJson(Map<String, dynamic> j) => SceneDto(
     id: _str(j, 'id', 'scene'),
     tourId: _str(j, 'tour_id', 'scene'),
     title: _optStr(j, 'title'),
-    imageUrl: _str(j, 'image_url', 'scene'),
+    imageUrl: j.field('image_url'),
+    isProcessed: j.field('is_processed'),
+    processingError: j.optional('processing_error'),
+    vrUrl: j.optional('vr_url'),
+    originalKey: j
+        .optional<WireObject>('assets')
+        ?.optional<WireObject>('original')
+        ?.identifier('key'),
     orderIndex: _int(j, 'order_index', 'scene'),
   );
 }
@@ -422,6 +447,8 @@ class AiJobDto {
     required this.status,
     required this.progress,
     required this.errorMessage,
+    this.sceneId,
+    this.tourId,
   });
 
   final String id;
@@ -431,6 +458,7 @@ class AiJobDto {
   final AIJobStatus? status;
   final int progress;
   final String? errorMessage;
+  final String? sceneId, tourId;
 
   bool get isTerminal =>
       status == AIJobStatus.completed ||
@@ -439,8 +467,10 @@ class AiJobDto {
 
   factory AiJobDto.fromJson(Map<String, dynamic> j) => AiJobDto(
     id: _str(j, 'id', 'job'),
-    jobType: AIJobType.fromJson(j['job_type']),
-    status: AIJobStatus.fromJson(_required(j, 'status', 'job')),
+    jobType: AIJobType.fromJson(j.optional<String>('job_type')),
+    sceneId: j.optional('scene_id'),
+    tourId: j.optional('tour_id'),
+    status: AIJobStatus.fromJson(j.identifier('status')),
     progress: _int(j, 'progress', 'job'),
     errorMessage: _optStr(j, 'error_message'),
   );
@@ -471,24 +501,30 @@ class AiJobSnapshotDto {
   const AiJobSnapshotDto({
     required this.job,
     this.stitch,
+    this.pipeline,
     this.result,
     this.outputData = const {},
   });
 
   final AiJobDto job;
   final StitchResultDto? stitch;
+  final PipelineResult? pipeline;
   final Map<String, dynamic>? result;
   final Map<String, dynamic> outputData;
 
   factory AiJobSnapshotDto.fromJson(Map<String, dynamic> j) {
-    final result = j['result'];
+    final result = j.optional<WireObject>('result');
+    final job = AiJobDto.fromJson(asJsonMap(j['job'], 'job response'));
     final outputData = j['output_data'];
     return AiJobSnapshotDto(
-      job: AiJobDto.fromJson(asJsonMap(j['job'], 'job response')),
-      stitch: result is Map && result['image_url'] != null
+      job: job,
+      pipeline: PipelineResult.parse(job.jobType, result),
+      stitch:
+          job.jobType == AIJobType.panoramaStitch &&
+              result?['image_url'] != null
           ? StitchResultDto.fromJson(asJsonMap(result, 'job result'))
           : null,
-      result: result is Map ? Map<String, dynamic>.from(result) : null,
+      result: result,
       outputData: outputData is Map
           ? Map<String, dynamic>.from(outputData)
           : const {},

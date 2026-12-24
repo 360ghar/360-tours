@@ -19,16 +19,9 @@ import {
   type OTPFormData,
 } from '@/utils/validation';
 import { ROUTES } from '@/constants';
+import { authReturnPath } from '@/lib/authReturn';
 
 type Step = 'identifier' | 'otp' | 'set-password';
-
-// Auth pages must never be the OAuth return target (bounce loops).
-const OAUTH_RETURN_BLOCKLIST = [
-  ROUTES.LOGIN,
-  ROUTES.REGISTER,
-  ROUTES.FORGOT_PASSWORD,
-  ROUTES.AUTH_CALLBACK,
-];
 
 interface IdentifierFormData {
   identifier: string;
@@ -42,6 +35,7 @@ interface SetPasswordFormData {
 export function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const from = authReturnPath(location);
   const fetchCurrentUser = useAuthStore(s => s.fetchCurrentUser);
   const [step, setStep] = useState<Step>('identifier');
   const [channel, setChannel] = useState<IdentifierChannel>('phone');
@@ -194,7 +188,7 @@ export function RegisterPage() {
     try {
       await supabaseAuth.updatePassword(data.password);
       await fetchCurrentUser();
-      navigate(ROUTES.DASHBOARD, { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setLocalError(
         err instanceof Error ? err.message : 'Failed to set password. Please try again.'
@@ -243,10 +237,7 @@ export function RegisterPage() {
     resetErrors();
     setGoogleLoading(true);
     try {
-      // Preserve the return path across the OAuth round trip (mirrors
-      // LoginPage); auth pages are blocklisted to avoid bounce loops.
-      const from = (location.state as { from?: string } | null)?.from;
-      stashOAuthNext(from && !(OAUTH_RETURN_BLOCKLIST as readonly string[]).includes(from) ? from : null, ROUTES.DASHBOARD);
+      stashOAuthNext(from, ROUTES.DASHBOARD);
       await supabaseAuth.signInWithGoogle();
       // Browser redirects to Google; nothing else runs here on success.
     } catch (err) {
@@ -290,7 +281,7 @@ export function RegisterPage() {
             <p>An account already exists with this identifier — sign in instead.</p>
             <Link
               to={ROUTES.LOGIN}
-              state={{ identifier: existingAccount, channel }}
+              state={{ identifier: existingAccount, channel, from }}
               className="mt-2 inline-block font-semibold text-[var(--color-primary-600)] underline underline-offset-2 hover:text-[var(--color-primary-700)]"
             >
               Sign in instead

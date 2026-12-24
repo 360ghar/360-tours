@@ -36,10 +36,7 @@ jobs:
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2 (SHA-pinned)
         with:
           channel: stable
-          # The version the app is built and tested with. The latest stable
-          # (3.50) deprecates package:flutter/material.dart; move this pin
-          # only together with that migration.
-          flutter-version: 3.47.4
+          flutter-version: 3.50.4
           cache: true
 
       - name: Create optional environment asset
@@ -54,11 +51,20 @@ jobs:
 
       - name: Install dependencies
         working-directory: mobile/app
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
+
+      - name: Check the capture plugin and generated platform bindings
+        working-directory: mobile/app/packages/pano_capture
+        run: |
+          flutter pub get --enforce-lockfile
+          dart run pigeon --input pigeons/messages.dart
+          git diff --exit-code -- lib/src/messages.g.dart ios/Classes/Messages.g.swift android/src/main/kotlin/com/tours360/pano_capture/Messages.g.kt
+          flutter analyze --no-pub
+          flutter test --no-pub -j 2
 
       - name: Analyze
         working-directory: mobile/app
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze --no-pub
 
       # Cross-app embed contract (root AGENTS.md): the embed parity test
       # (mobile/app/test/embed_code_test.dart) is part of the suite below —
@@ -70,10 +76,13 @@ jobs:
         working-directory: mobile
         run: test -f ../docs/embed-parity-golden.html
 
+      - name: Check native build retry handling
+        run: bash scripts/test_run_flutter_tests.sh
+
       - name: Contract tests
         working-directory: mobile/app
-        run: flutter test test/contract
+        run: bash ../scripts/run_flutter_tests.sh test/contract
 
       - name: Test
         working-directory: mobile/app
-        run: flutter test
+        run: bash ../scripts/run_flutter_tests.sh

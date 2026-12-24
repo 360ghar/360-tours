@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:tours360/core/models/models.dart';
@@ -20,6 +21,7 @@ import 'package:tours360/features/capture/domain/pose_math.dart';
 import 'package:tours360/features/capture/domain/stitching/overlap_residual.dart';
 import 'package:tours360/features/capture/domain/stitching/preview_stitcher.dart';
 import 'package:tours360/features/capture/presentation/guided_capture_controller.dart';
+import 'package:tours360/features/capture/presentation/widgets/guided_preview.dart';
 import 'package:tours360/features/capture/presentation/widgets/property_picker.dart';
 
 import '../fakes.dart';
@@ -190,6 +192,9 @@ class GuidedHarness {
   ProviderContainer _newContainer() {
     final container = ProviderContainer(
       overrides: [
+        guidedPreviewBuilderProvider.overrideWithValue(
+          (_) => const SizedBox.expand(),
+        ),
         panoCaptureProvider.overrideWithValue(fakePanoCapture(api, feed)),
         captureCapabilityProvider.overrideWith(
           (ref) async => _capability ?? api.capability,
@@ -208,9 +213,7 @@ class GuidedHarness {
         assetRepositoryProvider.overrideWithValue(assets),
         uploadQueueProvider.overrideWithValue(queue),
         // For the screen tests: a signed-in owner and no property list.
-        authRepositoryProvider.overrideWithValue(
-          FakeAuthRepository(user: harnessUser),
-        ),
+        authRepositoryProvider.overrideWithValue(auth),
         myPropertiesProvider.overrideWith((ref) async => const []),
       ],
     );
@@ -232,6 +235,7 @@ class GuidedHarness {
   final FakePanoHostApi api;
   final feed = FakePoseFeed();
   final store = InMemoryStore();
+  final auth = FakeAuthRepository(user: harnessUser);
   final stitch = FakeStitchRunner();
   final enqueued = <ScanAsset>[];
 
@@ -254,7 +258,8 @@ class GuidedHarness {
   double yawOffsetDeg = kReplayYawOffsetDeg;
 
   GuidedCaptureController get c =>
-      container.read(guidedCaptureControllerProvider.notifier);
+      container.read(guidedCaptureControllerProvider.notifier)
+        ..requestAndroidCamera = () async => true;
   GuidedCaptureState get s => container.read(guidedCaptureControllerProvider);
   CameraIntrinsics get k => kOf(api.intrinsics);
 
@@ -270,7 +275,16 @@ class GuidedHarness {
     final t = clock;
     clock += 1 / 30;
     final precise = mode == CaptureMode.precise;
-    final q = precise ? logQ : deviceAttitudeForLogPose(logQ);
+    // Android's independent device-to-world replay starts upright, aligned
+    // with +Y. Rotate about world vertical, then pitch about device +X.
+    final android = _capability?.device.platform == 'android';
+    final q = android
+        ? Quat.axisAngle(const [1, 0, 0], 90) *
+              yawRotation(yawDeg + yawOffsetDeg) *
+              Quat.axisAngle(const [1, 0, 0], pitchDeg)
+        : precise
+        ? logQ
+        : deviceAttitudeForLogPose(logQ);
     return PoseMsg(
       qw: q.w,
       qx: q.x,
@@ -279,7 +293,11 @@ class GuidedHarness {
       px: precise ? position[0] : null,
       py: precise ? position[1] : null,
       pz: precise ? position[2] : null,
-      frame: precise ? PoseFrameMsg.arkitCamera : PoseFrameMsg.coremotionDevice,
+      frame: android
+          ? PoseFrameMsg.androidDevice
+          : precise
+          ? PoseFrameMsg.arkitCamera
+          : PoseFrameMsg.coremotionDevice,
       trackingQuality: tracking,
       timestampS: t,
     );
@@ -378,7 +396,7 @@ class GuidedHarness {
 }
 
 /// The signed-in user of the harness (the screen's save reads it).
-const harnessUser = AppUser(id: 'owner-1', email: 'owner@example.com');
+const harnessUser = AppUser(id: 'user-1', email: 'owner@example.com');
 
 /// App yaw and pitch of a log pose.
 ({double yawDeg, double pitchDeg}) yawPitchOf(Quat q) => yawPitchFromLogPose(q);

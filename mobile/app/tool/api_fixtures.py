@@ -8,7 +8,7 @@ sends only declared keys.
 
 Run from the app root with the backend environment:
 
-    uv run --project /Users/sakshammittal/Documents/360ghar/github/360ghar/360ghar-backend python tool/api_fixtures.py
+    uv run --frozen --no-sync --project ../../../360ghar-backend python tool/api_fixtures.py
 
 It imports schemas only: no app start-up, no database, no network.
 """
@@ -16,6 +16,7 @@ It imports schemas only: no app start-up, no database, no network.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +26,19 @@ OUT = APP / "test" / "fixtures" / "api"
 sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(APP / "tool"))
 
+# Importing the schemas instantiates Settings even without an app or database.
+# Keep the fixture tool independent of the developer's credentials.
+os.environ.update(
+    DATABASE_URL="postgresql+psycopg://127.0.0.1:1/fixtures",
+    SUPABASE_URL="https://fixture.invalid",
+    SUPABASE_PUBLISHABLE_KEY="unused",
+    SUPABASE_SECRET_KEY="unused",
+    ENVIRONMENT="test",
+    SENTRY_DSN="",
+)
+
 import gen_enums  # noqa: E402
+import pipeline_fixtures  # noqa: E402
 from app.api.api_v1.endpoints.auth import AuthConfigResponse  # noqa: E402
 from app.infrastructure.errors import ErrorEnvelope, ValidationErrorEnvelope  # noqa: E402
 from app.schemas.pagination import CursorPage  # noqa: E402
@@ -198,6 +211,7 @@ def job(status: str, **extra):
 def fixtures():
     main_hotspot = hotspot("h-1", MAIN_SCENE, ROOM_SCENE)
     return {
+        "pipeline": pipeline_fixtures.fixtures(dump, scene, job, TOUR_ID, MAIN_SCENE, NOW),
         "tours": {
             "created": dump(Tour, tour()),
             "published": dump(
@@ -396,6 +410,7 @@ def fixtures():
         },
         # Request contract: the app must send only keys these schemas declare.
         "request_schemas": {
+            **pipeline_fixtures.request_schemas(),
             "TourCreate": TourCreate.model_json_schema(),
             "SceneCreate": SceneCreate.model_json_schema(),
             "HotspotCreate": HotspotCreate.model_json_schema(),

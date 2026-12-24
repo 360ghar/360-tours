@@ -1,11 +1,9 @@
 import {
   HeroSection,
-  SocialProofBar,
-  AIShowcase,
+  FeaturedTours,
   HowItWorks,
   FeaturesGrid,
   PricingSection,
-  FinalCTA,
 } from '@/components/landing';
 import {
   MetaTags,
@@ -18,34 +16,26 @@ export function HomePage() {
   return (
     <>
       <MetaTags
-        title="AI-Powered Virtual Tours"
-        description="Create immersive 360 degree virtual tours with AI-assisted scene analysis, hotspot generation, sharing, embeds, analytics, branding, and floor plans."
-        keywords={['360 virtual tours', 'AI tour builder', 'real estate virtual tours']}
+        title="Create and explore virtual property tours"
+        description="Explore homes in 360° on your phone or computer. Create virtual property tours from panoramas, walkthrough videos and floor plans, then share a link."
+        keywords={['360 virtual tours', 'virtual property tours', 'real estate virtual tours']}
         url={`${SITE_ORIGIN}/`}
       />
-      <OrganizationStructuredData id={ORGANIZATION.id} name={ORGANIZATION.name} url={ORGANIZATION.url} logo={ORGANIZATION.logo} sameAs={[...ORGANIZATION.sameAs]} />
+      <OrganizationStructuredData
+        id={ORGANIZATION.id}
+        name={ORGANIZATION.name}
+        url={ORGANIZATION.url}
+        logo={ORGANIZATION.logo}
+        sameAs={[...ORGANIZATION.sameAs]}
+      />
       <WebApplicationStructuredData id={WEB_APPLICATION_ID} publisherId={ORGANIZATION.id} />
-
-      {/* Hero Section - Full viewport with animated 360 demo */}
       <HeroSection />
-
-      {/* Social Proof - Logo marquee */}
-      <SocialProofBar />
-
-      {/* AI Showcase - Bento grid of AI features */}
-      <AIShowcase />
-
-      {/* How It Works - 3-step process */}
-      <HowItWorks />
-
-      {/* Features Grid - All platform capabilities */}
-      <FeaturesGrid />
-
-      {/* Pricing - Free + Pro tiers */}
-      <PricingSection />
-
-      {/* Final CTA - Bold closing statement */}
-      <FinalCTA />
+      <div className="home-content mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
+        <FeaturedTours />
+        <HowItWorks />
+        <FeaturesGrid />
+        <PricingSection />
+      </div>
     </>
   );
 }

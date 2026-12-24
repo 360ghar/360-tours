@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tours360/core/app_deep_links.dart';
 import 'package:tours360/core/env.dart';
 import 'package:tours360/core/models/models.dart';
@@ -93,6 +94,14 @@ void main() {
   /// async work has settled). Nothing starts: no plugin session, no legacy
   /// screen, no permission request.
   Future<CaptureEntryScreen> entry(WidgetTester tester) async {
+    final consent = find.byKey(const Key('capture-consent-accept'));
+    await pumpUntil(
+      tester,
+      () =>
+          consent.evaluate().isNotEmpty ||
+          find.byType(ModePickerSheet).evaluate().isNotEmpty,
+    );
+    if (consent.evaluate().isNotEmpty) await tester.tap(consent);
     await pumpUntil(
       tester,
       () => find.byType(ModePickerSheet).evaluate().isNotEmpty,
@@ -103,6 +112,80 @@ void main() {
     return tester.widget<CaptureEntryScreen>(find.byType(CaptureEntryScreen));
   }
 
+  testWidgets(
+    'iOS owner can start a walkthrough from the empty library without opening the camera',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await pumpApp(tester);
+        await signIn(tester);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Record a walkthrough'));
+        await tester.pumpAndSettle();
+        expect(find.text('Record an ARKit walkthrough'), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Open camera'),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(permissionCalls, isEmpty);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  testWidgets('/upload is protected and only opens the local consent screen', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    router().go('/upload');
+    await tester.pump();
+    expect(find.byKey(const Key('intake-consent-accept')), findsNothing);
+    await signIn(tester);
+    router().go('/upload');
+    await pumpUntil(
+      tester,
+      () =>
+          find.byKey(const Key('intake-consent-accept')).evaluate().isNotEmpty,
+    );
+    expect(permissionCalls, isEmpty);
+    expect(f.api.started, isEmpty);
+    expect(find.byKey(const Key('intake-upload')), findsNothing);
+  });
+
+  for (final error in [true, false]) {
+    testWidgets(
+      'leave sole capture route after LiDAR replacement (storage error=$error)',
+      (tester) async {
+        await pumpApp(tester);
+        await signIn(tester);
+        if (error) {
+          f.store.readErrors['capture_sessions'] = StateError(
+            'storage unavailable',
+          );
+        }
+        router().go('/capture');
+        final decline = find.byKey(const Key('capture-consent-decline'));
+        await pumpUntil(tester, () => decline.evaluate().isNotEmpty);
+        expect(router().canPop(), isFalse);
+        expect(
+          find.textContaining('EXIF'),
+          error ? findsNothing : findsOneWidget,
+        );
+        await tester.tap(decline);
+        await pumpUntil(
+          tester,
+          () => find.byType(AssetListScreen).evaluate().isNotEmpty,
+        );
+        expect(permissionCalls, isEmpty);
+        expect(f.api.started, isEmpty);
+      },
+    );
+  }
   group('/capture query parameters', () {
     testWidgets('propertyId=42 reaches the entry as 42', (tester) async {
       await pumpApp(tester);

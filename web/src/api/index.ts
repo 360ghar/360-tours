@@ -6,13 +6,14 @@ export type {
   IdentifierChannel,
   IdentifierNextStep,
 } from './auth';
+export { tourUploadsApi } from './tourUploads';
 export { toursApi } from './tours';
 export type { TourLikeCount, TourListParams } from './tours';
 export { usersApi } from './users';
 export { propertiesApi } from './properties';
 export { uploadApi } from './upload';
 export type { UploadOptions, MediaListParams, BatchDeleteResponse } from './upload';
-export { aiApi } from './ai';
+export { aiApi, assembleTour, getOpenTourJobs } from './ai';
 export { customDomainsApi } from './customDomains';
 export type {
   CustomDomainResponse,
@@ -25,8 +26,6 @@ export type {
   AIJobResult,
   AIJobStatusResponse,
   DescriptionOptions,
-  TourGenerationOptions,
-  TourGenerationResponse,
   CaptureMetricsEntry,
   SpatialGenerationResult,
 } from './ai';

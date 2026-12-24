@@ -20,9 +20,8 @@ CameraProfile? _profileOf(ScanAsset asset) {
 class StitchPipeline {
   const StitchPipeline();
 
-  /// Stitch a full asset scan and enqueue its upload. A naive local stitch
-  /// is shipped immediately and the raw frames ride along so the backend can
-  /// re-stitch with the cloud (metadata-driven) stitcher.
+  /// Upload the locally stitched panorama as a private original. Frames
+  /// without calibration stay on device, including after a naive stitch.
   ///
   /// [skippedTargetCount]/[planTargetCount] (when known) are persisted as
   /// capture metrics and later reported to the backend tour-quality score.

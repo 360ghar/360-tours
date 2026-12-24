@@ -1,3 +1,11 @@
+import { GuestPanel } from '@/components/features/viewer/CoViewPanel';
+import { invitationFor } from '@/lib/coView';
+import { PresentRoom } from '@/components/features/viewer/PresentRoom';
+import { applyVariant } from '@/lib/tourGuide';
+import { TourGuide } from '@/components/features/viewer/TourGuide';
+import { ViewerActions } from '@/components/features/viewer/ViewerActions';
+import { readyWorlds } from '@/lib/viewerMedia';
+import { WorldLayer } from '@/components/features/viewer/WorldLayer';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -63,8 +71,12 @@ export function PublicTourPage() {
     fullscreenEnabled,
     toggleFullscreen,
     trackEvent,
+    sessionId,
     currentSceneId,
   } = usePublicTourViewer('public', id, tour, searchParams);
+  const [style, chooseStyle] = useState({ scope: '', key: '' });
+  const scope = (tour?.release_generation ?? tour?.id ?? '') + ':' + currentScene?.id;
+  const variant = scope === style.scope ? style.key : '';
   const floorPlans = tour?.floor_plans ?? [];
   const branding = viewerSettings?.branding;
   const currentSceneIdForAnalytics = currentScene?.id;
@@ -88,6 +100,7 @@ export function PublicTourPage() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
       // Ignore shortcuts while typing in form fields / contenteditable elements.
       const target = e.target as HTMLElement;
       if (
@@ -265,7 +278,7 @@ export function PublicTourPage() {
     );
   }
 
-  if (!tour || !playableTour) {
+  if (tourError || !tour || !playableTour) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black">
         <div className="text-center text-white">
@@ -284,6 +297,19 @@ export function PublicTourPage() {
     );
   }
 
+  if (!sortedScenes.length && readyWorlds(tour).length)
+    return (
+      <main className="h-dvh">
+        <ViewerActions tour={playableTour} sessionId={sessionId} />
+        <WorldLayer
+          worlds={readyWorlds(tour)}
+          scenes={tour.scenes}
+          plans={tour.plan_models}
+          location={tour.location}
+          standalone
+        />
+      </main>
+    );
   if (sortedScenes.length === 0) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black p-6">
@@ -332,12 +358,45 @@ export function PublicTourPage() {
         </>
       )}
 
+      {/* Keep the phone action row clear of the watermark, label and panorama. */}
+      <div className="order-[-3] flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-1 sm:contents max-sm:[&>button]:static max-sm:[&>button]:shrink-0">
+        <ViewerActions key={'actions-' + tour.id} tour={tour} sessionId={sessionId} />
+        <WorldLayer
+          key={tour.release_generation ?? tour.id}
+          worlds={readyWorlds(tour)}
+          scenes={tour.scenes}
+          plans={tour.plan_models}
+          location={tour.location}
+          walkIn={() => setCurrentScene(sortedScenes[0].id)}
+          openBuilding={!searchParams.get('scene') && !invitationFor(tour.id)}
+        />
+        {currentScene && (
+          <TourGuide
+            key={scope}
+            scene={currentScene}
+            tour={tour}
+            variant={variant}
+            onVariant={key => chooseStyle({ scope, key })}
+          />
+        )}
+        {currentScene && (
+          <PresentRoom
+            key={'present:' + tour.id + tour.release_generation}
+            scene={currentScene.id}
+            scenes={sortedScenes}
+            navigate={setCurrentScene}
+          />
+        )}
+      </div>
       {/* Viewer */}
       {currentScene && (
         <div ref={viewerWrapRef} className="min-h-0 w-full flex-1 sm:h-full">
           <PanoramaViewer
+            key={(tour.release_generation ?? tour.id) + ':' + variant}
+            scenes={sortedScenes}
+            plans={tour.plan_models}
+            scene={applyVariant(currentScene, variant)}
             className="[&_.viewer-container]:min-h-0!"
-            scene={currentScene}
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}
             onSceneChange={sceneId => setCurrentScene(sceneId)}
@@ -351,6 +410,12 @@ export function PublicTourPage() {
               })
             }
           />
+        </div>
+      )}
+
+      {currentScene && invitationFor(tour.id) && (
+        <div className="shrink-0 sm:contents max-sm:[&>aside]:static">
+          <GuestPanel release={tour} scene={currentScene.id} select={setCurrentScene} />
         </div>
       )}
 
@@ -378,7 +443,9 @@ export function PublicTourPage() {
           <div className="min-w-0">
             <h1 className="truncate text-base font-bold text-white sm:text-xl">{tour.title}</h1>
             {tour.description && showInfo && (
-              <p className="mt-1 max-h-[20dvh] max-w-md overflow-y-auto text-sm text-white/70">{tour.description}</p>
+              <p className="mt-1 max-h-[20dvh] max-w-md overflow-y-auto text-sm text-white/70">
+                {tour.description}
+              </p>
             )}
           </div>
         </div>

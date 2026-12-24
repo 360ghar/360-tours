@@ -2154,6 +2154,152 @@ Open item found in P0 and moved to P1 (backend): `GET /admin/tours/jobs?user_id=
 
 The web landing-label and referrer tests passed. The mobile deep-link and campaign suites passed 50 cases, covering account changes, repeated sessions and warm links. Static analysis passed on changed mobile files using the local Flutter toolchain. Live release-mode submission and signed-in device sessions still need validation against a migrated environment.
 
+## Tours v2 P1 — orchestrator reruns, 2026-12-23
+
+This is a draft checkpoint. Complete the remaining gates before release.
+The [handoff](TOURS_V2_HANDOFF.md) records the next steps and device checks.
+
+| Scope | Observed result |
+| --- | --- |
+| Backend | 53 tests passed after the main merge. The plan revision check then passed 13 API and 25 OpenAPI tests. Docs validation passed. The full 6,373-test run started at the earlier merge commit. Do not count it as verification of the later guard. |
+| Contract | All four JSON and TypeScript copies match the regenerated API. The optional plan query parameter adds no mobile model. |
+| Tours web | At `a3c2ddb`, type check, lint, build and 33 focused tests passed. Chromium passed 46 checks after integration and 18 after review. A full run started before the upload fix reported 941 passes and one failure. It sent a second key on reselect. The corrected suite retained the first key. The fresh full run passed all 944 tests in 96 files. |
+| Tours mobile | Analysis passed after the merge. The earlier full suite passed 1,176 with three opt-in skips. After the review changes, 137 contract, embed and guided save tests passed. Docs and architecture passed with 11 soft size warnings. |
+| VR | Type check, 145 tests and build passed with the updated contract. |
+| Admin | Lint, type checks and build passed. Four property dialog tests timed out at five seconds. All 215 selected tests passed on retry. The integrated CI suite passed before the last generated schema update. |
+| Website | Lint and type check passed. The API origin override changed a mocked URL. With the default origin, 1,353 tests passed and one skipped. A canceled prerender request passed on a fresh build. |
+| Main app | Analysis and 450 targeted tests passed. One local account deletion case left a pending timer under load. It passed five isolated reruns and CI. Keep the full local run separate from CI. |
+
+NOT-RUN by engineering in this Linux environment: APK and Kotlin checks
+require authorized Android SDK components. Both iOS builds require Xcode.
+The owner supplies devices, real properties and service access. No live
+media or AI providers were used. Production preview failed before reading
+the ledger. No migrations ran.
+
 ### Public tour viewer on narrow screens
 
 The Chromium public viewer test checks that the tour heading remains visible and the scene label and thumbnail strip sit outside the panorama at 320, 360 and 374 CSS pixels. It verifies top-left branding and opens the information hotspot using a mocked two-scene tour. The landscape case checks that the viewer fits at 640 × 320.
+
+## Tours v2 Phases 2 to 5 — orchestrator reruns, 2026-12-23
+
+This checkpoint covers six draft branches. Each row records its own run. Counts overlap and must not be added. The production checks and device tests below are separate.
+
+| Area | Evidence observed locally |
+| --- | --- |
+| Backend contracts | The OpenAPI generator and docs contract check passed. All four client copies match byte for byte. The 353 paths keep every previous path. A first contract run found streaming responses declared as generic responses. All four response-model and 13 publication tests then passed. The optional plan retry headers did not add paths. |
+| Backend execution | Ruff passed. A fresh mypy cache caught a nullable clock result. The corrected run passed. The 224-test selection includes provider fakes, pricing, models and signed retry dispatch. A separate 42-test run includes 28 GPU queue checks, 10 local Moto checks and four co-view checks. The 41-test rerun also covers substitution of an equal-length source object, stale evidence and the route baseline. |
+| GPU package | 106 passed after correcting a local HTTP proxy bypass entry that contained a bracketed IPv6 address. These are CPU and fixture tests. The fake Modal API verifies request binding and paid retry reservations separately. |
+| Web | Type checking, lint, build and all 981 tests passed in the integration run. The merge of the narrow viewer and the later plan retry changes also received focused checks. Browser checks covered the 320 px layout, a guest joining a host, and actual Spark decoding before the download finished. Browser sockets were simulated. Redis protocol checks ran separately on loopback. |
+| Capture | Local analysis, 1,199 tests with three opt-in skips, 11 plugin tests, the docs harness and architecture checks passed. The architecture check reported 11 soft warnings. Follow-up checks cover owner changes and resuming a private world import. |
+| VR | Type checking, 161 tests, the production build and a Wrangler dry run passed. A synthetic 32,768-point SOG showed a 4,096-point preview after 70,844 bytes. The combined file used 334,574 bytes instead of 263,769 bytes. No headset frame rate was measured. |
+| Admin | Both type checks, lint, build and 727 tests passed. The default commit hook also passed all 727. Tests cover the cached read that supplied a grant, approval revisions, revoked access and private media errors. |
+| Website | Lint, types, 1,357 tests with one skip and the Astro build passed. The local prerender server needed a proxy bypass on localhost. A Chromium fixture mounted the listing gallery at 375 px and 1,280 px and checked delayed loading, sandboxing and absent media. |
+| Main app | Analysis and all 258 API contract tests passed after synchronizing the MCP catalog, operation list, requests and progress text. The gallery tests use a fake image cache. |
+
+### Scope of verification
+
+The local Docker migration check matched the models with the existing allowlist. A read-only HTTPS comparison of the approved project migration ledger found 82 recorded versions and two pending SQL files out of 84. Both `20261217000200_tour_request_keys.sql` and `20261218000000_tour_publication.sql` need a new preview before merge. No migration ran on the hosted project.
+
+The synthetic five-room Blender fixture produced preview panoramas, depth maps and a Draco GLB. The video preparation checks covered 58 phone frames and five 360 images expanded to 30 views. The synthetic export test used 8,192 points. These do not measure reconstruction accuracy on a real flat. The 111 seed floor plans and reviewed reference labels are absent. No score is available. The checked-out backend also lacks private seed JSON for five seed-shape cases.
+
+NOT-RUN on this Linux host or without separate authorization are iOS builds, device work, headset performance, 8K GPU rendering, paid training and the 60-minute and USD 3 cost check. Native Android builds require the licensed SDK. No live provider, hosted object-store, domain, signing, store or release operation is part of this evidence. The Android allowlist is empty. Inspection of released evidence does not replace Google consent or trusted device verification.
+
+### Follow-up checks on the integrated drafts
+
+- A local PostgreSQL test published two tours, selected the first, then unpublished both in sequence. The property endpoint and public media were checked after each operation. Chromium rendered the six property responses through the website gallery at 375 and 1,280 px. The listing showed the selected tour, its fallback and finally no tour. The test used in-memory storage and a controlled moderation result.
+- All 41 construction and queue cases passed together after the Atlas fixture supplied the newly required delivery host. The checks include a room directly ahead, the return door, an ARKit coordinate conversion and two video scenes with different headings. A fresh backend type check, lint, OpenAPI, documentation contract and 106 worker tests passed after registering the host service. A local Blender build without OpenImageDenoise rendered a 1,024 px probe after the compatibility fix.
+- Chromium read all five 16-bit depth maps from the corrected Blender preview. Each room measured 1.500 m to the ceiling and 1.488 m to the finished floor. The corridor measured 0.930 m to either partition. The four rays through its doors cleared the openings. Open sky had no measurement. This verifies the fixture and does not establish real-property accuracy.
+- Web passed 997 tests. Ten browser checks included the guest view, building entry, current alternatives, the embed SDK and scene overrides. The separate hostname Worker passed three tests and a Wrangler dry run. The installed Workers runtime rejected the original redirect setting. With manual redirects, Miniflare passed the authorized and denied paths using a local upstream and the same style hash as the API. Production hostname setup is still a separate step.
+- The updated capture app passed 1,216 tests with three performance skips. The plugin passed 11 tests. The correction to feature-prefixed translations is included. The checkout already uses Flutter 3.50.4. Native camera, LiDAR and ARCore checks still require devices.
+- Admin Chromium passed 39 of 40 cases in a full local run. The credit test matched both a ledger filter and a text field. The corrected case passed on rerun, including the media inspection, disabled approval control and release revision. The latest main app draft passed the hosted iOS configuration check after GitHub initially cancelled it for runner capacity. This is separate from signing and device evidence.
+
+### Orchestrator reruns for tracked walks and publication
+
+- The capture app passed analysis and 1,218 tests. Three opt-in performance tests were skipped. The app now checks motion before a paid upload. A user can export just the local video when the walk is too limited. The hardware camera, share sheet and a full-length recording still need device tests.
+- The worker passed 113 tests. All 18 related backend tests passed. FFmpeg preserved the actual frame times at 15 fps and did not fill gaps with duplicate frames. The worker uses those times to match recorded phone poses to images.
+- On CPU, default COLMAP registered only 2 of 58 frames from the noisy synthetic apartment clip. The worker rejected inadequate coverage. A second clip followed the same path with more visible texture. With a timed phone track, the worker verified all 58 frames against image matches, triangulated 2,580 landmarks and selected 10 keyframes. Pose data supplied the scale. The privacy filter also blurred some empty surfaces. These checks stopped before CUDA training.
+- The hosted admin workflow passed after the browser test corrections. The main app iOS configuration rerun passed. No production migration or deployment ran.
+
+### Orchestrator reruns after integration review
+
+- The main app passed a clean run of 3,684 tests with one skip under Flutter 3.44.6. The capture app passed 1,221 tests with three opt-in skips. An independent rerun of all 19 recovery, motion and world input tests also passed. A retry after the local wait limit now polls the same server receipt. A completed or failed build takes priority over a local timeout.
+- In Chromium the web, admin and VR model loaders each drew all three test assets on a 480 × 320 canvas. These were the five-room Draco GLB, an independent 8,192-point SPZ and an independent 32,768-point SOG. The check measured the visible canvas. Reading the renderer's active buffer directly was unreliable during asynchronous sorting. The test used software WebGL. It did not enter a headset session.
+- With north at 37° and initial heading at 25°, the minimap turned to 137° after a 112° change of view. North stayed fixed. The real depth map gave an estimated height of 2.99 m.
+- The Atlas and construction checks passed all 46 tests. Independent SPZ checks accepted complete version 3 and 4 samples and rejected every truncated prefix of the small samples. The backend accepted the same 8,192-point file that the three viewers displayed. No external service was contacted. The paid account still needs to confirm the 500,000-splat target and transient output cleanup.
+- The worker passed 113 tests with NumPy present. In the smaller worker environment, 111 passed and two timing checks skipped because NumPy was missing. Ruff, a new mypy cache targeting Python 3.12, the documentation and OpenAPI checks and byte comparisons of all four generated copies passed.
+- The worker rendered one synthetic 5 m by 4 m living room at 8,192 × 4,096, with 24 Cycles samples on CPU. The render took 1 h 5 min 46 s. The test produced a 4,096 × 2,048 web image, a Draco GLB and the bounded 2,048 × 1,024 depth map. In Chromium the web reader measured 1.500 m up, 1.488 m down, 1.930 m forward and 2.430 m left. The window returned no surface. This does not establish GPU performance or cost.
+- The stable Tours web run passed 1,009 tests in 109 files. Type checks, lint and the production build passed. Chromium passed 14 editor and navigation tests. An independent rerun of the eight changed test files passed 49 cases. These cover sharing restrictions, link withdrawal, unlisted tours and plan estimates without walls.
+- The local contract, worker and top-level backend rerun passed 692 cases and skipped two. Five seed-shape tests still failed with FileNotFoundError because the ignored seed JSON files are absent. These files are separate from the 111 labelled property folders needed for evaluation.
+
+## Walkthrough review · 23 December 2026
+
+- The previous orbit-only model view did not establish first-person navigation. The Three.js floor renderer passed 13 focused unit and component checks. A software-rendered Chromium harness passed 28 checks across desktop and phone-sized surfaces. It exercised collision at a closed door, opening it, crossing with keyboard and touch, live map position, room choice, move cancellation, furniture rotation, placement and deletion. A separate Spark probe used a real 32,768-point synthetic SOG. It checked keyboard movement, touch, drag and return to orbit.
+- The public release check used an isolated local PostgreSQL database, an in-process FastAPI application, synthetic identities and test storage. The exercised control video has 58 timed views. One calibrated run produced 3,292 triangulated points and ten selected cameras. The release check passed 34 HTTP assertions including stale save, stale confirmation, stale moderation, withdrawal and republication. These tests injected synthetic media and a simulated GPU completion. They did not train a scene on a GPU.
+- One floor estimate followed cabinetry 0.76 m inside the known wall. A denser control run fitted the wall axes within 0.08 m. This spread is a reason to review every proposed layout. Neither result measures accuracy in a real property. A person must confirm RoomPlan imports as well.
+- Playwright ran against the production web build with mocked account and API responses. Eight editor cases and five walkthrough cases passed after separating the room selector from the map buttons and allowing time for software rendering. The walkthrough cases covered edit and confirmation, public and embedded controls, stale writes, consent to withdraw a live layout, a local layout file and the contour-only fallback. The CLI accepted the 13-item example and rejected a sofa outside the room.
+- Flutter passed 1,244 app tests and skipped three optional performance tests. The plugin passed 11 tests. Analysis, documentation and architecture checks passed. The architecture check reported 11 existing file length warnings. Timed FFmpeg tests used a synthetic H.264 clip with gaps and frame reordering. The valid sidecar matched and the shifted sidecar failed.
+- NOT-RUN on physical iPhone Pro, Android or Quest. Native recording, tracking drift, iOS WebView performance, store signing, hosted media delivery, GPU cost and latency remain unverified. Claude Code was unavailable. The local exchange and validator were tested independently. No live deployment or customer data was used.
+
+### Walkthrough review · orchestrator reruns
+
+- The final web rerun passed type checks, lint, the production build and all 1,054 tests in 113 files. V8 reported 60.48% lines, 77.03% branches and 58.32% functions. A Chromium production build passed all 24 public-viewer and eight editor cases. Under competing software renderers, the long walkthrough case timed out at different points. Serializing the rendering checks and reducing the test browser's pixel density yielded six passes in 2.2 minutes with the original per-test timeouts. Separate wrong-account, reconnect and OAuth cancellation checks passed. Password recovery and registration now preserve the signed-out editor handoff.
+- The sanitized second release from the isolated API test opened in the view and embed routes at desktop and 375-pixel widths. Local images stood in for live downloads. Phone controls cleared the scene strip and panorama bar. Using the production collision functions, all five doors stopped a closed traversal, opened, allowed crossing and closed again from both sides. The ten directions passed on the original demonstration, published projection and local furniture edit. Some positions require stepping clear of the swing.
+- After adding Files import for untracked QuickTime, the capture app passed 1,249 tests with three optional performance skips. Its plugin passed 11 tests. Analysis, architecture and docs passed. Separate HEVC and H.264 QuickTime inputs with a 90° display matrix decoded upright. The API test used local fake storage for single and multipart uploads. A sample produced an empty first COLMAP component and a second with 16 registered frames and 1,165 points. The corrected worker selected the usable component. Neither successful registration nor a simulated worker completion establishes accurate measurements.
+- The backend passed Ruff, fresh-cache mypy, documentation and contract checks, 123 worker tests and 90 selected service, queue and API cases. Regenerating OpenAPI left no tracked drift. Four client copies matched byte for byte. The supplementary run still encountered five missing ignored seed files. All ten R2 integration cases passed after the local emulator was restarted. No hosted storage was used.
+- The VR viewer passed type checks, 161 tests, a production build and a deploy dry run. Admin passed both type checks, lint, 728 tests and a build. The listing website passed 1,364 tests with one skip, type checks, lint and build. The independent listing and gallery rerun passed 122 cases. The main app passed analysis and 395 focused tests including links, guest access, WebView return and contract checks. The separate full run and hosted jobs are tracked in the review handoff.
+
+## Three.js interiors · 23 December 2026 · orchestrator reruns
+
+- The updated web viewer passed type checking, lint, a production build and 1,068 tests in 118 files. V8 reported 62.80% line coverage, 77.91% branch coverage and 59.61% function coverage. The local coverage run allowed 30 seconds for each test and hook, with up to two workers. Three new controller tests initially failed in jsdom because the global abort signal came from Node. The test now uses a DOM signal. All 27 focused walkthrough cases passed, including all three controller regressions.
+- A valid chair placement at the standing position used to trap the camera. A second update during a door swing let a moving door cross a chair. After the correction, both cases retained a free standing position and clear door geometry. An unrelated edit preserved the viewer's position and heading.
+- On a synthetic floor, the geometry checks covered 1,344 combinations of item size and headroom. All 80 centre-panel picks found the expected hinges. A placement check detected an intersection between a cabinet and curtains. The curtains and rail now leave the draw list when obstructed and return after the cabinet moves. Repeated placement changes also check rugs against partitions and concave room edges.
+- The 18 local CC0 maps total 1,681,816 bytes. A Chromium software WebGL check decoded all 18 without any network request. A separate lifecycle check applied 320 placement changes across eight edit cycles between two draws. The initial and restored renderer counts agreed at 81 geometries and 25 textures. This measures retained objects. It does not establish device memory or frame rate.
+- The first production browser rerun passed seven walkthrough cases in 2.9 minutes. A separate check of the corrected engine used the shared viewer at desktop and phone widths. Chromium touch events opened a door, crossed the threshold, turned, selected Room 4 on the map, rotated the bed to 195° and saved the layout. A separate lighting study added four illustrative windows for rendering. The original and study exports were byte-identical after the same edit. Both preserved five original doors, zero windows and 13 furniture records.
+- The plan is labelled as an artist’s impression. The illustrative light, surfaces, hardware and staging do not establish the appearance of a real property. No physical phone, real property footage, GPU training, hosted media or Claude Code session was used for these checks.
+- The seven browser cases passed again on the rebuilt site in 4.5 minutes, including the camera and door corrections. A separate short landscape test reproduced a door control covering the lower part of the map in a 667 × 216 viewer. The regression failed before the style change and passed after it. A separate touch run selected both lower rooms on a 667 × 320 surface. The room controls and map stayed clear in all seven tested phone sizes. With floating-point render targets disabled, the software renderer opened and closed the door without a graphics error. With WebGL disabled, the viewer showed the 2D label and allowed a chair rotation.
+
+### Building view, unit copies and material review — orchestrator reruns
+
+- The combined web run passed 123 tests in 16 files. It covered the owner, public and embedded routes, the plan editor, tracing, copy recovery and placement. Production build, type checks, formatting and lint passed. The Vite bundle size warning remains.
+- An independent geometry check reflected an asymmetric room, two doors, a diagonal window and three rotated items. All four emitted plans passed the backend schema and geometry checks. Three retry and boundary tests failed before the corrections. The 18 unit-copy tests passed after them.
+- An isolated production browser test with synthetic responses exercised project selection, zoning and local tracing on desktop and touch. The uploaded request contained the pin, floors and outline. It omitted the drawing. The form requires a fresh review after failure or cancellation. No live project data or Overpass request was used.
+- The building regression tests cover floor selection, direction, pin range, concave outlines, height and portrait framing. The first portrait view cropped the tower. The revised camera sizes its view from both axes. The storey lines and shadows are schematic.
+- A ray test measured an air gap of up to 41.74 mm above the duvet. After the correction the top hem stayed 6.0–6.7 mm above the fabric. The two furniture tests passed. This is a procedural room. Physical materials, floor alignment, scale, tracking quality and headset performance need a consented site and target devices.
+- The revised building camera passed all six placement tests. My production browser replay loaded the worker's synthetic building GLB on the public and embed routes at desktop and 375-pixel widths. All four runs opened the stand-in exterior, returned to the highlighted unit, opened the door and returned to the panorama. The setup blocked external fonts and used local media. This does not test a real drone scan or native WebView.
+- After the locality update on main I checked all 356 OpenAPI paths against the merged backend specification. All four JSON copies and generated TypeScript files matched. The three compact and full listing requests kept their distinct tour projections. On the integrated backend 34 listing and cache cases passed. Two video cases reproduced stale bearings after a position change. The 44-case rerun passed, including checks for manual markers and plan doorways.
+- All eight production browser walkthrough cases passed in two minutes with one worker. A previous run during concurrent software rendering timed out on the third case. The new run used the same test limits. The full web suite also found a path parameter missing from the API route scan. After switching to a template URL the 94 route and building cases passed. Web type checks, lint, production build and 1,112 tests in 121 files passed with the synced contract. The local coverage run used two workers and 30-second test and hook limits.
+
+### 2026-12-23 — Illustrated tours and review follow-up
+
+- The web review run passed 68 focused tests, type checks, lint and the
+  production build with four guide pages prerendered. Chromium passed the
+  21 browser cases and setup against the local production build. The
+  login setup used an empty state. It did not log in to a real account.
+  A separate replay used anonymous listing responses with real public
+  drawings and local illustrations at 1440, 390 and 320 pixels. It opened
+  the model, overhead view, walkthrough, living room and all three story
+  chapters. Each view fit the viewport width.
+- A valid explicit view opens even for a signed-in visitor. The root URL
+  without a view still redirects that visitor to the dashboard. The tour
+  return link keeps a known view name through room changes.
+- The page now offers Model, Inside and Open House. Check each mode via
+  `?view=` and local preference. The two featured properties are Godrej
+  Air (114, 10 modeled spaces) and M3M Escala (96, 14). The illustrations
+  use existing listing drawings and estimated furnishings. Confirm the
+  original plan link and anonymous listing checks. Real iPhone recording,
+  pose and photograph comparison remains NOT-RUN.
+- The web review fixes cover private floor plan uploads, authenticated
+  media and offline behavior, a 32 MiB private clip preview limit,
+  marker-drag click suppression, provenance, analytics and preserving
+  request keys when retrying chargeable work.
+- The floor plan editor stayed mounted through three account changes in
+  Vitest. A late upload result left the new upload active, and a delayed
+  delete confirmation could no longer restore the previous account's draft.
+  All 66 focused tests passed with mocked transfers.
+- Both Flutter analyzers passed. The capture plugin passed 12 tests.
+  The mobile docs harness and architecture check passed with 12 soft
+  file-length warnings. A standalone Kotlin/JUnit test passed for
+  exclusive output ownership and rollback after preview failure.
+  `flutter build apk --debug --no-pub` could not start because the
+  Android SDK is missing. The Linux host cannot build iOS or exercise
+  camera hardware. No production upload or paid processing was run.

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/pivot_monitor.dart';
@@ -19,6 +19,7 @@ class PivotRing extends StatelessWidget {
     this.backDirection,
     this.cameraPose,
     this.size = 72,
+    this.sensorOrientationDeg = 90,
   });
 
   final PivotState state;
@@ -29,6 +30,7 @@ class PivotRing extends StatelessWidget {
   /// Camera-to-world, app yaw.
   final Quat? cameraPose;
   final double size;
+  final int sensorOrientationDeg;
 
   Color get color => switch (state) {
     PivotState.unknown => Colors.white38,
@@ -48,7 +50,8 @@ class PivotRing extends StatelessWidget {
     final c = rotateVecInverse(pose, back);
     final n = math.sqrt(c[0] * c[0] + c[1] * c[1]);
     if (n < 0.2) return null;
-    return Offset(c[1] / n, c[0] / n);
+    final norm = sensorOrientationDeg == 270 ? -n : n;
+    return Offset(c[1] / norm, c[0] / norm);
   }
 
   @override

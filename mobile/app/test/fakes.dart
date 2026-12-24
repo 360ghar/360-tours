@@ -11,6 +11,10 @@ import 'package:tours360/core/repositories/repositories.dart';
 import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 
+import 'support/fake_pipeline.dart';
+
+export 'support/fake_pipeline.dart' show FakeR2Transfer;
+
 /// In-memory [LocalStore] — deterministic for widget tests (no disk IO).
 /// Mirrors LocalStore's broadcast semantics: every write re-emits the full
 /// list to watchers.
@@ -31,9 +35,32 @@ class InMemoryStore extends LocalStore {
     return List.of(_data[collection] ?? const []);
   }
 
+  final Map<String, Future<void>> _writes = {};
+
+  Future<T> _write<T>(String collection, FutureOr<T> Function() apply) async {
+    // A test hook simulates a different writer landing first. Let it finish
+    // before taking the lock, since it can itself write this collection.
+    final hook = beforeNextWrite.remove(collection);
+    if (hook != null) await hook();
+    final previous = _writes[collection];
+    final done = Completer<void>();
+    _writes[collection] = done.future;
+    try {
+      if (previous != null) await previous;
+      return await apply();
+    } finally {
+      done.complete();
+      if (identical(_writes[collection], done.future)) {
+        _writes.remove(collection);
+      }
+    }
+  }
+
   @override
-  Future<void> writeAll(
-      String collection, List<Map<String, dynamic>> items) async {
+  Future<void> writeAll(String collection, List<Map<String, dynamic>> items) =>
+      _write(collection, () => _replace(collection, items));
+
+  void _replace(String collection, List<Map<String, dynamic>> items) {
     _data[collection] = List.of(items);
     _controllers[collection]?.add(List.of(items));
   }
@@ -47,26 +74,21 @@ class InMemoryStore extends LocalStore {
   /// step) that lands between a caller's read and its write.
   final Map<String, Future<void> Function()> beforeNextWrite = {};
 
-  Future<void> _beforeWrite(String collection) async {
-    final hook = beforeNextWrite.remove(collection);
-    if (hook != null) await hook();
-  }
-
   @override
-  Future<void> upsert(String collection, Map<String, dynamic> item) async {
-    await _beforeWrite(collection);
-    if (refuseUpsert?.call(collection, item) ?? false) {
-      throw const FileSystemException('write refused');
-    }
-    final items =
-        List<Map<String, dynamic>>.from(_data[collection] ?? const []);
-    final i = items.indexWhere((e) => e['id'] == item['id']);
-    if (i >= 0) {
-      items[i] = item;
-    } else {
-      items.add(item);
-    }
-    await writeAll(collection, items);
+  Future<void> upsert(String collection, Map<String, dynamic> item) {
+    return _write(collection, () {
+      if (refuseUpsert?.call(collection, item) ?? false) {
+        throw const FileSystemException('write refused');
+      }
+      final items = List<Map<String, dynamic>>.of(_data[collection] ?? const []);
+      final i = items.indexWhere((e) => e['id'] == item['id']);
+      if (i >= 0) {
+        items[i] = item;
+      } else {
+        items.add(item);
+      }
+      _replace(collection, items);
+    });
   }
 
   /// One step, as [LocalStore.update]: nothing runs between the read and
@@ -76,36 +98,49 @@ class InMemoryStore extends LocalStore {
     String collection,
     String id,
     Map<String, dynamic> Function(Map<String, dynamic>? current) change,
-  ) async {
-    await _beforeWrite(collection);
-    final items =
-        List<Map<String, dynamic>>.from(_data[collection] ?? const []);
-    final i = items.indexWhere((e) => e['id'] == id);
-    final written = change(i >= 0 ? items[i] : null);
-    if (refuseUpsert?.call(collection, written) ?? false) {
-      throw const FileSystemException('write refused');
-    }
-    if (i >= 0) {
-      items[i] = written;
-    } else {
-      items.add(written);
-    }
-    await writeAll(collection, items);
-    return written;
+  ) {
+    return _write(collection, () async {
+      final items = await readAll(collection);
+      final i = items.indexWhere((e) => e['id'] == id);
+      final written = change(i >= 0 ? items[i] : null);
+      if (refuseUpsert?.call(collection, written) ?? false) {
+        throw const FileSystemException('write refused');
+      }
+      if (i >= 0) {
+        items[i] = written;
+      } else {
+        items.add(written);
+      }
+      _replace(collection, items);
+      return written;
+    });
+  }
+
+  @override
+  Future<void> deleteWhere(
+    String collection,
+    bool Function(Map<String, dynamic> row) matches,
+  ) {
+    return _write(collection, () async {
+      final current = await readAll(collection);
+      final kept = current.where((row) => !matches(row)).toList();
+      if (kept.length != current.length) _replace(collection, kept);
+    });
   }
 
   /// Deletes for which this returns true throw, as a failed write would.
   bool Function(String collection, String id)? refuseDelete;
 
   @override
-  Future<void> delete(String collection, String id) async {
-    if (refuseDelete?.call(collection, id) ?? false) {
-      throw const FileSystemException('delete refused');
-    }
-    final items =
-        List<Map<String, dynamic>>.from(_data[collection] ?? const []);
-    items.removeWhere((e) => e['id'] == id);
-    await writeAll(collection, items);
+  Future<void> delete(String collection, String id) {
+    return _write(collection, () {
+      if (refuseDelete?.call(collection, id) ?? false) {
+        throw const FileSystemException('delete refused');
+      }
+      final items = List<Map<String, dynamic>>.of(_data[collection] ?? const []);
+      items.removeWhere((e) => e['id'] == id);
+      _replace(collection, items);
+    });
   }
 
   @override
@@ -181,9 +216,10 @@ class FakeAuthRepository implements AuthRepository {
 
 /// Scriptable [BackendApi]: records every call and answers with typed DTOs.
 /// Set the public fields to make a call fail or answer differently.
-class FakeBackendApi extends BackendApi {
+class FakeBackendApi extends BackendApi with FakePipeline {
   FakeBackendApi() : super(Dio());
 
+  @override
   final calls = <String>[];
   final folderTypes = <StorageFolderType>[];
 
@@ -191,6 +227,9 @@ class FakeBackendApi extends BackendApi {
   final tourKeys = <String?>[];
   final tourPropertyIds = <int?>[];
   final sceneKeys = <String?>[];
+
+  /// Unpublishing retains this code even though the tour is a draft.
+  String? draftShareCode;
 
   /// Scenes `getTour` reports (the lookup after a lost create response).
   final tourScenes = <SceneDto>[];
@@ -330,7 +369,7 @@ class FakeBackendApi extends BackendApi {
         title: 't',
         status: TourStatus.draft,
         visibility: TourVisibility.unlisted,
-        shortCode: null,
+        shortCode: draftShareCode,
       ),
       mainSceneId: tourScenes.isEmpty ? null : tourScenes.first.id,
       scenes: List.of(tourScenes),

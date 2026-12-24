@@ -1,3 +1,4 @@
+import './lib/initialUrl';
 import { captureLanding } from './lib/customerTouch';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -20,4 +21,3 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
   });
 }
-

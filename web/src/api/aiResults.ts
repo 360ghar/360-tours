@@ -38,6 +38,33 @@ export interface GeneratedTourSummary {
   scenes: TourGenerationSceneSummary[];
   /** Null when the job ran without spatial linking or the server sent none. */
   spatial_summary: SpatialLinkSummary | null;
+  assembly?: ReturnType<typeof readAssemblyReport>;
+}
+
+function readAssemblyReport(value: unknown) {
+  if (
+    !isRecord(value) ||
+    !isRecord(value.positions) ||
+    !isRecord(value.hotspots) ||
+    !isRecord(value.plan_model)
+  )
+    return null;
+  const scenes = asNumber(value.scenes);
+  if (scenes === undefined) return null;
+  return {
+    scenes,
+    estimated: value.positions.status === 'estimated',
+    source: asString(value.hotspots.source) ?? 'none',
+    hotspots: asNumber(value.hotspots.created) ?? 0,
+    plan: asString(value.plan_model.status) ?? 'not_run',
+    skipped: Array.isArray(value.skipped_scenes)
+      ? value.skipped_scenes.flatMap(row =>
+          isRecord(row) && typeof row.scene_id === 'string' && typeof row.reason === 'string'
+            ? [{ id: row.scene_id, reason: row.reason }]
+            : []
+        )
+      : [],
+  };
 }
 
 function readSpatialSummary(value: unknown): SpatialLinkSummary | null {
@@ -84,6 +111,7 @@ export function readTourGenerationResult(result: unknown): GeneratedTourSummary 
       return scene ? [scene] : [];
     }),
     spatial_summary: readSpatialSummary(result.spatial_summary),
+    ...(result.assembly ? { assembly: readAssemblyReport(result.assembly) } : {}),
   };
 }
 

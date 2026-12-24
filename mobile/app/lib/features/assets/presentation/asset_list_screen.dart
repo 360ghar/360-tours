@@ -1,12 +1,14 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/models.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import 'asset_providers.dart';
 
 class AssetListScreen extends ConsumerWidget {
@@ -14,7 +16,7 @@ class AssetListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userId = ref.watch(authRepositoryProvider).currentUser?.id;
+    final userId = ref.watch(activeOwnerIdProvider);
     if (userId == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('My Assets')),
@@ -32,6 +34,16 @@ class AssetListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('My Assets'),
         actions: [
+          IconButton(
+            tooltip: 'Create a private model',
+            onPressed: () => context.push('/world'),
+            icon: const Icon(Icons.view_in_ar),
+          ),
+          IconButton(
+            tooltip: AppLocalizations.of(context).intakeTitle,
+            onPressed: () => context.push('/upload'),
+            icon: const Icon(Icons.add_photo_alternate_outlined, size: 21),
+          ),
           IconButton(
             tooltip: 'Settings',
             onPressed: () => context.push('/settings'),
@@ -64,12 +76,7 @@ class AssetListScreen extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '$e',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.inkFaint),
-                ),
+
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () => ref.invalidate(provider),
@@ -141,7 +148,7 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -149,10 +156,8 @@ class _EmptyState extends StatelessWidget {
           children: [
             Text(
               'No scans yet.',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-              ),
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5),
             ),
             const SizedBox(height: 10),
             const Text(
@@ -164,6 +169,14 @@ class _EmptyState extends StatelessWidget {
                 height: 1.4,
               ),
             ),
+            if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/world?walkthrough=1'),
+                icon: const Icon(Icons.videocam_outlined),
+                label: Text(AppLocalizations.of(context).captureWalkShortcut),
+              ),
+            ],
           ],
         ),
       ),
@@ -178,6 +191,17 @@ class _AssetCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final image =
+        asset.thumbnailPath ??
+        (asset.galleryUpload ? asset.panoramaPath : null);
+    const placeholder = ColoredBox(
+      color: AppColors.surfaceRaised,
+      child: Icon(
+        Icons.panorama_horizontal,
+        color: AppColors.inkFaint,
+        size: 36,
+      ),
+    );
     return GestureDetector(
       onTap: () => context.push('/asset/${asset.id}'),
       child: Card(
@@ -189,18 +213,15 @@ class _AssetCard extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (asset.thumbnailPath != null &&
-                      File(asset.thumbnailPath!).existsSync())
-                    Image.file(File(asset.thumbnailPath!), fit: BoxFit.cover)
+                  if (image != null && File(image).existsSync())
+                    Image.file(
+                      File(image),
+                      fit: BoxFit.cover,
+                      cacheWidth: 512,
+                      errorBuilder: (_, _, _) => placeholder,
+                    )
                   else
-                    const ColoredBox(
-                      color: AppColors.surfaceRaised,
-                      child: Icon(
-                        Icons.panorama_horizontal,
-                        color: AppColors.inkFaint,
-                        size: 36,
-                      ),
-                    ),
+                    placeholder,
                   if (asset.status != AssetStatus.ready)
                     Positioned(
                       left: 8,

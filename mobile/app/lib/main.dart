@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -23,6 +23,7 @@ import 'core/upload/upload_queue.dart';
 import 'core/upload/upload_sweep.dart';
 import 'features/assets/data/local_asset_repository.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
+import 'features/capture/data/capture_upload_loader.dart';
 import 'features/capture/presentation/capture_controller.dart'
     show sweepOrphanedCaptures;
 import 'features/settings/domain/locale_preference.dart';
@@ -59,6 +60,14 @@ Future<void> main() async {
     api,
     getAsset: (id) => assets.getAsset(id),
     saveAsset: (a) => assets.saveAsset(a),
+    saveAssetMerged: (a, merge) =>
+        assets.saveAssetMerged(a, merge, requireExisting: true),
+    saveRoomMerged: (r, merge) =>
+        assets.saveRoomMerged(r, merge, requireExisting: true),
+    capturesRoot: Directory('${docs.path}/captures'),
+    captureUploadLoader: captureUploadLoader(
+      Directory('${docs.path}/captures'),
+    ),
     getRooms: (assetId) => assets.getRooms(assetId),
     saveRoom: (r) => assets.saveRoom(r),
     // The queue runs only the signed-in account's jobs.
@@ -69,21 +78,49 @@ Future<void> main() async {
     store,
     enqueue: queue.enqueue,
     enqueueRoom: queue.enqueueRoom,
-    remoteDelete: (a) => api.deleteTour(a.remoteTourId!),
+    currentOwnerId: () => auth.currentUser?.id,
+    waitForUpload: queue.waitForUpload,
+    remoteDelete: (a) =>
+        forApiOwner(a.ownerId, () => api.deleteTour(a.remoteTourId!)),
     remoteDeleteScene: api.deleteScene,
+    readRoomTour: api.getTour,
+    roomRemoved: queue.pump,
+    cancelRoomCapture: api.cancelCaptureSession,
+    readRoomCapture: api.getCaptureSession,
     capturesRoot: Directory('${docs.path}/captures'),
   );
   auth = SupabaseAuthRepository(Supabase.instance.client, api);
-  final share = ApiShareRepository(api, saveAsset: assets.saveAsset);
+  final share = ApiShareRepository(
+    api,
+    saveAsset: (a) async {
+      await assets.saveAssetMerged(a, (current) {
+        if (current.ownerId != a.ownerId ||
+            auth.currentUser?.id != a.ownerId ||
+            current.remoteTourId != a.remoteTourId ||
+            current.deletePending) {
+          throw StateError('Tour changed');
+        }
+        return current.copyWith(shareCode: a.shareCode, published: true);
+      }, requireExisting: true);
+    },
+    verifyShare: queue.verifyShare,
+  );
 
   // Resume interrupted uploads and reconcile what a kill left half-done: now,
   // and again each time a different account signs in. A queue with nobody
   // signed in runs nothing, so the sweep waits for a user.
   void resumeUploads(AppUser? user) {
     if (user == null) return;
-    unawaited(
-      sweepStuckUploads(store: store, ownerId: user.id, queue: queue, api: api),
-    );
+    unawaited(() async {
+      await assets.retryPendingDeletes(user.id);
+      if (auth.currentUser?.id != user.id) return;
+      await sweepStuckUploads(
+        store: store,
+        ownerId: user.id,
+        queue: queue,
+        api: api,
+      );
+    }());
   }
 
   // Reclaim capture folders of sessions that were never saved.
@@ -95,8 +132,10 @@ Future<void> main() async {
   resumeUploads(auth.currentUser);
   var sweptFor = auth.currentUser?.id;
   auth.authStateChanges().listen((user) {
+    if (user?.id != sweptFor) queue.accountChanged();
     reportCustomerSession(dio, user?.id);
     if (user == null) {
+      sweptFor = null;
       // Signed out (or the session could not be refreshed): drop the cached
       // server data of the account that was here.
       unawaited(purgeAccountCaches());

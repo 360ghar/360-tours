@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/analytics/presentation/analytics_screen.dart';
 import '../features/assets/presentation/asset_detail_screen.dart';
@@ -11,6 +11,7 @@ import '../features/assets/presentation/asset_list_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/capture/presentation/capture_entry_screen.dart';
 import '../features/capture/presentation/capture_lab_screen.dart';
+import '../features/intake/presentation/intake_screen.dart';
 import '../features/lidar/presentation/lidar_scan_screen.dart';
 import '../features/settings/presentation/account_deletion_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -19,6 +20,7 @@ import '../features/tours/presentation/floor_plan_screen.dart';
 import '../features/tours/presentation/hotspot_editor_screen.dart';
 import '../features/tours/presentation/room_list_screen.dart';
 import '../features/viewer/presentation/viewer_screen.dart';
+import '../features/worlds/presentation/world_screen.dart';
 import 'env.dart';
 import 'models/models.dart';
 import 'providers.dart';
@@ -97,7 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/capture',
         pageBuilder: (_, state) => MaterialPage(
           fullscreenDialog: true,
-          // Guided capture, or the legacy screen (kill switch, Android,
+          // Guided capture, or the legacy screen (kill switch,
           // no runnable mode): CaptureEntryScreen decides.
           child: CaptureEntryScreen(
             assetId: state.uri.queryParameters['assetId'],
@@ -108,6 +110,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      GoRoute(
+        path: '/world',
+        builder: (_, state) => WorldScreen(
+          scan: state.extra as ({String owner, String path})?,
+          walkthrough:
+              defaultTargetPlatform == TargetPlatform.iOS &&
+              state.uri.queryParameters['walkthrough'] == '1',
+        ),
+      ),
+      GoRoute(path: '/upload', builder: (_, _) => const IntakeScreen()),
       GoRoute(path: '/lidar', builder: (_, _) => const LidarScanScreen()),
       GoRoute(
         path: '/settings',

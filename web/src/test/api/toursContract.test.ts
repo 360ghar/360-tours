@@ -267,3 +267,20 @@ describe('toursApi backend method contract', () => {
     await expect(toursApi.likePublicTour('tour-1')).resolves.toEqual({ like_count: 4 });
   });
 });
+
+it('follows the opaque worlds cursor until it reaches the ready world', async () => {
+  const cursors: (string | null)[] = [];
+  server.use(
+    http.get(`${API_BASE_URL}/tours/tour-1/worlds`, ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      cursors.push(cursor);
+      return HttpResponse.json({
+        ...cursorPage([{ status: cursor ? 'ready' : 'processing' }]),
+        has_more: !cursor,
+        next_cursor: cursor ? null : 'page 2',
+      });
+    })
+  );
+  expect((await toursApi.getWorlds('tour-1')).map(w => w.status)).toEqual(['processing', 'ready']);
+  expect(cursors).toEqual([null, 'page 2']);
+});

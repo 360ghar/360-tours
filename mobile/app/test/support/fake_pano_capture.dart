@@ -34,6 +34,20 @@ IntrinsicsMsg fakeMainIntrinsics() => IntrinsicsMsg(
   height: 3024,
 );
 
+CapabilityMsg fakeAndroidCapability(int orientation) => CapabilityMsg(
+  arkitHighRes: false,
+  ultraWideAvailable: true,
+  motionAvailable: true,
+  sensorOrientationDeg: orientation,
+  minZoomRatio: 0.5,
+  device: DeviceMsg(
+    platform: 'android',
+    model: 'synthetic',
+    osVersion: '15',
+    appVersion: '1.0.0+1',
+  ),
+);
+
 CapabilityMsg fakeCapability({
   bool arkitHighRes = true,
   bool ultraWideAvailable = true,
@@ -78,6 +92,15 @@ PoseMsg fakeArkitPose(
 );
 
 class FakePanoHostApi extends PanoCaptureHostApi {
+  final anchorCalls = <MapAnchorRequestMsg>[];
+  Future<MapAnchorMsg> Function(MapAnchorRequestMsg)? onAnchor;
+
+  @override
+  Future<MapAnchorMsg> readMapAnchor(MapAnchorRequestMsg request) async {
+    anchorCalls.add(request);
+    return await onAnchor?.call(request) ?? MapAnchorMsg();
+  }
+
   FakePanoHostApi({
     CapabilityMsg? capability,
     IntrinsicsMsg? intrinsics,

@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
@@ -192,7 +193,7 @@ export function HotspotSuggestions({
 
         {/* Scene preview */}
         <div className="relative rounded-lg overflow-hidden bg-[var(--color-surface)] h-40">
-          <img
+          <MediaImage
             src={scene.image_url}
             alt={scene.title || 'Scene'}
             className="w-full h-full object-cover"

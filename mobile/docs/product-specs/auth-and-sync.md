@@ -23,11 +23,21 @@
 
 - `LocalStore` persists JSON collections under app documents.
 - `LocalAssetRepository` is local-first; upload is asynchronous via `UploadQueue`.
-- Delete attempts remote tour/scene cleanup best-effort.
+- When an owner deletes an uploaded tour, keep the local record until
+  the server confirms deletion or reports that the tour is gone.
+  A pending deletion blocks uploads and sharing. On a connection error,
+  show a retry button and explain that the link can still work. Retry
+  only for the same owner on sign-in. Apply the same server confirmation
+  rule to an uploaded room before removing the local room.
 
 ## Upload pipeline
 
-See `docs/RELIABILITY.md`. User-visible statuses on `ScanAsset` should reflect queue progress.
+See [reliability](../RELIABILITY.md). Each private upload follows the
+signed-in account. A failed token refresh parks it at `waiting-auth`.
+When the account changes, `accountChanged` clears signed tickets and
+timers. Sign in with the original account to resume. Guided captures
+can remain locally ready while cloud work continues. The detail card
+separates progress from publication.
 
 ## Acceptance
 

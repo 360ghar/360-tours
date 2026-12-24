@@ -2,29 +2,55 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="referrer" content="no-referrer" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#FF5733" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="360 Tours - AI-powered 360° virtual tour platform. Create stunning virtual tours in 5 minutes, not 30." />
-    <title>360 Tours - AI-Powered Virtual Tours</title>
+    <meta
+      name="description"
+      content="Explore homes in 360° on your phone or computer. Create virtual property tours from panoramas, walkthrough videos and floor plans, then share a link."
+    />
+    <title>Create and explore virtual property tours | 360 Tours</title>
 
     <!-- Social preview defaults (pages may override via MetaTags) -->
     <meta property="og:image" content="https://tours.360ghar.com/og-image-home.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="360 Tours - AI-Powered Virtual Tours" />
+    <meta property="og:image:alt" content="Create and explore virtual property tours | 360 Tours" />
     <meta name="twitter:image" content="https://tours.360ghar.com/og-image-home.jpg" />
 
     <!-- Entity graph: ids match web/src/content/bestPages.ts. Replaced by MetaTags-driven
          StructuredData on the home page; kept here so the static HTML carries them. -->
-    <script id="structured-data-Organization" type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","@id":"https://360ghar.com/#organization","name":"360Ghar","url":"https://360ghar.com"}</script>
-    <script id="structured-data-WebApplication" type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","@id":"https://tours.360ghar.com/#app","name":"360 Tours","url":"https://tours.360ghar.com","applicationCategory":"BusinessApplication","operatingSystem":"Web Browser","publisher":{"@id":"https://360ghar.com/#organization"}}</script>
+    <script id="structured-data-Organization" type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "@id": "https://360ghar.com/#organization",
+        "name": "360Ghar",
+        "url": "https://360ghar.com"
+      }
+    </script>
+    <script id="structured-data-WebApplication" type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "@id": "https://tours.360ghar.com/#app",
+        "name": "360 Tours",
+        "url": "https://tours.360ghar.com",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web Browser",
+        "publisher": { "@id": "https://360ghar.com/#organization" }
+      }
+    </script>
 
     <!-- Fontshare Fonts: Clash Display + Satoshi -->
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
-    <link href="https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet" />
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&f[]=satoshi@400,500,700,900&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>

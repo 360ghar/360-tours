@@ -1,34 +1,49 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 
+import 'package:uuid/uuid.dart';
+
+import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../api/backend_api.dart';
+import '../api/r2_transfer.dart';
 import '../models/api_dtos.dart';
+import '../models/capture_session_dtos.dart';
+import '../models/intake_dtos.dart';
 import '../models/models.dart';
 import '../models/wire_enums.dart';
+import '../models/wire_object.dart';
+import '../models/world_input.dart';
+import '../storage/capture_paths.dart';
+import '../storage/guided_preview.dart';
+import '../storage/intake_manifest.dart';
 import '../storage/local_store.dart';
+import 'capture_upload_plan.dart';
 import 'upload_progress.dart';
 import 'upload_step_rules.dart';
 
+part 'intake_control.dart';
+part 'private_capture.dart';
+part 'upload_intake.dart';
+part 'upload_capture_session.dart';
+part 'upload_follow.dart';
 part 'upload_pipelines.dart';
+part 'upload_private.dart';
+part 'upload_spatial.dart';
+part 'upload_transfer.dart';
+part 'upload_world.dart';
 
 /// Outcome of advancing a single job one step.
 enum _Step { progressed, idle, errored }
 
 Duration _defaultPollInterval(int _) => UploadQueue.stitchPollInterval;
 
-/// Persistent, sequential upload pipeline for a captured panorama:
-///
-///   createTour → presign → putCloudinary → confirm → createScene → publish
-///     → [uploadFrames → requestStitch → awaitStitch]
-///
-/// Each job's `step` is persisted after every success, so a crash or an
-/// offline period resumes mid-pipeline without duplicating tours or scenes.
-/// The bracketed steps run only when the on-device stitch was the naive
-/// fallback: the raw frames go up and the backend re-stitches them.
+/// Durable, owner-scoped transfer of private originals, gallery items
+/// and guided sessions. No local preview or raw frame is sent to public storage.
 class UploadQueue {
   UploadQueue(
     this._store,
@@ -38,10 +53,15 @@ class UploadQueue {
     this._getRooms,
     this._saveRoom,
     this._currentOwnerId,
+    this._captureUploadLoader,
+    this._capturesRoot,
+    this._saveAssetMerged,
+    this._saveRoomMerged,
+    R2Transfer? storage,
     Stream<List<ConnectivityResult>>? connectivityChanges,
     this.pollInterval = _defaultPollInterval,
     this.spatialAiEnabled = false,
-  }) {
+  }) : _storage = storage ?? R2Transfer() {
     _connectivitySub =
         (connectivityChanges ?? Connectivity().onConnectivityChanged).listen((
           results,
@@ -69,6 +89,41 @@ class UploadQueue {
 
   final LocalStore _store;
   final BackendApi _api;
+  final CaptureUploadLoader? _captureUploadLoader;
+  final Directory? _capturesRoot;
+  final Future<ScanAsset> Function(ScanAsset, ScanAsset Function(ScanAsset))?
+  _saveAssetMerged;
+  final Future<Room> Function(Room, Room Function(Room))? _saveRoomMerged;
+  final R2Transfer _storage;
+  final _tickets = <(String, String), UploadTicketDto>{};
+  final _alarms = <String, Timer>{};
+  final _preparingWorlds = <String>{};
+  final _retrying = <String>{};
+  bool _disposed = false;
+
+  bool _owns(String owner) =>
+      owner.isNotEmpty &&
+      (_currentOwnerId == null || _currentOwnerId() == owner);
+
+  Future<void> verifyShare(ScanAsset asset) => _verifyShare(asset);
+
+  Future<void> retryRefinement(String assetId) => _retryCapture(assetId);
+
+  Future<void> keepPreview(String assetId) async {
+    await _saveIfAlive(
+      assetId,
+      (a) => a.isGuidedCapture && a.cloudStitchFailed && !a.cloudStitchPending
+          ? a.copyWith(cloudStitchFailed: false)
+          : a,
+    );
+  }
+
+  Future<void> retryRoomRefinement(
+    String assetId,
+    String roomId, {
+    bool paidConsent = false,
+  }) => _retryCapture(assetId, roomId: roomId, paidConsent: paidConsent);
+
   final Future<ScanAsset?> Function(String id) _getAsset;
   final Future<void> Function(ScanAsset asset) _saveAsset;
   final Future<List<Room>> Function(String assetId)? _getRooms;
@@ -88,9 +143,18 @@ class UploadQueue {
   bool _rerun = false;
   late final StreamSubscription<List<ConnectivityResult>> _connectivitySub;
 
-  /// Release the connectivity listener; without it the subscription (and the
-  /// queue it captures) outlives every owner.
+  /// No signed URLs or outstanding polls survive an account change.
+  void accountChanged() {
+    for (final alarm in _alarms.values) {
+      alarm.cancel();
+    }
+    _alarms.clear();
+    _tickets.clear();
+  }
+
   Future<void> dispose() async {
+    _disposed = true;
+    accountChanged();
     await _connectivitySub.cancel();
     await _progress.close();
   }
@@ -102,7 +166,9 @@ class UploadQueue {
       .watch(_collection)
       .map(
         (jobs) => jobs
-            .where((j) => j['assetId'] == assetId && j['kind'] != 'room')
+            .where(
+              (j) => j['assetId'] == assetId && isAssetJob(j) && _jobOwner(j),
+            )
             .map(Map<String, dynamic>.from)
             .firstOrNull,
       );
@@ -116,88 +182,61 @@ class UploadQueue {
     ScanAsset Function(ScanAsset current) apply,
   ) async {
     final current = await _getAsset(assetId);
-    if (current == null) return false;
-    await _saveAsset(apply(current));
+    if (current == null || !_owns(current.ownerId)) return false;
+    final merge = _saveAssetMerged;
+    if (merge == null) {
+      await _saveAsset(apply(current));
+    } else {
+      await merge(current, apply);
+    }
     return true;
   }
 
+  Future<void> enqueueIntake(ScanAsset asset, List<IntakeSource> items) =>
+      _acceptGallery(asset, items);
+
+  Future<void> recoverIntake(String ownerId) => _recoverGallery(ownerId);
+  Future<void> cancelIntake(String assetId) => _cancelGallery(assetId);
+
   Future<void> enqueue(ScanAsset asset) async {
+    if (asset.galleryUpload || isIntakePath(asset.panoramaPath ?? '')) return;
     final jobs = await _store.readAll(_collection);
     final existing = jobs
-        .where((j) => j['assetId'] == asset.id && j['kind'] != 'room')
+        .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .map(Map<String, dynamic>.from)
         .firstOrNull;
-    if (existing != null && existing['step'] != 'done') {
-      if (existing['step'] == 'failed') {
-        await _resumeJob(existing);
-      }
+    if (existing?['kind'] == 'intake') return;
+    // A legacy local save may finish during sign-out. Park that first
+    // upload for its owner without resuming or publishing an existing job.
+    if (asset.ownerId.isEmpty ||
+        (!_owns(asset.ownerId) &&
+            (asset.remoteTourId != null || existing != null))) {
+      return;
+    }
+    if (asset.isGuidedCapture) return _enqueueCapture(asset, existing);
+    if (existing != null) {
+      if (existing['step'] == 'failed') await _resumeJob(existing);
       pump();
       return;
     }
-    final sceneId = asset.remoteSceneId ?? existing?['sceneId'] as String?;
-    if (existing != null && sceneId != null) {
-      // A finished job and a retry (for example after a cloud stitch that
-      // failed). The tour and its main scene exist: reuse them. Never rewind
-      // to presign, which uploaded the panorama and created a second scene.
-      existing['sceneId'] = sceneId;
-      existing['step'] = _stepAfterDone(existing, asset);
-      if (existing['step'] == 'uploadFrames') {
-        existing['frameIndex'] = 0;
-        existing['frameUrls'] = <String>[];
-        existing['missingFrames'] = 0;
-      }
-      existing['attempts'] = 0;
-      existing['lastError'] = null;
-      existing
-        ..remove('nextRetryAt')
-        ..remove('authHolds')
-        ..remove('stitchJobId')
-        ..remove('stitchStartedAt');
-      await _store.upsert(_collection, existing);
-      pump();
-      return;
-    }
-    await _store.upsert(_collection, {
-      'id': asset.id, // one active job per asset
-      'kind': 'asset',
-      'assetId': asset.id,
-      // A tour or scene that already exists (for example a ready asset
-      // re-enqueued after a post-publish failure) must never be re-created.
-      'step': sceneId != null
-          ? 'publish'
-          : asset.remoteTourId != null
-          ? 'presign'
-          : 'createTour',
-      'tourId': asset.remoteTourId,
-      'sceneId': sceneId,
-      // Remembered on the job: a retry flips the asset status, which used to
-      // make the queue skip the cloud stitch.
-      'cloudStitch': _legacyCloudStitch(asset),
-      'attempts': 0,
-    });
+    await _store.update(
+      _collection,
+      asset.id,
+      (job) =>
+          job ??
+          {
+            'id': asset.id,
+            'ownerId': asset.ownerId,
+            'kind': 'asset',
+            'assetId': asset.id,
+            'step': asset.remoteTourId == null ? 'createTour' : 'presign',
+            'tourId': asset.remoteTourId,
+            'sceneId': asset.remoteSceneId,
+            'attempts': 0,
+          },
+    );
     pump();
   }
-
-  /// Where a finished job resumes on a retry. A job that needed the cloud
-  /// stitch goes back to it: to `requestStitch` when every frame is already
-  /// uploaded, else to `uploadFrames`. Anything else only re-publishes. A
-  /// guided asset ([ScanAsset.captureLogDir]) always re-publishes, and its
-  /// job forgets the cloud stitch.
-  String _stepAfterDone(Map<String, dynamic> done, ScanAsset asset) {
-    if (asset.captureLogDir != null) done['cloudStitch'] = false;
-    if (done['cloudStitch'] != true) return 'publish';
-    final uploaded = (done['frameUrls'] as List?)?.length ?? 0;
-    final missing = done['missingFrames'] as int? ?? 0;
-    return uploaded >= 2 && missing == 0 ? 'requestStitch' : 'uploadFrames';
-  }
-
-  /// The legacy cloud stitch (raw frames, no poses) runs for a naive device
-  /// stitch with frames. Never for a guided asset: its frames are
-  /// sensor-native and need their poses (`ws1-m1-1-capture-ux.md`).
-  static bool _legacyCloudStitch(ScanAsset asset) =>
-      asset.captureLogDir == null &&
-      asset.status == AssetStatus.pendingCloudStitch &&
-      asset.framePaths.isNotEmpty;
 
   /// Queue an additional room (scene) for an asset that already has a tour.
   /// Idempotent, like [enqueue]: a room whose scene already exists, or whose
@@ -210,6 +249,14 @@ class UploadQueue {
         .map(Map<String, dynamic>.from)
         .firstOrNull;
 
+    if (!_owns(asset.ownerId) ||
+        room.assetId != asset.id ||
+        isIntakePath(room.panoramaPath ?? '')) {
+      return;
+    }
+    if (isGuidedPreviewPath(room.panoramaPath)) {
+      return _enqueueCapture(asset, existing, room: room);
+    }
     // The scene already exists remotely: nothing left to upload.
     if (room.remoteSceneId != null) {
       if (existing != null && existing['step'] != 'done') {
@@ -230,6 +277,7 @@ class UploadQueue {
 
     await _store.upsert(_collection, {
       'id': 'room-${room.id}',
+      'ownerId': asset.ownerId,
       'kind': 'room',
       'assetId': asset.id,
       'roomId': room.id,
@@ -239,25 +287,11 @@ class UploadQueue {
     pump();
   }
 
-  Future<void> _enqueueSpatialJob(ScanAsset asset) async {
-    final jobs = await _store.readAll(_collection);
-    if (jobs.any((j) => j['assetId'] == asset.id && j['kind'] == 'spatial')) {
-      return;
-    }
-    await _store.upsert(_collection, {
-      'id': 'spatial-${asset.id}',
-      'kind': 'spatial',
-      'assetId': asset.id,
-      'step': 'requestSpatial',
-      'attempts': 0,
-      'startedAtMs': DateTime.now().millisecondsSinceEpoch,
-    });
-  }
-
   /// Drive the queue. Safe to call any time; awaiting it waits for the
   /// current drain to finish. Each pass tries every pending job once, so a
   /// job that errors (backoff scheduled) or is blocked can't starve others.
   Future<void> pump() {
+    if (_disposed) return Future.value();
     final inFlight = _inFlight;
     if (inFlight != null) {
       _rerun = true; // pick up jobs enqueued mid-drain
@@ -265,6 +299,9 @@ class UploadQueue {
     }
     return _inFlight = _drain().whenComplete(() => _inFlight = null);
   }
+
+  /// Wait for the last network reply. Do not start a new job.
+  Future<void> waitForUpload() => _inFlight ?? Future<void>.value();
 
   Future<void> _drain() async {
     do {
@@ -274,10 +311,24 @@ class UploadQueue {
       // session re-holds them without burning attempts.
       final held = await _store.readAll(_collection);
       for (final j in held.where((j) => j['step'] == 'waiting-auth')) {
+        if (!_jobOwner(j)) continue;
+        final owner = _currentOwnerId;
+        if (owner != null) {
+          final asset = await _getAsset(j['assetId'] as String);
+          if (asset == null || asset.ownerId != owner()) continue;
+        }
         final fresh = Map<String, dynamic>.from(j);
         fresh['step'] = resumeStep(fresh);
         fresh['attempts'] = 0;
-        await _store.upsert(_collection, fresh);
+        if (_privateJob(fresh)) {
+          try {
+            await _checkpoint(fresh);
+          } on _Stopped {
+            continue;
+          }
+        } else {
+          await _store.upsert(_collection, fresh);
+        }
       }
       // Jobs that errored this pass: their backoff Timer owns the retry, so
       // skip them on later inner iterations instead of hammering them while
@@ -293,6 +344,7 @@ class UploadQueue {
                   j['step'] != 'done' &&
                   j['step'] != 'failed' &&
                   j['step'] != 'spatialFailed' &&
+                  j['step'] != 'awaitingCaptureSession' &&
                   j['step'] != 'waiting-auth',
             )
             .map(Map<String, dynamic>.from)
@@ -300,7 +352,8 @@ class UploadQueue {
         if (pending.isEmpty) break;
         for (final job in pending) {
           final id = job['id'] as String;
-          if (errored.contains(id)) continue;
+          if (errored.contains(id) || _preparingWorlds.contains(id)) continue;
+          if (!_jobOwner(job)) continue;
           switch (await _advance(job)) {
             case _Step.progressed:
               progressed = true;
@@ -320,6 +373,7 @@ class UploadQueue {
   Future<_Step> _advance(Map<String, dynamic> job) async {
     final asset = await _getAsset(job['assetId'] as String);
     if (asset == null) {
+      if (_privateJob(job)) return _Step.idle;
       job['step'] = 'done'; // asset deleted; drop the job
       await _store.upsert(_collection, job);
       return _Step.progressed;
@@ -328,157 +382,30 @@ class UploadQueue {
     if (owner != null && asset.ownerId != owner()) {
       return _Step.idle; // another account's job, or nobody is signed in
     }
-    if (job['kind'] == 'room') return _advanceRoom(job, asset);
-    if (job['kind'] == 'spatial') return _advanceSpatial(job, asset);
-    return _advanceAsset(job, asset);
+    if (job['ownerId'] != null && asset.ownerId != job['ownerId']) {
+      return _Step.idle;
+    }
+    if (asset.deletePending) return _Step.idle;
+    return forApiOwner(asset.ownerId, () => _advanceOwned(job, asset));
   }
 
-  Future<_Step> _advanceSpatial(
-    Map<String, dynamic> job,
-    ScanAsset asset,
-  ) async {
-    try {
-      final tourId = asset.remoteTourId;
-      if (tourId == null) return _Step.idle;
-      switch (job['step'] as String) {
-        case 'requestSpatial':
-          final existing = job['spatialJobId'] as String?;
-          if (existing != null) {
-            job['pollCount'] = job['pollCount'] as int? ?? 0;
-            job['step'] = 'pollSpatial';
-            break;
-          }
-          final response = await _api.requestSpatialAi(
-            tourId,
-            captureMetrics: _captureMetrics(asset),
-          );
-          final jobId = response['id'];
-          if (jobId is! String || jobId.isEmpty) {
-            throw StateError('The spatial job response had no id.');
-          }
-          job['spatialJobId'] = jobId;
-          job['pollCount'] = 0;
-          await _store.upsert(_collection, job);
-          await _saveIfAlive(
-            asset.id,
-            (c) => c.copyWith(spatialAiPending: true, spatialAiFailed: false),
-          );
-          job['step'] = 'pollSpatial';
-        case 'pollSpatial':
-          final jobId = job['spatialJobId'] as String?;
-          if (jobId == null) {
-            await _markSpatialFailed(asset);
-            job['lastStep'] = 'pollSpatial';
-            job['step'] = 'spatialFailed';
-            break;
-          }
-          final nextAt = job['nextPollAt'] as int? ?? 0;
-          if (DateTime.now().millisecondsSinceEpoch < nextAt) return _Step.idle;
-          final snapshot = await _api.getAiJob(jobId);
-          switch (snapshot.job.status) {
-            case AIJobStatus.completed:
-              final quality =
-                  snapshot.result?['quality'] ?? snapshot.outputData['quality'];
-              final score = quality is Map
-                  ? (quality['overall_score'] as num?)?.toDouble()
-                  : null;
-              await _saveIfAlive(
-                asset.id,
-                (c) => c.copyWith(
-                  spatialAiPending: false,
-                  spatialAiFailed: false,
-                  spatialQualityScore: score,
-                ),
-              );
-              job['step'] = 'done';
-            case AIJobStatus.failed || AIJobStatus.cancelled:
-              await _markSpatialFailed(asset);
-              job['lastStep'] = 'pollSpatial';
-              job['lastError'] =
-                  snapshot.job.errorMessage ??
-                  'The spatial navigation job failed.';
-              job['step'] = 'spatialFailed';
-            case AIJobStatus.pending || AIJobStatus.processing || null:
-              final polls = (job['pollCount'] as int? ?? 0) + 1;
-              job['pollCount'] = polls;
-              if (polls > maxSpatialPolls) {
-                await _markSpatialFailed(asset);
-                job['lastStep'] = 'pollSpatial';
-                job['lastError'] = 'The spatial navigation job timed out.';
-                job['step'] = 'spatialFailed';
-              } else {
-                final delay = pollInterval(polls);
-                job['nextPollAt'] = DateTime.now()
-                    .add(delay)
-                    .millisecondsSinceEpoch;
-                return await _pollLater(job, delay);
-              }
-          }
-        default:
-          throw StateError('unknown spatial upload step: ${job['step']}');
-      }
-      return await _saveProgress(job);
-    } catch (e) {
-      return _failWithBackoff(
-        job,
-        e,
-        onGiveUp: () async {
-          await _markSpatialFailed(asset);
-          job['lastStep'] ??= job['step'];
-          job['step'] = 'spatialFailed';
-          await _store.upsert(_collection, job);
-        },
-      );
+  Future<_Step> _advanceOwned(WireObject job, ScanAsset asset) async {
+    if (_privateJob(job)) return _advancePrivate(job, asset);
+    if (job['kind'] == 'room') return _startPanorama(job, asset);
+    if (job['kind'] == 'spatial') {
+      if (asset.hasPrivatePreview) return _Step.idle;
+      return _advanceSpatial(job, asset);
     }
-  }
-
-  Future<void> _markSpatialFailed(ScanAsset asset) => _saveIfAlive(
-    asset.id,
-    (c) => c.copyWith(spatialAiPending: false, spatialAiFailed: true),
-  );
-
-  List<Map<String, dynamic>>? _captureMetrics(ScanAsset asset) {
-    final sceneId = asset.remoteSceneId;
-    if (sceneId == null) return null;
-    final entry = <String, dynamic>{'scene_id': sceneId};
-    if (asset.captureCoveragePercent != null) {
-      entry['coverage_percent'] = asset.captureCoveragePercent;
+    if (asset.galleryUpload ||
+        isIntakePath(asset.panoramaPath ?? '') ||
+        asset.framePaths.any(isIntakePath)) {
+      return _Step.idle;
     }
-    if (asset.captureSeamScore != null) {
-      entry['seam_score'] = asset.captureSeamScore;
+    if (asset.isGuidedCapture) {
+      await _holdPreview(asset, job);
+      return _Step.idle;
     }
-    if (asset.captureExposureScore != null) {
-      entry['exposure_score'] = asset.captureExposureScore;
-    }
-    if (asset.captureSharpnessScore != null) {
-      entry['sharpness_score'] = asset.captureSharpnessScore;
-    }
-    if (asset.captureFrameCount != null && asset.captureFrameCount! > 0) {
-      entry['low_quality'] = {
-        'total': asset.captureFrameCount,
-        'low_quality': asset.captureLowQualityCount ?? 0,
-      };
-    }
-    if (asset.capturePlanTargetCount != null &&
-        asset.capturePlanTargetCount! > 0) {
-      entry['skipped'] = {
-        'total': asset.capturePlanTargetCount,
-        'skipped': asset.captureSkippedCount ?? 0,
-      };
-    }
-    return [entry];
-  }
-
-  /// Shared resume rule: a Cloudinary signature persisted at putCloudinary/
-  /// confirm is only valid ~1h, so a crash-restart or long backoff re-signs
-  /// instead of burning attempts replaying a stale one.
-  void _resetIfPresignStale(Map<String, dynamic> job) {
-    if ((job['step'] == 'putCloudinary' || job['step'] == 'confirm') &&
-        presignStale(job)) {
-      job['step'] = 'presign';
-      job.remove('presigned');
-      job.remove('presignedAt');
-    }
+    return _startPanorama(job, asset);
   }
 
   Future<_Step> _failWithBackoff(
@@ -532,6 +459,45 @@ class UploadQueue {
   }
 
   Future<void> _resumeJob(Map<String, dynamic> job) async {
+    if (job['privatePano'] == true || job['kind'] == 'world') {
+      if (!_jobOwner(job)) return;
+      if (job['kind'] == 'world' &&
+          const {
+            'PLAN_MODEL_CHANGED',
+            'WORLD_INPUT_INCOMPLETE',
+            'WORLD_BUILD_FAILED',
+          }.contains(job['lastError'])) {
+        return;
+      }
+      // An explicit retry extends only the wait for the existing receipt.
+      if (job['kind'] == 'world' && job['lastStep'] == 'worldPoll') {
+        job.remove('pollCount');
+      }
+      job
+        ..['step'] =
+            job['lastStep'] == 'csFollow' && job['processorFailed'] == true
+            ? 'pRetry'
+            : resumeStep(job)
+        ..['csStartedAt'] = DateTime.now().millisecondsSinceEpoch
+        ..['attempts'] = 0
+        ..remove('processorFailed')
+        ..remove('nextPollAt')
+        ..remove('nextRetryAt')
+        ..remove('authHolds')
+        ..remove('lastError');
+      try {
+        await _checkpoint(job);
+        if (job['kind'] == 'world') {
+          await _saveIfAlive(
+            job.identifier('assetId'),
+            (a) => a.copyWith(status: AssetStatus.processing3d),
+          );
+        }
+      } on _Stopped {
+        return;
+      }
+      return;
+    }
     job['step'] = resumeStep(job);
     job['attempts'] = 0;
     job['lastError'] = null;
@@ -552,6 +518,13 @@ class UploadQueue {
         .map(Map<String, dynamic>.from)
         .toList();
     for (final fresh in failed) {
+      if (!_jobOwner(fresh)) continue;
+      // A fresh stitch requires explicit consent from its own control.
+      if (fresh['csKey'] != null) continue;
+      if (fresh['kind'] == 'intake') {
+        await _retryGallery(fresh);
+        continue;
+      }
       await _resumeJob(fresh);
     }
     pump();

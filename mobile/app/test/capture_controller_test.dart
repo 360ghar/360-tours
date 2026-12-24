@@ -13,7 +13,7 @@ import 'package:tours360/features/capture/domain/stitching/panorama_quality.dart
 import 'package:tours360/features/capture/domain/stitching/stitcher_service.dart';
 import 'package:tours360/features/capture/presentation/capture_controller.dart';
 
-import 'fakes.dart';
+import 'support/panorama_api.dart';
 
 class _FakeStitcher extends StitcherService {
   _FakeStitcher({required this.outDir, this.fail = false});
@@ -190,9 +190,11 @@ void main() {
       store = LocalStore(dir);
       // Lazy closures: the queue and the repo are mutually wired, exactly
       // like main.dart's composition root.
+      final api = PanoramaApi();
       queue = UploadQueue(
         store,
-        FakeBackendApi(),
+        api,
+        storage: api.storage,
         getAsset: (id) => repo.getAsset(id),
         saveAsset: (a) => repo.saveAsset(a),
         getRooms: (assetId) => repo.getRooms(assetId),

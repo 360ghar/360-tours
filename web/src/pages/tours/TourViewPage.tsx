@@ -1,5 +1,19 @@
+import { RecipientLinks } from '@/components/features/viewer/RecipientLinks';
+import { ownerShareBlock } from '@/utils/publicTour';
+import { HostPanel } from '@/components/features/viewer/CoViewPanel';
+import { StageRoom } from '@/components/features/StageRoom';
+import { applyVariant } from '@/lib/tourGuide';
+import { StreetViewExport } from '@/components/features/StreetViewExport';
+import { CloneUnit } from '@/components/features/CloneUnit';
+import { WorldBuilder } from '@/components/features/WorldBuilder';
+import type { BuildMode } from '@/lib/tourBuild';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
+import { readyWorlds } from '@/lib/viewerMedia';
+import { WorldLayer } from '@/components/features/viewer/WorldLayer';
+
+import { useSceneProcessing } from '@/hooks/useSceneProcessing';
 import { useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, Share2, BarChart3, Building2 } from 'lucide-react';
 import {
@@ -24,23 +38,40 @@ import type { Hotspot } from '@/types';
 
 export function TourViewPage() {
   const { id } = useParams<{ id: string }>();
-  const [shareOpen, setShareOpen] = useState(false);
+  const [params] = useSearchParams();
+  const [build, setBuild] = useState<BuildMode | undefined>(() =>
+    params.get('review') === 'plan' ? 'floor_plan' : undefined
+  );
+  const [shareId, setShareId] = useState<string>();
+  const shareOpen = !!id && shareId === id;
+  const setShareOpen = (open: boolean) => setShareId(open ? id : undefined);
   // The scene currently shown in the hero preview (navigation hotspots switch
   // it); defaults to the first scene. Info hotspots open the content modal.
+  const [style, chooseStyle] = useState({ scene: '', key: '' });
   const [previewSceneId, setPreviewSceneId] = useState<string | undefined>(undefined);
   const [previewHotspot, setPreviewHotspot] = useState<Hotspot | null>(null);
 
-  const { data: tour, isLoading: isLoadingTour } = useQuery({
+  const {
+    data: tour,
+    isLoading: isLoadingTour,
+    isError: tourError,
+  } = useQuery({
     queryKey: [QUERY_KEYS.TOUR, id],
     queryFn: () => toursApi.getTour(id!),
     enabled: !!id,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: shareOpen ? 60000 : false,
   });
 
+  const shareBlock = tourError ? 'Refresh the tour to check sharing.' : ownerShareBlock(tour);
+  if (shareId && (shareId !== id || shareBlock)) setShareId(undefined);
   const { data: scenes, isLoading: isLoadingScenes } = useQuery({
     queryKey: [QUERY_KEYS.SCENES, id],
     queryFn: () => toursApi.getScenes(id!),
     enabled: !!id,
   });
+
+  useSceneProcessing(id, scenes ?? []);
 
   // The linked listing's title. Only the owner's listings are readable here.
   const { data: properties } = useQuery({
@@ -51,7 +82,10 @@ export function TourViewPage() {
   const propertyTitle = properties?.find(p => p.id === tour?.property_id)?.title;
 
   const sortedScenes = useMemo(
-    () => (scenes ? [...scenes].sort((a, b) => a.order_index - b.order_index) : undefined),
+    () =>
+      scenes
+        ? scenes.filter(s => s.image_url).sort((a, b) => a.order_index - b.order_index)
+        : undefined,
     [scenes]
   );
 
@@ -73,8 +107,10 @@ export function TourViewPage() {
   }
 
   const firstScene = sortedScenes?.[0];
-  const previewScene = sortedScenes?.find(s => s.id === previewSceneId) ?? firstScene;
+  const previewScene =
+    sortedScenes?.find(s => s.id === (previewSceneId ?? params.get('scene'))) ?? firstScene;
 
+  const variant = style.scene === previewScene?.id ? style.key : '';
   // Navigation hotspots are handled by the viewer via onSceneChange; the other
   // types (info/audio/video/link/custom) open the content modal.
   const handlePreviewHotspotClick = (hotspot: Hotspot) => {
@@ -94,12 +130,16 @@ export function TourViewPage() {
             </Button>
           </Link>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">{tour.title}</h1>
               <Badge variant={tour.status === 'published' ? 'success' : 'secondary'}>
                 {tour.status}
               </Badge>
             </div>
+            {shareBlock &&
+              (tour.status === 'published' ||
+                tour.moderation_status === 'flagged' ||
+                tour.moderation_status === 'rejected') && <p role="status">{shareBlock}</p>}
             {propertyTitle && (
               <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-text-secondary)]">
                 <Building2 className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
@@ -111,14 +151,14 @@ export function TourViewPage() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link to={`/tours/${id}/analytics`}>
             <Button variant="outline">
               <BarChart3 className="h-4 w-4" />
               Analytics
             </Button>
           </Link>
-          {tour.status === 'published' ? (
+          {!shareBlock ? (
             <Button variant="outline" onClick={() => setShareOpen(true)}>
               <Share2 className="h-4 w-4" />
               Share
@@ -128,16 +168,19 @@ export function TourViewPage() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span tabIndex={0}>
-                    <Button variant="outline" disabled title="Publish the tour to share it">
+                    <Button variant="outline" disabled title={shareBlock}>
                       <Share2 className="h-4 w-4" />
                       Share
                     </Button>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>Publish the tour to share it</TooltipContent>
+                <TooltipContent>{shareBlock}</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           )}
+          <Button variant="outline" asChild>
+            <Link to={`/tours/${id}/edit?walkthrough=1`}>Edit walkthrough</Link>
+          </Button>
           <Link to={`/tours/${id}/edit`}>
             <Button>
               <Pencil className="h-4 w-4" />
@@ -147,18 +190,113 @@ export function TourViewPage() {
         </div>
       </div>
 
+      {tour.status === 'draft' && (
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Add or resume a build</span>
+              {build ? (
+                <Button variant="outline" onClick={() => setBuild(undefined)}>
+                  Close builder
+                </Button>
+              ) : (
+                <>
+                  <Button variant="outline" onClick={() => setBuild('video')}>
+                    Video
+                  </Button>
+                  <Button variant="outline" onClick={() => setBuild('floor_plan')}>
+                    Floor plan
+                  </Button>
+                  {import.meta.env.VITE_ATLAS_ENABLED === 'true' && (
+                    <Button variant="outline" onClick={() => setBuild('atlas')}>
+                      Atlas AI
+                    </Button>
+                  )}
+                  <Button variant="outline" onClick={() => setBuild('map')}>
+                    Map/building
+                  </Button>
+                </>
+              )}
+            </div>
+            {build && (
+              <WorldBuilder
+                mode={build}
+                tour={tour.id}
+                propertyId={tour.property_id}
+                onDone={() => setBuild(undefined)}
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {(tour.moderation_status === 'none' || tour.moderation_status === 'approved') && (
+        <CloneUnit key={tour.id} tour={tour.id} />
+      )}
+      {previewScene && sortedScenes && sortedScenes.length > 1 && (
+        <label className="flex flex-wrap items-center gap-2">
+          Preview room
+          <select
+            className="max-w-full rounded border p-2"
+            value={previewScene.id}
+            onChange={event => setPreviewSceneId(event.target.value)}
+          >
+            {sortedScenes.map((scene, index) => (
+              <option key={scene.id} value={scene.id}>
+                {scene.title || 'Scene ' + (index + 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {previewScene && <StreetViewExport tour={tour} scene={previewScene.id} />}
+      {previewScene && tour.status === 'draft' && <StageRoom scene={previewScene} />}
+      {previewScene && !!previewScene.assets?.variants?.length && (
+        <label>
+          Preview style{' '}
+          <select
+            className="rounded border p-2"
+            value={variant}
+            onChange={e => chooseStyle({ scene: previewScene.id, key: e.target.value })}
+          >
+            <option value="">Base view</option>
+            {previewScene.assets.variants.map(v => (
+              <option key={v.key} value={v.key}>
+                {v.label} · {v.provenance.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {previewScene && !shareBlock && (
+        <HostPanel
+          key={'lead:' + tour.id}
+          tour={tour}
+          scene={previewScene.id}
+          select={setPreviewSceneId}
+        />
+      )}
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
-          <div className="aspect-video overflow-hidden rounded-t-xl">
+          <div className="relative aspect-video min-h-72 overflow-hidden rounded-t-xl">
+            <WorldLayer
+              scenes={tour.scenes}
+              worlds={readyWorlds(tour)}
+              standalone={!previewScene}
+            />
             {previewScene ? (
               <PanoramaViewer
-                scene={previewScene}
-                hotspots={previewScene.hotspots || []}
+                scenes={sortedScenes}
+                key={variant}
+                scene={variant ? applyVariant(previewScene, variant) : previewScene}
+                hotspots={previewScene.hotspots.filter(
+                  h =>
+                    h.type !== 'navigation' || sortedScenes?.some(s => s.id === h.target_scene_id)
+                )}
                 onSceneChange={sceneId => setPreviewSceneId(sceneId)}
                 onHotspotClick={handlePreviewHotspotClick}
               />
-            ) : (
+            ) : readyWorlds(tour).length ? null : (
               <div className="flex h-full min-h-[400px] items-center justify-center bg-[var(--color-surface)]">
                 <p className="text-[var(--color-text-muted)]">
                   No scenes available. Add 360° images to view the tour.
@@ -200,7 +338,7 @@ export function TourViewPage() {
       {ENABLE_AI_FEATURES && id && (
         <SpatialNavigationPanel
           tourId={id}
-          sceneCount={scenes?.length ?? 0}
+          sceneCount={sortedScenes?.length ?? 0}
           tourStatus={tour.status}
         />
       )}
@@ -214,14 +352,14 @@ export function TourViewPage() {
               <Card key={scene.id} className="overflow-hidden">
                 <div className="aspect-video overflow-hidden bg-[var(--color-surface)]">
                   {scene.thumbnail_url ? (
-                    <img
+                    <MediaImage
                       src={scene.thumbnail_url}
                       alt={scene.title || 'Scene'}
                       loading="lazy"
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <img
+                    <MediaImage
                       src={scene.image_url}
                       alt={scene.title || 'Scene'}
                       loading="lazy"
@@ -292,9 +430,12 @@ export function TourViewPage() {
         </CardContent>
       </Card>
 
+      {shareBlock && Number.isInteger(tour.user_id) && <RecipientLinks tour={tour.id} revokeOnly />}
       {/* Share Modal */}
       <ShareModal
-        open={shareOpen}
+        owner
+        propertyId={tour.visibility === 'public' ? tour.property_id : null}
+        open={shareOpen && !shareBlock}
         onOpenChange={setShareOpen}
         tourId={id!}
         tourTitle={tour.title}

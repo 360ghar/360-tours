@@ -1,5 +1,7 @@
 # 360 Viewer Docs
 
+For Phase 1, start with [tour creation](features/tour-creation.md), [AI assembly](ai-features/automatic-tour-creation.md), [private storage](technical/storage-strategy.md) and [room positions](features/floor-plan-integration.md).
+
 This is the web app's doc tree (`web/docs/`), one half of the `360-tours` monorepo. The mobile client (Flutter) has its own doc tree at `../../mobile/docs/`.
 
 This documentation is now organized around core delivery quality:

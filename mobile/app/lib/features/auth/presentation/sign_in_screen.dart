@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/repositories/repositories.dart';
@@ -104,7 +104,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 if (_error != null && _error!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(_error!,
-                      style: const TextStyle(color: AppColors.danger)),
+                      style: const TextStyle(color: AppColors.dangerStrong)),
                 ],
                 const SizedBox(height: 16),
                 SizedBox(

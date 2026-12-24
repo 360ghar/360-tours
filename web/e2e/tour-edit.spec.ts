@@ -38,6 +38,51 @@ test.describe('Tour Editor — hermetic (mocked auth + API)', () => {
     );
   });
 
+  test('drags an estimated marker to a manual position without opening the edit form', async ({
+    page,
+  }) => {
+    const marker = {
+      id: 'h',
+      scene_id: 'scene-1',
+      is_active: true,
+      type: 'info',
+      title: 'Door',
+      auto_source: 'geometry',
+      position: { yaw: 0, pitch: 0 },
+    };
+    const scenes = MOCK_SCENES.map((scene, i) => ({
+      ...scene,
+      tour_id: TOUR_ID,
+      hotspots: i === 0 ? [marker] : [],
+    }));
+    await page.route(/\/api\/v1\/tours\/test-tour-id\/scenes(\?.*)?$/, route =>
+      route.fulfill({ json: cursorPage(scenes) })
+    );
+    const writes: unknown[] = [];
+    await page.route('**/api/v1/hotspots/h/position', route => {
+      const position = route.request().postDataJSON();
+      writes.push(position);
+      return route.fulfill({ json: { ...marker, position, auto_source: 'manual' } });
+    });
+    await page.goto(`/tours/${TOUR_ID}/edit`);
+    const puck = page.locator('[data-marker-id="h"]');
+    await expect(puck).toBeVisible({ timeout: 15000 });
+    await expect(puck).toHaveClass(/psv-hotspot--estimated/);
+    await expect(page.getByRole('button', { name: 'Confirm hotspot Door' })).toBeVisible();
+    await puck.hover();
+    await page.mouse.down();
+    const box = (await puck.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(puck).not.toHaveClass(/psv-hotspot--estimated/);
+    await expect(page.getByRole('button', { name: 'Confirm hotspot Door' })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(writes).toEqual([{ yaw: expect.any(Number), pitch: expect.any(Number) }]);
+    expect(writes[0]).not.toEqual(marker.position);
+    await puck.click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+  });
+
   test('loads the editor toolbar and the mocked scenes in the scene panel', async ({ page }) => {
     await page.goto(`/tours/${TOUR_ID}/edit`);
 
@@ -72,9 +117,7 @@ test.describe('Tour Editor — hermetic (mocked auth + API)', () => {
     await expect(saveButton).toBeDisabled();
   });
 
-  test('shows the scene strip, hotspot placement, Save, and Publish controls', async ({
-    page,
-  }) => {
+  test('shows the scene strip, hotspot placement, Save, and Publish controls', async ({ page }) => {
     await page.goto(`/tours/${TOUR_ID}/edit`);
 
     await expect(page.locator('[data-testid="toolbar"]')).toBeVisible({ timeout: 15000 });
@@ -108,5 +151,39 @@ test.describe('Tour Editor — hermetic (mocked auth + API)', () => {
     );
     expect(previewUrl).toContain(`/tours/${TOUR_ID}`);
     expect(previewUrl).not.toContain('/view/');
+  });
+
+  test('moves an estimated room using the keyboard before saving', async ({ page }) => {
+    const room = {
+      ...MOCK_SCENES[0],
+      title: 'Kitchen',
+      position_m: { x: 1, y: 1.5, z: 3, estimated: true },
+    };
+    await page.route(/\/tours\/test-tour-id\/scenes(\?.*)?$/, route =>
+      route.fulfill({ json: cursorPage([room]) })
+    );
+    await page.route('**/tours/test-tour-id/location', route =>
+      route.fulfill({ json: { location: null } })
+    );
+    await page.route('**/tours/test-tour-id/plan-model?*', route =>
+      route.fulfill({ status: 404, json: { error: { code: 'PLAN_MODEL_NOT_FOUND' } } })
+    );
+    let sent: unknown;
+    await page.route('**/tours/test-tour-id/scene-positions', route => {
+      expect(route.request().method()).toBe('PUT');
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { items: [] } });
+    });
+    await page.goto('/tours/test-tour-id/edit');
+    await page.getByRole('button', { name: 'Positions', exact: true }).first().click();
+    await page.getByRole('button', { name: /Kitchen, x 1 m/ }).press('ArrowRight');
+    expect(sent).toBeUndefined();
+    await page.getByRole('button', { name: 'Save positions' }).click();
+    await expect
+      .poll(() => sent)
+      .toMatchObject({
+        items: [{ scene_id: room.id, x: 1.1, y: 1.5, z: 3 }],
+        recompute_hotspots: true,
+      });
   });
 });

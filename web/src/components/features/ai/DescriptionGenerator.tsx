@@ -1,3 +1,4 @@
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState } from 'react';
 import {
   Sparkles,
@@ -233,7 +234,7 @@ export function DescriptionGenerator({
                       key={scene.id}
                       className="shrink-0 text-center"
                     >
-                      <img
+                      <MediaImage
                         src={scene.thumbnail_url || scene.image_url}
                         alt={scene.title || 'Scene'}
                         className="w-16 h-12 object-cover rounded"
@@ -323,7 +324,7 @@ export function DescriptionGenerator({
                         <div className="flex gap-4">
                           {/* Scene thumbnail */}
                           <div className="w-20 h-14 rounded overflow-hidden shrink-0 bg-[var(--color-surface)]">
-                            <img
+                            <MediaImage
                               src={scene.thumbnail_url || scene.image_url}
                               alt={scene.title || 'Scene'}
                               className="w-full h-full object-cover"

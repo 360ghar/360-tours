@@ -3,24 +3,18 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import '../models/api_dtos.dart';
+import '../models/capture_session_dtos.dart';
+import '../models/intake_dtos.dart';
+import '../models/recipient_link.dart';
 import '../models/wire_enums.dart';
+import '../models/wire_object.dart';
+import '../models/world_input.dart';
 import 'api_exception.dart';
 
-/// Typed wrappers over the 360ghar backend (see 360ghar-backend repo). Every
-/// call assumes the dio client already carries the Supabase JWT.
-///
-/// Contract rules held here:
-/// - Every response is parsed into a DTO (`core/models/api_dtos.dart`).
-/// - Every failure is thrown as an [ApiException] read from the error envelope
-///   `{"error": {"code", "message", "details"}}`.
-/// - Lists are `CursorPage`s: [getHotspots] and [getFloorPlans] follow
-///   `next_cursor` until `has_more` is false (limit 100).
-/// - Bodies carry only keys the OpenAPI request schema declares (the backend
-///   answers 422 to any other key). PATCH sends only the keys that change.
-/// - Creates carry an `Idempotency-Key` when the caller passes one. The key
-///   stays the same on every retry of the same job step.
-class BackendApi {
-  BackendApi(this._dio);
+part 'backend_api_v2.dart';
+
+class _ApiTransport {
+  _ApiTransport(this._dio);
 
   final Dio _dio;
 
@@ -52,6 +46,26 @@ class BackendApi {
   Future<void> _sendVoid(Future<Response<dynamic>> Function() request) =>
       _send<void>(request, (_) {});
 
+  Options? _idempotency(String? key) =>
+      key == null ? null : Options(headers: {'Idempotency-Key': key});
+}
+
+/// Typed wrappers over the 360ghar backend (see 360ghar-backend repo). Every
+/// call assumes the dio client already carries the Supabase JWT.
+///
+/// Contract rules held here:
+/// - Every response is parsed into a DTO (`core/models/api_dtos.dart`).
+/// - Every failure is thrown as an [ApiException] read from the error envelope
+///   `{"error": {"code", "message", "details"}}`.
+/// - Lists are `CursorPage`s: [getHotspots] and [getFloorPlans] follow
+///   `next_cursor` until `has_more` is false (limit 100).
+/// - Bodies carry only keys the OpenAPI request schema declares (the backend
+///   answers 422 to any other key). PATCH sends only the keys that change.
+/// - Creates carry an `Idempotency-Key` when the caller passes one. The key
+///   stays the same on every retry of the same job step.
+class BackendApi extends _ApiTransport with _PipelineApi {
+  BackendApi(super.dio);
+
   /// Reads every page of a `CursorPage` list.
   Future<List<T>> _listAll<T>(
     String path,
@@ -59,11 +73,14 @@ class BackendApi {
   ) async {
     final out = <T>[];
     String? cursor;
-    for (var i = 0; i < _maxPages; i++) {
+    for (var i = 0; i < _ApiTransport._maxPages; i++) {
       final page = await _send(
         () => _dio.get<dynamic>(
           path,
-          queryParameters: {'limit': _pageLimit, 'cursor': ?cursor},
+          queryParameters: {
+            'limit': _ApiTransport._pageLimit,
+            'cursor': ?cursor,
+          },
         ),
         (data) => CursorPage.fromJson(data, parse),
       );
@@ -78,9 +95,6 @@ class BackendApi {
     );
   }
 
-  static Options? _idempotency(String? key) =>
-      key == null ? null : Options(headers: {'Idempotency-Key': key});
-
   // ---- Tours -------------------------------------------------------------
 
   Future<TourDto> createTour({
@@ -88,52 +102,73 @@ class BackendApi {
     String? description,
     int? propertyId,
     String? idempotencyKey,
-  }) =>
-      _send(
-        () => _dio.post<dynamic>(
-          '/tours',
-          data: {
-            'title': clampName(title),
-            'description': ?description,
-            // The caller must own the listing; the backend answers 403 if not.
-            'property_id': ?propertyId,
-            // The backend derives is_public from visibility. Do not send it.
-            'visibility': TourVisibility.unlisted.toJson(),
-          },
-          options: _idempotency(idempotencyKey),
-        ),
-        (data) => TourDto.fromJson(asJsonMap(data, 'tour')),
-      );
+  }) => _send(
+    () => _dio.post<dynamic>(
+      '/tours',
+      data: {
+        'title': clampName(title),
+        'description': ?description,
+        // The caller must own the listing; the backend answers 403 if not.
+        'property_id': ?propertyId,
+        // The backend derives is_public from visibility. Do not send it.
+        'visibility': TourVisibility.unlisted.toJson(),
+      },
+      options: _idempotency(idempotencyKey),
+    ),
+    (data) => TourDto.fromJson(asJsonMap(data, 'tour')),
+  );
 
   /// Every listing the caller owns, for the property picker.
   Future<List<PropertySummaryDto>> getMyProperties() =>
       _listAll('/properties/me', PropertySummaryDto.fromJson);
 
   Future<TourDetailDto> getTour(String tourId) => _send(
-        () => _dio.get<dynamic>('/tours/$tourId'),
-        (data) => TourDetailDto.fromJson(asJsonMap(data, 'tour')),
-      );
+    () => _dio.get<dynamic>('/tours/$tourId'),
+    (data) => TourDetailDto.fromJson(asJsonMap(data, 'tour')),
+  );
 
   Future<TourDto> publishTour(String tourId) => _send(
-        () => _dio.post<dynamic>('/tours/$tourId/publish'),
-        (data) => TourDto.fromJson(asJsonMap(data, 'tour')),
+    () => _dio.post<dynamic>('/tours/$tourId/publish'),
+    (data) => TourDto.fromJson(asJsonMap(data, 'tour')),
+  );
+
+  Future<RecipientLink> createRecipientLink(String tourId, String requestId) =>
+      _send(
+        () => _dio.post<dynamic>(
+          '/tours/$tourId/share-links',
+          data: {'request_id': requestId},
+        ),
+        (data) {
+          final link = RecipientLink.fromJson(asJsonMap(data, 'share link'));
+          if (link.revokedAt != null) {
+            throw const FormatException('Link revoked');
+          }
+          return link;
+        },
       );
+
+  Future<List<RecipientLink>> recipientLinks(String tourId) =>
+      _listAll('/tours/$tourId/share-links', RecipientLink.fromJson);
+
+  Future<void> revokeRecipientLink(String tourId, String linkId) => _sendVoid(
+    () => _dio.delete<dynamic>('/tours/$tourId/share-links/$linkId'),
+  );
 
   Future<void> deleteTour(String tourId) =>
       _sendVoid(() => _dio.delete<dynamic>('/tours/$tourId'));
 
   Future<TourAnalyticsDto> getAnalytics(String tourId) => _send(
-        () => _dio.get<dynamic>('/tours/$tourId/analytics'),
-        (data) => TourAnalyticsDto.fromJson(asJsonMap(data, 'analytics')),
-      );
+    () => _dio.get<dynamic>('/tours/$tourId/analytics'),
+    (data) => TourAnalyticsDto.fromJson(asJsonMap(data, 'analytics')),
+  );
 
   Future<List<int>> getQrCode(String tourId) => _send(
-        () => _dio.get<List<int>>(
-          '/tours/$tourId/qr-code',
-          options: Options(responseType: ResponseType.bytes),
-        ),
-        (data) => data is List<int> ? data : const <int>[],
-      );
+    () => _dio.get<List<int>>(
+      '/tours/$tourId/qr-code',
+      options: Options(responseType: ResponseType.bytes),
+    ),
+    (data) => data is List<int> ? data : const <int>[],
+  );
 
   // ---- Scenes & hotspots ---------------------------------------------------
 
@@ -143,18 +178,17 @@ class BackendApi {
     required String imageUrl,
     String? title,
     String? idempotencyKey,
-  }) =>
-      _send(
-        () => _dio.post<dynamic>(
-          '/tours/$tourId/scenes',
-          data: {
-            'image_url': imageUrl,
-            'title': ?(title == null ? null : clampName(title)),
-          },
-          options: _idempotency(idempotencyKey),
-        ),
-        (data) => SceneDto.fromJson(asJsonMap(data, 'scene')),
-      );
+  }) => _send(
+    () => _dio.post<dynamic>(
+      '/tours/$tourId/scenes',
+      data: {
+        'image_url': imageUrl,
+        'title': ?(title == null ? null : clampName(title)),
+      },
+      options: _idempotency(idempotencyKey),
+    ),
+    (data) => SceneDto.fromJson(asJsonMap(data, 'scene')),
+  );
 
   Future<HotspotDto> createHotspot({
     required String sceneId,
@@ -162,19 +196,18 @@ class BackendApi {
     required double pitch,
     required String targetSceneId,
     String? title,
-  }) =>
-      _send(
-        () => _dio.post<dynamic>(
-          '/scenes/$sceneId/hotspots',
-          data: {
-            'type': HotspotType.navigation.toJson(),
-            'position': {'yaw': yaw, 'pitch': pitch},
-            'target_scene_id': targetSceneId,
-            'title': ?(title == null ? null : clampName(title)),
-          },
-        ),
-        (data) => HotspotDto.fromJson(asJsonMap(data, 'hotspot')),
-      );
+  }) => _send(
+    () => _dio.post<dynamic>(
+      '/scenes/$sceneId/hotspots',
+      data: {
+        'type': HotspotType.navigation.toJson(),
+        'position': {'yaw': yaw, 'pitch': pitch},
+        'target_scene_id': targetSceneId,
+        'title': ?(title == null ? null : clampName(title)),
+      },
+    ),
+    (data) => HotspotDto.fromJson(asJsonMap(data, 'hotspot')),
+  );
 
   /// One PATCH that moves a hotspot to another scene. Only the changed keys
   /// are sent.
@@ -182,17 +215,16 @@ class BackendApi {
     String hotspotId, {
     required String targetSceneId,
     String? title,
-  }) =>
-      _send(
-        () => _dio.patch<dynamic>(
-          '/hotspots/$hotspotId',
-          data: {
-            'target_scene_id': targetSceneId,
-            'title': ?(title == null ? null : clampName(title)),
-          },
-        ),
-        (data) => HotspotDto.fromJson(asJsonMap(data, 'hotspot')),
-      );
+  }) => _send(
+    () => _dio.patch<dynamic>(
+      '/hotspots/$hotspotId',
+      data: {
+        'target_scene_id': targetSceneId,
+        'title': ?(title == null ? null : clampName(title)),
+      },
+    ),
+    (data) => HotspotDto.fromJson(asJsonMap(data, 'hotspot')),
+  );
 
   /// Every hotspot of a scene (all pages).
   Future<List<HotspotDto>> getHotspots(String sceneId) =>
@@ -215,9 +247,9 @@ class BackendApi {
   /// returns it. No body: the server owns the layout, and generating again
   /// replaces the previous AI-estimated plan instead of adding another.
   Future<FloorPlanDto> generateFloorPlan(String tourId) => _send(
-        () => _dio.post<dynamic>('/tours/$tourId/floor-plans/generate'),
-        (data) => FloorPlanDto.fromJson(asJsonMap(data, 'floor plan')),
-      );
+    () => _dio.post<dynamic>('/tours/$tourId/floor-plans/generate'),
+    (data) => FloorPlanDto.fromJson(asJsonMap(data, 'floor plan')),
+  );
 
   // ---- Uploads (presigned → Cloudinary → confirm) --------------------------
 
@@ -246,8 +278,8 @@ class BackendApi {
         },
       ),
       (data) => [
-        for (final item in (asJsonMap(data, 'presign')['items'] as List? ??
-            const []))
+        for (final item
+            in (asJsonMap(data, 'presign')['items'] as List? ?? const []))
           PresignedUploadDto.fromJson(asJsonMap(item, 'presign item')),
       ],
     );
@@ -269,11 +301,13 @@ class BackendApi {
     });
     try {
       // Bare Dio: Cloudinary must not receive our Authorization header.
-      await Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 60),
-        sendTimeout: const Duration(seconds: 60),
-      )).post<dynamic>(
+      await Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 60),
+          sendTimeout: const Duration(seconds: 60),
+        ),
+      ).post<dynamic>(
         presigned.signedUrl,
         data: form,
         onSendProgress: onProgress == null
@@ -291,17 +325,17 @@ class BackendApi {
   /// signature `signature`. `type` is sent only when the backend returns it
   /// (the signature covers it).
   Map<String, dynamic> signedUploadFields(PresignedUploadDto presigned) => {
-        'api_key': presigned.apiKey,
-        'signature': presigned.signature,
-        'timestamp': presigned.timestamp,
-        'public_id': presigned.publicId,
-        'type': ?presigned.type,
-      };
+    'api_key': presigned.apiKey,
+    'signature': presigned.signature,
+    'timestamp': presigned.timestamp,
+    'public_id': presigned.publicId,
+    'type': ?presigned.type,
+  };
 
   Future<UploadConfirmDto> confirmUpload(String uploadId) => _send(
-        () => _dio.post<dynamic>('/upload/confirm/$uploadId'),
-        (data) => UploadConfirmDto.fromJson(asJsonMap(data, 'confirm')),
-      );
+    () => _dio.post<dynamic>('/upload/confirm/$uploadId'),
+    (data) => UploadConfirmDto.fromJson(asJsonMap(data, 'confirm')),
+  );
 
   // ---- AI jobs (cloud-stitch fallback) ---------------------------------------
 
@@ -309,37 +343,32 @@ class BackendApi {
   Future<AiJobSnapshotDto> requestCloudStitch({
     required String sceneId,
     required List<String> frameUrls,
-  }) =>
-      _send(
-        () => _dio.post<dynamic>(
-          '/scenes/$sceneId/stitch',
-          data: {'frame_urls': frameUrls},
-        ),
-        (data) => AiJobSnapshotDto.fromJson(asJsonMap(data, 'job')),
-      );
+  }) => _send(
+    () => _dio.post<dynamic>(
+      '/scenes/$sceneId/stitch',
+      data: {'frame_urls': frameUrls},
+    ),
+    (data) => AiJobSnapshotDto.fromJson(asJsonMap(data, 'job')),
+  );
 
   /// Status of a job. The stitch outcome is read from here, never assumed.
   Future<AiJobSnapshotDto> getAiJob(String jobId) => _send(
-        () => _dio.get<dynamic>('/ai/jobs/$jobId'),
-        (data) => AiJobSnapshotDto.fromJson(asJsonMap(data, 'job')),
-      );
+    () => _dio.get<dynamic>('/ai/jobs/$jobId'),
+    (data) => AiJobSnapshotDto.fromJson(asJsonMap(data, 'job')),
+  );
 
   /// Starts optional AI spatial navigation for a published tour. The current
   /// deployed route accepts no request body, so capture metrics stay local.
   Future<Map<String, dynamic>> requestSpatialAi(
     String tourId, {
     List<Map<String, dynamic>>? captureMetrics,
-  }) =>
-      _send(
-        () => _dio.post<dynamic>('/ai/tours/$tourId/connect-spatial'),
-        (data) {
-          final response = asJsonMap(data, 'spatial job');
-          final job = response['job'];
-          return job is Map
-              ? Map<String, dynamic>.from(job)
-              : response;
-        },
-      );
+  }) => _send(() => _dio.post<dynamic>('/ai/tours/$tourId/connect-spatial'), (
+    data,
+  ) {
+    final response = asJsonMap(data, 'spatial job');
+    final job = response['job'];
+    return job is Map ? Map<String, dynamic>.from(job) : response;
+  });
 
   // ---- Auth helpers ----------------------------------------------------------
 
@@ -351,7 +380,7 @@ class BackendApi {
 
   /// Public endpoint returning Google client IDs for native sign-in.
   Future<AuthConfigDto> getAuthConfig() => _send(
-        () => _dio.get<dynamic>('/auth/config'),
-        (data) => AuthConfigDto.fromJson(asJsonMap(data, 'auth config')),
-      );
+    () => _dio.get<dynamic>('/auth/config'),
+    (data) => AuthConfigDto.fromJson(asJsonMap(data, 'auth config')),
+  );
 }

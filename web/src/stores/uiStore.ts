@@ -1,3 +1,4 @@
+import { watchMedia } from '@/lib/mediaPreference';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@/constants';
@@ -153,8 +154,7 @@ export function applyTheme(theme: Theme): void {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => root.classList.toggle('dark', mediaQuery.matches);
     apply();
-    mediaQuery.addEventListener('change', apply);
-    systemThemeCleanup = () => mediaQuery.removeEventListener('change', apply);
+    systemThemeCleanup = watchMedia(mediaQuery, apply);
   } else {
     root.classList.toggle('dark', theme === 'dark');
   }

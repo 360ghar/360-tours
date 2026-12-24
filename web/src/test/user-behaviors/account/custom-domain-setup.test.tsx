@@ -8,6 +8,7 @@ vi.mock('@/api/customDomains', () => ({
   customDomainsApi: {
     createDomain: vi.fn(),
     verifyDomain: vi.fn(),
+    getDomain: vi.fn(),
     deleteDomain: vi.fn(),
   },
 }));
@@ -32,9 +33,78 @@ describe('Custom domain setup behavior', () => {
   beforeEach(() => {
     api.createDomain.mockReset();
     api.verifyDomain.mockReset();
+    api.getDomain.mockReset();
     api.deleteDomain.mockReset();
   });
 
+  it('reports verified ownership independently from routing and certificates', () => {
+    renderDomainSetup({
+      currentDomain: 'tours.example.com',
+      verificationStatus: 'verified',
+      sslStatus: 'pending',
+    });
+    expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
+    expect(screen.getByText(/SSL pending/i)).toBeVisible();
+    expect(screen.getByText(/hosting provider/i)).toBeVisible();
+    expect(screen.getByText(/keep the TXT record in place/i)).toBeVisible();
+    expect(screen.queryByText(/released-tour-id/i)).toBeNull();
+    expect(screen.queryByText(/provisioning SSL/i)).toBeNull();
+  });
+  it('shows the branded viewer path only for verified hosts with active TLS', () => {
+    renderDomainSetup({
+      currentDomain: 'tours.example.com',
+      verificationStatus: 'verified',
+      sslStatus: 'active',
+    });
+    expect(screen.getByText('https://tours.example.com/view/{released-tour-id}')).toBeVisible();
+    expect(screen.getByText(/standard share link for unlisted tours/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: /Visit site/i })).toBeNull();
+  });
+  it('refreshes a pending certificate and withdraws the branded path on TLS or DNS revocation', async () => {
+    const host = {
+      id: 'domain-1',
+      user_id: 1,
+      domain: 'tours.example.com',
+      verification_status: 'verified',
+      ssl_status: 'active',
+      created_at: '',
+      updated_at: '',
+    } satisfies CustomDomainResponse;
+    const challenge = {
+      domain: host.domain,
+      is_verified: true,
+      txt_record_name: '_verify.tours.example.com',
+      txt_record_value: 'challenge',
+    };
+    api.verifyDomain.mockResolvedValue(challenge);
+    api.getDomain
+      .mockResolvedValueOnce(host)
+      .mockResolvedValueOnce({ ...host, ssl_status: 'failed' })
+      .mockResolvedValueOnce(host);
+    renderDomainSetup({
+      currentDomainId: host.id,
+      currentDomain: host.domain,
+      verificationStatus: 'verified',
+      sslStatus: 'pending',
+      onVerifyDomain: undefined,
+    });
+    const check = () =>
+      fireEvent.click(screen.getByRole('button', { name: /check verification/i }));
+    check();
+    expect(await screen.findByText(/released-tour-id/)).toBeVisible();
+    expect(api.verifyDomain).toHaveBeenCalledWith(host.id);
+    expect(api.getDomain).toHaveBeenCalledWith(host.id);
+    check();
+    expect(await screen.findByText(/SSL Failed/)).toBeVisible();
+    expect(screen.queryByText(/released-tour-id/)).toBeNull();
+    check();
+    expect(await screen.findByText(/released-tour-id/)).toBeVisible();
+    api.verifyDomain.mockResolvedValueOnce({ ...challenge, is_verified: false });
+    check();
+    expect(await screen.findByText('DNS Configuration Required')).toBeVisible();
+    expect(screen.queryByText(/released-tour-id/)).toBeNull();
+    expect(screen.queryByText('SSL Active')).toBeNull();
+  });
   it('accepts and normalizes valid branded subdomains', async () => {
     const props = renderDomainSetup();
 
@@ -99,6 +169,7 @@ describe('Custom domain setup behavior', () => {
     });
     expect(await screen.findByText('_360ghar-verify.tours.example.com')).toBeInTheDocument();
     expect(screen.getByText('360ghar-verify-server-issued')).toBeInTheDocument();
+    expect(screen.queryByText(/custom.360viewer.app|CNAME|automatically check/i)).toBeNull();
   });
 
   it('loads and displays the server-issued TXT challenge from the custom-domain API', async () => {

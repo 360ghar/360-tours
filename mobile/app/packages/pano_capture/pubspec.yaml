@@ -1,5 +1,5 @@
 name: pano_capture
-description: Pose-tagged still capture (ARKit high-res or ultra-wide + CoreMotion) for the 360 Tours Capture lab.
+description: Pose-tagged stills and native previews for guided 360 Tours capture on iOS and Android.
 version: 0.1.0
 publish_to: none
 
@@ -15,10 +15,13 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  pigeon: ^26.3.4
+  pigeon: 26.3.4
 
 flutter:
   plugin:
     platforms:
+      android:
+        package: com.tours360.pano_capture
+        pluginClass: PanoCapturePlugin
       ios:
         pluginClass: PanoCapturePlugin

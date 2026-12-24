@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import type { Location as RouterLocation } from 'react-router-dom';
+import { authReturnPath } from '@/lib/authReturn';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Eye, EyeOff, Lock, Mail, KeyRound, ArrowLeft } from 'lucide-react';
@@ -29,14 +29,6 @@ import {
 
 type Step = 'identifier' | 'password' | 'otp' | 'set-password';
 type IdentifierFormData = { identifier: string };
-type ReturnLocation = Pick<RouterLocation, 'pathname' | 'search' | 'hash'>;
-type LoginLocationState = { from?: ReturnLocation };
-
-const AUTH_RETURN_BLOCKLIST: readonly string[] = [
-  ROUTES.LOGIN,
-  ROUTES.REGISTER,
-  ROUTES.AUTH_CALLBACK,
-];
 
 function callbackErrorMessage(code: string | null): string | null {
   if (!code) return null;
@@ -44,26 +36,6 @@ function callbackErrorMessage(code: string | null): string | null {
     return 'Sign-in could not be completed. Please try again.';
   }
   return code;
-}
-
-function isSafeReturnPath(path: string): boolean {
-  return (
-    path.startsWith('/') &&
-    !path.startsWith('//') &&
-    !AUTH_RETURN_BLOCKLIST.includes(path.split(/[?#]/, 1)[0])
-  );
-}
-
-function safeReturnPath(from?: ReturnLocation, nextParam?: string | null): string {
-  if (nextParam && isSafeReturnPath(nextParam)) {
-    return nextParam;
-  }
-
-  if (!from?.pathname || !isSafeReturnPath(from.pathname)) {
-    return ROUTES.DASHBOARD;
-  }
-
-  return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`;
 }
 
 export function LoginPage() {
@@ -99,11 +71,7 @@ export function LoginPage() {
   const [requiresPasswordSetup, setRequiresPasswordSetup] = useState(false);
 
   const lastMethod = getLastAuthMethod();
-  const from = safeReturnPath(
-    (location.state as LoginLocationState | null)?.from,
-    searchParams.get('next')
-  );
-
+  const from = authReturnPath(location);
 
   const identifierForm = useForm<IdentifierFormData>({
     resolver: zodResolver(channel === 'email' ? emailIdentifierSchema : phoneIdentifierSchema),
@@ -447,7 +415,7 @@ export function LoginPage() {
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => navigate(ROUTES.FORGOT_PASSWORD, { state: { identifier, channel } })}
+                onClick={() => navigate(ROUTES.FORGOT_PASSWORD, { state: { identifier, channel, from } })}
                 className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]"
               >
                 Forgot password?

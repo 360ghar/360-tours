@@ -6,16 +6,17 @@ import Network
 import NetworkExtension
 #endif
 
-/// Insta360 camera plugin.
-///
-/// The official INSCameraSDK is distributed by Insta360 under an
-/// application/NDA process (https://developer.insta360.com) and is NOT
-/// vendored in this repository. Everything up to the SDK boundary is real:
-/// WiFi-hotspot discovery, the reachability probe of the camera's documented
-/// address (192.168.42.1:6666), and the channel plumbing. The three places
-/// where the SDK plugs in are marked `SDK LINKAGE POINT 1/2/3` below and
-/// documented in this package's README.md.
+/// Implement in the licensed application target. Resolve once on the main queue.
+/// Connection completes only after the camera reports ready. Capture returns
+/// the path to an app-private, fully downloaded equirectangular JPEG.
+public protocol Insta360CameraProvider: AnyObject {
+  func discover(result: @escaping FlutterResult)
+  func connect(cameraId: String, result: @escaping FlutterResult)
+  func capturePanorama(result: @escaping FlutterResult)
+}
+
 public class Insta360CapturePlugin: NSObject, FlutterPlugin {
+  public static var provider: Insta360CameraProvider?
 
   /// The documented fixed IP + control port of an Insta360 camera hotspot.
   private static let cameraHost = "192.168.42.1"
@@ -31,69 +32,34 @@ public class Insta360CapturePlugin: NSObject, FlutterPlugin {
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "isSdkLinked":
-      result(Self.sdkLinked)
+      result(Self.provider != nil)
     case "discoverCameras":
       discoverCameras(result: result)
     case "connect":
       let args = call.arguments as? [String: Any]
-      connect(cameraId: args?["cameraId"] as? String ?? "", result: result)
+      guard let provider = Self.provider else { return result(Self.sdkNotLinkedError()) }
+      provider.connect(cameraId: args?["cameraId"] as? String ?? "", result: result)
     case "capturePanorama":
-      capturePanorama(result: result)
+      guard let provider = Self.provider else { return result(Self.sdkNotLinkedError()) }
+      provider.capturePanorama(result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
-  // MARK: SDK detection
-
-  /// True once the app vendors the INSCameraSDK framework — the class becomes
-  /// visible to the ObjC runtime without this plugin linking it at build time.
-  private static var sdkLinked: Bool {
-    NSClassFromString("INSCameraManager") != nil
-  }
-
   private static func sdkNotLinkedError() -> FlutterError {
-    FlutterError(
-      code: "SDK_NOT_LINKED",
-      message: "The Insta360 INSCameraSDK framework is not linked in this build. "
-        + "Apply for SDK access at https://developer.insta360.com, then drop "
-        + "INSCameraSDK.framework into the app and complete the three "
-        + "'SDK LINKAGE POINT' call sites in Insta360CapturePlugin.swift "
-        + "(see packages/insta360_capture/README.md).",
+    FlutterError(code: "SDK_NOT_LINKED",
+      message: "This build has no licensed Insta360 camera provider.",
       details: nil)
   }
 
-  // MARK: discoverCameras
-
   private func discoverCameras(result: @escaping FlutterResult) {
-    if Self.sdkLinked {
-      // SDK LINKAGE POINT 1 — camera discovery.
-      // With INSCameraSDK linked, replace this block with the real API:
-      //
-      //   INSCameraManager.socket().setup()
-      //   // observe INSCameraManager.socket().cameraState == .connected,
-      //   // then read INSCameraManager.socket().currentCamera
-      //   let camera = INSCameraManager.socket().currentCamera
-      //   result([["id": camera.serialNumber, "name": camera.name,
-      //            "model": camera.cameraType]])
-      //
-      // Until the headers are available we can only reach the manager via the
-      // ObjC runtime; kick off socket setup so a linked build starts
-      // connecting, then fall through to the WiFi detection below to report
-      // the camera's presence.
-      if let managerClass = NSClassFromString("INSCameraManager") as? NSObject.Type {
-        let socketSel = NSSelectorFromString("socketManager")
-        if managerClass.responds(to: socketSel),
-          let manager = managerClass.perform(socketSel)?.takeUnretainedValue() as? NSObject {
-          let setupSel = NSSelectorFromString("setup")
-          if manager.responds(to: setupSel) {
-            manager.perform(setupSel)
-          }
-        }
-      }
+    if let provider = Self.provider {
+      provider.discover(result: result)
+      return
     }
 
-    // No SDK (or SDK still connecting): detect the camera over WiFi.
+    // No SDK: detect the camera over WiFi.
     // 1) Preferred: current SSID matches the Insta360 hotspot naming pattern.
     //    Requires the "Access WiFi Information" entitlement + location
     //    permission; when unavailable fetchCurrent returns nil and we fall
@@ -170,68 +136,4 @@ public class Insta360CapturePlugin: NSObject, FlutterPlugin {
     }
   }
 
-  // MARK: connect
-
-  private func connect(cameraId: String, result: @escaping FlutterResult) {
-    guard Self.sdkLinked else {
-      result(Self.sdkNotLinkedError())
-      return
-    }
-    // SDK LINKAGE POINT 2 — connection.
-    // With INSCameraSDK linked, replace this dynamic dispatch with:
-    //
-    //   INSCameraManager.socket().setup()
-    //   // then KVO-observe INSCameraManager.socket().cameraState and call
-    //   // result(nil) once it reaches INSCameraStateConnected, or a
-    //   // FlutterError on INSCameraStateFound->timeout.
-    //
-    if let managerClass = NSClassFromString("INSCameraManager") as? NSObject.Type {
-      let socketSel = NSSelectorFromString("socketManager")
-      if managerClass.responds(to: socketSel),
-        let manager = managerClass.perform(socketSel)?.takeUnretainedValue() as? NSObject {
-        let setupSel = NSSelectorFromString("setup")
-        if manager.responds(to: setupSel) {
-          manager.perform(setupSel)
-          result(nil)
-          return
-        }
-      }
-    }
-    result(FlutterError(
-      code: "SDK_CALL_FAILED",
-      message: "INSCameraSDK is present but its API did not respond as expected. "
-        + "Complete SDK LINKAGE POINT 2 in Insta360CapturePlugin.swift against "
-        + "the real SDK headers.",
-      details: nil))
-  }
-
-  // MARK: capturePanorama
-
-  private func capturePanorama(result: @escaping FlutterResult) {
-    guard Self.sdkLinked else {
-      result(Self.sdkNotLinkedError())
-      return
-    }
-    // SDK LINKAGE POINT 3 — capture + download.
-    // With INSCameraSDK linked, replace this with the real capture flow:
-    //
-    //   let options = INSTakePictureOptions()
-    //   INSCameraManager.shared().commandManager
-    //     .takePicture(with: options) { error, photoInfo in
-    //       guard error == nil, let uri = photoInfo?.uri else { ... }
-    //       // Download the stitched equirect JPEG over the camera's HTTP
-    //       // endpoint (http://192.168.42.1:80 + uri) to a temp file and
-    //       // result(localPath).
-    //     }
-    //
-    // Taking a picture requires the SDK's typed option/response classes, which
-    // cannot be reconstructed through the ObjC runtime alone, so a linked
-    // build must fill this in against the real headers.
-    result(FlutterError(
-      code: "SDK_CALL_FAILED",
-      message: "INSCameraSDK is linked, but capturePanorama requires completing "
-        + "SDK LINKAGE POINT 3 in Insta360CapturePlugin.swift against the real "
-        + "SDK headers (INSTakePictureOptions / commandManager.takePicture).",
-      details: nil))
-  }
 }

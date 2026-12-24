@@ -1,7 +1,20 @@
+import { parseApiError } from './errors';
+import type { AIJobResponse } from './ai';
 import { apiClient, extractData } from './client';
 import { clampLimit, fetchAllPages, MAX_PAGE_LIMIT } from './pagination';
 import type {
+  SceneFromUpload,
+  ScenePreprocessOptions,
+  SceneBatchDeriveResponse,
+  TourLocation,
+  TourLocationResponse,
+  TourLocationPatch,
+  ScenePositionsPut,
+  ScenePositionsResponse,
+  PlanModelResponse,
+  TourPropertyLinkResponse,
   Tour,
+  TourWorld,
   TourWithScenes,
   PublicTour,
   TourStatus,
@@ -36,6 +49,103 @@ export interface TourListParams {
 }
 
 export const toursApi = {
+  async createScenesFromUploads(
+    tourId: string,
+    items: SceneFromUpload[],
+    signal?: AbortSignal
+  ): Promise<SceneBatchDeriveResponse> {
+    if (items.length < 1 || items.length > 50)
+      throw new RangeError('Attach 1 to 50 photos per batch.');
+    return extractData(
+      await apiClient.post<SceneBatchDeriveResponse>(
+        `/tours/${tourId}/scenes/from-uploads`,
+        { items },
+        { signal }
+      )
+    );
+  },
+  async preprocessScene(
+    sceneId: string,
+    options: ScenePreprocessOptions = {}
+  ): Promise<AIJobResponse> {
+    return extractData(
+      await apiClient.post<AIJobResponse>(`/scenes/${sceneId}/preprocess`, options)
+    );
+  },
+  async getTourLocation(tourId: string): Promise<TourLocation | null> {
+    return extractData(await apiClient.get<TourLocationResponse>(`/tours/${tourId}/location`))
+      .location;
+  },
+  async updateTourLocation(tourId: string, patch: TourLocationPatch): Promise<TourLocation | null> {
+    return extractData(
+      await apiClient.patch<TourLocationResponse>(`/tours/${tourId}/location`, patch)
+    ).location;
+  },
+  async putScenePositions(
+    tourId: string,
+    body: ScenePositionsPut
+  ): Promise<ScenePositionsResponse> {
+    return extractData(
+      await apiClient.put<ScenePositionsResponse>(`/tours/${tourId}/scene-positions`, body)
+    );
+  },
+  async confirmScenePositions(
+    tourId: string,
+    sceneIds: string[] | null
+  ): Promise<ScenePositionsResponse> {
+    return extractData(
+      await apiClient.post<ScenePositionsResponse>(`/tours/${tourId}/scene-positions/confirm`, {
+        scene_ids: sceneIds,
+      })
+    );
+  },
+  async getPlanModel(tourId: string, floorIndex = 0): Promise<PlanModelResponse | null> {
+    try {
+      return extractData(
+        await apiClient.get<PlanModelResponse>(`/tours/${tourId}/plan-model`, {
+          params: { floor_index: floorIndex },
+        })
+      );
+    } catch (error) {
+      if (parseApiError(error).code === 'PLAN_MODEL_NOT_FOUND') return null;
+      throw error;
+    }
+  },
+  async putPlanModel(
+    tourId: string,
+    body: components['schemas']['PlanModelPut'],
+    signal: AbortSignal
+  ): Promise<PlanModelResponse> {
+    return extractData(
+      await apiClient.put<PlanModelResponse>(`/tours/${tourId}/plan-model`, body, { signal })
+    );
+  },
+  async confirmPlanModel(
+    tourId: string,
+    floorIndex = 0,
+    expectedUpdatedAt?: string,
+    key?: string,
+    signal?: AbortSignal
+  ): Promise<PlanModelResponse> {
+    return extractData(
+      await apiClient.post<PlanModelResponse>(`/tours/${tourId}/plan-model/confirm`, null, {
+        signal,
+        params: { floor_index: floorIndex, expected_updated_at: expectedUpdatedAt },
+        headers: key ? { 'Idempotency-Key': key } : undefined,
+      })
+    );
+  },
+  async setTourProperty(
+    tourId: string,
+    propertyId: number | null
+  ): Promise<TourPropertyLinkResponse> {
+    return extractData(
+      await apiClient.put<TourPropertyLinkResponse>(`/tours/${tourId}/property`, {
+        property_id: propertyId,
+      })
+    );
+  },
+
   /**
    * One page of the current user's tours. Follow `next_cursor` for more.
    */
@@ -52,9 +162,7 @@ export const toursApi = {
 
   /** Every tour that matches the filters: follows `next_cursor` (a page holds at most 100). */
   async getAllTours(params?: Omit<TourListParams, 'cursor' | 'limit'>): Promise<Tour[]> {
-    return fetchAllPages(cursor =>
-      toursApi.getTours({ ...params, cursor, limit: MAX_PAGE_LIMIT })
-    );
+    return fetchAllPages(cursor => toursApi.getTours({ ...params, cursor, limit: MAX_PAGE_LIMIT }));
   },
 
   /**
@@ -66,11 +174,25 @@ export const toursApi = {
     return extractData(response);
   },
 
+  async getWorlds(tourId: string): Promise<TourWorld[]> {
+    return fetchAllPages(async cursor => {
+      const response = await apiClient.get<CursorPaginatedResponse<TourWorld>>(
+        `/tours/${tourId}/worlds`,
+        { params: { limit: MAX_PAGE_LIMIT, cursor: cursor ?? undefined } }
+      );
+      return extractData(response);
+    });
+  },
+
   /**
    * Create a tour. A new tour is always a draft: `status` is not accepted.
    */
-  async createTour(data: TourCreateInput): Promise<Tour> {
-    const response = await apiClient.post<Tour>('/tours', data);
+  async createTour(data: TourCreateInput, key?: string): Promise<Tour> {
+    const response = await apiClient.post<Tour>(
+      '/tours',
+      data,
+      key ? { headers: { 'Idempotency-Key': key } } : undefined
+    );
     return extractData(response);
   },
 
@@ -89,6 +211,15 @@ export const toursApi = {
 
   async publishTour(id: string): Promise<Tour> {
     const response = await apiClient.post<Tour>(`/tours/${id}/publish`);
+    if (response.status === 202 || response.data.status !== 'published') {
+      throw Object.assign(new Error('Publication is awaiting review.'), {
+        response: {
+          data: {
+            error: { code: 'TOUR_UNDER_MODERATION', message: 'Publication is awaiting review.' },
+          },
+        },
+      });
+    }
     return extractData(response);
   },
 
@@ -161,10 +292,7 @@ export const toursApi = {
   },
 
   /** Reorder scenes. Returns the first page of the reordered list. */
-  async reorderScenes(
-    tourId: string,
-    sceneIds: string[]
-  ): Promise<CursorPaginatedResponse<Scene>> {
+  async reorderScenes(tourId: string, sceneIds: string[]): Promise<CursorPaginatedResponse<Scene>> {
     const response = await apiClient.post<CursorPaginatedResponse<Scene>>(
       `/tours/${tourId}/scenes/reorder`,
       { scene_ids: sceneIds }
@@ -198,18 +326,24 @@ export const toursApi = {
 
   // ─── Floor plans: the floor_plans table is the only source ────────────
   /** Every floor plan of a tour: follows `next_cursor`. */
-  async getFloorPlans(tourId: string): Promise<FloorPlan[]> {
+  async getFloorPlans(tourId: string, signal: AbortSignal): Promise<FloorPlan[]> {
     return fetchAllPages(async cursor => {
+      signal.throwIfAborted();
       const response = await apiClient.get<CursorPaginatedResponse<FloorPlan>>(
         `/tours/${tourId}/floor-plans`,
-        { params: { limit: MAX_PAGE_LIMIT, cursor: cursor ?? undefined } }
+        { signal, params: { limit: MAX_PAGE_LIMIT, cursor: cursor ?? undefined } }
       );
+      signal.throwIfAborted();
       return extractData(response);
     });
   },
 
-  async createFloorPlan(tourId: string, data: FloorPlanCreateInput): Promise<FloorPlan> {
-    const response = await apiClient.post<FloorPlan>(`/tours/${tourId}/floor-plans`, data);
+  async createFloorPlan(
+    tourId: string,
+    data: FloorPlanCreateInput,
+    signal: AbortSignal
+  ): Promise<FloorPlan> {
+    const response = await apiClient.post<FloorPlan>(`/tours/${tourId}/floor-plans`, data, { signal });
     return extractData(response);
   },
   /**
@@ -217,8 +351,12 @@ export const toursApi = {
    * links. Deterministic and instant (no AI call at this point); generating
    * again replaces the previous AI-estimated plan instead of adding another.
    */
-  async generateFloorPlan(tourId: string): Promise<FloorPlan> {
-    const response = await apiClient.post<FloorPlan>(`/tours/${tourId}/floor-plans/generate`);
+  async generateFloorPlan(tourId: string, signal: AbortSignal): Promise<FloorPlan> {
+    const response = await apiClient.post<FloorPlan>(
+      `/tours/${tourId}/floor-plans/generate`,
+      undefined,
+      { signal }
+    );
     return extractData(response);
   },
 
@@ -226,17 +364,19 @@ export const toursApi = {
   async updateFloorPlan(
     tourId: string,
     floorPlanId: string,
-    data: FloorPlanUpdateInput
+    data: FloorPlanUpdateInput,
+    signal: AbortSignal
   ): Promise<FloorPlan> {
     const response = await apiClient.put<FloorPlan>(
       `/tours/${tourId}/floor-plans/${floorPlanId}`,
-      data
+      data,
+      { signal }
     );
     return extractData(response);
   },
 
-  async deleteFloorPlan(tourId: string, floorPlanId: string): Promise<void> {
-    await apiClient.delete(`/tours/${tourId}/floor-plans/${floorPlanId}`);
+  async deleteFloorPlan(tourId: string, floorPlanId: string, signal: AbortSignal): Promise<void> {
+    await apiClient.delete(`/tours/${tourId}/floor-plans/${floorPlanId}`, { signal });
   },
 
   // ─── Public tour API (anonymous: no Bearer token) ─────────────────────

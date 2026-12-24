@@ -1,4 +1,11 @@
-import { useState, useRef, useCallback } from 'react';
+import { invalidateTourPublication } from '@/lib/tourMediaCache';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
+import { parseApiError } from '@/api/errors';
+import type { useSceneProcessing } from '@/hooks/useSceneProcessing';
+import { describeSceneFailure, sceneProcessingState } from '@/lib/sceneState';
+import { EstimatedBadge } from './EstimatedBadge';
+import { isEstimatedPosition } from '@/utils/aiGeometry';
+import { useState, useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   DndContext,
@@ -34,15 +41,12 @@ import { QUERY_KEYS } from '@/constants';
 import { cn } from '@/utils';
 import { useToast } from '@/hooks/useToast';
 import { confirm } from '@/stores';
-import {
-  SCENE_UPLOAD_ACCEPT_ATTRIBUTE,
-  SCENE_UPLOAD_MAX_CONCURRENT,
-  uploadSceneFiles,
-  validateSceneUploadFile,
-} from '@/lib/sceneUpload';
+import { BulkUploader } from './BulkUploader';
 import type { Scene } from '@/types';
 
+type Processing = ReturnType<typeof useSceneProcessing>;
 interface ScenePanelProps {
+  processing?: Processing;
   tourId: string;
   scenes: Scene[];
   currentSceneId: string | null;
@@ -53,6 +57,7 @@ interface ScenePanelProps {
 }
 
 interface SortableSceneItemProps {
+  processing?: Processing;
   scene: Scene;
   index: number;
   isSelected: boolean;
@@ -62,11 +67,35 @@ interface SortableSceneItemProps {
 
 function SortableSceneItem({
   scene,
+  processing,
   index,
   isSelected,
   onSelect,
   onDelete,
 }: SortableSceneItemProps) {
+  const retry = useMutation({ mutationFn: async () => processing?.retry(scene.id) });
+  const state = processing?.stateOf(scene.id) ?? sceneProcessingState(scene, []);
+  const ready = state === 'ready';
+  const checking = retry.isPending || processing?.isChecking;
+  const message =
+    retry.error && parseApiError(retry.error).code === 'SCENE_HAS_NO_ORIGINAL'
+      ? 'This scene has no original photo. Delete it and upload the photo again.'
+      : errorText(retry.error, 'Could not start processing. Try again.');
+  const privacy = (
+    scene.capture_meta?.preprocess as
+      | {
+          privacy?: {
+            detector?: string;
+            faces?: { status?: string };
+            plates?: { status?: string };
+          };
+        }
+      | undefined
+  )?.privacy;
+  const unchecked =
+    privacy?.detector === 'none' ||
+    privacy?.faces?.status === 'not_run' ||
+    privacy?.plates?.status === 'not_run';
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: scene.id,
   });
@@ -82,14 +111,14 @@ function SortableSceneItem({
     <div
       ref={setNodeRef}
       style={style}
-      role="button"
-      tabIndex={0}
-      aria-pressed={isSelected}
+      role={ready ? 'button' : 'group'}
+      tabIndex={ready ? 0 : undefined}
+      aria-pressed={ready ? isSelected : undefined}
       aria-label={`Select ${scene.title || `Scene ${index + 1}`}`}
       data-testid="scene-card"
-      onClick={onSelect}
+      onClick={ready ? onSelect : undefined}
       onKeyDown={e => {
-        if (e.target !== e.currentTarget) return;
+        if (!ready || e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onSelect();
@@ -105,8 +134,8 @@ function SortableSceneItem({
     >
       {/* Thumbnail */}
       <div className="aspect-video overflow-hidden rounded-t-lg bg-[var(--color-surface)]">
-        {scene.thumbnail_url || scene.image_url ? (
-          <img
+        {ready && scene.image_url ? (
+          <MediaImage
             src={scene.thumbnail_url || scene.image_url}
             alt={scene.title || `Scene ${index + 1}`}
             loading="lazy"
@@ -128,6 +157,31 @@ function SortableSceneItem({
         <p className="text-xs text-[var(--color-text-muted)]">
           {scene.hotspots?.length || 0} hotspots
         </p>
+        {!ready &&
+          (checking || state === 'processing' ? (
+            <p role="status">{checking ? 'Checking processing status…' : 'Processing'}</p>
+          ) : processing?.isError ? (
+            <p role="status">Could not check processing. Retrying…</p>
+          ) : (
+            <>
+              <p>{state === 'failed' ? 'Failed' : 'Not processed'}</p>
+              {state === 'failed' && (
+                <p className="text-sm">{describeSceneFailure(scene.processing_error).text}</p>
+              )}
+              {processing && (
+                <Button size="sm" variant="outline" onClick={() => retry.mutate()}>
+                  Retry processing
+                </Button>
+              )}
+              {retry.isError && <p role="alert">{message}</p>}
+            </>
+          ))}
+        {unchecked && (
+          <p role="alert" className="text-sm">
+            Privacy detection did not run. Check faces and licence plates before sharing.
+          </p>
+        )}
+        {isEstimatedPosition(scene) && <EstimatedBadge aria-label="Position estimated" />}
       </div>
 
       {/* Actions (shown on hover) */}
@@ -158,6 +212,7 @@ function SortableSceneItem({
 }
 
 export function ScenePanel({
+  processing,
   tourId,
   scenes,
   currentSceneId,
@@ -168,8 +223,7 @@ export function ScenePanel({
 }: ScenePanelProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
   // Sort scenes by order_index
@@ -192,6 +246,7 @@ export function ScenePanel({
     mutationFn: (sceneId: string) => toursApi.deleteScene(sceneId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES, tourId] });
+      invalidateTourPublication(queryClient, tourId);
       toast('success', 'The scene has been removed from the tour.', { title: 'Scene deleted' });
     },
     onError: error => {
@@ -240,54 +295,6 @@ export function ScenePanel({
     },
     [sortedScenes, tourId, queryClient, reorderMutation]
   );
-
-  // Handle file upload
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setIsUploading(true);
-
-    try {
-      const validFiles = files.filter(file => {
-        const validation = validateSceneUploadFile(file);
-        if (!validation.valid) {
-          toast('error', validation.error || 'File could not be uploaded.', {
-            title: 'Invalid file',
-          });
-          return false;
-        }
-        return true;
-      });
-
-      if (validFiles.length === 0) return;
-
-      const results = await uploadSceneFiles(tourId, validFiles, {
-        concurrency: SCENE_UPLOAD_MAX_CONCURRENT,
-      });
-
-      const successCount = results.filter(r => r.status === 'fulfilled').length;
-      const errorCount = results.filter(r => r.status === 'rejected').length;
-
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES, tourId] });
-      if (successCount > 0) {
-        toast(
-          errorCount > 0 ? 'warning' : 'success',
-          `${successCount} scene${successCount > 1 ? 's' : ''} added${errorCount > 0 ? `, ${errorCount} failed` : ''}.`,
-          { title: 'Upload complete' }
-        );
-      } else {
-        toast('error', 'All files failed to upload.', { title: 'Upload failed' });
-      }
-    } catch {
-      toast('error', 'Failed to upload scenes. Please try again.', { title: 'Upload failed' });
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
 
   const handleDelete = async (sceneId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -342,8 +349,8 @@ export function ScenePanel({
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading}
+            onClick={() => setShowUpload(true)}
+
             aria-label="Upload scene images"
             data-testid="add-scene"
           >
@@ -372,27 +379,9 @@ export function ScenePanel({
         </div>
       </div>
 
-      {/* Hidden file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept={SCENE_UPLOAD_ACCEPT_ATTRIBUTE}
-        multiple
-        onChange={handleFileSelect}
-        className="hidden"
-      />
-
+      <BulkUploader tourId={tourId} open={showUpload} onOpenChange={setShowUpload} />
       {/* Scene List */}
       <div className="flex-1 overflow-y-auto p-2" data-testid="scene-list">
-        {isUploading && (
-          <div className="mb-2 rounded-lg border border-[var(--color-border)] p-3">
-            <div className="flex items-center gap-2">
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-primary-600)] border-t-transparent" />
-              <span className="text-sm text-[var(--color-text-muted)]">Uploading...</span>
-            </div>
-          </div>
-        )}
-
         {sortedScenes.length === 0 ? (
           <div className="flex flex-col items-center py-8 text-center">
             <Image className="h-10 w-10 text-[var(--color-text-muted)]" />
@@ -401,8 +390,7 @@ export function ScenePanel({
               variant="outline"
               size="sm"
               className="mt-4"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              onClick={() => setShowUpload(true)}
             >
               <Upload className="h-4 w-4" />
               Upload Images
@@ -421,6 +409,7 @@ export function ScenePanel({
               <div className="space-y-2">
                 {sortedScenes.map((scene, index) => (
                   <SortableSceneItem
+                    processing={processing}
                     key={scene.id}
                     scene={scene}
                     index={index}

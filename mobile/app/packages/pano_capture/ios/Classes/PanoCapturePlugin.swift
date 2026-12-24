@@ -10,12 +10,15 @@ import UIKit
 /// the main thread.
 public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
   private var source: CaptureSource?
+  private var anchor: MapAnchorReader?
   /// True after `source` started successfully; only then can it attach a
   /// preview.
   private var sourceStarted = false
   /// The last preview host view created (lifetime rule in
   /// `PreviewViewFactory.swift`).
   private weak var previewHost: PreviewHostView?
+  private var recorder: WalkthroughRecorder?
+  private var recordingID: String?
   private let poseHandler = PoseStreamHandler()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -25,10 +28,42 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       with: registrar.messenger(), streamHandler: instance.poseHandler)
     registrar.register(
       PreviewViewFactory(plugin: instance), withId: PreviewViewFactory.viewType)
+    let channel = FlutterMethodChannel(name: "tours360/walkthrough", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { [weak instance] call, reply in
+      if call.method == "cancel" {
+        if let token = call.arguments as? String, instance?.recordingID == token {
+          instance?.recorder?.discard()
+        }
+        reply(nil)
+        return
+      }
+      guard call.method == "record", let token = call.arguments as? String, !token.isEmpty
+        else { reply(FlutterMethodNotImplemented); return }
+      guard let plugin = instance, plugin.source == nil, plugin.recorder == nil,
+            ARWorldTrackingConfiguration.isSupported, AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+            let host = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+              .first(where: { $0.activationState == .foregroundActive })?.windows
+              .first(where: { $0.isKeyWindow })?.rootViewController,
+            host.presentedViewController == nil else {
+        reply(FlutterError(code: "unsupported", message: "Camera unavailable", details: nil))
+        return
+      }
+      let recorder = WalkthroughRecorder()
+      plugin.recorder = recorder
+      plugin.recordingID = token
+      recorder.completion = { [weak plugin] result in
+        plugin?.recorder = nil
+        plugin?.recordingID = nil
+        reply(result)
+      }
+      recorder.modalPresentationStyle = .fullScreen
+      host.present(recorder, animated: true)
+    }
     registrar.publish(instance)
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    recorder?.discard()
     endSource()
   }
 
@@ -49,6 +84,8 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
 
   /// Detaches the preview, then stops and drops the current source.
   private func endSource() {
+    anchor?.cancel()
+    anchor = nil
     guard let current = source else { return }
     current.detachPreview()
     current.stop()
@@ -58,7 +95,23 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
 
   // MARK: PanoCaptureHostApi
 
-  func checkCapability() throws -> CapabilityMsg {
+  func readMapAnchor(
+    request: MapAnchorRequestMsg, completion: @escaping (Result<MapAnchorMsg, Error>) -> Void
+  ) {
+    anchor?.cancel()
+    guard source == nil else {
+      completion(.success(MapAnchorMsg()))
+      return
+    }
+    let reader = MapAnchorReader()
+    anchor = reader
+    reader.read(request) { [weak self, weak reader] result in
+      if self?.anchor === reader { self?.anchor = nil }
+      completion(.success(result))
+    }
+  }
+
+  func checkCapability(completion: @escaping (Result<CapabilityMsg, Error>) -> Void) {
     var reasons: [String] = []
     var arkit = false
     if #available(iOS 16, *) {
@@ -74,9 +127,9 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
     if !ultraWide { reasons.append("no rear ultra-wide camera") }
     let motion = SharedMotion.manager.isDeviceMotionAvailable
     if !motion { reasons.append("device motion is not available") }
-    return CapabilityMsg(
+    completion(.success(CapabilityMsg(
       arkitHighRes: arkit, ultraWideAvailable: ultraWide, motionAvailable: motion,
-      reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "), device: Self.deviceInfo())
+      reason: reasons.isEmpty ? nil : reasons.joined(separator: "; "), device: Self.deviceInfo())))
   }
 
   func startSession(
@@ -178,6 +231,8 @@ public class PanoCapturePlugin: NSObject, FlutterPlugin, PanoCaptureHostApi {
       return MotionUltraWideCaptureSource(writer: writer)
     case (.arkit, .ultraWide):
       throw CaptureErrors.unsupported("ARKit cannot use the ultra-wide camera")
+    case (.gameRotationVector, _):
+      throw CaptureErrors.unsupported("Game rotation vector requires Android")
     case (.coremotion, .wide):
       throw CaptureErrors.unsupported("CoreMotion with the main lens is not a capture mode")
     }

@@ -45,7 +45,22 @@ enum AIJobType {
   analyzeFloorPlan('analyze_floor_plan'),
   suggestHotspots('suggest_hotspots'),
   suggestTourHotspots('suggest_tour_hotspots'),
-  panoramaStitch('panorama_stitch');
+  panoramaStitch('panorama_stitch'),
+  panoDerive('pano_derive'),
+  tourMediaPurge('tour_media_purge'),
+  panoStitchV3('pano_stitch_v3'),
+  floorplanBuild('floorplan_build'),
+  floorplanRender('floorplan_render'),
+  videoToTour('video_to_tour'),
+  videoToWorld('video_to_world'),
+  depth('depth'),
+  blur('blur'),
+  inpaint('inpaint'),
+  panoPreprocess('pano_preprocess'),
+  floorplanParse('floorplan_parse'),
+  buildingMassing('building_massing'),
+  atlasDraft('atlas_draft'),
+  stageRoom('stage_room');
 
   const AIJobType(this.wire);
 
@@ -61,6 +76,67 @@ enum AIJobType {
     final match = _byWire[value];
     if (match == null) {
       debugPrint('AIJobType: unknown wire value $value');
+    }
+    return match;
+  }
+
+  String toJson() => wire;
+}
+
+enum CaptureSessionStatus {
+  draft('draft'),
+  capturing('capturing'),
+  review('review'),
+  uploading('uploading'),
+  processing('processing'),
+  ready('ready'),
+  failed('failed'),
+  cancelled('cancelled');
+
+  const CaptureSessionStatus(this.wire);
+
+  final String wire;
+
+  static final Map<String, CaptureSessionStatus> _byWire = {
+    for (final v in CaptureSessionStatus.values) v.wire: v,
+  };
+
+  /// Null for null and for a value the app does not know (logged).
+  static CaptureSessionStatus? fromJson(Object? value) {
+    if (value == null) return null;
+    final match = _byWire[value];
+    if (match == null) {
+      debugPrint('CaptureSessionStatus: unknown wire value $value');
+    }
+    return match;
+  }
+
+  String toJson() => wire;
+}
+
+enum CaptureTrackingBackend {
+  none('none'),
+  imuPdr('imu_pdr'),
+  arkit('arkit'),
+  arcore('arcore'),
+  coremotion('coremotion'),
+  gameRotationVector('game_rotation_vector'),
+  synthetic('synthetic');
+
+  const CaptureTrackingBackend(this.wire);
+
+  final String wire;
+
+  static final Map<String, CaptureTrackingBackend> _byWire = {
+    for (final v in CaptureTrackingBackend.values) v.wire: v,
+  };
+
+  /// Null for null and for a value the app does not know (logged).
+  static CaptureTrackingBackend? fromJson(Object? value) {
+    if (value == null) return null;
+    final match = _byWire[value];
+    if (match == null) {
+      debugPrint('CaptureTrackingBackend: unknown wire value $value');
     }
     return match;
   }
@@ -131,6 +207,35 @@ enum StorageFolderType {
   String toJson() => wire;
 }
 
+enum TourSourceMode {
+  capture('capture'),
+  upload('upload'),
+  video('video'),
+  floorPlan('floor_plan'),
+  mixed('mixed'),
+  map('map');
+
+  const TourSourceMode(this.wire);
+
+  final String wire;
+
+  static final Map<String, TourSourceMode> _byWire = {
+    for (final v in TourSourceMode.values) v.wire: v,
+  };
+
+  /// Null for null and for a value the app does not know (logged).
+  static TourSourceMode? fromJson(Object? value) {
+    if (value == null) return null;
+    final match = _byWire[value];
+    if (match == null) {
+      debugPrint('TourSourceMode: unknown wire value $value');
+    }
+    return match;
+  }
+
+  String toJson() => wire;
+}
+
 enum TourStatus {
   draft('draft'),
   published('published'),
@@ -150,6 +255,35 @@ enum TourStatus {
     final match = _byWire[value];
     if (match == null) {
       debugPrint('TourStatus: unknown wire value $value');
+    }
+    return match;
+  }
+
+  String toJson() => wire;
+}
+
+enum TourUploadKind {
+  panoOriginal('pano_original'),
+  video('video'),
+  captureLog('capture_log'),
+  floorPlan('floor_plan'),
+  roomplan('roomplan'),
+  captureFrame('capture_frame');
+
+  const TourUploadKind(this.wire);
+
+  final String wire;
+
+  static final Map<String, TourUploadKind> _byWire = {
+    for (final v in TourUploadKind.values) v.wire: v,
+  };
+
+  /// Null for null and for a value the app does not know (logged).
+  static TourUploadKind? fromJson(Object? value) {
+    if (value == null) return null;
+    final match = _byWire[value];
+    if (match == null) {
+      debugPrint('TourUploadKind: unknown wire value $value');
     }
     return match;
   }

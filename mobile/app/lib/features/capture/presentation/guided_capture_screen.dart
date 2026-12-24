@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/permissions/permission_rationale.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/capture_mode.dart';
@@ -38,6 +39,7 @@ class GuidedCaptureScreen extends ConsumerStatefulWidget {
     this.showModeChip = false,
     this.onChangeMode,
     this.onNewCapture,
+    this.onStandardCamera,
   });
 
   final CaptureMode mode;
@@ -60,6 +62,7 @@ class GuidedCaptureScreen extends ConsumerStatefulWidget {
 
   /// Discard a stored session that cannot go on, then start a new capture.
   final VoidCallback? onNewCapture;
+  final VoidCallback? onStandardCamera;
 
   @override
   ConsumerState<GuidedCaptureScreen> createState() =>
@@ -91,7 +94,21 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
       );
     }
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startIfIdle());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final gate = ref.read(permissionGateProvider);
+      _c.requestAndroidCamera = () async =>
+          mounted && await requestCameraWithRationale(context, gate) && mounted;
+      _c.requestLocation = () async =>
+          mounted &&
+          await requestLocationWithRationale(context, gate) &&
+          mounted;
+      if (widget.resumed) {
+        unawaited(_c.resume());
+      } else {
+        _startIfIdle();
+      }
+    });
   }
 
   @override
@@ -171,6 +188,12 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
         onSave: _save,
       ),
       GuidedPhase.error => _error(l, s),
+      GuidedPhase.suspended when s.error == GuidedError.cameraFailed =>
+        GuidedMessage(
+          message: l.captureCameraInterrupted,
+          actionLabel: l.captureRetry,
+          onAction: _c.resume,
+        ),
       GuidedPhase.aiming ||
       GuidedPhase.shooting ||
       GuidedPhase.reanchor ||
@@ -233,6 +256,13 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen>
           actionLabel: l.captureResumeStartNew,
           onAction: widget.onNewCapture,
         );
+      case GuidedError.modeUnavailable
+          when widget.onStandardCamera != null && s.frames.isEmpty:
+        return GuidedMessage(
+          message: text,
+          actionLabel: l.captureStandardCamera,
+          onAction: widget.onStandardCamera!,
+        );
       case GuidedError.cameraFailed || GuidedError.modeUnavailable:
         return GuidedMessage(
           message: text,
@@ -291,6 +321,7 @@ class _CameraView extends ConsumerWidget {
         if (mode.hasPosition && !reanchor)
           Center(
             child: PivotRing(
+              sensorOrientationDeg: k?.sensorOrientationDeg ?? 90,
               state: s.pivotState,
               backDirection: s.pivotBackDirection,
               cameraPose: pose,

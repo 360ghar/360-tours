@@ -1,6 +1,15 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { makeHotspot, makeScene, makeTour } from '../fixtures';
+import type { SceneFromUpload, TourLocationPatch, ScenePositionsPut } from '@/types';
+import {
+  makeSceneBatchItem,
+  makePlanModel,
+  makeJob,
+  makeTourLocation,
+  makeHotspot,
+  makeScene,
+  makeTour,
+} from '../fixtures';
 
 /**
  * Handlers answer with the shapes in `openapi/openapi.json`: integer ids,
@@ -92,6 +101,85 @@ export const handlers = [
   // Upload media (cursor pagination)
   http.get('/api/v1/upload/media', () => HttpResponse.json(cursorPage([], 24))),
 
+  http.post('/api/v1/tours/:tourId/scenes/from-uploads', async ({ params, request }) => {
+    const { items } = (await request.json()) as { items: SceneFromUpload[] };
+    return HttpResponse.json(
+      {
+        items: items.map(({ original_key }, index) => {
+          const tour_id = String(params.tourId);
+          const scene = makeScene({
+            tour_id,
+            id: `scene-${index + 1}`,
+            image_url: '',
+            is_processed: false,
+          });
+          return makeSceneBatchItem({
+            index,
+            original_key,
+            scene,
+            job: makeJob({ id: `job-${index + 1}`, scene_id: scene.id, tour_id }),
+          });
+        }),
+      },
+      { status: 202 }
+    );
+  }),
+  http.post('/api/v1/scenes/:sceneId/preprocess', ({ params }) =>
+    HttpResponse.json({ job: makeJob({ scene_id: String(params.sceneId) }) }, { status: 202 })
+  ),
+  http.get('/api/v1/tours/:tourId/location', () =>
+    HttpResponse.json({ location: makeTourLocation() })
+  ),
+  http.patch('/api/v1/tours/:tourId/location', async ({ request }) =>
+    HttpResponse.json({ location: makeTourLocation((await request.json()) as TourLocationPatch) })
+  ),
+  http.put('/api/v1/tours/:tourId/scene-positions', async ({ request }) => {
+    const { items } = (await request.json()) as ScenePositionsPut;
+    return HttpResponse.json({
+      items: items.map(({ scene_id, x, y, z, heading_deg = null, floor_index = null }) => ({
+        scene_id,
+        position_m: { x, y, z, estimated: false },
+        heading_deg,
+        floor_index,
+      })),
+    });
+  }),
+  http.post('/api/v1/tours/:tourId/scene-positions/confirm', () =>
+    HttpResponse.json({ items: [] })
+  ),
+  http.get('/api/v1/tours/:tourId/plan-model', ({ params, request }) =>
+    HttpResponse.json(
+      makePlanModel({
+        tour_id: String(params.tourId),
+        floor_index: Number(new URL(request.url).searchParams.get('floor_index')),
+      })
+    )
+  ),
+  http.post('/api/v1/tours/:tourId/plan-model/confirm', ({ params, request }) =>
+    HttpResponse.json(
+      makePlanModel({
+        tour_id: String(params.tourId),
+        floor_index: Number(new URL(request.url).searchParams.get('floor_index')),
+        verified: true,
+      })
+    )
+  ),
+  http.put('/api/v1/tours/:tourId/property', async ({ params, request }) =>
+    HttpResponse.json({
+      tour_id: params.tourId,
+      property_id: ((await request.json()) as { property_id: number | null }).property_id,
+    })
+  ),
+  http.post('/api/v1/ai/tours/:tourId/assemble', ({ params }) =>
+    HttpResponse.json(
+      {
+        job: makeJob({ tour_id: String(params.tourId), scene_id: null, job_type: 'generate_tour' }),
+      },
+      { status: 202 }
+    )
+  ),
+  http.get('/api/v1/ai/jobs', () => HttpResponse.json(cursorPage([]))),
+
   // Scenes
   http.get('/api/v1/tours/:tourId/scenes', () => HttpResponse.json(cursorPage([mockScene]))),
 
@@ -101,9 +189,7 @@ export const handlers = [
   }),
 
   // Hotspots
-  http.get('/api/v1/scenes/:sceneId/hotspots', () =>
-    HttpResponse.json(cursorPage([mockHotspot]))
-  ),
+  http.get('/api/v1/scenes/:sceneId/hotspots', () => HttpResponse.json(cursorPage([mockHotspot]))),
 
   http.post('/api/v1/scenes/:sceneId/hotspots', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;

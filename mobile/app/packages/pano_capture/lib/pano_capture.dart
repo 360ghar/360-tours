@@ -7,6 +7,7 @@
 /// - B: ultra-wide lens (AVFoundation) + CoreMotion `.xArbitraryZVertical`.
 ///   Poses are raw device attitudes; convert them in Dart.
 ///
+/// Android supports B with CameraX and the game rotation vector sensor.
 /// Native code writes JPEG frames to `<outputDir>/frames/%04d.jpg` (and,
 /// on request, previews to `<outputDir>/preview/%04d.jpg`) and returns
 /// metadata; Dart builds `session.json`. [PanoCapturePreview] shows the live
@@ -22,15 +23,19 @@ import 'package:flutter/widgets.dart';
 
 import 'src/messages.g.dart';
 
+export 'src/ar_core.dart';
 export 'src/messages.g.dart'
     show
         CapabilityMsg,
         DeviceMsg,
         FrameMsg,
+        HeadingFrameMsg,
         IntrinsicsMsg,
         LensMsg,
         LockConfigMsg,
         LockResultMsg,
+        MapAnchorMsg,
+        MapAnchorRequestMsg,
         PanoCaptureHostApi,
         PoseFrameMsg,
         PoseMsg,
@@ -82,6 +87,10 @@ class PanoCapture {
 
   Future<CapabilityMsg> capability() => _guard(_api.checkCapability);
 
+  /// Read once, before any AR or camera session is opened.
+  Future<MapAnchorMsg> readMapAnchor(MapAnchorRequestMsg request) =>
+      _guard(() => _api.readMapAnchor(request));
+
   /// Starts a session; returns the intrinsics of the frames [capture] writes.
   Future<IntrinsicsMsg> start(SessionConfigMsg config) =>
       _guard(() => _api.startSession(config));
@@ -122,14 +131,17 @@ const String kPanoCapturePreviewViewType = 'pano_capture/preview';
 
 /// Live camera preview of the running session: an `ARSCNView` in mode A, an
 /// `AVCaptureVideoPreviewLayer` in mode B, both aspect fill. It shows black
-/// until a session starts and after it stops. Off iOS it is a black box.
+/// until a session starts and after it stops. Android uses CameraX. Other platforms show black.
 class PanoCapturePreview extends StatelessWidget {
   const PanoCapturePreview({super.key});
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform == TargetPlatform.iOS) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       return const UiKitView(viewType: kPanoCapturePreviewViewType);
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return const AndroidView(viewType: kPanoCapturePreviewViewType);
     }
     return const ColoredBox(color: Color(0xFF000000));
   }

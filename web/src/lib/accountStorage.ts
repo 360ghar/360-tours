@@ -13,11 +13,23 @@
  */
 
 const PREFIX = '360viewer:acct:';
+let generation = 0;
+let lifetime = new AbortController();
+/** Stop in-flight private transfers synchronously when the owner changes. */
+export function accountSignal(): AbortSignal {
+  return lifetime.signal;
+}
+/** A reference held by an old request must expire even if storage is blocked. */
+export function accountGeneration(): number {
+  return generation;
+}
 
 /** Raise a version when the shape stored under that name changes. */
 export const ACCOUNT_STORE_VERSION = {
-  /** Id of the AI tour job still running when the wizard was closed. */
-  aiPendingJob: 1,
+  /** Pending assembly request, job and cancellation intent. */
+  aiPendingJob: 2,
+  /** File identity and upload receipts, never a signed URL. */
+  panoUploads: 1,
 } as const;
 
 export type AccountStoreName = keyof typeof ACCOUNT_STORE_VERSION;
@@ -81,6 +93,9 @@ export function removeAccountItem(
 
 /** Remove every account-scoped key, and the unscoped keys of earlier builds. */
 export function purgeAccountStorage(): void {
+  generation++;
+  lifetime.abort();
+  lifetime = new AbortController();
   const store = storage();
   if (!store) return;
   try {

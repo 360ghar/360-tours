@@ -34,6 +34,14 @@ void main() {
 
   String captures(String name) => '${docs.path}/captures/$name';
 
+  test('the starting captures directory cannot be a symbolic link', () async {
+    final outside = Directory('${docs.path}/outside')..createSync();
+    final frame = file('${outside.path}/1000/frame.jpg');
+    Link('${docs.path}/captures').createSync(outside.path);
+    await sweepOrphanedCaptures(store: store, docsDir: docs);
+    expect(exists(frame), isTrue);
+  });
+
   test('an unowned old folder goes', () async {
     file('${captures('2000')}/frame_0.jpg');
 
@@ -89,14 +97,16 @@ void main() {
     'rooms_quarantine',
     'capture_sessions',
   ]) {
-    test('a set-aside $collection file keeps every folder (review F9)',
-        () async {
-      file('${captures('2000')}/frame_0.jpg');
-      file('${docs.path}/$collection.json.corrupt-1765880000000');
+    test(
+      'a set-aside $collection file keeps every folder (review F9)',
+      () async {
+        file('${captures('2000')}/frame_0.jpg');
+        file('${docs.path}/$collection.json.corrupt-1765880000000');
 
-      await sweepOrphanedCaptures(store: store, docsDir: docs);
+        await sweepOrphanedCaptures(store: store, docsDir: docs);
 
-      expect(exists(captures('2000')), isTrue);
-    });
+        expect(exists(captures('2000')), isTrue);
+      },
+    );
   }
 }

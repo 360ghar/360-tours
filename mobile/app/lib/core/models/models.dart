@@ -1,9 +1,10 @@
-// Shared domain models for 360 Tours. Single file on purpose — this is the
-// contract every feature codes against. Plain immutable classes, JSON maps.
+// Shared domain models for 360 Tours. Import this library in each feature.
 
 import 'dart:io';
 
 import '../env.dart';
+
+part 'room.dart';
 
 /// Sentinel used by `copyWith` so nullable fields can be reset to `null`
 /// (distinguishing "not passed" from "explicitly null").
@@ -84,6 +85,12 @@ class ScanAsset {
   final AssetStatus status;
   final DateTime createdAt;
 
+  /// Keep the capture and suspend its uploads until the owner can remove it.
+  final bool deletePending;
+
+  /// Gallery originals stay private and never enter the panorama uploader.
+  final bool galleryUpload;
+
   /// Local file path of the stitched equirectangular panorama.
   final String? panoramaPath;
 
@@ -152,6 +159,8 @@ class ScanAsset {
     this.type = AssetType.pano360,
     this.status = AssetStatus.capturing,
     required this.createdAt,
+    this.deletePending = false,
+    this.galleryUpload = false,
     this.panoramaPath,
     this.panoramaUrl,
     this.framePaths = const [],
@@ -186,6 +195,7 @@ class ScanAsset {
   /// The local panorama remains viewable while optional refinement or spatial
   /// navigation is pending or failed.
   bool get canViewTour =>
+      !deletePending &&
       published &&
       remoteTourId != null &&
       (panoramaUrl != null ||
@@ -209,6 +219,7 @@ class ScanAsset {
     Object? frameTargetIndices = _sentinel,
     Object? frameLowQuality = _sentinel,
     bool? cloudStitchFailed,
+    bool? deletePending,
     bool? cloudStitchPending,
     Object? captureCoveragePercent = _sentinel,
     Object? captureSeamScore = _sentinel,
@@ -230,6 +241,8 @@ class ScanAsset {
     type: type ?? this.type,
     status: status ?? this.status,
     createdAt: createdAt,
+    deletePending: deletePending ?? this.deletePending,
+    galleryUpload: galleryUpload,
     panoramaPath: identical(panoramaPath, _sentinel)
         ? this.panoramaPath
         : panoramaPath as String?,
@@ -310,6 +323,8 @@ class ScanAsset {
     'type': type.name,
     'status': status.name,
     'createdAt': createdAt.toIso8601String(),
+    if (deletePending) 'deletePending': true,
+    if (galleryUpload) 'galleryUpload': true,
     'panoramaPath': panoramaPath,
     'panoramaUrl': panoramaUrl,
     'framePaths': framePaths,
@@ -377,6 +392,8 @@ class ScanAsset {
       type: type,
       status: status,
       createdAt: createdAt,
+      deletePending: json['deletePending'] == true,
+      galleryUpload: json['galleryUpload'] == true,
       panoramaPath: json['panoramaPath'] as String?,
       panoramaUrl: json['panoramaUrl'] as String?,
       // A bad element rejects the record (the repository quarantines it): a
@@ -439,100 +456,6 @@ class ScanAsset {
       spatialQualityScore: (json['spatialQualityScore'] as num?)?.toDouble(),
       published: json['published'] as bool? ?? false,
       captureLogDir: json['captureLogDir'] as String?,
-    );
-  }
-}
-
-/// One room inside a multi-room tour. Each room has its own panorama and
-/// hotspots that jump to other rooms.
-class Room {
-  final String id;
-  final String assetId;
-  final String name;
-  final String? panoramaPath;
-  final String? panoramaUrl;
-
-  /// Backend Scene id once the room has been created remotely.
-  final String? remoteSceneId;
-
-  /// Upload pipeline state: `null` = not started, `'uploading'` while the
-  /// stitch/upload pipeline runs, `'ready'` once the scene exists remotely,
-  /// `'failed'` after a terminal stitch/upload failure (see [lastError]).
-  /// The room list renders this instead of guessing from [remoteSceneId].
-  final String? status;
-
-  /// Human-readable reason when [status] is `'failed'`.
-  final String? lastError;
-
-  const Room({
-    required this.id,
-    required this.assetId,
-    required this.name,
-    this.panoramaPath,
-    this.panoramaUrl,
-    this.remoteSceneId,
-    this.status,
-    this.lastError,
-  });
-
-  Room copyWith({
-    String? name,
-    Object? panoramaPath = _sentinel,
-    Object? panoramaUrl = _sentinel,
-    Object? remoteSceneId = _sentinel,
-    Object? status = _sentinel,
-    Object? lastError = _sentinel,
-  }) => Room(
-    id: id,
-    assetId: assetId,
-    name: name ?? this.name,
-    panoramaPath: identical(panoramaPath, _sentinel)
-        ? this.panoramaPath
-        : panoramaPath as String?,
-    panoramaUrl: identical(panoramaUrl, _sentinel)
-        ? this.panoramaUrl
-        : panoramaUrl as String?,
-    remoteSceneId: identical(remoteSceneId, _sentinel)
-        ? this.remoteSceneId
-        : remoteSceneId as String?,
-    status: identical(status, _sentinel) ? this.status : status as String?,
-    lastError: identical(lastError, _sentinel)
-        ? this.lastError
-        : lastError as String?,
-  );
-
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'assetId': assetId,
-    'name': name,
-    'panoramaPath': panoramaPath,
-    'panoramaUrl': panoramaUrl,
-    'remoteSceneId': remoteSceneId,
-    'status': status,
-    'lastError': lastError,
-  };
-
-  /// Strict like [ScanAsset.fromJson]: a record with no id or asset id throws
-  /// [FormatException] and is quarantined by the repository. A stored
-  /// `hotspots` key from an older build is ignored.
-  factory Room.fromJson(Map<String, dynamic> json) {
-    final id = json['id'];
-    final assetId = json['assetId'];
-    if (id is! String || id.isEmpty) {
-      throw const FormatException('room: id is missing');
-    }
-    if (assetId is! String || assetId.isEmpty) {
-      throw const FormatException('room: assetId is missing');
-    }
-    return Room(
-      id: id,
-      assetId: assetId,
-      name: json['name'] as String? ?? 'Room',
-      panoramaPath: json['panoramaPath'] as String?,
-      panoramaUrl: json['panoramaUrl'] as String?,
-      remoteSceneId: json['remoteSceneId'] as String?,
-      status: json['status'] as String?,
-      lastError: json['lastError'] as String?,
     );
   }
 }

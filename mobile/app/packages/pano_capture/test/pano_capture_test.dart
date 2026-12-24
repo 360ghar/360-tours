@@ -26,6 +26,20 @@ PoseMsg _pose(double t) => PoseMsg(
 );
 
 class _FakeApi extends PanoCaptureHostApi {
+  MapAnchorRequestMsg? anchorRequest;
+  @override
+  Future<MapAnchorMsg> readMapAnchor(MapAnchorRequestMsg request) async {
+    anchorRequest = request;
+    return MapAnchorMsg(
+      qw: 0.7,
+      qx: 0.7,
+      qy: 0,
+      qz: 0,
+      headingFrame: HeadingFrameMsg.trueNorthNwu,
+      attitudeTimestampS: 123.12,
+    );
+  }
+
   SessionConfigMsg? started;
   final List<int> captured = [];
   final List<int> previewLongSides = [];
@@ -97,6 +111,24 @@ class _FakeApi extends PanoCaptureHostApi {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('one optional map anchor crosses the codec without a fix', () async {
+    final api = _FakeApi();
+    final capture = PanoCapture(hostApi: api);
+    const codec = PanoCaptureHostApi.pigeonChannelCodec;
+    T roundTrip<T>(T value) =>
+        codec.decodeMessage(codec.encodeMessage(value)) as T;
+    final request = MapAnchorRequestMsg(timeoutMs: 2100, wantLocation: false);
+    final msg = roundTrip(await capture.readMapAnchor(roundTrip(request)));
+    expect(api.anchorRequest!.timeoutMs, 2100);
+    expect(api.anchorRequest!.wantLocation, isFalse);
+    expect(msg.headingFrame, HeadingFrameMsg.trueNorthNwu);
+    expect(msg.attitudeTimestampS, 123.12);
+    expect(msg.latitude, isNull);
+    expect(msg.qw, 0.7);
+    msg.headingFrame = HeadingFrameMsg.magneticEnu;
+    expect(roundTrip(msg).headingFrame, HeadingFrameMsg.magneticEnu);
+  });
   test('delegates the session lifecycle to the host API', () async {
     final api = _FakeApi();
     final capture = PanoCapture(hostApi: api, poseStream: const Stream.empty());
@@ -186,14 +218,95 @@ void main() {
         child: PanoCapturePreview(),
       ),
     );
+    if (kIsWeb) {
+      expect(find.byType(UiKitView), findsNothing);
+      expect(find.byType(ColoredBox), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+      return;
+    }
     final view = tester.widget<UiKitView>(find.byType(UiKitView));
     expect(view.viewType, kPanoCapturePreviewViewType);
     expect(kPanoCapturePreviewViewType, 'pano_capture/preview');
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('PanoCapturePreview is a black box off iOS', (tester) async {
+  test('ARCore probe commands are sent by the plugin', () async {
+    const channel = MethodChannel('tours360/arcore');
+    final calls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return switch (call.method) {
+        'device' => 'test:model',
+        'measure' => {'samples': 30},
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const plugin = PanoArCore();
+    final model = await plugin.device();
+    expect(model, 'test:model');
+    expect((await plugin.measure(model!))!['samples'], 30);
+    await plugin.cancel();
+    await plugin.finish();
+    expect(calls, ['device', 'measure', 'cancel', 'finish']);
+  });
+
+  testWidgets('Android uses the same native preview channel', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (call) async => call.method == 'create' ? 1 : null,
+    );
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: PanoCapturePreview(),
+      ),
+    );
+    if (kIsWeb) {
+      expect(find.byType(AndroidView), findsNothing);
+      expect(find.byType(ColoredBox), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+      return;
+    }
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect(view.viewType, kPanoCapturePreviewViewType);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('Android Quick config and native orientation cross the codec', () async {
+    final api = _FakeApi();
+    final stream = Stream.value(_pose(3)..frame = PoseFrameMsg.androidDevice);
+    final capture = PanoCapture(hostApi: api, poseStream: stream);
+    final config = SessionConfigMsg(
+      poseSource: PoseSourceMsg.gameRotationVector,
+      lens: LensMsg.ultraWide,
+      outputDir: '/tmp/s',
+    );
+    const codec = PanoCaptureHostApi.pigeonChannelCodec;
+    T roundTrip<T>(T value) =>
+        codec.decodeMessage(codec.encodeMessage(value)) as T;
+    await capture.start(roundTrip(config));
+    expect(api.started!.poseSource, PoseSourceMsg.gameRotationVector);
+    final cap = await capture.capability()
+      ..sensorOrientationDeg = 270
+      ..minZoomRatio = 0.5;
+    expect(roundTrip(cap).minZoomRatio, 0.5);
+    expect(roundTrip(cap).sensorOrientationDeg, 270);
+    expect(
+      roundTrip(_intrinsics()..sensorOrientationDeg = 90).sensorOrientationDeg,
+      90,
+    );
+    expect(
+      roundTrip(await capture.poses.single).frame,
+      PoseFrameMsg.androidDevice,
+    );
+  });
+
+  testWidgets('PanoCapturePreview is a black box on desktop', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await tester.pumpWidget(const PanoCapturePreview());
     expect(find.byType(UiKitView), findsNothing);
     final box = tester.widget<ColoredBox>(find.byType(ColoredBox));

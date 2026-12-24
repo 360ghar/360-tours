@@ -1,13 +1,18 @@
 import 'dart:io';
 
+import '../api/api_client.dart';
 import '../api/backend_api.dart';
 import '../models/models.dart';
+import '../storage/guided_preview.dart';
 import '../storage/local_store.dart';
 import 'upload_queue.dart';
+import 'upload_step_rules.dart';
 
 /// Whether [parse] reads [record] without throwing.
-bool _reads(void Function(Map<String, dynamic> record) parse,
-    Map<String, dynamic> record) {
+bool _reads(
+  void Function(Map<String, dynamic> record) parse,
+  Map<String, dynamic> record,
+) {
   try {
     parse(record);
     return true;
@@ -28,9 +33,13 @@ Future<void> recoverQuarantined(LocalStore store) async {
     await store.restoreQuarantinedFiles(collection);
   }
   await store.restoreQuarantinedRecords(
-      'assets', (r) => _reads(ScanAsset.fromJson, r));
+    'assets',
+    (r) => _reads(ScanAsset.fromJson, r),
+  );
   await store.restoreQuarantinedRecords(
-      'rooms', (r) => _reads(Room.fromJson, r));
+    'rooms',
+    (r) => _reads(Room.fromJson, r),
+  );
 }
 
 /// Reconciles uploads that a process kill left half-done. Run once at startup
@@ -61,6 +70,7 @@ Future<void> sweepStuckUploads({
   BackendApi? api,
 }) async {
   await recoverQuarantined(store);
+  await queue.recoverIntake(ownerId);
   final jobs = await store.readAll('upload_queue');
   final assets = <ScanAsset>[];
   for (final raw in await store.readAll('assets')) {
@@ -74,15 +84,37 @@ Future<void> sweepStuckUploads({
   final byId = <String, ScanAsset>{};
 
   for (var asset in assets) {
+    if (asset.deletePending) continue;
     final job = jobs
-        .where((j) => j['assetId'] == asset.id && j['kind'] != 'room')
+        .where((j) => j['assetId'] == asset.id && isAssetJob(j))
         .firstOrNull;
 
+    if (job == null && asset.type != AssetType.pano360) {
+      await queue.markInterruptedWorld(asset);
+      continue;
+    }
+    if (job?['kind'] == 'world' ||
+        asset.galleryUpload ||
+        job?['csKey'] != null ||
+        job?['kind'] == 'intake') {
+      byId[asset.id] = asset;
+      continue;
+    }
+    if (asset.hasPrivatePreview) {
+      byId[asset.id] = asset;
+      if (job?['step'] != 'awaitingCaptureSession') await queue.enqueue(asset);
+      continue;
+    }
     if (asset.remoteTourId != null && asset.remoteSceneId == null) {
       var sceneId = job?['sceneId'] as String?;
       if (sceneId == null && (job == null || job['step'] == 'done')) {
         try {
-          sceneId = (await api?.getTour(asset.remoteTourId!))?.mainSceneId;
+          if (api != null) {
+            sceneId = (await forApiOwner(
+              ownerId,
+              () => api.getTour(asset.remoteTourId!),
+            )).mainSceneId;
+          }
         } on Object {
           // Offline or signed out: the next start tries again.
         }
@@ -94,12 +126,15 @@ Future<void> sweepStuckUploads({
     }
     byId[asset.id] = asset;
 
-    final running = asset.status == AssetStatus.stitching ||
+    final running =
+        asset.status == AssetStatus.stitching ||
         asset.status == AssetStatus.pendingCloudStitch;
     if (running && job != null && job['step'] == 'failed') {
       // The queue wrote `failed` but the app died before the asset followed.
       await store.upsert(
-          'assets', asset.copyWith(status: AssetStatus.failed).toJson());
+        'assets',
+        asset.copyWith(status: AssetStatus.failed).toJson(),
+      );
     }
     if (running && job == null) {
       final pano = asset.panoramaPath;
@@ -107,7 +142,9 @@ Future<void> sweepStuckUploads({
         await queue.enqueue(asset);
       } else {
         await store.upsert(
-            'assets', asset.copyWith(status: AssetStatus.failed).toJson());
+          'assets',
+          asset.copyWith(status: AssetStatus.failed).toJson(),
+        );
       }
     }
   }
@@ -119,6 +156,19 @@ Future<void> sweepStuckUploads({
     try {
       room = Room.fromJson(raw);
     } on Object {
+      continue;
+    }
+    if (jobs.any((j) => j['id'] == 'room-${room.id}' && j['csKey'] != null)) {
+      continue;
+    }
+    if (isGuidedPreviewPath(room.panoramaPath) && room.remoteSceneId == null) {
+      if (!jobs.any(
+        (j) =>
+            j['id'] == 'room-${room.id}' &&
+            j['step'] == 'awaitingCaptureSession',
+      )) {
+        await queue.enqueueRoom(asset, room);
+      }
       continue;
     }
     if (room.remoteSceneId != null || room.status == 'failed') continue;
@@ -146,7 +196,8 @@ Future<void> sweepStuckUploads({
         room
             .copyWith(
               status: 'failed',
-              lastError: 'Stitching was interrupted. Delete this room and '
+              lastError:
+                  'Stitching was interrupted. Delete this room and '
                   'capture it again.',
             )
             .toJson(),

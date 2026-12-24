@@ -7,6 +7,8 @@ import 'package:tours360/core/models/models.dart';
 import 'package:tours360/core/storage/local_store.dart';
 import 'package:tours360/features/assets/data/local_asset_repository.dart';
 
+import 'support/room_tour.dart';
+
 Map<String, dynamic> assetJson(String id,
         {String owner = 'u1', Map<String, dynamic>? patch}) =>
     {
@@ -292,7 +294,8 @@ void main() {
     Future<LocalAssetRepository> repoWith(
         Future<void> Function(String) deleteScene) async {
       final repo =
-          LocalAssetRepository(store, remoteDeleteScene: deleteScene);
+          LocalAssetRepository(store, remoteDeleteScene: deleteScene,readRoomTour:roomTour);
+      await repo.saveAsset(ScanAsset(id:'a1',ownerId:'u1',name:'Main',createdAt:DateTime.utc(2026),remoteTourId:'tour-1',remoteSceneId:'scene-main'));
       await repo.saveRoom(const Room(
           id: 'r1', assetId: 'a1', name: 'Kitchen', remoteSceneId: 'scene-k'));
       return repo;

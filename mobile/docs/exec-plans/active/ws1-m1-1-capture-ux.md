@@ -1,5 +1,7 @@
 # Tours v2 WS1 M1.1–M1.2 — guided iOS capture, on-device preview, E4 clean-up
 
+P1 follow-up in `ws1-m1-5-android-and-cloud-capture.md`.
+
 This ExecPlan is a living document. Maintain Progress, Surprises & Discoveries,
 Decision Log, and Outcomes & Retrospective per docs/PLANS.md.
 

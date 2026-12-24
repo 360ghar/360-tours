@@ -36,7 +36,12 @@ self.addEventListener('fetch', event => {
 
   // Only handle same-origin GET requests; let everything else hit the network.
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (NETWORK_ONLY_PATH.test(url.pathname) || request.headers.has('Authorization')) return;
+  if (
+    url.searchParams.has('share_code') ||
+    NETWORK_ONLY_PATH.test(url.pathname) ||
+    request.headers.has('Authorization')
+  )
+    return;
 
   const isNavigation = request.mode === 'navigate';
 

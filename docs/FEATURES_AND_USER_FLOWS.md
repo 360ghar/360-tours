@@ -32,7 +32,8 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 | Route | Page file | Purpose (one line) | Visibility |
 |---|---|---|---|
-| `/` | `src/pages/HomePage.tsx` | Marketing landing (hero/demo, AI showcase, features, pricing, CTA); redirects to `/dashboard` when authenticated | public |
+| `/` | `src/pages/HomePage.tsx` | Three landing views, illustrated tours, sample, creation options and pricing. Signed-in visitors go to `/dashboard`. | public |
+| `/showcase/:propertyId` | `src/pages/ShowcasePage.tsx` | Illustrated panoramas, a 3D walkthrough and the source drawing for a current matching listing | public |
 | `/login` | `src/pages/auth/LoginPage.tsx` | Sign in via phone/email (password or OTP) or Google | public |
 | `/register` | `src/pages/auth/RegisterPage.tsx` | Create account (identifier + name + OTP + set password) | public |
 | `/forgot-password` | `src/pages/auth/ForgotPasswordPage.tsx` | Reset password via OTP (phone/email) | public |
@@ -58,26 +59,65 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 ### 1. Landing & Marketing
 
-#### Feature: Marketing landing page
-- **Pages/Components:** `pages/HomePage.tsx`, `components/layout/PublicLayout.tsx`, `components/landing/*` (HeroSection, Demo360Viewer, SocialProofBar, AIShowcase, HowItWorks, FeaturesGrid, PricingSection, FinalCTA, AnimatedCounter), `components/common/MetaTags.tsx`
-- **User flow:**
-  1. Anonymous visitor opens `/`; `RootRedirect` in `lib/router.tsx` passes them through (authenticated users are redirected to `/dashboard` instead).
-  2. `HeroSection` renders with an auto-rotating 360 demo (`Demo360Viewer` loads a remote sample panorama into a bare Photo-Sphere-Viewer; auto-rotate pauses on interaction and after 2s idle, respects `prefers-reduced-motion`).
-  3. Visitor scrolls through SocialProofBar (logo marquee), AIShowcase (AI features bento), HowItWorks (3-step), FeaturesGrid, PricingSection (Free + Pro), FinalCTA.
-  4. In-page anchors (`#features`, `#pricing`, `#how-it-works`) scroll to sections; header "Sign in" → `/login`, "Get Started" → `/register`; theme toggle flips light/dark/system via `useUIStore`.
-  5. Visitor exits; nothing persists server-side (only the theme preference in `localStorage`).
-- **User story:** "As a potential customer, I want to understand what 360 Viewer does and start a trial, so that I can evaluate creating virtual tours."
-- **Expected behavior:**
-  - Landing loads fast (eager `HomePage`, no auth calls).
-  - `MetaTags` sets title/description/keywords for SEO.
-  - The demo viewer auto-rotates but stops when the user interacts; reduced-motion users see a static panorama.
-  - Authenticated users hitting `/` land on `/dashboard`, never the landing page.
-  - Mobile menu (hamburger) exposes the same links and closes on Escape.
-- **Acceptance criteria:**
-  - Given an anonymous user at `/`, when the page loads, then hero, social proof, AI showcase, how-it-works, features, pricing, and CTA sections render in order.
-  - Given an authenticated user at `/`, when the page loads, then the browser navigates to `/dashboard`.
-  - Given a click on "Get Started", then the user lands on `/register`.
-  - Given a click on the theme toggle, then light/dark/system mode applies and persists across reloads.
+#### Landing page and featured homes
+
+The visitor can compare the layout of a home with its original drawing
+and decide how to start a tour of their own.
+
+1. Open `/`. `RootRedirect` waits for the session check. A signed-in
+   visitor goes to `/dashboard`. An anonymous visitor sees the home page.
+2. Choose Model, Inside or Open House. A link with `?view=model`,
+   `?view=inside` or `?view=open-house` opens that view for any visitor,
+   including a signed-in user. The return link from a tour keeps that
+   choice when browser storage is disabled.
+   The browser remembers a valid choice locally. Without a choice or
+   storage access, the default is Model. Explicit links work without storage.
+3. Under **Explore a home**, open an available illustrated tour. When
+   neither featured listing can be confirmed, **Open living room demo**
+   loads a sample in a dialog on request.
+4. Review the creation steps and the five inputs. These are phone
+   capture, panoramas, a walkthrough video, a plan and a map or building.
+   The steps show the plan, model and phone view of the same apartment.
+   Each step links to its example. **Create a tour** opens registration or,
+   for a signed-in user, the editor for a new tour.
+5. Use the header theme control to switch between system, light and
+   dark. Reload the page. The browser retains the choice. In system
+   mode the theme follows a change in the device setting.
+6. On small screens, open the navigation menu with Enter or Space.
+   Use Tab to reach its links. Escape closes the menu and returns focus
+   to the button. A section link closes the menu and scrolls to the
+   section. Verify the desktop links and the same sections at phone width.
+7. Drag the model or use the arrow keys. Select **Top view**, then **3D
+   model**. With reduced motion enabled, select each Open House chapter
+   by button. With WebGL unavailable, verify the still view and check
+   that no rotation controls remain active.
+
+`HomePage.tsx` composes `HeroSection`, `FeaturedTours`, `HowItWorks`,
+`FeaturesGrid` and `PricingSection`. Metadata and structured data
+describe the site and application.
+
+#### Illustrated property walkthroughs
+
+- `/showcase/114` uses the Godrej Air listing drawing in Sector 85,
+  Gurugram. It has 10 modeled spaces.
+- `/showcase/96` uses the M3M Escala drawing in Sector 67, Gurugram.
+  It has 14 modeled spaces.
+- Choose **Living room** or **Bedroom** for the illustrated panoramas.
+  In **Walk in 3D**, drag to look, use WASD, arrow keys or touch to
+  move, and open doors. Choose **Floor plan** to compare the original
+  listing drawing and open it at full size. The listing link returns
+  to 360Ghar.
+- The illustrated views identify the layout and furnishings as estimates.
+  The showcase is read-only. Furniture changes belong in the authenticated
+  plan editor. The listing owner’s managed tour remains separate.
+- `src/lib/showcase.ts` checks the anonymous listing without credentials,
+  redirects or stored HTTP responses. It requires an available listing
+  and matching ID, city, locality, title, bedrooms, area, plan and cover.
+  A managed tour ID, panorama cover or external tour URL takes precedence
+  over the illustration. The detail page rechecks on focus and every
+  minute while active.
+  An unknown ID, changed source, failed check or withdrawn listing hides
+  the tour. Verify both direct links and the landing gallery.
 
 #### Feature: 404 page
 - **Pages/Components:** `pages/NotFoundPage.tsx`
@@ -434,7 +474,7 @@ Each section documents its route/screen inventory, then every feature as a user 
 #### Feature: Floor plans
 - **Pages/Components:** `components/features/FloorPlanEditor.tsx`, `components/features/FloorPlanOverlay.tsx`, `lib/floorPlanSync.ts`
 - **User flow:**
-  1. User opens Floor Plans (More menu): manage multiple floors (add/delete/move with renumbering), upload a floor plan image (`POST /upload`, folder `floor-plans`).
+  1. Open Floor Plans in the More menu to add, delete or reorder floors. The editor checks each floor plan image before requesting a private upload ticket from `POST /tours/:id/uploads`.
   2. **Generate from tour** (`POST /tours/:id/floor-plans/generate`): the server draws a schematic PNG from the tour's analyzed rooms and doorway links, uploads it and creates/replaces the `Estimated layout (AI)` row; the editor confirms first when the dialog holds unsaved edits, then refetches the floor-plans query and toasts. The button renders only when the caller passes `onGenerate`.
   3. Marker mode: pick a scene from the list, then click the floor-plan image to place/update its marker (percentage x/y).
   4. Save → TourEditPage `handleFloorPlansSave` → `syncFloorPlans` writes rows through the floor-plan routes (`POST`/`PATCH`/`PUT markers`/`DELETE /tours/:id/floor-plans...`) and refetches `GET /tours/:id/floor-plans`.
@@ -445,6 +485,7 @@ Each section documents its route/screen inventory, then every feature as a user 
   - Given a floor plan with markers, when a viewer clicks a marker, then the tour navigates to that scene.
   - Given multiple floors, when the overlay arrows are used, then the displayed floor changes and the counter updates.
   - Given a marker placement, when saved, then the marker coordinates persist on the floor-plan row.
+  - Every account switch cancels pending uploads, revokes local previews and clears unsaved floor plans and marker placement, even if the editor stays open.
   - Given a tour with ≥2 analyzed scenes, when "Generate from tour" is clicked, then a plan appears in the editor and can be edited like an uploaded one.
   - Given unsaved floor-plan edits, when "Generate from tour" is clicked, then a confirmation appears first and Cancel sends no request.
   - Given fewer than two scenes, when generation is attempted, then the server's reason ("A floor plan needs at least two scenes…") is shown as an error toast and nothing is created.
@@ -1005,7 +1046,8 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 - **Acceptance criteria:**
   1. Unsupported device shows the fallback screen, not a crash.
   2. A completed scan lists measurements with accuracy labels and can share the USDZ.
-- **Known gap:** the LiDAR scan is not wired into the asset pipeline — the USDZ is only shared to the system sheet; there is no upload of the scan to the tour in the app code (the floor plan association is backend-side, and the floor plan screen reads and generates plans but cannot edit them). Note `AssetType.lidar` (`models.dart`) is defined but never used.
+- On supported Apple devices, use the RoomPlan JSON to review an estimated plan. Confirm the current metric geometry before building. The native USDZ share is a separate action.
+
 
 ### 8. Publishing & Sharing
 
@@ -1191,7 +1233,40 @@ The mobile `viewer` and `share` features load web routes at runtime over WebView
 #### Feature: Admin moderation, credits and job list (tours v2 P0)
 
 - **Flow:** the admin dashboard (admin role only) has Admin Tools → 360 Tours: Tour Jobs (`/tours/jobs`, all tour AI jobs, filters in the URL, refresh every 15 s, no cancel or retry), Tour Credits (`/tours/credits/:userId`: this month's credits, set tier and grant, adjust credits with a reason) and Tour Moderation (Flagged, Rejected, Approved tabs; approve, reject or flag with a note). A flagged or rejected tour gives 404 on the public viewer, the embed and share links of this repo.
-- **Known gap:** the owner gets no moderation status in the web or mobile app. An admin cannot preview a flagged or rejected tour (no admin read path). The pages are not checked against a live backend.
+- The owner sees review status. An administrator can open a private preview of a flagged or rejected tour. Approval requires inspection of all presented scenes, alternatives and models and the same server review revision. The credit ledger supports paging and reason and period filters.
+
+
+## Tours v2 Phases 2 to 5
+
+These flows describe the draft implementation. The verification log lists the checks that require an account, a device or a release. Earlier phase descriptions are historical where the behavior below differs.
+
+### Phase 2. Publish and view a property
+
+1. Link an owned property, prepare scenes or a world, and request publication. A flagged draft waits for review. A ready model requires human review. An administrator inspects protected media and can reject or approve the reviewed revision.
+2. The latest eligible release or manual selection supplies the property gallery. An external tour stays intact. An unpublish invalidates the release and its media URLs in locked delivery mode. The listing can then fall back to another eligible release. This requires a private origin and a cache cutover. It cannot recall files already copied.
+3. Create a recipient link, then share it through WhatsApp. An unlisted release can use direct links. Only a public release can appear in the property gallery. When sharing is unavailable, an owner can still revoke a previous recipient link. The consented viewer session supplies attribution. A recipient can request contact, a visit or an eligible stay. These remain separate actions.
+4. Follow scene links, turn in the minimap or measure using depth when available. The viewer uses tiles for scenes that provide them. Open the lazy 3D view for a ready GLB or Gaussian model. The XR viewer limits the splat budget. Use a supported flat view when immersive playback is unavailable. Gallery embeds can open the building and show the current released style variants. An explicit scene link keeps its target.
+
+### Phase 3. Review a plan or build a shell
+
+1. Upload a dimensioned plan or import a RoomPlan capture. Consent to a LiDAR scan before recording. Upload uses a separate consent. If a scan has no usable floor geometry, export it locally. Check each room, door, scale and declared area. Confirmation applies to that revision. An edit requires a new confirmation. A walk can give a room estimate without walls. Confirm it for the minimap or supply a replacement plan with walls to render a dollhouse.
+2. Select a finish and daylight setting. The worker renders from the room positions, joins rooms at doors and saves a dollhouse. The tour carries the artist's impression label. A builder can reuse a unit layout for another draft.
+3. Enter the map anchor and selected floor. Use an OpenStreetMap footprint or supply a local outline. A building-only tour can open without a panorama. With a unit, use Walk in to enter the first scene.
+4. When data is available, compare carpet area, heading and Vastu. The assistant accepts English, Hindi and Hinglish. Browser speech output depends on installed voices. Owners can inspect room time and heatmaps.
+
+### Phase 4. Use video or review changes
+
+1. Resume a private phone, 360 or drone upload. The worker checks the object version, redacts frames and builds a scene. A drone exterior needs an anchor. A phone track can supply metric scale. Generated views remain estimates. If waiting for a build times out in the capture app, Retry checks the same job without requesting another build.
+2. Choose a room from the scene grid, even if it has no navigation link. Keep the original when staging or decluttering a room. The visitor can select a labelled AI edit. Inspect each option before release. Compare dated models and export a reel on a browser that supports MP4 recording.
+3. A signed-in host starts a live session. A guest opens the temporary invitation and explicitly joins. Only scene changes are shared. Leaving, expiry or withdrawal of the release ends the session. Keep the invitation private.
+4. A verified-capture badge requires an independent operator decision tied to the exact release. Google publication also requires OAuth and specific owner consent. For a custom domain, retain the TXT record and recheck verification after the operator provisions TLS and routing. The [optional hostname Worker](../web/edge/README.md) handles `/view/{tour-id}`. An inactive certificate, missing release or different owner blocks the request.
+
+### Phase 5. Optional providers and partners
+
+- Android walkthrough capture needs an allowed device and a successful stationary rotation test. A drift over 10 cm blocks recording. No device is enabled by default. For a tracked walk, move forward and turn for at least two seconds. Before a paid upload, the app checks for four or more poses and rejects tracks that cannot show enough movement or rotation. If the walk is too limited, record it again or choose to export the raw MP4 without the pose file. The raw video has no server privacy filter. Account changes cancel capture. Motion alone cannot guarantee enough image matches for reconstruction.
+- Atlas accepts normal photos with consent. The operator must configure a paid, training-disabled account and trusted download hosts. The worker requests a maximum of 500,000 splats and checks the complete model before the draft becomes ready. AI drafts keep their provenance.
+- Authorized partner tools on the existing MCP server can return up to 50 eligible public tours for one property per request. They do not grant draft access. The private camera SDK is an integration point only. No proprietary binaries ship here.
+
 
 ## Cross-cutting notes
 
@@ -1205,3 +1280,39 @@ The mobile `viewer` and `share` features load web routes at runtime over WebView
 The web entry captures allowlisted campaign tags in the current tab for 30 minutes. The authenticated profile flow reports the session to the shared customer API. Production tracking respects browser Do Not Track and Global Privacy Control. The mobile link handler reports a recognized link’s campaign tags and landing category immediately for signed-in users. Otherwise it keeps them in memory for up to 30 minutes and reports them on sign-in. Release builds can opt out with `--dart-define=CUSTOMER_ANALYTICS=false`. Measurement failure leaves sign-in and navigation intact.
 
 See `web/src/lib/customerTouch.ts`, `web/src/api/auth.ts`, `mobile/app/lib/core/deep_link_coordinator.dart` and `mobile/app/lib/core/api/api_client.dart`.
+
+## Walkthrough review · 23 December 2026
+
+This section supersedes earlier descriptions of the model viewer and phone handoff. The releases require the corresponding backend draft. Production availability and physical device performance remain unverified.
+
+### Owner journey
+
+1. In the iOS capture app, choose **Record a walkthrough** from the empty library or open the world recorder. Review permission, processing and charge information before capture. Walk through the doorways and show each room from several angles. The in-app recorder keeps the video and timed camera poses together. For an existing iPhone clip, choose Share → Save to Files in Photos. In Phone video, choose the MOV or MP4 and enter its duration in seconds (2–600 seconds, up to 4 GiB). An imported original can include audio and location metadata. It has no synchronized ARKit track and cannot establish metric scale by itself.
+2. Submit the private build. Follow or resume the existing upload and job. A ready model has separate actions to review the tour and edit the walkthrough. **Edit walkthrough** opens the authenticated web route `/tours/{id}/edit?walkthrough=1`. The browser may ask the owner to sign in. No app session token travels in the URL. The same-browser return path survives a visit to password recovery or registration.
+3. The owner can also choose **Edit walkthrough** on the web tour page, or **Walkthrough** in the editor. Review the estimate. Each supported floor needs room polygons and walls. A draft with only contours retains its minimap. Supply a measured plan or a RoomPlan export if the build cannot recover geometry. A clip alone cannot establish the property's scale.
+4. Choose **Doors** to place a 90 cm door on a wall or draw a partition with a central door by selecting its two ends. Verify the passage, width and swing against the property. Remove an incorrect opening before replacing it. Use **Walk** to test the result.
+5. **Furnish** switches to an overhead view. Add a bed, chair, sofa, counter, cabinet or table. Drag to a clear space or adjust the selected object with arrow keys. Rotate in 15° steps. A collision, blocked doorway or out-of-room footprint prevents placement. Check the full swing and walking route before confirming. RoomPlan can supply supported, upright objects. Ordinary video does not identify movable furniture. The editable scene and the captured scan remain separate.
+6. **Layout file** exports the floor geometry, revision and furnishings. It excludes account credentials, media and room names. Dimensions and object identifiers may be sensitive. Use only approved inputs in external tools. The optional Claude Code project skill is `/walkthrough-layout`. Run `npm --prefix web run check:layout -- /path/original.json /path/edited.json` to validate a copy with Node 22 and the installed web dependencies. Only the furniture array may differ. A local import previews the changes and does not save them.
+7. **Save layout** writes the exact floor revision and returns it to estimated status. A conflict keeps the local preview available for download. Reload before applying another change. Confirm the inspected revision. A change to an existing release takes it offline. Complete any required moderation, then publish again. Static renders and original video frames do not change with furniture edits. Rebuild plan-based panoramas if needed.
+8. The capture app checks the active owner, ready asset, job and current publication before opening or sharing a model. Viewing or sharing a model does not publish it. The app uses the shared WebView route with touch controls. A failed or missing release offers a recovery path.
+
+### Buyer journey
+
+On `/view/:id` and `/embed/:id`, use **Walk in 3D** to open a confirmed plan. Select a floor from the model list. Drag to look, use WASD or the touch pad to walk, and press E or tap the door action within reach. A closed door, wall or placed item blocks movement. The live floor map shows heading and position. Choose a room on the map or in the selector to jump to a clear location. The published view has no editing controls. **Back to 360°** returns to the panorama.
+
+**Artist’s impression** identifies the rendered floor. The viewer uses local [surface maps](../web/src/components/features/walkthrough/materials/README.md), simulated lighting and illustrative fittings. It uses the plan to place wall openings. Exterior windows can admit simulated daylight. Glazed partitions show the adjoining space. The viewer does not infer a window, a view outside, a specific finish or furniture from a recording. Owners can furnish a floor by hand or import supported RoomPlan objects. These edits do not change the scan or the original panoramas.
+
+After a layout change, the viewer keeps the same position and heading if there is enough space. If furniture blocks that position, the viewer looks for another clear point in the room, then on the same floor. An obstructed moving door returns to its closed position. The viewer can reduce detail during motion on a slow device and restore detail when motion stops. WebGL 2 devices without floating-point render targets use simpler lighting. If 3D is unavailable, use the 2D plan.
+
+A video splat also has **Explore scan**. This is a free camera, bounded by the model, without collision geometry. The camera starts from the first timed pose when the capture is unambiguous, the original pose is still estimated and the pose lies inside the scan. After a position edit or confirmation the saved coordinates no longer identify an untouched camera pose. The viewer then starts at the centre of the scan bounds, which can be in another room. Orbit remains available. A later full-resolution download updates the movement bounds without resetting the viewpoint. A raw scan does not model hinged doors or separate objects. An exterior can still open first with **Walk in** to enter the property.
+
+Implementation is in `web/src/components/features/WalkthroughEditor.tsx`, `walkthrough/`, `viewer/WorldLayer.tsx`, `viewer/WorldViewer.tsx`, `web/src/lib/walkthroughFile.ts`, and the mobile world, asset, viewer and share features.
+
+### Building and unit review
+
+1. In **Map/building**, enter the pin and floor count. If the draft has a saved property link, check the owner's matching listing. You can search for a RERA project by name or developer. Check the registration number, district and tower before using its details. The sector height limit describes a planning rule. It cannot establish the actual height of a tower.
+2. Select OpenStreetMap, enter outline points or trace a north-up site plan. OpenStreetMap sends the pin to Overpass. For a local trace, enter the width of the whole drawing in metres. Place the pin, then select the building corners in sequence. The browser sends coordinates in metres east and south of the pin. It keeps the drawing on the device.
+3. **Review building** shows the pin, count and selected level. Ground is 1 on the input and 0 in the build request. Choose **Copy retry details** before submission if you might need to reload. Treat the copy as private. The browser can reuse a pending request in the same session. A full reload can require the exact coordinates again. A cancelled or failed job needs a new review.
+4. Set the tour pin and heading under **North and map pin**. Check the building and floor against the property. The public viewer uses the verified plan's north direction when available and the heading otherwise. It places the centre of the plan bounds at the tour pin. A sole floor 0 can stand for a locally numbered unit on the selected storey. Placement and height are estimates. No positioning check can distinguish flats that share an entrance pin.
+5. A compatible building opens first. The teal overlay requires a matching plan inside the outline. Missing coordinates, ambiguous floors and an edge that crosses the boundary suppress the overlay. **Walk highlighted unit** opens the plan. **Open exterior at pin** opens a single nearby geotagged exterior. Its marker does not establish scale or camera altitude. **Walk in** returns to the first panorama. You can still select the separate models from the list.
+6. **Create another unit from this layout** starts a private draft from the first confirmed floor. Select the mirror option for a left-right reflection of walls, openings, furniture and north. Check the door swings and compass direction in the new unit. Review it before building. Media and listing details stay with the source. **Resume unit copy** checks for a completed copy first. Forgetting a retry preserves any draft already created.

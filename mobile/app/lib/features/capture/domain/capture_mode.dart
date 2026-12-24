@@ -4,7 +4,7 @@ import 'capture_log.dart';
 ///
 /// - [precise]: mode A, ARKit + main lens (iOS 16+). Poses have a position,
 ///   so the pivot check runs.
-/// - [quick]: mode B, ultra-wide lens + CoreMotion. No position.
+/// - [quick]: mode B, ultra-wide lens + device motion. No position.
 ///
 /// No mode is the default. The M5 device gate did not run, so code must
 /// never pick a mode for the user: [fromWire] returns null for a missing or
@@ -64,9 +64,11 @@ List<ModeBlockReason> modeBlockReasons(
   required bool ultraWideAvailable,
   required bool motionAvailable,
   required String osVersion,
+  bool isIos = true,
 }) {
   switch (mode) {
     case CaptureMode.precise:
+      if (!isIos) return [ModeBlockReason.arkitUnavailable];
       final major = int.tryParse(osVersion.trim().split('.').first);
       if (major != null && major < 16) return [ModeBlockReason.needsIos16];
       if (!arkitHighRes) return [ModeBlockReason.arkitUnavailable];

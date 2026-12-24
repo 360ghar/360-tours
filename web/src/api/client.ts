@@ -80,8 +80,43 @@ type ExtendedRequestConfig = InternalAxiosRequestConfig & {
   _rateLimitRetryCount?: number;
   _serverRetryCount?: number;
   _skipAuthExpiry?: boolean;
+  _subject?: string;
   _measurementAccount?: string;
 };
+
+/** Pin a private request and all its retries to the session that started it. */
+// An empty string pins requests that started signed out. Undefined means unpinned.
+function subject(): string {
+  const id = supabaseAuth.getSession?.()?.user?.id;
+  return typeof id === 'string' ? id : '';
+}
+
+function checkRequest(config: ExtendedRequestConfig): void {
+  if (config.signal?.aborted) throw new axios.CanceledError('Request cancelled', config);
+  if (config._subject !== undefined && config._subject !== subject()) {
+    throw new axios.CanceledError('The signed-in account changed.');
+  }
+}
+
+/** Release both the timer and the signal listener before replaying or cancelling. */
+async function retryAfterDelay(config: ExtendedRequestConfig, delayMs: number) {
+  const { signal } = config;
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener?.('abort', cancel);
+      resolve();
+    }, delayMs);
+    function cancel() {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', cancel);
+      reject(new axios.CanceledError('Request cancelled', config));
+    }
+    signal?.addEventListener?.('abort', cancel, { once: true });
+    if (signal?.aborted) cancel();
+  });
+  checkRequest(config);
+  return apiClient(config);
+}
 
 function getBearerToken(headers: InternalAxiosRequestConfig['headers'] | undefined): string | null {
   const raw =
@@ -93,16 +128,13 @@ function getBearerToken(headers: InternalAxiosRequestConfig['headers'] | undefin
 }
 
 /**
- * True for backend paths that are anonymous by design (`/public/*`, e.g.
- * `/public/tours/:id`, `/public/tours/:id/events`, like endpoints). These
- * requests must never carry a Bearer token and a 401/403 on them is a content
- * problem, not a session-expiry problem — otherwise a signed-in visitor on a
- * public tour could be force-logged-out by a stale session.
+ * The login probe and public tour requests can run during session restoration.
+ * They skip account pinning, bearer token lookup and session expiry handling.
  */
 function isPublicApiPath(url: string | undefined): boolean {
   if (!url) return false;
   const path = url.split(/[?#]/, 1)[0];
-  return path.startsWith('/public/');
+  return path.startsWith('/public/') || path === '/auth/identifier-status';
 }
 
 /**
@@ -133,6 +165,24 @@ async function tryRefreshToken(): Promise<string | null> {
   }
 }
 
+/** Stop only this request's wait. Other callers may still need the same refresh. */
+async function waitForToken(config: ExtendedRequestConfig, pending: Promise<string | null>) {
+  const { signal } = config;
+  if (!signal) return pending;
+  let cancel!: () => void;
+  const cancelled = new Promise<never>((_, reject) => {
+    cancel = () => reject(new axios.CanceledError('Request cancelled', config));
+  });
+  signal.addEventListener?.('abort', cancel, { once: true });
+  if (signal.aborted) cancel();
+  try {
+    // The race also handles a late token rejection after cancellation.
+    return await Promise.race([cancelled, pending]);
+  } finally {
+    signal.removeEventListener?.('abort', cancel);
+  }
+}
+
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT,
@@ -144,6 +194,7 @@ const apiClient: AxiosInstance = axios.create({
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     const extendedRequest = config as ExtendedRequestConfig;
+    checkRequest(extendedRequest);
 
     // A FormData body must never go out under the instance's default JSON
     // content type: axios 1.x `transformRequest` sees the JSON type and
@@ -171,6 +222,7 @@ apiClient.interceptors.request.use(
       return config;
     }
 
+    extendedRequest._subject ??= subject();
     if (extendedRequest._measurementAccount) {
       const session = supabaseAuth.getSession();
       if (!session?.access_token || session.user?.id !== extendedRequest._measurementAccount) {
@@ -184,8 +236,9 @@ apiClient.interceptors.request.use(
     // requests don't race getSession() and go out without a Bearer token.
     let accessToken = supabaseAuth.getTokens()?.access_token ?? null;
     if (!accessToken) {
-      accessToken = await supabaseAuth.getAccessToken();
+      accessToken = await waitForToken(extendedRequest, supabaseAuth.getAccessToken());
     }
+    checkRequest(extendedRequest);
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
@@ -193,16 +246,30 @@ apiClient.interceptors.request.use(
   },
   (error: AxiosError) => {
     return Promise.reject(error);
+  },
+  {
+    // Axios runs this predicate synchronously, before waiting for interceptors.
+    runWhen: config => {
+      if (config.signal?.aborted) return false;
+      if (!isPublicApiPath(config.url)) (config as ExtendedRequestConfig)._subject ??= subject();
+      return true;
+    },
   }
 );
 
 apiClient.interceptors.response.use(
-  response => response,
+  response => {
+    checkRequest(response.config);
+    return response;
+  },
   async (error: AxiosError) => {
+    // Axios cancellations often have no response, just like a network outage.
+    if (axios.isCancel(error)) throw error;
     const originalRequest = error.config;
 
     if (originalRequest) {
       const extendedRequest = originalRequest as ExtendedRequestConfig;
+      checkRequest(extendedRequest);
 
       if (error.response?.status === 401) {
         // Non-critical requests (e.g. recordLastMethod) should not trigger the
@@ -235,16 +302,19 @@ apiClient.interceptors.response.use(
 
         extendedRequest._tokenRetryCount = tokenRetryCount + 1;
 
+        let newToken: string | null = null;
         try {
-          const newToken = await tryRefreshToken();
-          if (newToken) {
-            originalRequest.headers.Authorization = `Bearer ${newToken}`;
-            return apiClient(originalRequest);
-          }
-        } catch {
+          newToken = await waitForToken(extendedRequest, tryRefreshToken());
+        } catch (refreshError) {
+          if (axios.isCancel(refreshError)) throw refreshError;
           // refresh failed, fall through to sign-out
         }
 
+        checkRequest(extendedRequest);
+        if (newToken) {
+          originalRequest.headers.Authorization = `Bearer ${newToken}`;
+          return apiClient(originalRequest);
+        }
         await expireSessionIfStillStale(failedToken);
         return Promise.reject(new Error(ERROR_MESSAGES.SESSION_EXPIRED));
       }
@@ -265,8 +335,7 @@ apiClient.interceptors.response.use(
 
           const delayMs = retryDelayMs(error.response.headers, retryCount);
           if (delayMs !== null) {
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
-            return apiClient(originalRequest);
+            return retryAfterDelay(extendedRequest, delayMs);
           }
         }
       }
@@ -287,8 +356,7 @@ apiClient.interceptors.response.use(
           extendedRequest._serverRetryCount = retryCount + 1;
           const delayMs = retryDelayMs(error.response?.headers, retryCount);
           if (delayMs !== null) {
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
-            return apiClient(originalRequest);
+            return retryAfterDelay(extendedRequest, delayMs);
           }
         }
       }

@@ -46,9 +46,7 @@ describe('HotspotPanel delete', () => {
       </>
     );
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Delete Fireplace', hidden: true })
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Fireplace', hidden: true }));
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
@@ -66,5 +64,34 @@ describe('HotspotPanel position', () => {
 
     expect(screen.getByText(/Not set/)).toBeInTheDocument();
     useTourEditorStore.getState().selectHotspot(null);
+  });
+});
+
+describe('estimated hotspots', () => {
+  const rows = (['geometry', 'llm', 'manual', null] as const).map((auto_source, i) =>
+    makeHotspot({ id: String(i), auto_source, title: String(i), position: { yaw: i, pitch: 2 } })
+  );
+  beforeEach(() => {
+    toursApiMock.updateHotspot
+      .mockReset()
+      .mockImplementation(async id => ({ ...rows[Number(id)], auto_source: 'manual' }));
+    render(<HotspotPanel sceneId={scene.id} hotspots={rows} scenes={[scene]} />);
+  });
+  it('labels only estimates and sends just the current position', async () => {
+    expect(screen.getAllByText('Estimated')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /Confirm hotspot/ })).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm hotspot 1' }));
+    await waitFor(() =>
+      expect(toursApiMock.updateHotspot.mock.calls).toEqual([['1', { position: rows[1].position }]])
+    );
+  });
+  it('confirms each estimate even if the first request fails', async () => {
+    toursApiMock.updateHotspot.mockRejectedValueOnce(new Error('Offline'));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm all (2)' }));
+    await waitFor(() =>
+      expect(toursApiMock.updateHotspot.mock.calls).toEqual(
+        rows.slice(0, 2).map(h => [h.id, { position: h.position }])
+      )
+    );
   });
 });

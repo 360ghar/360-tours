@@ -27,6 +27,50 @@ void main() {
 
   tearDown(() => h.dispose());
 
+  for (final orientation in [90, 270]) {
+    test(
+      'Android $orientation Quick replay writes the log and preview',
+      () async {
+        h = GuidedHarness(
+          mode: CaptureMode.quick,
+          capability: fakeAndroidCapability(orientation),
+          intrinsics: smallUltraWideK()..sensorOrientationDeg = orientation,
+        );
+        await h.start();
+        expect(h.s.phase, GuidedPhase.aiming);
+        expect(h.api.config!.poseSource, PoseSourceMsg.gameRotationVector);
+        expect(h.api.config!.lens, LensMsg.ultraWide);
+        await h.shootAll();
+        expect(h.s.phase, GuidedPhase.results);
+        expect(h.stitch.calls.single, hasLength(h.s.total));
+        final log = readLog(h);
+        expect(log.mode, CaptureLogMode.motionUltrawide);
+        expect(log.device.platform, 'android');
+        expect(log.frames, hasLength(h.s.total));
+        for (final frame in log.frames) {
+          expect(
+            frame.pose.trackingBackend,
+            TrackingBackend.gameRotationVector,
+          );
+          expect(frame.pose.position, isNull);
+        }
+        expect(
+          yawPitchOf(log.frames.first.pose.orientation).yawDeg,
+          closeTo(kReplayYawOffsetDeg, 0.2),
+        );
+      },
+    );
+  }
+
+  test('Android refuses Precise despite an inconsistent host flag', () async {
+    h = GuidedHarness(
+      capability: fakeAndroidCapability(90)..arkitHighRes = true,
+    );
+    await h.start();
+    expect(h.s.error, GuidedError.modeUnavailable);
+    expect(h.api.started, isEmpty);
+  });
+
   group('Precise replay', () {
     test('one frame per target, lock first, session.json after each '
         'frame', () async {

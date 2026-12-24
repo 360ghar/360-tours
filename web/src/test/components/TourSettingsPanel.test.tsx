@@ -47,8 +47,16 @@ describe('TourSettingsPanel', () => {
       ]);
   }
 
+  it('keeps the embed tab but withholds links and code until the tour is shareable', async () => {
+    mockProperties();
+    render(<Harness tour={baseTour} />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Embed' }));
+    expect(screen.queryByLabelText('Copy share link')).toBeNull();
+    expect(screen.queryByText('Responsive Embed')).toBeNull();
+    expect(screen.getByText(/Publish the tour to share it/)).toBeVisible();
+  });
   async function openPicker() {
-    const picker = screen.getByRole('combobox', { name: 'Linked property' });
+    const picker = screen.getByRole('combobox', { name: 'Link to property' });
     await waitFor(() => expect(picker).toBeEnabled());
     await userEvent.click(picker);
   }
@@ -71,7 +79,7 @@ describe('TourSettingsPanel', () => {
     render(<Harness tour={makeTour({ title: 'Linked', property_id: 7 })} onSave={onSave} />);
 
     await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: 'Linked property' })).toHaveTextContent(
+      expect(screen.getByRole('combobox', { name: 'Link to property' })).toHaveTextContent(
         'Sea View Flat'
       )
     );

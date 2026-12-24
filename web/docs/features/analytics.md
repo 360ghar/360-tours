@@ -40,10 +40,14 @@ A page view is counted by `GET /api/v1/public/tours/{tour_id}` (once per client 
 
 ## Post‑MVP scope
 
-- Heatmaps and gaze-based metrics.
+- Gaze tracking beyond recorded scene view directions.
 - Session recordings.
 - Real-time dashboards and alerting.
 
 **Document Links**:
 - [Branding & Whitelabel](branding-whitelabel.md) ← Previous
 - [Social Sharing Analytics](social-sharing-analytics.md) → Next
+
+## Room time
+
+**Estimated time per room** displays the server's per-scene duration totals for the selected period. Heatmap points are opening directions from scene views, not eye tracking. The player respects Do Not Track and Global Privacy Control for these events and includes the release generation when available.

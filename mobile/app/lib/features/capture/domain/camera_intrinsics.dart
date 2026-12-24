@@ -15,6 +15,7 @@ class CameraIntrinsics {
     required this.cy,
     required this.width,
     required this.height,
+    this.sensorOrientationDeg,
   });
 
   /// K of a capture log frame (its `intrinsics` and `resolution`).
@@ -33,6 +34,9 @@ class CameraIntrinsics {
   final double cy;
   final int width;
   final int height;
+
+  /// Android sensor rotation for the live preview. Outside the v1 log.
+  final int? sensorOrientationDeg;
 
   /// The longer image side in pixels.
   int get longSide => math.max(width, height);
@@ -62,6 +66,7 @@ class CameraIntrinsics {
       fy: fy * sy,
       cx: cx * sx,
       cy: cy * sy,
+      sensorOrientationDeg: sensorOrientationDeg,
       width: width,
       height: height,
     );

@@ -147,6 +147,8 @@ export function TourAnalyticsPage() {
     enabled: !!id && heatmapExpanded,
   });
 
+  const sceneSeconds = analytics?.scene_seconds;
+  const timedScenes = scenes?.filter(scene => sceneSeconds?.[scene.id] != null) ?? [];
   const sceneViews = analytics?.scene_views;
   const hotspotClicks = analytics?.hotspot_clicks;
   const deviceBreakdown = analytics?.device_breakdown;
@@ -250,6 +252,7 @@ export function TourAnalyticsPage() {
       analytics.total_shares > 0 ||
       analytics.avg_session_duration > 0 ||
       dailyViewsData.some(day => day.views > 0) ||
+      timedScenes.length > 0 ||
       scenePerformanceData.some(scene => scene.views > 0) ||
       hotspotPerformanceData.length > 0 ||
       deviceData.length > 0 ||
@@ -601,6 +604,19 @@ export function TourAnalyticsPage() {
                 </div>
               )}
             </div>
+            {sceneSeconds && timedScenes.length > 0 && (
+              <details>
+                <summary>Estimated time per room</summary>
+                <dl>
+                  {timedScenes.map(s => (
+                    <div key={s.id} className="flex justify-between gap-4 border-b py-2">
+                      <dt>{s.title || 'Scene ' + (s.order_index + 1)}</dt>
+                      <dd>{formatDuration(sceneSeconds[s.id])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
           </CardContent>
         </Card>
       )}
@@ -708,12 +724,7 @@ export function TourAnalyticsPage() {
                           style: { fill: 'var(--color-text-muted)', fontSize: 12 },
                         }}
                       />
-                      <ZAxis
-                        type="number"
-                        dataKey="count"
-                        range={[20, 400]}
-                        name="Interactions"
-                      />
+                      <ZAxis type="number" dataKey="count" range={[20, 400]} name="Interactions" />
                       <RechartsTooltip
                         cursor={{ strokeDasharray: '3 3' }}
                         contentStyle={{

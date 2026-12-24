@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:insta360_capture/insta360_capture.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/env.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../capture/presentation/widgets/arcore_check.dart';
 import '../domain/locale_preference.dart';
 import '../domain/processing_preference.dart';
 
@@ -90,6 +91,9 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           const _Insta360Tile(),
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              const String.fromEnvironment('ARCORE_ALLOWLIST').isNotEmpty)
+            const ArCoreCheck(),
           if (kDebugMode || Env.captureLab) ...[
             const SizedBox(height: 10),
             ListTile(
@@ -123,11 +127,11 @@ class SettingsScreen extends ConsumerWidget {
               ),
               leading: const Icon(
                 Icons.person_remove_outlined,
-                color: AppColors.danger,
+                color: AppColors.dangerStrong,
               ),
               title: Text(
                 l.accountDeleteTitle,
-                style: const TextStyle(color: AppColors.danger),
+                style: const TextStyle(color: AppColors.dangerStrong),
               ),
               subtitle: Text(
                 l.accountDeleteSubtitle,

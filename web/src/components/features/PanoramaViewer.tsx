@@ -1,10 +1,15 @@
+import { mediaHeaders } from '@/lib/previewMedia';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
+import { ManualTour, manualLinks } from './viewer/ManualTour';
+import { EquirectangularTilesAdapter } from '@photo-sphere-viewer/equirectangular-tiles-adapter';
+import { tilePanorama } from '@/lib/viewerMedia';
+import { RoomTools, type ViewerPlan } from './viewer/RoomTools';
+import { coversSeam, partialPanoData } from '@/lib/partialPano';
+import { listenForMarkerDrag } from '@/lib/markerDrag';
+import { isEstimatedHotspot } from '@/utils/aiGeometry';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Viewer, type ViewerConfig } from '@photo-sphere-viewer/core';
-import {
-  MarkersPlugin,
-  events as MarkersEvents,
-  type MarkerConfig,
-} from '@photo-sphere-viewer/markers-plugin';
+import { MarkersPlugin, type MarkerConfig } from '@photo-sphere-viewer/markers-plugin';
 import { GyroscopePlugin } from '@photo-sphere-viewer/gyroscope-plugin';
 import { StereoPlugin } from '@photo-sphere-viewer/stereo-plugin';
 import '@photo-sphere-viewer/core/index.css';
@@ -20,6 +25,8 @@ import { useLocalStorage } from '@/hooks';
 interface PanoramaViewerProps {
   /** A public scene; the editor's owner `Scene` is assignable to it. */
   scene: PublicScene;
+  scenes?: PublicScene[];
+  plans?: ViewerPlan[];
   hotspots: Hotspot[];
   isEditor?: boolean;
   tourSettings?: TourSettings;
@@ -31,6 +38,8 @@ interface PanoramaViewerProps {
   onVrModeChange?: (enabled: boolean) => void;
   onGyroscopeChange?: (enabled: boolean) => void;
   showControls?: boolean;
+  /** Embed thumbnails overlay the panorama at every width. The public page stacks them on phones. */
+  sceneStrip?: 'page' | 'embed' | 'none';
   className?: string;
 }
 
@@ -97,8 +106,10 @@ const PUCK_MARKERS: Record<string, { className: string; defaultColor: string; ic
     },
   };
 
+const estimateOutline = 'outline: 2px dashed white; outline-offset: 3px;';
 function puckMarkerHtml({
   className,
+  estimated,
   markerId,
   label,
   size,
@@ -106,6 +117,7 @@ function puckMarkerHtml({
   iconPaths,
 }: {
   className: string;
+  estimated: boolean;
   markerId: string;
   /** Already HTML-escaped. */
   label: string;
@@ -114,7 +126,8 @@ function puckMarkerHtml({
   iconPaths: string;
 }): string {
   return `
-            <div class="${className}" role="button" tabindex="0" aria-label="${label}" data-marker-id="${markerId}" style="
+            <div class="${className}${estimated ? ' psv-hotspot--estimated' : ''}" role="button" tabindex="0" aria-label="${label}" data-marker-id="${markerId}" style="
+              ${estimated ? estimateOutline : ''}
               width: ${size}px;
               height: ${size}px;
               background-color: ${color};
@@ -133,8 +146,53 @@ function puckMarkerHtml({
           `;
 }
 
-export function PanoramaViewer({
+function panoramaSource(scene: PublicScene) {
+  const coverage = scene.assets?.coverage;
+  const padded =
+    coverage && coversSeam(coverage) ? scene.assets?.vr?.url || scene.vr_url : undefined;
+  const url = padded || scene.assets?.web?.url || scene.image_url;
+  // Without a padded VR image PSV cannot wrap a single crop. Clamp its
+  // right edge to the seam and preserve the angular span and pitch.
+  const crop =
+    coverage && !padded && coversSeam(coverage)
+      ? {
+          ...coverage,
+          yaw_min_deg: 180 - (coverage.yaw_max_deg - coverage.yaw_min_deg),
+          yaw_max_deg: 180,
+        }
+      : coverage;
+  return {
+    url,
+    key: JSON.stringify([scene.id, url, coverage, scene.assets?.tiles]),
+    // PSV reuses its last provider when the next provider is omitted.
+    panoData: ({ width, height }: HTMLImageElement) =>
+      (crop && !padded && partialPanoData(crop, width, height)) || {
+        fullWidth: width,
+        fullHeight: height,
+        croppedWidth: width,
+        croppedHeight: height,
+        croppedX: 0,
+        croppedY: 0,
+      },
+  };
+}
+
+export function PanoramaViewer(props: PanoramaViewerProps) {
+  if (!props.scene.image_url)
+    return (
+      <div role="status" className="p-4">
+        This scene has no panorama yet.
+      </div>
+    );
+  const tiled = !!tilePanorama(props.scene);
+  const manual = !!(!props.isEditor && props.scenes?.length && props.scene.position_m);
+  return <ReadyPanorama key={JSON.stringify([manual, tiled])} {...props} />;
+}
+
+function ReadyPanorama({
   scene,
+  scenes,
+  plans,
   hotspots,
   isEditor = false,
   tourSettings,
@@ -146,15 +204,25 @@ export function PanoramaViewer({
   onVrModeChange,
   onGyroscopeChange,
   showControls = true,
+  sceneStrip = 'page',
   className,
 }: PanoramaViewerProps) {
+  const source = panoramaSource(scene);
+  const tiled = tilePanorama(scene);
+  const manual = !!(!isEditor && scenes?.length && scene.position_m);
+  const destinations = useRef(scenes);
+  const tourPlugin = useRef<ManualTour | null>(null);
+  const [readyViewer, setReadyViewer] = useState<Viewer | null>(null);
+  useEffect(() => {
+    destinations.current = scenes;
+  }, [scenes]);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   // Tracks the panorama URL currently loaded into the viewer. The Viewer
   // constructor already loads the initial panorama, so the scene-change effect
   // must NOT re-issue setPanorama for that same URL on mount — doing so races the
   // constructor's load and leaves Photo Sphere Viewer stuck on its loader.
-  const loadedPanoramaUrlRef = useRef<string | null>(null);
+  const loadedPanoramaKeyRef = useRef<string | null>(null);
   // Serialized panorama loading (see processSceneQueue): the latest desired scene,
   // whether a load is currently running, and a stable self-ref for re-invocation.
   const latestSceneRef = useRef(scene);
@@ -391,9 +459,45 @@ export function PanoramaViewer({
 
       const initialView = scene.scene_metadata?.initial_view ?? tourSettings?.initial_view;
 
+      if (manual)
+        plugins.push([
+          ManualTour,
+          {
+            dataMode: 'server',
+            positionMode: 'manual',
+            renderMode: '2d',
+            preload: false,
+            showLinkTooltip: false,
+            getNode: (id: string) => {
+              const room = latestSceneRef.current;
+              if (room.id !== id) throw Error('Room changed');
+              const media = panoramaSource(room);
+              return {
+                id,
+                panorama: tilePanorama(room) ?? media.url,
+                panoData: media.panoData,
+                links: manualLinks(room, destinations.current ?? [], h => {
+                  if (latestSceneRef.current.id !== id || inFlightRef.current) return;
+                  onHotspotClickRef.current?.(h);
+                  if (h.target_scene_id) onSceneChangeRef.current?.(h.target_scene_id);
+                }),
+              };
+            },
+          },
+        ]);
       const viewer = new Viewer({
+        requestHeaders: mediaHeaders,
         container,
-        panorama: scene.image_url,
+        ...(tiled
+          ? {
+              adapter: [EquirectangularTilesAdapter, { baseBlur: false, showErrorTile: false }] as [
+                typeof EquirectangularTilesAdapter,
+                object,
+              ],
+            }
+          : {}),
+        panorama: manual ? undefined : (tiled ?? source.url),
+        panoData: source.panoData,
         defaultPitch: initialView?.pitch ?? VIEWER_DEFAULTS.defaultPitch,
         defaultYaw: initialView?.yaw ?? VIEWER_DEFAULTS.defaultYaw,
         defaultZoomLvl: initialZoom(initialView),
@@ -409,7 +513,7 @@ export function PanoramaViewer({
       // skips a redundant (and race-inducing) setPanorama for the same URL, and mark
       // the load in-flight so early scene switches are queued (not aborted) until
       // 'ready' fires.
-      loadedPanoramaUrlRef.current = scene.image_url;
+      loadedPanoramaKeyRef.current = source.key;
       inFlightRef.current = true;
       // The Viewer constructor types every plugin as `AbstractPlugin<any>`, so the
       // specific plugin references need narrowing back to their concrete types.
@@ -418,24 +522,33 @@ export function PanoramaViewer({
       // Hide the loading spinner once the viewer finishes its first render, and
       // mark the viewer ready so markers can be applied (PSV drops markers added
       // before this point).
-      viewer.addEventListener('ready', () => {
+      // Later swaps also emit panorama-error before their promises reject.
+      // Settle those via the promise only, or an old error can stop a new load.
+      let initialLoad = true;
+      function finishInitial(ok: boolean) {
+        if (!initialLoad || viewerRef.current !== viewer) return;
+        initialLoad = false;
         inFlightRef.current = false;
         setIsPanoramaLoading(false);
-        setIsViewerReady(true);
-        setPanoramaError(false);
-        // If the user navigated away from the initial scene while it was loading,
-        // load the latest one now.
-        if (latestSceneRef.current?.image_url !== loadedPanoramaUrlRef.current) {
+        setReadyViewer(ok ? viewer : null);
+        setIsViewerReady(ok);
+        setPanoramaError(!ok);
+        if (panoramaSource(latestSceneRef.current).key !== source.key)
           processQueueRef.current(false);
-        }
-      });
-
-      viewer.addEventListener('panorama-error', () => {
-        inFlightRef.current = false;
-        setIsPanoramaLoading(false);
-        setIsViewerReady(false);
-        setPanoramaError(true);
-      });
+      }
+      if (manual) {
+        tourPlugin.current = viewer.getPlugin<ManualTour>(ManualTour);
+        tourPlugin.current
+          .setCurrentNode(latestSceneRef.current.id, {
+            showLoader: false,
+            effect: 'none',
+            rotation: false,
+          })
+          .then(finishInitial, () => finishInitial(false));
+      } else {
+        viewer.addEventListener('ready', () => finishInitial(true));
+        viewer.addEventListener('panorama-error', () => finishInitial(false));
+      }
 
       // Get VR plugins if available
       if (tourSettings?.enable_vr !== false) {
@@ -487,9 +600,10 @@ export function PanoramaViewer({
       // Cleanup VR states
       setGyroscopeEnabled(false);
       setStereoEnabled(false);
+      tourPlugin.current = null;
       viewerForCleanup?.destroy();
       viewerRef.current = null;
-      loadedPanoramaUrlRef.current = null;
+      loadedPanoramaKeyRef.current = null;
       markersPluginRef.current = null;
       gyroscopePluginRef.current = null;
       stereoPluginRef.current = null;
@@ -518,9 +632,10 @@ export function PanoramaViewer({
       if (!viewer || inFlightRef.current) return; // re-checked when the current load settles
       const target = latestSceneRef.current;
       if (!target?.image_url) return;
-      if (!force && loadedPanoramaUrlRef.current === target.image_url) return;
+      const next = panoramaSource(target);
+      if (!force && loadedPanoramaKeyRef.current === next.key) return;
 
-      const targetUrl = target.image_url;
+      const targetUrl = next.url;
       inFlightRef.current = true;
       setIsPanoramaLoading(true);
       // Markers are dropped during a swap; mark not-ready so they re-apply on resolve.
@@ -539,29 +654,35 @@ export function PanoramaViewer({
         : targetUrl;
 
       const settle = (ok: boolean) => {
+        if (viewerRef.current !== viewer) return;
         inFlightRef.current = false;
         setIsPanoramaLoading(false);
-        if (ok) {
-          loadedPanoramaUrlRef.current = targetUrl;
-          setIsViewerReady(true);
-          setPanoramaError(false);
-          // A newer scene was requested mid-load — load it now.
-          if (latestSceneRef.current?.image_url !== targetUrl) processQueueRef.current(false);
-        } else {
-          setPanoramaError(true);
-        }
+        loadedPanoramaKeyRef.current = ok ? next.key : null;
+        setReadyViewer(ok ? viewer : null);
+        setIsViewerReady(ok);
+        setPanoramaError(!ok);
+        if (panoramaSource(latestSceneRef.current).key !== next.key) processQueueRef.current(false);
       };
 
-      viewer
-        .setPanorama(url, {
-          transition: true,
-          // The app renders its own branded loading overlay; suppress PSV's.
-          showLoader: false,
-          position: { pitch: initialView?.pitch ?? 0, yaw: initialView?.yaw ?? 0 },
-          zoom: initialZoom(initialView),
-        })
-        .then(() => settle(true))
-        .catch(() => settle(false));
+      const link = tourPlugin.current?.getCurrentNode()?.links?.find(l => l.nodeId === target.id);
+      const request = tourPlugin.current
+        ? tourPlugin.current.setCurrentNode(target.id, {
+            forceUpdate: true,
+            showLoader: false,
+            rotateTo: link?.position as { yaw: number; pitch: number } | undefined,
+            rotation: !!link,
+            effect: 'fade',
+            zoomTo: initialZoom(initialView),
+          })
+        : viewer.setPanorama(tilePanorama(target) ?? url, {
+            panoData: next.panoData,
+            transition: true,
+            // The app renders its own branded loading overlay; suppress PSV's.
+            showLoader: false,
+            position: { pitch: initialView?.pitch ?? 0, yaw: initialView?.yaw ?? 0 },
+            zoom: initialZoom(initialView),
+          });
+      request.then(settle, () => settle(false));
     },
     [scheduleAutoRotate, tourSettings?.initial_view]
   );
@@ -575,10 +696,10 @@ export function PanoramaViewer({
   // Swap panorama when the scene changes (no-op while a load is in flight; the
   // in-flight load picks up the latest scene when it settles).
   useEffect(() => {
-    if (viewerRef.current && scene.image_url) {
+    if (viewerRef.current) {
       processSceneQueue();
     }
-  }, [scene.image_url, processSceneQueue]);
+  }, [source.key, processSceneQueue]);
 
   // Update markers when hotspots change. Gated on isViewerReady because PSV
   // discards markers added before the panorama has loaded.
@@ -588,13 +709,15 @@ export function PanoramaViewer({
     // Clear existing markers
     markersPluginRef.current.clearMarkers();
 
+    const arrows = new Set(tourPlugin.current?.getCurrentNode()?.links?.map(l => l.data?.id));
     // Add new markers
     hotspots.forEach(hotspot => {
       // `position` is null when the stored position failed validation: nothing to place.
-      if (!hotspot.is_active || !hotspot.position) return;
+      if (!hotspot.is_active || !hotspot.position || arrows.has(hotspot.id)) return;
       const markerId = escapeHtml(hotspot.id);
 
-      const markerConfig: MarkerConfig & { draggable?: boolean } = {
+      const estimated = isEditor && isEstimatedHotspot(hotspot);
+      const markerConfig: MarkerConfig = {
         id: hotspot.id,
         // Convert from degrees (API) to radians (viewer)
         position: degreesToViewerPosition({
@@ -603,17 +726,19 @@ export function PanoramaViewer({
         }),
         // Navigation pucks carry their own room-name label, so suppress the PSV
         // tooltip for them to avoid a duplicate; keep it for info/media markers.
-        tooltip: hotspot.type === 'navigation' ? undefined : hotspot.title || undefined,
+        tooltip: estimated
+          ? escapeHtml(hotspot.title || hotspot.type) + ' (estimated)'
+          : hotspot.type === 'navigation' || !hotspot.title
+            ? undefined
+            : escapeHtml(hotspot.title),
         data: hotspot,
-        // Enable dragging in editor mode
-        draggable: isEditor,
       };
 
       // Set marker appearance based on type
       if (hotspot.type === 'navigation') {
         const label = escapeHtml(hotspot.title || '');
         markerConfig.html = `
-            <div class="psv-nav-marker" role="button" tabindex="0" aria-label="${label || 'Go to room'}" data-marker-id="${markerId}">
+            <div class="psv-nav-marker${estimated ? ' psv-hotspot--estimated' : ''}" style="${estimated ? estimateOutline : ''}" role="button" tabindex="0" aria-label="${label || 'Go to room'}" data-marker-id="${markerId}">
               <span class="psv-nav-pulse" aria-hidden="true"></span>
               <span class="psv-nav-core" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -628,6 +753,7 @@ export function PanoramaViewer({
           PUCK_MARKERS[hotspot.type] ?? PUCK_MARKERS.default;
         markerConfig.html = puckMarkerHtml({
           className,
+          estimated,
           markerId,
           label: escapeHtml(hotspot.title || 'Hotspot'),
           size: safeSize(hotspot.icon_size),
@@ -653,39 +779,22 @@ export function PanoramaViewer({
       onHotspotClickRef.current?.(hotspot);
     };
 
-    // Handle marker drag (editor mode only)
-    const handleMarkerDropped = (e: {
-      type: string;
-      marker?: { data?: unknown; position?: { yaw: number; pitch: number } };
-    }) => {
-      const hotspot = e.marker?.data as Hotspot;
-      if (!hotspot || !onHotspotDragRef.current) return;
-      if (!e.marker?.position) return;
-
-      // Convert from radians (viewer) to degrees (API)
-      const newPosition = viewerPositionToDegrees({
-        yaw: e.marker.position.yaw,
-        pitch: e.marker.position.pitch,
-      });
-
-      onHotspotDragRef.current(hotspot.id, newPosition);
-    };
-
     markersPluginRef.current.addEventListener('select-marker', handleMarkerSelect);
 
-    // Add drag listener in editor mode
-    if (isEditor && hasDragHandler) {
-      // 'marker-dropped' is not part of the v5 markers-plugin event union, but
-      // the plugin still emits it for draggable markers; cast to the event type.
-      markersPluginRef.current.addEventListener(
-        'marker-dropped' as MarkersEvents.MarkersPluginEvents['type'],
-        handleMarkerDropped
-      );
-    }
-
-    // Delegated keyboard handler so accessible markers (role="button",
-    // tabindex="0") can be activated with Enter/Space.
     const container = containerRef.current;
+    const stopDrag =
+      isEditor && hasDragHandler && container && viewerRef.current
+        ? listenForMarkerDrag(
+            container,
+            viewerRef.current,
+            (id, position) => onHotspotDragRef.current?.(id, position),
+            id => {
+              const hotspot = hotspots.find(item => item.id === id);
+              if (hotspot) handleMarkerSelect({ type: 'select-marker', marker: { data: hotspot } });
+            }
+          )
+        : undefined;
+
     const onMarkerKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const target = e.target as HTMLElement | null;
@@ -704,18 +813,13 @@ export function PanoramaViewer({
 
     return () => {
       markersPluginRef.current?.removeEventListener('select-marker', handleMarkerSelect);
-      if (isEditor && hasDragHandler) {
-        markersPluginRef.current?.removeEventListener(
-          'marker-dropped' as MarkersEvents.MarkersPluginEvents['type'],
-          handleMarkerDropped
-        );
-      }
+      stopDrag?.();
       container?.removeEventListener('keydown', onMarkerKey);
     };
     // The callbacks are read through refs: callers pass fresh inline arrows on
     // every render (PublicTourPage, EmbedTourPage, TourEditPage), so depending
     // on their identity tore down and re-added every marker each render.
-  }, [hotspots, isViewerReady, isEditor, hasDragHandler]);
+  }, [hotspots, isViewerReady, isEditor, hasDragHandler, scene.id]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -868,6 +972,10 @@ export function PanoramaViewer({
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, [onVrModeChange, stereoEnabled]);
 
+  // PSV reserves the bottom 40px for its own controls whenever the navbar opens.
+  const hasNavbar = tourSettings?.show_navbar !== false;
+  const hasStrip = hasNavbar && (scenes?.length ?? 0) > 1;
+
   // Check if VR controls should be shown
   const showVrControls =
     showControls &&
@@ -877,6 +985,17 @@ export function PanoramaViewer({
 
   return (
     <div className={cn('relative h-full w-full', className)}>
+      {!isEditor && isViewerReady && readyViewer && (
+        <RoomTools key={source.key} scene={scene} plans={plans} viewer={readyViewer} />
+      )}
+      {isPanoramaLoading && scene.thumbnail_url && !panoramaError && (
+        <MediaImage
+          key={scene.id}
+          src={scene.thumbnail_url}
+          className="pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover blur-sm"
+          alt=""
+        />
+      )}
       {isPanoramaLoading && !panoramaError && (
         <div
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/50"
@@ -929,7 +1048,17 @@ export function PanoramaViewer({
 
       {/* VR Controls */}
       {showVrControls && (
-        <div className="absolute bottom-4 right-4 flex items-center gap-2 z-10">
+        <div
+          className={cn(
+            'absolute right-4 z-10 flex items-center gap-2',
+            hasNavbar ? 'bottom-12' : 'bottom-4',
+            hasStrip && sceneStrip === 'page' && 'sm:bottom-32',
+            hasStrip && sceneStrip === 'embed' && 'bottom-36',
+            hasStrip &&
+              sceneStrip !== 'none' &&
+              '[@media(min-width:640px)_and_(max-height:480px)]:right-44'
+          )}
+        >
           <TooltipProvider>
             {/* Gyroscope toggle */}
             {vrSupport.gyroscope && tourSettings?.enable_gyroscope !== false && (

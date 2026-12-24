@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pano_capture/pano_capture.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tours360/core/providers.dart';
@@ -53,6 +53,7 @@ class CaptureEntryFakes {
     captures = harness?.captures ?? Directory('${root.path}/captures');
   }
 
+  int checks = 0;
   final bool guidedEnabled;
   final CapabilityMsg? capability;
   final FakePanoHostApi api;
@@ -66,7 +67,10 @@ class CaptureEntryFakes {
   /// The provider overrides of the entry and the guided screen.
   List<Override> get overrides => [
     guidedCaptureEnabledProvider.overrideWithValue(guidedEnabled),
-    captureCapabilityProvider.overrideWith((ref) async => capability),
+    captureCapabilityProvider.overrideWith((ref) async {
+      checks++;
+      return capability;
+    }),
     panoCaptureProvider.overrideWithValue(fakePanoCapture(api, feed)),
     localStoreProvider.overrideWithValue(store),
     captureSessionStoreProvider.overrideWithValue(CaptureSessionStore(store)),

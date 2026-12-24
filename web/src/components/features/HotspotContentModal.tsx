@@ -1,3 +1,5 @@
+import { useMediaRequest, useMediaSource } from '@/hooks/useMediaSource';
+import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { ExternalLink, Volume2, VolumeX, Play, Pause } from 'lucide-react';
 import {
@@ -105,7 +107,7 @@ function InfoContent({ hotspot }: { hotspot: Hotspot }) {
       {/* Image */}
       {content?.image_url && (
         <div className="rounded-lg overflow-hidden">
-          <img
+          <MediaImage
             src={content.image_url}
             alt={hotspot.title || 'Info image'}
             className="w-full h-auto max-h-80 object-contain"
@@ -140,22 +142,7 @@ function AudioContent({
   muted?: boolean;
   onMutedChange?: (muted: boolean) => void;
 }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
   const [internalMuted, setInternalMuted] = useState(false);
-
-  // Cleanup audio on unmount
-  useEffect(() => {
-    const el = audioRef.current;
-    return () => {
-      if (el) {
-        el.pause();
-        el.src = '';
-      }
-    };
-  }, []);
 
   const isControlled = controlledMuted !== undefined;
   const isMuted = isControlled ? (controlledMuted as boolean) : internalMuted;
@@ -165,24 +152,63 @@ function AudioContent({
     if (!isControlled) setInternalMuted(next);
   };
 
-  // Keep the audio element in sync with the (possibly controlled) mute state.
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.muted = isMuted;
-    }
-  }, [isMuted]);
-
   const content = parseAudioHotspotContent(hotspot.content);
 
-  const audioUrl = content?.audio_url;
+  const audio = useMediaRequest(content?.audio_url, true);
+  const audioUrl = audio.url;
+
+  if (audio.loading) return <p role="status">Loading audio…</p>;
+  if (audio.error) return <p role="alert">{audio.error} <Button variant="outline" onClick={audio.retry}>Retry audio</Button></p>;
+  if (!audioUrl) {
+    return <p className="text-[var(--color-text-muted)] italic">No audio file configured.</p>;
+  }
+
+  // Keep the mute preference across sources. Each resolved clip owns its
+  // playback state so events from the previous element cannot update it.
+  return (
+    <AudioTrack
+      key={audioUrl}
+      src={audioUrl}
+      description={hotspot.description}
+      autoplay={content?.autoplay}
+      muted={isMuted}
+      onMutedChange={setIsMutedState}
+    />
+  );
+}
+
+function AudioTrack({
+  src,
+  description,
+  autoplay,
+  muted,
+  onMutedChange,
+}: {
+  src: string;
+  description?: string | null;
+  autoplay?: boolean | null;
+  muted: boolean;
+  onMutedChange: (muted: boolean) => void;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
 
   useEffect(() => {
-    if (audioRef.current && content?.autoplay) {
-      audioRef.current.play().catch(() => {
+    const element = audioRef.current;
+    return () => {
+      element?.pause();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (autoplay) {
+      audioRef.current?.play().catch(() => {
         // Autoplay blocked by browser
       });
     }
-  }, [content?.autoplay]);
+  }, [autoplay]);
 
   const togglePlay = () => {
     if (!audioRef.current) return;
@@ -222,20 +248,17 @@ function AudioContent({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  if (!audioUrl) {
-    return <p className="text-[var(--color-text-muted)] italic">No audio file configured.</p>;
-  }
-
   return (
     <div className="space-y-4">
-      {hotspot.description && (
-        <p className="text-[var(--color-text-secondary)]">{hotspot.description}</p>
+      {description && (
+        <p className="text-[var(--color-text-secondary)]">{description}</p>
       )}
 
       <div className="rounded-lg bg-[var(--color-surface-elevated)] p-4">
         <audio
           ref={audioRef}
-          src={audioUrl}
+          muted={muted}
+          src={src}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={() => setIsPlaying(false)}
@@ -276,16 +299,10 @@ function AudioContent({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
-            onClick={() => {
-              if (audioRef.current) {
-                const next = !isMuted;
-                audioRef.current.muted = next;
-                setIsMutedState(next);
-              }
-            }}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            onClick={() => onMutedChange(!muted)}
           >
-            {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </Button>
         </div>
       </div>
@@ -320,6 +337,10 @@ function VideoContent({ hotspot }: { hotspot: Hotspot }) {
     }
   }
 
+  const video = useMediaRequest(isEmbed ? undefined : videoUrl, true);
+  const poster = useMediaSource(content?.poster_url);
+  if (video.loading) return <p role="status">Loading video…</p>;
+  if (video.error) return <p role="alert">{video.error} <Button variant="outline" onClick={video.retry}>Retry video</Button></p>;
   if (!videoUrl) {
     return <p className="text-[var(--color-text-muted)] italic">No video configured.</p>;
   }
@@ -341,8 +362,8 @@ function VideoContent({ hotspot }: { hotspot: Hotspot }) {
           />
         ) : (
           <VideoPlayer
-            src={videoUrl}
-            poster={content?.poster_url ?? undefined}
+            src={video.url}
+            poster={poster}
             autoPlay={content?.autoplay ?? undefined}
           />
         )}

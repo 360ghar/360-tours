@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/api/api_exception.dart';
@@ -266,7 +266,7 @@ class _HotspotEditorScreenState extends ConsumerState<HotspotEditorScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete',
-                style: TextStyle(color: AppColors.danger)),
+                style: TextStyle(color: AppColors.dangerStrong)),
           ),
         ],
       ),
@@ -491,7 +491,7 @@ class _HotspotListPanel extends StatelessWidget {
                         IconButton(
                           tooltip: 'Delete hotspot',
                           icon: const Icon(Icons.delete_outline,
-                              size: 18, color: AppColors.danger),
+                              size: 18, color: AppColors.dangerStrong),
                           onPressed:
                               busy ? null : () => onDelete(h),
                         ),

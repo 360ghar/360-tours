@@ -6,29 +6,32 @@ User captures a room with the phone camera under guided targets, producing a 2:1
 
 There are two capture flows behind one route:
 
-- **Guided capture** (iOS, tours v2 WS1 M1.1–M1.2, ExecPlan `docs/exec-plans/active/ws1-m1-1-capture-ux.md`): the `pano_capture` plugin, a live camera preview, world-fixed target dots, an automatic shutter, an on-device preview stitch with a re-shoot offer. Device behaviour is NOT-RUN: no device has run this flow yet.
-- **Legacy capture** (**Smart Capture V2**, `CaptureScreen`): the `camera` package, adaptive targets, quality gating, single-target retake, crash-safe session recovery and the stitch ladder. Android, and iPhones where no guided mode can run, use it.
+- **Guided capture** (iOS and Android, WS1 M1.5): the `pano_capture` plugin, a live camera preview, world-fixed target dots, an automatic shutter, an on-device preview stitch with a re-shoot offer. Device behaviour is NOT-RUN: no device has run this flow yet.
+- **Legacy capture** (**Smart Capture V2**, `CaptureScreen`): the `camera` package, adaptive targets, quality gating, single-target retake, crash-safe session recovery and the stitch ladder. Phones with no runnable guided mode use it.
 
 ## Entry: `/capture`
 
 1. Navigate to `/capture?assetId=&propertyId=` (a full-screen page). `assetId` adds a room to an existing tour. `propertyId` (an integer; any other value is ignored) preselects a property for a new tour. The "Create 360 tour" deep link opens this route (`share-and-viewer.md`).
-2. `CaptureEntryScreen` opens the legacy `CaptureScreen` when one of these is true:
+2. Ask before capture. Explain photo rights, frame uploads, blur, credit use and public location from GPS or EXIF. An older record with no owner can be kept or explicitly removed. It cannot be opened. Declining consent or leaving after a storage error returns to the previous screen or the asset list if capture replaced the route.
+3. `CaptureEntryScreen` opens the legacy `CaptureScreen` when one of these is true:
    - the kill switch is off (`GUIDED_CAPTURE=false`; read only through `guidedCaptureEnabledProvider`, default `Env.guidedCapture`, which is `true`);
-   - `captureCapabilityProvider` is null (not iOS, or the capability check failed);
+   - `captureCapabilityProvider` is null (outside iOS and Android, or the capability check failed);
    - neither mode can run on this phone (`modeBlockReasons` is not empty for both modes).
-3. Else the guided flow starts. A stored unfinished guided session comes first (see "Recovery"). Then the mode rule.
+4. If Android rejects the lens metadata at startup, offer the standard camera. Recheck capabilities and preserve the property, room parent and saved mode. Otherwise the guided flow starts. A stored unfinished guided session comes first (see "Recovery"). Then the mode rule.
 
 ## Capture modes (no default)
 
 - **Precise** (mode A): main lens with ARKit world tracking, iOS 16+. More photos, and a pivot check that the phone stays in one spot.
-- **Quick** (mode B): ultra-wide lens with the CoreMotion attitude. Fewer photos, no pivot check.
+- **Quick** (mode B): ultra-wide lens with CoreMotion on iOS or the Android game rotation vector. Android needs a verified ultra-wide zoom below 1, a 90° or 270° sensor and camera permission. Fewer photos, no pivot check.
 - The capture mode is a user choice. No mode is the default, and the picker shows no preselection and no "recommended" label. The default-mode decision is the M5 device gate in `ws1-m1-0-capture-spike.md`, which has not run.
-- First run: `ModePickerSheet` shows both modes with a one-line explanation each. A mode that cannot run is disabled and shows its reason in the app language (`ModeBlockReason`: needs iOS 16, ARKit high resolution not available, no ultra-wide camera, no motion sensors). When only one mode can run, the picker still shows; the user taps the mode. The app never picks a mode.
+- On first use, the Android picker shows runnable modes only. The iOS picker also shows blocked modes and explains why. Even when just one mode can run, wait for the user to tap it.
 - Later runs: the last tapped mode (`CaptureModeStore`, key `capture_mode_last`) starts at once, with a "Change" chip before the first photo. "Change" discards the empty session and shows the picker. When the stored mode cannot run now, the picker shows again. Only a tap in the picker writes the stored mode.
 
 ## Guided flow
 
-1. The plugin session starts in `<docs>/captures/<epochMs>/`. Precise uses ARKit + the main lens; Quick uses CoreMotion + the ultra-wide lens. The camera profile comes from the returned intrinsics (K), not from a field-of-view guess. The guided plan (`GuidedPlan.forProfile`) puts the floor (nadir) photo last.
+Before starting the camera, the app asks once for optional foreground location. The app continues if the user declines, GPS times out or no compass is available. A tour can have coordinates without a heading. Only a recent attitude paired with the first stable camera poses can establish north. Resume never takes another reading. The private `map_anchor.json` holds the result. Only a new tour can send coordinates and accuracy. When a heading is available, target 0 also gets `compass_heading_deg`. Camera startup and recovery never depend on a location fix.
+
+1. The plugin session starts in `<docs>/captures/<epochMs>/`. Precise uses ARKit + the main lens; Quick uses the ultra-wide lens with CoreMotion on iOS or the game rotation vector on Android. The camera profile comes from the returned intrinsics (K), not from a field-of-view guess. The guided plan (`GuidedPlan.forProfile`) puts the floor (nadir) photo last.
 2. The screen shows the live preview (`PanoCapturePreview`), target dots that stay fixed on the room (`WorldTargetOverlay`; the current target has a hold ring, or an edge arrow when it is off screen), a coverage sphere that fills as photos are accepted, the counter `k / N`, Skip, a manual shutter and Finish (from 4 photos). Precise also shows the pivot ring.
 3. Target 0 is where the phone first faces (the first pose with a pitch below 60°).
 4. Auto-shutter: a photo is taken when the aim error is at most 3° and the phone turns slower than 0.1 rad/s on two pose updates in a row, with no shot in flight, no step-back card open, tracking available and no pivot block. The first photo of a session waits 1.5 s after the first pose (`kFirstShotSettleS`), so auto-exposure settles and the "Change" chip can be tapped.
@@ -37,7 +40,7 @@ There are two capture flows behind one route:
 7. Each photo has a preview JPEG next to it. The quality gate reads only the preview. A rejected photo is deleted and the same target stays; after 3 rejections in a row the photo is accepted with a low-quality flag. `session.json` (capture log v1) is written after each accepted photo.
 8. Nadir: before the floor photo a "Floor photo" card asks the user to take one step back and to hold the phone over the capture point. "Ready" arms the shutter.
 9. Finish (all targets, or at least 4 photos): "Checking your photos…" runs the preview stitch (see below). The results show the covered percent, the number of weak photos (a gap or no overlap), the number of skipped photos, and "Re-shoot N photos" with "Use anyway" (or "Continue" when nothing needs a re-shoot). A photo that only the residual flags is advice: the text says it "may not line up exactly", "Continue" is the main action and "Re-shoot N photos" is optional. When a weak or skipped photo is also in the list, "Re-shoot" stays the main action and re-shoots the advice photos too. The report scrolls; the actions stay at the bottom. A re-shoot runs in the same plugin session and replaces the old files.
-10. The review sheet (`CaptureReviewSheet`) asks for a name and, for a new tour, a property. A new tour is saved as a `ScanAsset` with status `stitching` and `captureLogDir`, then queued for upload (presign → scene → publish). A room is saved into its tour and queued with `enqueueRoom`. A guided asset never gets the legacy cloud stitch (`RELIABILITY.md`).
+10. Name the tour or room in the review sheet. A new tour can also name a property. Keep the local guided preview private. Enqueue the approved capture session and show the preview immediately. The legacy pipeline cannot send, publish or share that preview.
 11. All guided text is in English and Hindi (ARB files). The controllers hold enums only.
 
 ## On-device preview stitch (M1.2)
@@ -46,9 +49,31 @@ There are two capture flows behind one route:
 - `checkOverlaps` (`overlap_residual.dart`) makes a coverage map and a per-photo residual at 512×256. A target is weak when its residual is above `kResidualThreshold` (18), when it overlaps no other photo, or when an uncovered area near it is at least 0.2 % of the sphere. The controller also offers every skipped target. The residual is advice: it can miss one photo that is 4° off and can flag a good photo in a high-contrast room (TD-024). The results sheet shows a `residual` target as advice (`residualAdviceTargets`), never as a weak photo.
 - Time in the test VM: Precise 1.8 s (25 previews of 960×720), Quick 2.6 s (19 previews of 1669×1252). The "Metal only above 30 s" rule did not trip. On-device time and memory are NOT-RUN.
 
+## Cloud refinement
+
+Saving writes `cloud_meta.json` with the selected mode, pose source and
+yaw origin. `cloud_owner.json` binds the owner, session, optional parent
+and link approval to this save. These files leave capture log v1 unchanged.
+Read the accepted frames, rotate orientation and position into app yaw,
+and send intrinsics, exposure and the target with each private original.
+
+The asset card shows preparation, registered frame count, stitching and
+image checks. The local preview stays on this phone. For approved new
+tours, verify the processed scene and publish an unlisted link. Existing
+tours and replacement rooms retain their visibility. **View** opens the
+published scene, including a non-main scene.
+
+A failure keeps the local result. **Use current panorama** dismisses the
+failure without publishing. **Retry refinement** checks the existing job
+first. A new stitch costs five credits per attempt and requires confirmation.
+After a successful stitch, `csRetryImage` can retry privacy and delivery
+work for free. A changed remote image blocks replacement. The signed-in
+owner can still inspect the local preview.
+
 ## Recovery (guided)
 
-- A guided session keeps a progress record (`CaptureSessionStore`, id `active_guided`) next to its own folder. On the next `/capture`, a record with accepted photos gives a Resume / Discard offer. Resume starts the stored mode (never another mode) and shows a "Line up again" card: the user points at the spot of a stored photo, holds still and taps Continue; new poses are then mapped into the first session's world. A broken record shows "cannot resume" and is cleared.
+- A guided session keeps a progress record (`CaptureSessionStore`, key `active_guided:<owner>` or the matching earlier device-wide record) next to its own folder. On the next `/capture`, the current owner can resume or discard a record with accepted photos. The app checks the folder before reading the log. Resume starts the stored mode (never another mode) and shows a "Line up again" card: the user points at the spot of a stored photo, holds still and taps Continue; new poses are then mapped into the first session's world. A broken record shows "cannot resume" and is cleared.
+- A terminal camera failure shows Retry. Allow an in-flight exposure to finish before stopping. Re-anchor when saved photos exist.
 - When the app goes to the background while the camera runs, the capture pauses ("Capture paused") and continues with the same re-anchor step. Details: `RELIABILITY.md`, "Guided capture recovery".
 
 ## Legacy flow
@@ -60,16 +85,18 @@ There are two capture flows behind one route:
 5. Each frame is quality-gated on device (sharpness, brightness, stability, duplicate-angle) before it counts. A rejected frame retakes the SAME target; after 3 consecutive rejections the frame is accepted with a low-quality flag (hysteresis — never trap the user).
 6. Frames saved to disk with orientations; the session is persisted after every state change.
 7. Completion gate: all angles captured → review. Skipped angles keep the user in aiming with "Capture incomplete. N angles need to be retaken"; the review sheet lists gaps and offers "Retake missing angles".
-8. `StitcherService.stitch` runs the ladder (OpenCV → naive; cloud is separate rung).
-9. Asset updated with panorama/thumbnail paths; upload may be enqueued.
+8. `StitcherService.stitch` combines the frames locally with optional OpenCV refinement.
+9. The saved panorama goes to private storage. Publication waits for privacy processing and a matching web image.
 
 The legacy screen text is in English and Hindi too.
 
 ## Processing preference
 
-`features/settings` stores whether to prefer on-device OpenCV or cloud-first stitch (legacy flow only). When device preference is off, OpenCV rung is skipped so backend stitch can own quality.
+`features/settings` stores whether to try OpenCV refinement or use the faster orientation blend. This setting applies only to the standard camera.
 
 ## Acceptance
+
+- `capture_upload_loader_test.dart` checks pose conversion, owner and path guards, and optional map fields. `capture_session_queue_test.dart` checks restart, registration, replacement, image verification, retries and consent. `cloud_cards_test.dart` checks the actions and messages in English and Hindi.
 
 - Guided entry and screen: `capture_entry_screen_test.dart` (picker with no preselection, a tap saves the mode, the stored mode with "Change", the one-runnable case in en and hi, legacy fallbacks), `guided_capture_screen_test.dart` (dots follow the pose, pivot block, step-back card, results and re-shoot, review and save, lifecycle, Hindi), `guided_results_sheet_test.dart` (residual targets are advice; weak and skipped targets keep "Re-shoot" as the main action; large text scrolls; Hindi).
 - Guided controller with the fake plugin and pose replay: `guided_capture_controller_test.dart`, `guided_capture_save_test.dart`, `guided_capture_resume_test.dart` (resume and re-anchor, kill window, lifecycle groups).
@@ -80,7 +107,7 @@ The legacy screen text is in English and Hindi too.
 - Session persist → kill → resume keeps frames and resumes the correct target (`capture_session_test.dart`).
 - Stitching geometry/blend/quality are pure and deterministically tested (`panorama_geometry_test.dart`, `panorama_blending_test.dart`, `panorama_quality_test.dart`): roll-correct alignment (incl. the top-center-pixel invariant and the flipped-roll failure mode), coverage bands, seam agreement/clash, exposure gains, malformed-output rejection.
 - `stitcher_test.dart`: the 24-target Phase 1 layout blends to ≥98% coverage with the poles covered; legacy 16-frame captures still stitch (partial, honestly reported); custom profiles work; low-quality flags reduce weight without breaking coverage.
-- Cloud stitch polling is covered end to end (`upload_queue_test.dart`): metadata payload, completion → ready, failure → published + flagged, retry without frame re-upload; legacy assets keep the old contract; a guided asset never gets the cloud stitch.
+- `upload_queue_test.dart` and `private_panorama_test.dart` exercise private ticket recovery, image verification, polling, retry and migration of legacy jobs.
 - Capture UI fails clearly when camera unavailable (simulator message).
 - NOT-RUN on a device: live preview, dot alignment, pivot thresholds in real hands, auto-shutter feel, the lock and 50 Hz result, on-device stitch time and memory, re-anchor accuracy after a real kill.
 
@@ -88,9 +115,8 @@ The legacy screen text is in English and Hindi too.
 
 - **Metadata blend** (primary, always): roll-correct rays through the complete yaw/pitch/roll pose, bilinear sampling, coverage-aware weighted blending (`center × edge × quality`), per-frame exposure gains (median target, clamped 0.85–1.25). Output is a true 2:1 equirect; uncovered pixels stay black (honestly uncovered). Every stitch carries `PanoramaMetrics` (coverage %, horizontal/vertical coverage, seam, exposure, sharpness, overall, warnings). Blend performance: ~200ms/frame at production resolution in the test VM (see `stitcher_perf_test.dart`).
 - **OpenCV rung** (`preferDevice`): frames yaw-ordered and downscaled; its letterboxed result is only shipped when it measurably beats the blend on both coverage and sharpness — a successful OpenCV stitch is never trusted on status alone, and a non-full-sphere result is marked `partial`.
-- **Cloud refinement**: raw frames + per-frame metadata (yaw/pitch/roll/target_index/low_quality) + camera profile are uploaded; the backend blends with the same math, validates (2:1, coverage ≥ 60%, encodable), and only then replaces the scene image. The mobile queue polls the AI job (`requestStitch → pollStitch → done|stitchFailed`) — refinement failure keeps the local panorama published and surfaces "Panorama refinement failed … [Retry refinement] [Use current panorama]" instead of silently dropping the result.
-- Legacy captures (no orientation metadata) keep the old `frame_urls`-only contract end to end.
-- Guided assets do not use this ladder: their panorama is the preview stitch, and their full-resolution frames and `session.json` stay on the phone until the asset is deleted (M1.4 uploads them for the cloud stitch v3, M1.3).
+- Standard camera frames stay on the phone because the private stitch endpoint requires calibrated frames. Only the private panorama is uploaded.
+- Guided captures use the private session workflow above. Full-resolution frames and `session.json` stay on the phone until the asset is deleted (TD-030).
 
 ## Key files
 

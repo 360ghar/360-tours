@@ -1,3 +1,4 @@
+import { watchMedia } from '@/lib/mediaPreference';
 import { useSyncExternalStore } from 'react';
 
 export function useMediaQuery(query: string): boolean {
@@ -6,8 +7,7 @@ export function useMediaQuery(query: string): boolean {
       if (typeof window === 'undefined') return () => undefined;
       const mediaQuery = window.matchMedia(query);
       const handler = () => onStoreChange();
-      mediaQuery.addEventListener('change', handler);
-      return () => mediaQuery.removeEventListener('change', handler);
+      return watchMedia(mediaQuery, handler);
     },
     () => (typeof window !== 'undefined' ? window.matchMedia(query).matches : false),
     () => false

@@ -20,3 +20,4 @@ export {
   HotspotSuggestions,
   DescriptionGenerator,
 } from './ai';
+export { EstimatedBadge } from './EstimatedBadge';

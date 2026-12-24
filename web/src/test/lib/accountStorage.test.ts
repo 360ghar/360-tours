@@ -11,8 +11,8 @@ describe('account storage', () => {
   beforeEach(() => sessionStorage.clear());
 
   it('keys carry the store name, the schema version and the account id', () => {
-    expect(accountKey('aiPendingJob', 7)).toBe('360viewer:acct:aiPendingJob:v1:7');
-    expect(accountKey('aiPendingJob', 7, 'tab-1')).toBe('360viewer:acct:aiPendingJob:v1:7:tab-1');
+    expect(accountKey('aiPendingJob', 7)).toBe('360viewer:acct:aiPendingJob:v2:7');
+    expect(accountKey('aiPendingJob', 7, 'tab-1')).toBe('360viewer:acct:aiPendingJob:v2:7:tab-1');
   });
 
   it('reads back what one account wrote and nothing for another account', () => {
@@ -35,7 +35,7 @@ describe('account storage', () => {
   });
 
   it('a payload of an older schema version reads as a miss', () => {
-    sessionStorage.setItem('360viewer:acct:aiPendingJob:v0:7', 'old');
+    sessionStorage.setItem('360viewer:acct:aiPendingJob:v1:7', 'old');
     expect(readAccountItem('aiPendingJob', 7)).toBeNull();
   });
 

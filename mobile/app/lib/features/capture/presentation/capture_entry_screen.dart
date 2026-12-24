@@ -1,13 +1,12 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../data/capture_mode_store.dart';
 import '../data/capture_providers.dart';
 import '../data/pano_capture_provider.dart';
 import '../domain/capture_mode.dart';
+import 'capture_access.dart';
 import 'capture_screen.dart';
 import 'guided_capture_controller.dart';
 import 'guided_capture_screen.dart';
@@ -18,7 +17,7 @@ import 'widgets/mode_picker_sheet.dart';
 ///
 /// Opens the legacy [CaptureScreen] when the kill switch
 /// (`guidedCaptureEnabledProvider`) is off, when the plugin capability is
-/// unknown (null also covers "not iOS"), or when neither mode can run.
+/// unknown, or when neither mode can run.
 /// Otherwise the guided flow: a stored guided session first (resume or
 /// discard), then the mode rule. The stored mode, when it can run, opens
 /// [GuidedCaptureScreen] with a "Change" chip; with no stored mode, or a
@@ -31,6 +30,17 @@ class CaptureEntryScreen extends ConsumerWidget {
   final String? assetId;
 
   /// Property to preselect for a new tour.
+  final int? propertyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CaptureAccess(
+    child: _CaptureChoice(assetId: assetId, propertyId: propertyId),
+  );
+}
+
+class _CaptureChoice extends ConsumerWidget {
+  const _CaptureChoice({this.assetId, this.propertyId});
+  final String? assetId;
   final int? propertyId;
 
   @override
@@ -49,7 +59,11 @@ class CaptureEntryScreen extends ConsumerWidget {
             if (cap == null) return legacy;
             final blocks = modeBlocksOf(cap);
             if (blocks.values.every((r) => r.isNotEmpty)) return legacy;
+            if (cap.device.platform == 'android') {
+              blocks.removeWhere((_, reasons) => reasons.isNotEmpty);
+            }
             return _GuidedEntry(
+              android: cap.device.platform == 'android',
               blocks: blocks,
               assetId: assetId,
               propertyId: propertyId,
@@ -59,15 +73,17 @@ class CaptureEntryScreen extends ConsumerWidget {
   }
 }
 
-enum _Step { checking, picker, capture }
+enum _Step { checking, picker, capture, standard }
 
 class _GuidedEntry extends ConsumerStatefulWidget {
   const _GuidedEntry({
+    required this.android,
     required this.blocks,
     required this.assetId,
     required this.propertyId,
   });
 
+  final bool android;
   final Map<CaptureMode, List<ModeBlockReason>> blocks;
   final String? assetId;
   final int? propertyId;
@@ -151,7 +167,6 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
       _generation++;
       _step = _Step.capture;
     });
-    unawaited(_c.resume());
   }
 
   Future<void> _showResumeFailed() async {
@@ -204,6 +219,15 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
     });
   }
 
+  // A host may discover missing Camera2 metadata only after binding
+  // the lens. Forget the cached capability, retaining the user's saved mode.
+  Future<void> _fallback() async {
+    await _c.discard();
+    if (!mounted) return;
+    setState(() => _step = _Step.standard);
+    ref.invalidate(captureCapabilityProvider);
+  }
+
   /// "Change" before the first photo: end this session, ask again.
   Future<void> _changeMode() async {
     await _c.discard();
@@ -222,6 +246,8 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
     // end of the capture.
     ref.watch(guidedCaptureControllerProvider);
     switch (_step) {
+      case _Step.standard:
+        return CaptureScreen(assetId: _assetId, propertyId: _propertyId);
       case _Step.checking:
         return const Scaffold(
           backgroundColor: Colors.black,
@@ -256,6 +282,7 @@ class _GuidedEntryState extends ConsumerState<_GuidedEntry> {
           showModeChip: _fromStore,
           onChangeMode: _changeMode,
           onNewCapture: _newCapture,
+          onStandardCamera: widget.android && !_resumed ? _fallback : null,
         );
     }
   }

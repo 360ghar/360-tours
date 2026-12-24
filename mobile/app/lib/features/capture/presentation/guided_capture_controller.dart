@@ -8,11 +8,13 @@ import 'package:pano_capture/pano_capture.dart';
 import '../../../core/providers.dart';
 import '../data/capture_providers.dart';
 import '../data/pano_capture_provider.dart';
+import '../domain/capture_mode.dart';
 import 'guided_capture_core.dart';
 import 'guided_capture_state.dart';
 import 'guided_resume.dart';
 import 'guided_run.dart';
 import 'guided_save.dart';
+import 'guided_session_core.dart';
 
 export 'guided_capture_state.dart';
 export 'guided_resume.dart' show GuidedResumeOffer;
@@ -41,16 +43,14 @@ class GuidedCaptureController extends GuidedCaptureCore {
   @override
   GuidedCaptureState build() {
     final initial = super.build();
-    _resumeCheck = Future.microtask(_checkResume);
+    _resumeCheck = Future.microtask(checkStoredSession);
     return initial;
   }
 
-  /// Completes when the launch check of the stored guided record is done
-  /// ([GuidedCaptureState.resumeChecked]). It never throws.
+  /// Completes after checking this owner's saved session.
   Future<void> get resumeCheck => _resumeCheck;
 
-  /// Completes when the steps queued so far (lifecycle, resume, discard)
-  /// are done.
+  /// Waits for already queued lifecycle, resume and discard events.
   @visibleForTesting
   Future<void> get lifecycleDone => _lifecycle;
 
@@ -60,32 +60,31 @@ class GuidedCaptureController extends GuidedCaptureCore {
     return ref.mounted && state.resumeOffer == null;
   }
 
-  /// The launch check ([checkGuidedResume]): an offer, a cleared record
-  /// with [GuidedError.resumeUnavailable], or nothing. A check that fails
-  /// (a storage error) also gives [GuidedError.resumeUnavailable], but the
-  /// record stays: the next launch checks it again, and a new capture
-  /// replaces it.
-  Future<void> _checkResume() async {
-    var check = GuidedResumeCheck.none;
-    try {
-      check = await checkGuidedResume(
-        sessions: ref.read(captureSessionStoreProvider),
-        store: ref.read(localStoreProvider),
-        capturesRoot: ref.read(capturesRootProvider),
-      );
-    } on Object catch (e) {
-      // A storage error must not hide a saved capture as "no session".
-      debugPrint('guided capture: resume check failed: $e');
-      check = const GuidedResumeCheck(unavailable: true);
-    }
-    if (!ref.mounted) return;
-    state = state.copyWith(resumeChecked: true, resumeOffer: check.offer);
-    if (check.unavailable && state.phase == GuidedPhase.idle) {
-      state = state.copyWith(
-        phase: GuidedPhase.error,
-        error: GuidedError.resumeUnavailable,
-      );
-    }
+  @override
+  Future<void> start(
+    CaptureMode mode, {
+    String? intoAssetId,
+    int? propertyId,
+  }) => _serial(
+    () => super.start(mode, intoAssetId: intoAssetId, propertyId: propertyId),
+  );
+
+  @override
+  void onCameraLost() {
+    unawaited(
+      _serial(() async {
+        if (!ref.mounted || !_cameraPhases.contains(state.phase)) return;
+        final session = run;
+        state = state.copyWith(
+          phase: GuidedPhase.suspended,
+          error: GuidedError.cameraFailed,
+          prompt: null,
+        );
+        // Keep the old pose basis and the files until this exposure settles.
+        await shotDone;
+        if (ref.mounted && identical(session, run)) await session?.stop();
+      }),
+    );
   }
 
   /// Saves the capture as a new tour (or a room) and queues the upload;
@@ -102,8 +101,12 @@ class GuidedCaptureController extends GuidedCaptureCore {
         state.phase == GuidedPhase.error &&
         state.error == GuidedError.saveFailed;
     if (state.phase != GuidedPhase.naming && !retry) return null;
-    if (run == null || stitch == null) return null;
-    // Read the providers before any await: the notifier is autoDispose.
+    if (run == null ||
+        stitch == null ||
+        ownerId != owner ||
+        run.record.ownerId != ownerId) {
+      return null;
+    }
     final assets = ref.read(assetRepositoryProvider);
     final queue = ref.read(uploadQueueProvider);
     state = state.copyWith(phase: GuidedPhase.saving, error: null);
@@ -112,6 +115,7 @@ class GuidedCaptureController extends GuidedCaptureCore {
         assets: assets,
         queue: queue,
         sessions: run.store,
+        capturesRoot: ref.read(capturesRootProvider),
         record: run.record,
         frames: run.frames,
         stitch: stitch,
@@ -156,7 +160,8 @@ class GuidedCaptureController extends GuidedCaptureCore {
     if (!ref.mounted || offer == null || run != null) return;
     if (phase != GuidedPhase.idle && phase != GuidedPhase.error) return;
     final capture = ref.read(panoCaptureProvider);
-    final store = ref.read(captureSessionStoreProvider);
+    if (owner == null || offer.record.ownerId != owner) return;
+    final store = ref.read(captureSessionStoreProvider).forOwner(owner);
     state = state.copyWith(
       phase: GuidedPhase.starting,
       mode: offer.mode,
@@ -172,13 +177,20 @@ class GuidedCaptureController extends GuidedCaptureCore {
       return;
     }
     try {
+      await checkCamera(cap!.device.platform);
+      if (!ref.mounted) return;
+      if (offer.record.ownerId != owner) {
+        throw StateError('Capture owner changed');
+      }
       final opened = await reopenGuidedRun(
+        capability: cap,
+        onLost: onCameraLost,
         capture: capture,
         store: store,
         offer: offer,
         onPose: onPose,
       );
-      if (!ref.mounted) {
+      if (!ref.mounted || offer.record.ownerId != owner) {
         opened.dispose();
         return;
       }
@@ -230,6 +242,7 @@ class GuidedCaptureController extends GuidedCaptureCore {
   /// folder only when it is an unowned direct child of the captures root
   /// (ownership read again now), then clears the record.
   Future<void> discard() async {
+    cancelOpening();
     await _resumeCheck;
     return _serial(_discard);
   }
@@ -240,7 +253,8 @@ class GuidedCaptureController extends GuidedCaptureCore {
     final record = state.resumeOffer?.record ?? current?.record;
     if (!ref.mounted || record == null) return;
     if (state.phase == GuidedPhase.saving) return;
-    final sessions = ref.read(captureSessionStoreProvider);
+    if (owner == null || record.ownerId != owner) return;
+    final sessions = ref.read(captureSessionStoreProvider).forOwner(owner);
     final store = ref.read(localStoreProvider);
     final root = ref.read(capturesRootProvider);
     run = null;
@@ -341,14 +355,20 @@ class GuidedCaptureController extends GuidedCaptureCore {
   /// keeps the files and offers the session again (resume or discard).
   Future<void> _restart() async {
     final run = this.run;
-    if (run == null || !ref.mounted) return;
+    if (run == null || !ref.mounted || run.record.ownerId != owner) return;
     // A shot in flight ends first, in the old pose basis; a frame it keeps
     // makes this restart a re-anchor (review PR104-M1).
     await shotDone;
     if (!ref.mounted || !identical(this.run, run)) return;
-    state = state.copyWith(phase: GuidedPhase.starting, prompt: null);
+    state = state.copyWith(
+      phase: GuidedPhase.starting,
+      prompt: null,
+      error: null,
+    );
     try {
-      await run.restart(onPose);
+      await checkCamera(run.frames.device.platform);
+      if (!ref.mounted || !identical(this.run, run)) return;
+      await run.restart(onPose, onCameraLost);
     } on Object catch (e) {
       debugPrint('guided capture: restart failed: $e');
       if (!ref.mounted || !identical(this.run, run)) return;
