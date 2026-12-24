@@ -6,6 +6,7 @@
  */
 
 import type { PublicScene, TourSettings } from '@/types';
+import { SAFE_LINK_PROTOCOLS } from './hotspotValidation';
 
 /** A view direction in degrees: yaw -180 to 180, pitch -90 to 90. */
 export interface ViewDirection {
@@ -30,9 +31,6 @@ export function sceneViewDirection(
   };
 }
 
-/** Protocols a hotspot link may open. Anything else (javascript:, data:, …) is refused. */
-const HOTSPOT_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:', 'tel:'];
-
 /**
  * Open a link hotspot's URL. Returns false when the URL is unusable or its
  * protocol is not allowed, so the caller can fall back to the content modal.
@@ -40,7 +38,7 @@ const HOTSPOT_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:', 'tel:'];
 export function openHotspotLink(url: string, target: '_blank' | '_self'): boolean {
   try {
     const parsed = new URL(url, window.location.href);
-    if (!HOTSPOT_LINK_PROTOCOLS.includes(parsed.protocol)) {
+    if (!SAFE_LINK_PROTOCOLS.includes(parsed.protocol)) {
       return false;
     }
 
