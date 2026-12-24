@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { consumeOAuthNext, supabaseAuth } from '@/lib/supabaseAuth';
-import { authApi } from '@/api';
+import { consumeOAuthNext } from '@/lib/supabaseAuth';
 import { useAuthStore } from '@/stores';
-import { setLastAuthMethod } from '@/lib/lastAuthMethod';
 import { ROUTES } from '@/constants';
 import { authDestination } from '@/lib/authReturn';
 import { mapSupabaseAuthError } from '@/lib/authErrors';
@@ -12,13 +10,13 @@ import { PageLoader } from '@/components/ui';
 /**
  * OAuth (Google) redirect landing. Exchanges the `code` for a Supabase session,
  * then sends the user to the stashed return path. Any signed-in 360Ghar user may
- * use 360 Tours, the same as with password and OTP sign-in. The Zustand store's onAuthStateChange listener also picks up the
- * session and hydrates the user.
+ * use 360 Tours, the same as with password and OTP sign-in. The store signs out
+ * only on an auth error, so a backend outage keeps the new session.
  */
 export function AuthCallbackPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const clearAuth = useAuthStore((s) => s.clearAuth);
+  const loginWithGoogleCode = useAuthStore((s) => s.loginWithGoogleCode);
   // Guard against React 18 StrictMode double-invoke and code reuse.
   const handledRef = useRef(false);
   // The OAuth return path is consumed exactly once. Reading it in render
@@ -59,17 +57,9 @@ export function AuthCallbackPage() {
       }
 
       try {
-        await supabaseAuth.exchangeCodeForSession(code);
-
-        const user = await authApi.getCurrentUser();
-
-        setLastAuthMethod('google', user.email);
-        void authApi.recordLastMethod('google');
-
+        await loginWithGoogleCode(code);
         navigate(safeNext, { replace: true });
       } catch (err) {
-        await supabaseAuth.signOut().catch(() => {});
-        clearAuth();
         navigate(
           `${ROUTES.LOGIN}?error=${encodeURIComponent(mapSupabaseAuthError(err))}`,
           { replace: true, state: { from: safeNext } }
@@ -78,7 +68,7 @@ export function AuthCallbackPage() {
     }
 
     void handleCallback();
-  }, [searchParams, navigate, clearAuth]);
+  }, [searchParams, navigate, loginWithGoogleCode]);
 
   return <PageLoader message="Completing sign-in..." />;
 }

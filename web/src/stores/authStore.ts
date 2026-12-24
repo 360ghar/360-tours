@@ -58,6 +58,8 @@ interface AuthActions {
   ) => Promise<void>;
   /** Verify an OTP (email or phone channel) to establish a session and load the user. */
   verifyLoginOtp: (channel: IdentifierChannel, identifier: string, token: string) => Promise<void>;
+  /** Exchange the OAuth code of a Google redirect for a session and load the user. */
+  loginWithGoogleCode: (code: string) => Promise<void>;
   /**
    * Set a password on the current (OTP-authenticated) session, then record the
    * password-based last_auth_method. Used by the mandatory set-password step
@@ -80,7 +82,7 @@ let authListenerUnsubscribe: (() => void) | null = null;
 let authListenerInitialized = false;
 
 export const useAuthStore = create<AuthStore>()((set, get) => {
-  const recordSuccessfulAuthMethod = (method: AuthMethod, identifier: string) => {
+  const recordSuccessfulAuthMethod = (method: AuthMethod, identifier: string | null) => {
     setLastAuthMethod(method, identifier);
     void authApi.recordLastMethod(method);
   };
@@ -88,7 +90,7 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
   const commitCompletedSession = (
     auth: { user: User; tokens: AuthTokens },
     method: AuthMethod,
-    identifier: string
+    identifier: string | null
   ) => {
     // A different account signing in on the same tab must not see the cached
     // data of the previous one.
@@ -211,6 +213,20 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
         await completeSupabaseSession(session, otpMethodFor(channel), identifier);
       } catch (error) {
         const message = mapSupabaseAuthError(error, 'otp');
+        set({ isLoading: false, error: message });
+        throw error;
+      }
+    },
+
+    loginWithGoogleCode: async code => {
+      set({ isLoading: true, error: null });
+      try {
+        const session = await supabaseAuth.exchangeCodeForSession(code);
+        const auth = await authApi.completeSession(session);
+        commitCompletedSession(auth, 'google', auth.user.email ?? null);
+      } catch (error) {
+        const message = mapSupabaseAuthError(error);
+        await discardSessionOnAuthError(error);
         set({ isLoading: false, error: message });
         throw error;
       }
