@@ -35,6 +35,7 @@ import type { Scene } from '@/types';
 import type { SceneAnalysisResult } from '@/api';
 import { AIJobStatus } from './AIJobStatus';
 import { AiRetryError } from './AiRetryError';
+import { ResultCheckbox, SelectableResultCard } from './SelectableResult';
 import { aiApi, readSceneAnalysis } from '@/api';
 
 interface SceneAnalysisProps {
@@ -290,15 +291,11 @@ export function SceneAnalysis({
                     const isSelected = selectedScenes.has(result.scene_id);
 
                     return (
-                      <div
+                      <SelectableResultCard
                         key={result.scene_id}
-                        className={cn(
-                          'rounded-lg border p-4 cursor-pointer transition-colors',
-                          isSelected
-                            ? 'border-[var(--color-primary-500)] bg-[var(--color-primary-50)]'
-                            : 'border-[var(--color-border)] hover:bg-[var(--color-surface-elevated)]'
-                        )}
-                        onClick={() => handleToggleScene(result.scene_id)}
+                        selected={isSelected}
+                        onToggle={() => handleToggleScene(result.scene_id)}
+                        className="p-4"
                       >
                         <div className="flex gap-4">
                           {/* Scene thumbnail */}
@@ -332,31 +329,12 @@ export function SceneAnalysis({
                                 </p>
                               </div>
 
-                              {/* Selection checkbox */}
-                              <div
-                                className={cn(
-                                  'w-5 h-5 rounded border-2 flex items-center justify-center shrink-0',
-                                  isSelected
-                                    ? 'bg-[var(--color-primary-500)] border-[var(--color-primary-500)]'
-                                    : 'border-[var(--color-border)]'
-                                )}
-                                role="checkbox"
-                                aria-label={`Select ${scene?.title || result.suggested_title || 'scene analysis result'}`}
-                                aria-checked={isSelected}
-                                tabIndex={0}
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  handleToggleScene(result.scene_id);
-                                }}
-                                onKeyDown={e => {
-                                  if (e.key !== 'Enter' && e.key !== ' ') return;
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  handleToggleScene(result.scene_id);
-                                }}
-                              >
-                                {isSelected && <Check className="h-3 w-3 text-white" />}
-                              </div>
+                              <ResultCheckbox
+                                selected={isSelected}
+                                name={
+                                  scene?.title || result.suggested_title || 'scene analysis result'
+                                }
+                              />
                             </div>
 
                             {/* Quality score and features */}
@@ -395,7 +373,7 @@ export function SceneAnalysis({
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </SelectableResultCard>
                     );
                   })}
                 </div>

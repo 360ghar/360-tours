@@ -27,6 +27,7 @@ import type { Scene } from '@/types';
 import type { HotspotSuggestion } from '@/api';
 import { AIJobStatus } from './AIJobStatus';
 import { AiRetryError } from './AiRetryError';
+import { ResultCheckbox, SelectableResultCard } from './SelectableResult';
 import { aiApi, readHotspotSuggestions } from '@/api';
 
 interface HotspotSuggestionsProps {
@@ -326,26 +327,11 @@ export function HotspotSuggestions({
                     const targetScene = getTargetScene(suggestion.target_scene_id);
 
                     return (
-                      <div
+                      <SelectableResultCard
                         key={suggestion.id}
-                        className={cn(
-                          'rounded-lg border p-3 cursor-pointer transition-colors',
-                          isSelected
-                            ? 'border-[var(--color-primary-500)] bg-[var(--color-primary-50)]'
-                            : 'border-[var(--color-border)] hover:bg-[var(--color-surface-elevated)]'
-                        )}
-                        role="checkbox"
-                        tabIndex={0}
-                        aria-checked={isSelected}
-                        aria-label={`${isSelected ? 'Deselect' : 'Select'} ${
-                          suggestion.suggested_title || `${suggestion.type} hotspot`
-                        }`}
-                        onClick={() => handleToggleSuggestion(suggestion.id)}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'Enter' && event.key !== ' ') return;
-                          event.preventDefault();
-                          handleToggleSuggestion(suggestion.id);
-                        }}
+                        selected={isSelected}
+                        onToggle={() => handleToggleSuggestion(suggestion.id)}
+                        className="p-3"
                       >
                         <div className="flex items-start gap-3">
                           {/* Type icon */}
@@ -390,20 +376,12 @@ export function HotspotSuggestions({
                             </span>
                           </div>
 
-                          {/* Selection indicator */}
-                          <div
-                            className={cn(
-                              'w-5 h-5 rounded border-2 flex items-center justify-center shrink-0',
-                              isSelected
-                                ? 'bg-[var(--color-primary-500)] border-[var(--color-primary-500)]'
-                                : 'border-[var(--color-border)]'
-                            )}
-                            aria-hidden="true"
-                          >
-                            {isSelected && <Check className="h-3 w-3 text-white" />}
-                          </div>
+                          <ResultCheckbox
+                            selected={isSelected}
+                            name={suggestion.suggested_title || `${suggestion.type} hotspot`}
+                          />
                         </div>
-                      </div>
+                      </SelectableResultCard>
                     );
                   })}
                 </div>
