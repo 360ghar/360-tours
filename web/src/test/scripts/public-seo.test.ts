@@ -38,7 +38,7 @@ it('only indexes published public tours, without forwarding credentials or track
   const api = vi
     .fn()
     .mockResolvedValueOnce(
-      Response.json({ visibility: 'public', status: 'published', title: 'A <b> $&', scenes: [{}] })
+      Response.json({ visibility: 'public', status: 'published', title: 'A <b> $&', scenes: [{image_url:'https://example.org/pano.jpg'}] })
     )
     .mockResolvedValueOnce(Response.json({ visibility: 'unlisted', status: 'published' }))
     .mockResolvedValueOnce(Response.json({ visibility: 'public', status: 'draft' }))

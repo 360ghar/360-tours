@@ -108,6 +108,7 @@ describe('prerender-seo-pages', () => {
     expect(home).toContain('Create virtual tours from 360° photos');
     expect(home).toContain('rel="canonical" href="https://tours.360ghar.com/"');
     expect(home).toContain('href="/guides"');
+    expect(readFileSync(join(dir, 'app-shell.html'), 'utf-8')).toContain('<script type="module" src="/assets/index.js"></script>');
     expect(readFileSync(join(dir, 'app-shell.html'), 'utf-8')).toContain('<div id="root"></div>');
   });
 });

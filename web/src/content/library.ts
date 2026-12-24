@@ -148,7 +148,7 @@ export const guides: Guide[] = [
     sections: [
       [
         'How do I inspect the photo?',
-        'Rotate through a full turn and check door frames across the stitching seam. Look at the floor for tripod marks and the ceiling for gaps. On touchscreens use two fingers to move the view.',
+        'Rotate through a full turn and check door frames across the stitching seam. Look at the floor for tripod marks and the ceiling for gaps. Use the arrow controls or drag to move the view.',
       ],
       [
         'Why does the horizon bend?',

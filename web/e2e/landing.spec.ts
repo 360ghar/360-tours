@@ -133,7 +133,7 @@ test('panorama preview uses a local object URL and keeps one canonical', async (
   await page.goto('/360-photo-viewer');
   const file = page.locator('input[type="file"]');
   await file.setInputFiles('public/demo/living-room-panorama.webp');
-  await expect(page.getByRole('img', { name: /interactive 360 degree/i })).toHaveAttribute(
+  await expect(page.getByTestId('guide-preview')).toHaveAttribute(
     'style', /blob:/
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);

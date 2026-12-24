@@ -57,6 +57,8 @@ Each section documents its route/screen inventory, then every feature as a user 
 
 ## Public guides and previews
 
+The static web route inventory lives in web/src/content/library.ts and web/src/content/bestPages.ts.
+
 The /guides directory links product, industry, publishing and integration pages. On /360-photo-viewer visitors can preview a JPEG, PNG or WebP locally and use rotation controls. Replacing the photo or leaving the page revokes its object URL. The editor separately accepts panorama originals up to 200 MiB. The Worker allows indexing of published public tours with a scene or playable world. Metadata outages preserve viewer access with noindex. Roll back through Worker versions while keeping the route active.
 
 ## Features & User Stories
@@ -737,10 +739,6 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 | `/asset/:id/scenes/:sceneId/hotspots` | `features/tours/presentation/hotspot_editor_screen.dart` | Hotspot placement via web embed in edit mode |
 | `/asset/:id/floorplan` | `features/tours/presentation/floor_plan_screen.dart` | Floor plan images served by the backend |
 | `/asset/:id/analytics` | `features/analytics/presentation/analytics_screen.dart` | Views / time spent / hotspot clicks |
-
-## Public guides and previews
-
-The /guides directory links product, industry, publishing and integration pages. On /360-photo-viewer visitors can preview a JPEG, PNG or WebP locally and use rotation controls. Replacing the photo or leaving the page revokes its object URL. The editor separately accepts panorama originals up to 200 MiB. The Worker allows indexing of published public tours with a scene or playable world. Metadata outages preserve viewer access with noindex. Roll back through Worker versions while keeping the route active.
 
 ## Features & User Stories
 

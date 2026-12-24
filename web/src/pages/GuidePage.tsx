@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MetaTags, StructuredData } from '@/components/common/MetaTags';
-import { GuideViewer } from '@/components/landing/GuideViewer';
+import { RoomPanorama } from '@/components/features/RoomPanorama';
 import { SITE_ORIGIN } from '@/content/bestPages';
 import { useNavigate } from 'react-router-dom';
 import { guides, guideSchema, type Guide } from '@/content/library';
@@ -17,7 +17,17 @@ function Preview({ local }: { local: boolean }) {
   }, [panorama]);
   return (
     <>
-      <GuideViewer panorama={panorama} />
+      <div
+        className="aspect-[16/10] rounded-2xl overflow-hidden bg-black text-white"
+        data-testid="guide-preview"
+        style={
+          panorama
+            ? { backgroundImage: 'url("' + panorama + '")', backgroundSize: 'cover' }
+            : undefined
+        }
+      >
+        <RoomPanorama key={panorama} src={panorama ?? '/demo/living-room-panorama.webp'} />
+      </div>
       {local && (
         <label className="mt-4 block">
           Preview a panorama on this device

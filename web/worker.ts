@@ -23,7 +23,7 @@ interface TourSummary {
   description?: string;
   thumbnail_url?: string;
   worlds?: { status: string; url?: string; format: string }[];
-  scenes?: { thumbnail_url?: string }[];
+  scenes?: { image_url?: string; thumbnail_url?: string }[];
 }
 
 function escapeText(text: string) {
@@ -38,7 +38,7 @@ async function publicPreview(request: Request, env: Env, path: string, tour: Tou
   if (
     tour.visibility !== 'public' ||
     tour.status !== 'published' ||
-    (!tour.scenes?.length &&
+    (!tour.scenes?.some(scene => scene.image_url?.trim()) &&
       !tour.worlds?.some(
         w =>
           w.status === 'ready' && w.url?.trim() && ['glb', 'spz', 'rad', 'sog'].includes(w.format)

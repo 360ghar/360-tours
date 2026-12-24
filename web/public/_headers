@@ -10,5 +10,8 @@
 /embed/*
   X-Robots-Tag: noindex, nofollow
 
+/app-shell.html
+  X-Robots-Tag: noindex, nofollow
+
 /app-shell
   X-Robots-Tag: noindex, nofollow
