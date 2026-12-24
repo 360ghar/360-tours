@@ -326,6 +326,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 3. Retry failures or explicitly build with the ready rooms. If none is ready, a ready world can open the editor directly. Otherwise the wizard asks the creator to check the photos.
 4. Submit `POST /ai/tours/:id/assemble` with an idempotency key. An interrupted response leaves an account-specific receipt for a retry with the same key. Confirming Stop requests cancellation and keeps the draft. A missing job ID can require the creator to identify the job before cancellation.
 5. Review opens only after the completed result matches the draft and contains scenes. A failed or cancelled job displays an error. A lost status response leaves the receipt available for another check.
+6. When a spatial summary is present, Room Connections shows the link and room counts and any warnings. Without an assembly report, Sketch plan creates an optional floor plan that can be adjusted later in the editor.
 
 #### Feature: AI job status monitoring
 - **Pages/Components:** `components/features/ai/AIJobStatus.tsx`, `hooks/useAIJobWebSocket.ts`, `api/ai.ts` (getJobStatus, cancelJob)
