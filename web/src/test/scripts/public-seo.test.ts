@@ -82,5 +82,8 @@ it('renders public world-only tours with playable media', async () => {
         })
       )
   );
-  expect((await serve('/view/world')).headers.has('X-Robots-Tag')).toBe(false);
+  const response = await serve('/view/world');
+  expect(response.status).toBe(200);
+  expect(response.headers.has('X-Robots-Tag')).toBe(false);
+  expect(await response.text()).toContain('<h1>World</h1>');
 });

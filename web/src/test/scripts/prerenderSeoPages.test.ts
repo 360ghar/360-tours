@@ -1,3 +1,5 @@
+import { guideSlugs } from '@/content/guideRoutes';
+import { guides } from '@/content/library';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -111,4 +113,8 @@ describe('prerender-seo-pages', () => {
     expect(readFileSync(join(dir, 'app-shell.html'), 'utf-8')).toContain('<script type="module" src="/assets/index.js"></script>');
     expect(readFileSync(join(dir, 'app-shell.html'), 'utf-8')).toContain('<div id="root"></div>');
   });
+});
+
+it('serves every prerendered guide through the lazy public router', () => {
+  expect(guideSlugs).toEqual(guides.map(page => page.slug));
 });

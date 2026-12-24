@@ -1,3 +1,4 @@
+import { guideSlugs } from '@/content/guideRoutes';
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense, Component } from 'react';
 import type { ReactNode } from 'react';
@@ -98,29 +99,6 @@ class ChunkErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
 }
 
 const GuideRoute = lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuideRoute })));
-const guideSlugs = [
-  'guides',
-  'features',
-  'pricing',
-  'about',
-  'examples',
-  'virtual-tour-creator',
-  '360-photo-viewer',
-  'panorama-formats',
-  'interactive-hotspots',
-  'ai-virtual-tour-creator',
-  'embed-virtual-tour',
-  'developer-guides',
-  'virtual-tour-qr-code',
-  'real-estate-virtual-tours',
-  'virtual-tour-software-for-photographers',
-  'hotel-virtual-tours',
-  'venue-virtual-tours',
-  'education-virtual-tours',
-  'architecture-virtual-tours',
-  'virtual-gallery-tours',
-  'compare',
-];
 function LazyPage({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={<PageLoader />}>
