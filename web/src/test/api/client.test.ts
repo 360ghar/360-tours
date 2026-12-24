@@ -357,6 +357,41 @@ describe('API Client', () => {
     });
   });
 
+  describe('response interceptor - 403 handling', () => {
+    const forbidden = (code: string) => {
+      const error = new axios.AxiosError('Forbidden', '403', undefined, undefined, {
+        status: 403,
+        data: { error: { code, message: `${code} message` } },
+        statusText: 'Forbidden',
+        headers: {},
+        config: { headers: new axios.AxiosHeaders() } as never,
+      });
+      error.config = {
+        headers: new axios.AxiosHeaders({ Authorization: 'Bearer token' }),
+        url: '/test',
+      } as never;
+      return error;
+    };
+
+    it('ends the session of a deactivated account and only then', async () => {
+      const listener = vi.fn();
+      const unsubscribe = onAuthExpired(listener);
+      const { rejected } = getResponseInterceptor();
+      (supabaseAuth.getTokens as Mock).mockReturnValue({ access_token: 'token' });
+      try {
+        await expect(rejected(forbidden('FORBIDDEN'))).rejects.toThrow('FORBIDDEN message');
+        expect(supabaseAuth.signOut).not.toHaveBeenCalled();
+
+        await expect(rejected(forbidden('USER_INACTIVE'))).rejects.toThrow('USER_INACTIVE message');
+        expect(supabaseAuth.signOut).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledTimes(1);
+      } finally {
+        unsubscribe();
+        (supabaseAuth.getTokens as Mock).mockReturnValue(null);
+      }
+    });
+  });
+
   describe('response interceptor - 429 handling', () => {
     it('retries with exponential backoff on 429', async () => {
       (supabaseAuth.getAccessToken as Mock).mockResolvedValue('token');

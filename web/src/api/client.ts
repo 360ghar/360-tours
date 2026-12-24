@@ -322,6 +322,15 @@ apiClient.interceptors.response.use(
         return Promise.reject(new Error(ERROR_MESSAGES.SESSION_EXPIRED));
       }
 
+      // The account was deactivated: every later call would fail the same way.
+      if (
+        error.response?.status === 403 &&
+        !extendedRequest._skipAuthExpiry &&
+        parseApiError(error).code === 'USER_INACTIVE'
+      ) {
+        await expireSessionIfStillStale(getBearerToken(originalRequest.headers));
+      }
+
       // A 429 is rejected BEFORE processing, so replaying is safe in principle
       // — but only for methods that are safe to replay at all. A rate-limited
       // POST may still have been counted/queued upstream (proxy, CDN, WAF), and
