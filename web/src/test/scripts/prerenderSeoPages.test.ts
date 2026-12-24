@@ -13,6 +13,7 @@ const SHELL = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    ${readFileSync(resolve('index.html'),'utf8').match(/<script id="structured-data-[^"]+"[^>]*>.*?<\/script>/gs)?.join('')}
     <title>360 Tours - AI-Powered Virtual Tours</title>
     <meta name="description" content="shell" />
     <link rel="canonical" href="https://tours.360ghar.com/" />
@@ -97,12 +98,13 @@ describe('prerender-seo-pages', () => {
     (slug) => {
       const html = readFileSync(join(dir, `${slug}.html`), 'utf-8');
       const types = jsonLdBlocks(html).map((b) => b['@type']);
-      expect(types).toEqual(['ItemList', 'BreadcrumbList', 'FAQPage']);
+      expect(types).toEqual(['Organization','WebApplication','ItemList', 'BreadcrumbList', 'FAQPage']);
     }
   );
 
   it('renders an indexable homepage separate from the app shell', () => {
     const home = readFileSync(join(dir, 'index.html'), 'utf-8');
+    expect(jsonLdBlocks(home).map(b=>b['@type'])).toEqual(expect.arrayContaining(['Organization','WebApplication']));
     expect(home).toContain('Create virtual tours from 360° photos');
     expect(home).toContain('rel="canonical" href="https://tours.360ghar.com/"');
     expect(home).toContain('href="/guides"');

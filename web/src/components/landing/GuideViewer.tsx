@@ -140,6 +140,7 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
         // CDN/image failures surface via the panorama-error event — show a
         // friendly fallback instead of a blank black box.
         newViewer.addEventListener('panorama-error', () => {
+          if (disposed || viewerRef.current !== newViewer) return;
           destroyViewer();
           setLoadFailed(true);
         });
@@ -151,7 +152,9 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
         container.addEventListener('pointerdown', scheduleAutoRotate);
         container.addEventListener('wheel', scheduleAutoRotate, { passive: true });
         container.addEventListener('touchstart', scheduleAutoRotate, { passive: true });
-        motionQuery.addEventListener('change', handleMotionPreferenceChange);
+        if (motionQuery.addEventListener)
+          motionQuery.addEventListener('change', handleMotionPreferenceChange);
+        else motionQuery.addListener(handleMotionPreferenceChange);
       } catch (error) {
         if (disposed) return;
         console.error('Failed to initialize 360 viewer:', error);
@@ -179,7 +182,9 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
       container?.removeEventListener('pointerdown', scheduleAutoRotate);
       container?.removeEventListener('wheel', scheduleAutoRotate);
       container?.removeEventListener('touchstart', scheduleAutoRotate);
-      motionQuery.removeEventListener('change', handleMotionPreferenceChange);
+      if (motionQuery.removeEventListener)
+        motionQuery.removeEventListener('change', handleMotionPreferenceChange);
+      else motionQuery.removeListener(handleMotionPreferenceChange);
       stopAutoRotate();
       destroyViewer();
     };
@@ -205,7 +210,7 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
       <div
         ref={containerRef}
         role="img"
-        aria-label="Interactive 360 degree tour preview. Drag or swipe to explore the room."
+        aria-label="Interactive 360 degree tour preview. Drag or use two fingers to explore the room."
         // Inline style beats PSV's own white radial-gradient background
         // (loaded after Tailwind, same specificity) so the container reads as
         // the intended dark "viewport" even before the panorama renders.
@@ -228,6 +233,7 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
         )}
       </div>
       <div className="flex gap-3 mt-3">
+        <span>Swipe with two fingers</span>
         <Button onClick={() => turn(-Math.PI / 6)}>Look left</Button>
         <Button onClick={() => turn(Math.PI / 6)}>Look right</Button>
       </div>

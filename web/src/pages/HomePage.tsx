@@ -35,7 +35,14 @@ export function HomePage() {
         <HowItWorks />
         <FeaturesGrid />
         <PricingSection />
-        <nav className="flex flex-wrap gap-6 py-8" aria-label="Resources"><a href="/guides">Virtual tour guides</a><a href="/360-photo-viewer">Preview a panorama</a><a href="/developer-guides">Developer guides</a></nav>
+        <nav
+          className="flex flex-wrap gap-6 py-8 [&_a]:underline [&_a]:py-3"
+          aria-label="Resources"
+        >
+          <a href="/guides">Virtual tour guides</a>
+          <a href="/360-photo-viewer">Preview a panorama</a>
+          <a href="/developer-guides">Developer guides</a>
+        </nav>
       </div>
     </>
   );

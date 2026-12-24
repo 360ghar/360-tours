@@ -45,10 +45,7 @@ if (mode === '--prepare') {
         redirect: 'manual',
         signal: AbortSignal.timeout(15000),
       });
-      assert(
-        allowed.has(url) ? result.status === 200 : [404, 410].includes(result.status),
-        'Unexpected live status ' + url
-      );
+      assert(result.status === 200, 'Unexpected live status ' + url);
     }
     for (let start = 0; start < urlList.length; start += 10000) {
       const response = await fetch('https://api.indexnow.org/indexnow', {

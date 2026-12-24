@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { MetaTags, StructuredData } from '@/components/common/MetaTags';
 import { GuideViewer } from '@/components/landing/GuideViewer';
 import { SITE_ORIGIN } from '@/content/bestPages';
-import { guideSchema, type Guide } from '@/content/library';
+import { useNavigate } from 'react-router-dom';
+import { guides, guideSchema, type Guide } from '@/content/library';
 import { guideParts } from '@/content/libraryMarkup';
 import { MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from '@/constants';
 
@@ -45,14 +46,29 @@ function Preview({ local }: { local: boolean }) {
   );
 }
 
+export function GuideRoute({ slug }: { slug: string }) {
+  return <GuidePage page={guides.find(page => page.slug === slug)!} />;
+}
+
 export function GuidePage({ page }: { page: Guide }) {
   const { header, details, example } = useMemo(() => guideParts(page), [page]);
   const schema = guideSchema(page);
+  const navigate = useNavigate();
+  function follow(event: React.MouseEvent) {
+    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const anchor = (event.target as Element).closest('a');
+    if (!anchor || anchor.origin !== location.origin || anchor.target) return;
+    event.preventDefault();
+    navigate(anchor.pathname + anchor.search + anchor.hash);
+  }
   return (
     <>
       <MetaTags title={page.title} url={SITE_ORIGIN + '/' + page.slug} description={page.answer} />
       <StructuredData {...schema} />
-      <article className="mx-auto w-full max-w-[940px] px-6 py-24 space-y-9 text-[var(--landing-text-hero)]">
+      <article
+        onClick={follow}
+        className="mx-auto w-full max-w-[940px] px-6 py-24 space-y-9 text-[var(--landing-text-hero)]"
+      >
         <div className="space-y-9" dangerouslySetInnerHTML={{ __html: header }} />
         {example && <Preview local={page.slug === '360-photo-viewer'} />}
         <div className="space-y-9" dangerouslySetInnerHTML={{ __html: details }} />

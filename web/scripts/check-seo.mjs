@@ -39,7 +39,11 @@ for (const url of urls) {
     assert(!/noindex/i.test(meta.content), url);
   const schemas = doc.querySelectorAll('script[type="application/ld+json"]');
   assert(schemas.length, url + ' missing structured data');
-  for (const schema of schemas) assert(JSON.parse(schema.textContent)['@context'], url);
+  for (const schema of schemas) {
+    const data = JSON.parse(schema.textContent);
+    assert.equal(data['@context'], 'https://schema.org', url);
+    assert(typeof data['@type'] === 'string' && data['@type'].trim(), url);
+  }
   graph.set(
     url,
     [...doc.querySelectorAll('a[href]')].map(a => a.href.split('#')[0])

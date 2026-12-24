@@ -58,7 +58,7 @@ export function guideParts(page: Guide) {
   const next = catalogue.find(item => item.slug === page.next)!;
   const example = ['examples', '360-photo-viewer'].includes(page.slug);
   const header =
-    '<nav><a href="/">360 Tours</a> / ' +
+    '<nav aria-label="Breadcrumb"><a href="/?view=inside">360 Tours</a> / ' +
     (page.slug === 'guides' ? 'Guides' : '<a href="/guides">Guides</a>') +
     '</nav>' +
     '<header><p class="landing-eyebrow mb-4">' +

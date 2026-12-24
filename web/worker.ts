@@ -49,7 +49,7 @@ async function publicPreview(request: Request, env: Env, path: string, tour: Tou
   }
   const page = await shell(request, env, true);
   if (!page.ok) return page;
-  const canonical = 'https://tours.360ghar.com' + path;
+  const canonical = 'https://tours.360ghar.com' + escapeText(path);
   const title = escapeText(tour.title);
   const description = escapeText(tour.description || 'Explore this 360° virtual tour.');
   const thumbnail = tour.thumbnail_url || tour.scenes?.[0]?.thumbnail_url;
@@ -65,6 +65,13 @@ async function publicPreview(request: Request, env: Env, path: string, tour: Tou
     '">' +
     '<link rel="canonical" href="' +
     canonical +
+    '">' +
+    '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' +
+    title +
+    '"><meta name="twitter:description" content="' +
+    description +
+    '"><meta name="twitter:image" content="' +
+    image +
     '">' +
     '<meta property="og:title" content="' +
     title +
@@ -94,7 +101,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, '') || '/';
-    const viewer = /^\/view\/([a-zA-Z0-9_-]+)$/.exec(path);
+    const viewer = /^\/view\/((?:[a-zA-Z0-9_.~-]|%[A-Fa-f0-9]{2})+)$/.exec(path);
     if (!app.test(path) && !viewer) return shell(request, env, false, 404);
     if (path !== url.pathname) {
       url.pathname = path;
