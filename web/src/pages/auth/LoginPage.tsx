@@ -215,13 +215,20 @@ export function LoginPage() {
 
   const resendOtp = async () => {
     if (resendTimer.isCoolingDown) return;
+    if (isSignupOtp) {
+      // The identifier can gain an account after the first send. A sign-up code
+      // would then sign in to it and set-password would replace its password,
+      // so repeat step 1: it checks the status again and picks the right step.
+      await onSubmitIdentifier({ identifier });
+      return;
+    }
     resetErrors();
     setStepLoading(true);
     try {
       if (channel === 'email') {
-        await supabaseAuth.requestEmailOtp({ email: identifier, shouldCreateUser: isSignupOtp });
+        await supabaseAuth.requestEmailOtp({ email: identifier, shouldCreateUser: false });
       } else {
-        await supabaseAuth.requestOtp({ phone: identifier, shouldCreateUser: isSignupOtp });
+        await supabaseAuth.requestOtp({ phone: identifier, shouldCreateUser: false });
       }
       resendTimer.start();
     } catch (err) {

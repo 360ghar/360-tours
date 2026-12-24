@@ -149,6 +149,7 @@ describe the site and application.
 - **Expected behavior:**
   - Errors render inline (`role="alert"`) with mapped Supabase messages; OTP resend shows a 30s cooldown.
   - A failed identifier-status call never creates an account or sends an OTP.
+  - Resend on a sign-up OTP checks the identifier status again: if an account now exists, the user goes to that account's step (password or OTP) and no sign-up code is sent.
   - Google-callback failures surfaced from `/login?error=...` render as a banner.
   - Return path is validated (`isSafeReturnPath`) and defaults to `/dashboard`.
 - **Acceptance criteria:**
@@ -174,7 +175,7 @@ describe the site and application.
   - Given an unverified identifier and valid inputs, when the OTP is verified, then the user sets a password and lands on `/dashboard`.
   - Given mismatched passwords, when submitting step 3, then an inline error blocks submission.
   - Given an unchecked terms box, when submitting step 1, then an inline terms error appears.
-- **Known gap:** Registration never checks identifier status and always sends the OTP with `shouldCreateUser: true`; for an already-existing identifier the OTP can be verified and step 3's `updatePassword` then **overwrites that existing account's password**, hijacking it (RegisterPage.tsx:112-146).
+- **Expected behavior (existing account):** the first send and every resend check the identifier status. An existing account gets "An account already exists…" with a sign-in link and no OTP; an unreachable status service sends no OTP.
 
 #### Feature: Password reset (forgot password)
 - **Pages/Components:** `pages/auth/ForgotPasswordPage.tsx`, `api/auth.ts`
