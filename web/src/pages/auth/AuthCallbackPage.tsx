@@ -45,13 +45,9 @@ export function AuthCallbackPage() {
 
     async function handleCallback() {
       if (errorParam) {
-        navigate(
-          `${ROUTES.LOGIN}?error=${encodeURIComponent(errorParam)}`,
-          { replace: true, state: { from: safeNext } }
-        );
-        return;
+        console.error('Google sign-in was refused:', errorParam);
       }
-      if (!code) {
+      if (errorParam || !code) {
         navigate(`${ROUTES.LOGIN}?error=auth`, { replace: true, state: { from: safeNext } });
         return;
       }
@@ -60,10 +56,11 @@ export function AuthCallbackPage() {
         await loginWithGoogleCode(code);
         navigate(safeNext, { replace: true });
       } catch (err) {
-        navigate(
-          `${ROUTES.LOGIN}?error=${encodeURIComponent(mapSupabaseAuthError(err))}`,
-          { replace: true, state: { from: safeNext } }
-        );
+        // The text goes in router state: a link cannot set that, unlike the query.
+        navigate(`${ROUTES.LOGIN}?error=auth`, {
+          replace: true,
+          state: { from: safeNext, error: mapSupabaseAuthError(err) },
+        });
       }
     }
 

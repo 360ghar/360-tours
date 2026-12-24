@@ -150,7 +150,7 @@ describe the site and application.
   - Errors render inline (`role="alert"`) with mapped Supabase messages; OTP resend shows a 30s cooldown.
   - A failed identifier-status call never creates an account or sends an OTP.
   - Resend on a sign-up OTP checks the identifier status again: if an account now exists, the user goes to that account's step (password or OTP) and no sign-up code is sent.
-  - Google-callback failures surfaced from `/login?error=...` render as a banner.
+  - Google-callback failures (`/login?error=auth`) render as a banner. The text of the parameter is never shown.
   - Return path is validated (`isSafeReturnPath`) and defaults to `/dashboard`.
 - **Acceptance criteria:**
   - Given a verified account with a password, when the correct password is entered, then the user reaches the return path and the header shows their name.
@@ -196,7 +196,7 @@ describe the site and application.
 - **User flow:**
   1. User clicks "Continue with Google" on `/login` or `/register`; the return path is stashed in `sessionStorage` (`stashOAuthNext`) and the browser redirects to Google (`signInWithGoogle`).
   2. Google redirects back to `/auth/callback?code=…`; `AuthCallbackPage` (no chrome) calls `authStore.loginWithGoogleCode`: `exchangeCodeForSession`, then `GET /users/me`, then the user goes into the store.
-  3. The user gets `setLastAuthMethod('google', …)` + `POST /auth/last-method`, then navigate to the stashed return path (default `/dashboard`). Errors navigate to `/login?error=…` with a mapped message. Only an auth error (401/403, rejected code) signs out; a 5xx or network error keeps the session, and a reload restores it.
+  3. The user gets `setLastAuthMethod('google', …)` + `POST /auth/last-method`, then navigate to the stashed return path (default `/dashboard`). Errors navigate to `/login?error=auth`, with the mapped message in router state. Only an auth error (401/403, rejected code) signs out; a 5xx or network error keeps the session, and a reload restores it.
 - **User story:** "As a 360Ghar user, I want to sign in with my Google account, so that I skip password entry and land where I was going."
 - **Expected behavior:**
   - `?error=auth` renders a friendly message on the login page.

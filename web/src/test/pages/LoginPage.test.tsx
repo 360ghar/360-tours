@@ -93,6 +93,17 @@ describe('LoginPage', () => {
     expect(supabaseAuth.requestEmailOtp).not.toHaveBeenCalled();
   });
 
+  it('never shows the text of the error parameter', () => {
+    render(
+      <MemoryRouter initialEntries={['/login?error=Call+this+number+to+unlock']}>
+        <LoginPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /^Sign-in could not be completed\. Please try again\.$/
+    );
+  });
+
   describe('resend', () => {
     it('sends again to an existing account, never as a sign-up', async () => {
       vi.mocked(checkIdentifierStatusSafe).mockResolvedValue(NO_PASSWORD);

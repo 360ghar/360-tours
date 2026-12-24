@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthCallbackPage } from '@/pages/auth/AuthCallbackPage';
 import { authApi } from '@/api';
 import { supabaseAuth } from '@/lib/supabaseAuth';
@@ -33,12 +33,22 @@ vi.mock('@/lib/supabaseAuth', () => ({
   },
 }));
 
+function LoginStub() {
+  const { search, state } = useLocation();
+  return (
+    <>
+      <p>login page</p>
+      <output>{JSON.stringify([search, state.error ?? null])}</output>
+    </>
+  );
+}
+
 function renderCallback(query = '?code=abc') {
   render(
     <MemoryRouter initialEntries={[`/auth/callback${query}`]}>
       <Routes>
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
-        <Route path="/login" element={<p>login page</p>} />
+        <Route path="/login" element={<LoginStub />} />
         <Route path="/dashboard" element={<p>dashboard</p>} />
       </Routes>
     </MemoryRouter>
@@ -76,6 +86,24 @@ describe('AuthCallbackPage', () => {
 
     expect(await screen.findByText('login page')).toBeInTheDocument();
     expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it('hands the mapped message to the login page outside the URL', async () => {
+    loadUser.mockRejectedValue(new Error('Network Error'));
+    renderCallback();
+
+    await screen.findByText('login page');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '["?error=auth","Network error. Check your connection and try again."]'
+    );
+  });
+
+  it('drops the text of a provider error', async () => {
+    renderCallback('?error=access_denied&error_description=Call+this+number');
+
+    await screen.findByText('login page');
+    expect(screen.getByRole('status')).toHaveTextContent('["?error=auth",null]');
+    expect(supabaseAuth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
   it('signs out when the server refuses the account', async () => {

@@ -30,14 +30,6 @@ import {
 type Step = 'identifier' | 'password' | 'otp' | 'set-password';
 type IdentifierFormData = { identifier: string };
 
-function callbackErrorMessage(code: string | null): string | null {
-  if (!code) return null;
-  if (code === 'auth') {
-    return 'Sign-in could not be completed. Please try again.';
-  }
-  return code;
-}
-
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -51,6 +43,7 @@ export function LoginPage() {
   const routeState = location.state as {
     identifier?: string;
     channel?: IdentifierChannel;
+    error?: string;
   } | null;
   const [channel, setChannel] = useState<IdentifierChannel>(() => {
     if (routeState?.channel) return routeState.channel;
@@ -62,9 +55,12 @@ export function LoginPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [stepLoading, setStepLoading] = useState(false);
-  // Surface Google-callback errors (?error=auth).
-  const [localError, setLocalError] = useState<string | null>(
-    () => callbackErrorMessage(searchParams.get('error')) || null
+  // Surface Google-callback errors. Never show the text of ?error=: anyone can
+  // write a link that carries it.
+  const [localError, setLocalError] = useState<string | null>(() =>
+    searchParams.get('error')
+      ? (routeState?.error ?? 'Sign-in could not be completed. Please try again.')
+      : null
   );
   const [isSignupOtp, setIsSignupOtp] = useState(false);
   // Whether the OTP-authenticated account must set a password (no password yet).
