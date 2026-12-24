@@ -8,7 +8,6 @@ import type { User, AuthTokens } from '@/types';
 // Mock the API
 vi.mock('@/api', () => ({
   authApi: {
-    login: vi.fn(),
     completeSession: vi.fn(),
     logout: vi.fn(),
     getCurrentUser: vi.fn(),
@@ -114,40 +113,6 @@ describe('authStore', () => {
     });
   });
 
-  describe('login', () => {
-    it('logs in successfully', async () => {
-      const mockResponse = {
-        user: createMockUser(),
-        tokens: createMockTokens(),
-      };
-
-      vi.mocked(authApi.login).mockResolvedValue(mockResponse);
-
-      await useAuthStore.getState().login('+1234567890', 'password');
-
-      const state = useAuthStore.getState();
-      expect(state.user).toEqual(mockResponse.user);
-      expect(state.tokens).toEqual(mockResponse.tokens);
-      expect(state.isAuthenticated).toBe(true);
-      expect(state.isLoading).toBe(false);
-      expect(state.error).toBeNull();
-    });
-
-    it('handles login error', async () => {
-      vi.mocked(authApi.login).mockRejectedValue(new Error('Invalid credentials'));
-
-      await expect(useAuthStore.getState().login('+1234567890', 'wrong-password')).rejects.toThrow(
-        'Invalid credentials'
-      );
-
-      const state = useAuthStore.getState();
-      expect(state.user).toBeNull();
-      expect(state.isAuthenticated).toBe(false);
-      expect(state.isLoading).toBe(false);
-      expect(state.error).toBe('Invalid email/phone or password.');
-    });
-  });
-
   describe('login failure compensation', () => {
     it('preserves the Supabase session when completeSession fails transiently', async () => {
       const session = createMockSession();
@@ -180,7 +145,12 @@ describe('authStore', () => {
       ).rejects.toBeTruthy();
 
       expect(authApi.logout).toHaveBeenCalled();
-      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState()).toMatchObject({
+        user: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: 'Invalid email/phone or password.',
+      });
     });
   });
 

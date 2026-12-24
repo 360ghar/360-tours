@@ -1,7 +1,7 @@
 import { recordSession } from '../lib/customerTouch';
 import { apiClient } from './client';
 import { supabaseAuth, type SupabaseSession } from '@/lib/supabaseAuth';
-import type { User, AuthTokens, LoginCredentials } from '@/types';
+import type { User, AuthTokens } from '@/types';
 import type { AuthMethod } from '@/lib/lastAuthMethod';
 import type { components } from '@/lib/api/schema.gen';
 
@@ -76,14 +76,6 @@ export const authApi = {
    * payload by loading the backend user and extracting browser-safe tokens.
    */
   completeSession: completeAuthSession,
-
-  /**
-   * Login with phone and password
-   */
-  async login(credentials: LoginCredentials): Promise<{ user: User; tokens: AuthTokens }> {
-    const session = await supabaseAuth.signInWithPassword(credentials);
-    return completeAuthSession(session);
-  },
 
   /**
    * Logout the current user

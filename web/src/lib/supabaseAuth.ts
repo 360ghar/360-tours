@@ -235,24 +235,6 @@ export const supabaseAuth = {
     return cachedSession!;
   },
 
-  async signUp(payload: {
-    phone: string;
-    password: string;
-    data?: Record<string, unknown>;
-  }): Promise<{ session: SupabaseSession | null }> {
-    const client = requireClient();
-    const { data, error } = await client.auth.signUp({
-      phone: payload.phone,
-      password: payload.password,
-      options: { data: payload.data ?? {} },
-    });
-    if (error) {
-      throw mappedError(error);
-    }
-    cachedSession = normalizeSession(data.session);
-    return { session: cachedSession };
-  },
-
   async signOut(): Promise<void> {
     if (cachedSession) clearSessionTouch();
     if (!supabase) return;

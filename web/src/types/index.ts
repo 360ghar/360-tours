@@ -151,30 +151,11 @@ export interface CursorPaginatedResponse<T> {
 }
 
 // ─── Auth (UI state) ────────────────────────────────────────────────────
-export interface LoginCredentials {
-  phone: string;
-  password: string;
-}
-
-export interface RegisterCredentials {
-  phone: string;
-  password: string;
-  full_name?: string;
-  email?: string;
-}
-
 export interface AuthTokens {
   access_token: string;
   refresh_token: string;
   expires_in: number;
   token_type: string;
-}
-
-export interface AuthState {
-  user: User | null;
-  tokens: AuthTokens | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
 }
 
 // ─── Uploads and media ──────────────────────────────────────────────────

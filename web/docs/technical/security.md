@@ -17,7 +17,7 @@ Supabase Auth with phone-based OTP.
 
 | Flow | Method |
 |------|--------|
-| Registration | Phone + password via Supabase `signUp()` |
+| Registration | OTP to phone or email via Supabase `signInWithOtp()`, then `updateUser({ password })` |
 | Login | Phone + password via Supabase `signInWithPassword()` |
 | Password reset | OTP sent to phone → verify → update password |
 | Logout | Supabase `signOut()` (revokes refresh token) |

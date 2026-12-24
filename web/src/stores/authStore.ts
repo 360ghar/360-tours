@@ -49,7 +49,6 @@ interface AuthActions {
   /** Local error override used by the auth pages' state machines (cleared by
    *  every action that starts a request). */
   setError: (error: string | null) => void;
-  login: (phone: string, password: string) => Promise<void>;
   /** Password login for the identifier state-machine (email or phone channel). */
   loginWithPassword: (
     channel: IdentifierChannel,
@@ -170,19 +169,6 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     },
     setError: (error: string | null) => {
       set({ error });
-    },
-
-    login: async (phone, password) => {
-      set({ isLoading: true, error: null });
-      try {
-        const auth = await authApi.login({ phone, password });
-        commitCompletedSession(auth, 'phone_password', phone);
-      } catch (error) {
-        const message = mapSupabaseAuthError(error);
-        await discardSessionOnAuthError(error);
-        set({ isLoading: false, error: message });
-        throw error;
-      }
     },
 
     loginWithPassword: async (channel, identifier, password) => {

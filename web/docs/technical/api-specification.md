@@ -42,7 +42,7 @@ Authentication is handled via Supabase Auth SDK on the client. The backend does 
 
 | Flow | Supabase SDK method |
 |------|---------------------|
-| Register | `supabase.auth.signUp({ phone, password, options: { data: { full_name, email } } })` |
+| Register | `supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: true, data: { full_name } } })`, verify, `updateUser({ password })` |
 | Login | `supabase.auth.signInWithPassword({ phone, password })` |
 | Logout | `supabase.auth.signOut()` |
 | Request password reset OTP | `supabase.auth.signInWithOtp({ phone })` |
