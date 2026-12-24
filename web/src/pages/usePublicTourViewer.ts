@@ -1,12 +1,13 @@
 import { releasedRoom } from '@/lib/viewerMedia';
 import { queryOptions } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toursApi } from '@/api';
 import { usePublicTourTracking } from '@/hooks/usePublicTourTracking';
 import { getViewerSceneScope, useViewerStore } from '@/stores';
-import type { PublicTour } from '@/types';
+import type { Hotspot, PublicTour } from '@/types';
+import { parseLinkHotspotContent } from '@/types/hotspotContent';
 import { isPlayablePublicTour } from '@/utils/publicTour';
-import { sceneViewDirection } from '@/utils/publicViewer';
+import { openHotspotLink, sceneViewDirection } from '@/utils/publicViewer';
 import { resolveViewerSettings } from '@/utils/tourSettings';
 
 export function publicTourQuery(id: string | undefined) {
@@ -106,6 +107,43 @@ export function usePublicTourViewer(
     currentSceneView: sceneViewDirection(currentScene, tour?.settings),
   });
 
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const fullscreen = !!document.fullscreenElement;
+      setIsFullscreen(fullscreen);
+      if (!fullscreenEnabled) return;
+      trackEvent(fullscreen ? 'fullscreen_enter' : 'fullscreen_exit', undefined, undefined, {
+        is_fullscreen: fullscreen,
+      });
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, [fullscreenEnabled, trackEvent]);
+
+  const [activeHotspot, setActiveHotspot] = useState<Hotspot | null>(null);
+  const [showHotspotModal, setShowHotspotModal] = useState(false);
+  const sceneId = currentScene?.id;
+  const openHotspot = useCallback(
+    (hotspot: Hotspot) => {
+      trackEvent('hotspot_click', sceneId, hotspot.id);
+
+      // Navigation is handled inside PanoramaViewer
+      if (hotspot.type === 'navigation') return;
+
+      // A link opens directly. One that cannot be opened shows the modal, like every other type.
+      if (hotspot.type === 'link') {
+        const content = parseLinkHotspotContent(hotspot.content);
+        if (content?.url && openHotspotLink(content.url, content.target ?? '_blank')) return;
+      }
+
+      setActiveHotspot(hotspot);
+      setShowHotspotModal(true);
+    },
+    [sceneId, trackEvent]
+  );
+
   return {
     playableTour,
     sortedScenes,
@@ -118,6 +156,13 @@ export function usePublicTourViewer(
     showNavbar: viewerSettings?.show_navbar !== false,
     fullscreenEnabled,
     toggleFullscreen,
+    isFullscreen,
+    openHotspot,
+    hotspotModal: {
+      hotspot: activeHotspot,
+      open: showHotspotModal,
+      onOpenChange: setShowHotspotModal,
+    },
     trackEvent,
     sessionId,
   };

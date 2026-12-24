@@ -33,15 +33,12 @@ import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
 import { useImmersiveVrSupport, useTwoFingerSwipe } from '@/hooks';
 import { cn } from '@/utils';
-import { openHotspotLink, watermarkPositionClass } from '@/utils/publicViewer';
+import { watermarkPositionClass } from '@/utils/publicViewer';
 import { buildVrTourUrl, readVrBaseUrl } from '@/utils/webxr';
-import { parseLinkHotspotContent } from '@/types/hotspotContent';
-import type { Hotspot } from '@/types';
 
 export function PublicTourPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showKeyboardHints, setShowKeyboardHints] = useState(false);
@@ -49,8 +46,6 @@ export function PublicTourPage() {
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
-  const [activeHotspot, setActiveHotspot] = useState<Hotspot | null>(null);
-  const [showHotspotModal, setShowHotspotModal] = useState(false);
   const thumbnailScrollRef = useRef<HTMLDivElement>(null);
   const viewerWrapRef = useRef<HTMLDivElement>(null);
 
@@ -70,6 +65,9 @@ export function PublicTourPage() {
     showNavbar,
     fullscreenEnabled,
     toggleFullscreen,
+    isFullscreen,
+    openHotspot,
+    hotspotModal,
     trackEvent,
     sessionId,
     currentSceneId,
@@ -79,7 +77,6 @@ export function PublicTourPage() {
   const variant = scope === style.scope ? style.key : '';
   const floorPlans = tour?.floor_plans ?? [];
   const branding = viewerSettings?.branding;
-  const currentSceneIdForAnalytics = currentScene?.id;
   // True only on a browser that supports a WebXR headset session (immersive-vr).
   const vrSupported = useImmersiveVrSupport();
 
@@ -180,21 +177,6 @@ export function PublicTourPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [fullscreenEnabled, sortedScenes, setCurrentScene, toggleFullscreen]);
 
-  // Listen for fullscreen changes
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      const fullscreen = !!document.fullscreenElement;
-      setIsFullscreen(fullscreen);
-      if (!fullscreenEnabled) return;
-      trackEvent(fullscreen ? 'fullscreen_enter' : 'fullscreen_exit', undefined, undefined, {
-        is_fullscreen: fullscreen,
-      });
-    };
-
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, [fullscreenEnabled, trackEvent]);
-
   useTwoFingerSwipe(viewerWrapRef, {
     enabled: sortedScenes.length > 1,
     onSwipeLeft: () => {
@@ -205,30 +187,6 @@ export function PublicTourPage() {
       if (currentIndex > 0) setCurrentScene(sortedScenes[currentIndex - 1].id);
     },
   });
-
-  const handleHotspotClick = useCallback(
-    (hotspot: Hotspot) => {
-      trackEvent('hotspot_click', currentSceneIdForAnalytics || undefined, hotspot.id);
-
-      // Navigation is handled inside PanoramaViewer
-      if (hotspot.type === 'navigation') return;
-
-      // For link hotspots, open directly without modal if URL exists
-      if (hotspot.type === 'link') {
-        const content = parseLinkHotspotContent(hotspot.content);
-        const url = content?.url;
-        const target = content?.target ?? '_blank';
-        if (url && openHotspotLink(url, target)) {
-          return;
-        }
-      }
-
-      // For all other types, show the modal
-      setActiveHotspot(hotspot);
-      setShowHotspotModal(true);
-    },
-    [currentSceneIdForAnalytics, trackEvent]
-  );
 
   // Handle like toggle
   const handleLikeToggle = useCallback(async () => {
@@ -405,7 +363,7 @@ export function PublicTourPage() {
             hotspots={currentScene.hotspots || []}
             tourSettings={viewerSettings}
             onSceneChange={sceneId => setCurrentScene(sceneId)}
-            onHotspotClick={handleHotspotClick}
+            onHotspotClick={openHotspot}
             onVrModeChange={enabled =>
               trackEvent(enabled ? 'vr_enter' : 'vr_exit', undefined, undefined, { mode: 'stereo' })
             }
@@ -669,9 +627,7 @@ export function PublicTourPage() {
 
       {/* Hotspot Content Modal */}
       <HotspotContentModal
-        hotspot={activeHotspot}
-        open={showHotspotModal}
-        onOpenChange={setShowHotspotModal}
+        {...hotspotModal}
         muted={isMuted}
         onMutedChange={setIsMuted}
       />

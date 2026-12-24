@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor, screen } from '@testing-library/react';
+import { fireEvent, render, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -265,6 +265,68 @@ describe('EmbedTourPage postMessage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await userEvent.click(screen.getByTestId('hotspot-hs-nav'));
     expect(await screen.findByTestId('hotspot-hs-kitchen')).toBeInTheDocument();
+  });
+
+  it('tells the parent about a link hotspot, then opens the link instead of the modal', async () => {
+    const link = makeHotspot({
+      id: 'hs-link',
+      type: 'link',
+      title: 'Brochure',
+      content: { url: 'https://example.com/brochure', target: '_self' },
+    });
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue({
+      ...mockTour,
+      scenes: [{ ...mockScene, hotspots: [link] }],
+    });
+    const order: string[] = [];
+    const post = vi.spyOn(window, 'postMessage').mockImplementation((message: unknown) => {
+      order.push((message as { type: string }).type);
+    });
+    const open = vi.spyOn(window, 'open').mockImplementation(() => {
+      order.push('open');
+      return null;
+    });
+    renderPage();
+    await userEvent.click(await screen.findByTestId('hotspot-hs-link'));
+
+    // `_self` replaces this page, so the message has to leave first.
+    expect(order.slice(-2)).toEqual(['hotspotClick', 'open']);
+    expect(post).toHaveBeenLastCalledWith(
+      {
+        type: 'hotspotClick',
+        tourId: 'tour-1',
+        data: { hotspotId: 'hs-link', hotspotType: 'link', hotspotTitle: 'Brochure' },
+      },
+      '*'
+    );
+    expect(open).toHaveBeenCalledWith('https://example.com/brochure', '_self', undefined);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    post.mockRestore();
+    open.mockRestore();
+  });
+
+  it('does not report a navigation hotspot as a hotspot click', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByTestId('hotspot-hs-nav'));
+    await screen.findByTestId('hotspot-hs-kitchen');
+    await waitFor(() =>
+      expect(messageListener.mock.calls.some(([e]) => e.data?.type === 'sceneChange')).toBe(true)
+    );
+    expect(messageListener.mock.calls.some(([e]) => e.data?.type === 'hotspotClick')).toBe(false);
+  });
+
+  it('tells the parent when fullscreen changes', async () => {
+    renderPage();
+    await screen.findByTestId('panorama-viewer');
+    fireEvent(document, new Event('fullscreenchange'));
+    await waitFor(() =>
+      expect(messageListener.mock.calls.map(([e]) => e.data)).toContainEqual({
+        type: 'fullscreenChange',
+        tourId: 'tour-1',
+        tour_id: 'tour-1',
+        data: { isFullscreen: false, is_fullscreen: false },
+      })
+    );
   });
 
   it('renders the floor plan overlay from the top-level tour.floor_plans', async () => {

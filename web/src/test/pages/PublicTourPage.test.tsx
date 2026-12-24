@@ -244,6 +244,35 @@ describe('PublicTourPage states', () => {
     expect(screen.queryByTestId('hotspot-hs-nav')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['https://example.com/brochure', true],
+    ['javascript:alert(1)', false],
+  ])('opens a link hotspot to %s directly: %s', async (url, opens) => {
+    const link = makeHotspot({ id: 'hs-link', type: 'link', title: 'Brochure', content: { url } });
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(
+      makeTour({ scenes: [makeScene('scene-a', 'Living Room', 0, [link])] })
+    );
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderPage();
+    await userEvent.click(await screen.findByTestId('hotspot-hs-link'));
+
+    expect(trackEventSpy).toHaveBeenCalledWith('hotspot_click', 'scene-a', 'hs-link');
+    expect(open).toHaveBeenCalledTimes(opens ? 1 : 0);
+    expect(screen.queryByRole('dialog') !== null).toBe(!opens);
+    open.mockRestore();
+  });
+
+  it('sends one event for each fullscreen change', async () => {
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour());
+    renderPage();
+    await screen.findByTestId('panorama-viewer');
+    trackEventSpy.mockClear();
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(trackEventSpy.mock.calls).toEqual([
+      ['fullscreen_exit', undefined, undefined, { is_fullscreen: false }],
+    ]);
+  });
+
   it('renders the floor plan overlay from the top-level tour.floor_plans', async () => {
     vi.mocked(toursApi.getPublicTour).mockResolvedValue(
       makeTour({

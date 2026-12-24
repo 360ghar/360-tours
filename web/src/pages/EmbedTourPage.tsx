@@ -15,18 +15,14 @@ import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
 import { cn, parseBooleanParam } from '@/utils';
 import { parseEmbedInboundCommand, parseEmbedOriginParam } from '@/types/embedMessages';
-import { parseLinkHotspotContent } from '@/types/hotspotContent';
-import { openHotspotLink, watermarkPositionClass } from '@/utils/publicViewer';
+import { watermarkPositionClass } from '@/utils/publicViewer';
 import type { Hotspot } from '@/types';
 import type { EmbedOutboundMessage } from '@/types/embedMessages';
 
 export function EmbedTourPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const [activeHotspot, setActiveHotspot] = useState<Hotspot | null>(null);
-  const [showHotspotModal, setShowHotspotModal] = useState(false);
   const hasPostedReadyRef = useRef(false);
   const hasPostedTourErrorRef = useRef(false);
 
@@ -46,6 +42,9 @@ export function EmbedTourPage() {
     showNavbar,
     fullscreenEnabled,
     toggleFullscreen,
+    isFullscreen,
+    openHotspot,
+    hotspotModal,
     trackEvent,
     sessionId,
     initialScene,
@@ -92,37 +91,21 @@ export function EmbedTourPage() {
 
   const handleHotspotClick = useCallback(
     (hotspot: Hotspot) => {
-      trackEvent('hotspot_click', currentScene?.id, hotspot.id);
-
-      // Navigation is handled inside PanoramaViewer
-      if (hotspot.type === 'navigation') return;
-
-      // Notify parent of hotspot click
-      postMessage({
-        type: 'hotspotClick',
-        tourId: id!,
-        data: {
-          hotspotId: hotspot.id,
-          hotspotType: hotspot.type,
-          hotspotTitle: hotspot.title,
-        },
-      });
-
-      // For link hotspots, open directly without modal if URL exists
-      if (hotspot.type === 'link') {
-        const content = parseLinkHotspotContent(hotspot.content);
-        const url = content?.url;
-        const target = content?.target ?? '_blank';
-        if (url && openHotspotLink(url, target)) {
-          return;
-        }
+      // Tell the parent first: a `_self` link replaces this page.
+      if (hotspot.type !== 'navigation') {
+        postMessage({
+          type: 'hotspotClick',
+          tourId: id!,
+          data: {
+            hotspotId: hotspot.id,
+            hotspotType: hotspot.type,
+            hotspotTitle: hotspot.title,
+          },
+        });
       }
-
-      // For all other types, show the modal
-      setActiveHotspot(hotspot);
-      setShowHotspotModal(true);
+      openHotspot(hotspot);
     },
-    [id, postMessage, trackEvent, currentScene?.id]
+    [id, openHotspot, postMessage]
   );
 
   // Edit mode: report panorama clicks (degrees) to the parent so it can place hotspots
@@ -233,16 +216,10 @@ export function EmbedTourPage() {
     toggleFullscreen,
   ]);
 
-  // Listen for fullscreen changes
+  // Tell the parent about fullscreen changes
   useEffect(() => {
     const handleFullscreenChange = () => {
       const fullscreen = !!document.fullscreenElement;
-      setIsFullscreen(fullscreen);
-      if (fullscreenEnabled) {
-        trackEvent(fullscreen ? 'fullscreen_enter' : 'fullscreen_exit', undefined, undefined, {
-          is_fullscreen: fullscreen,
-        });
-      }
       postMessage({
         type: 'fullscreenChange',
         tourId: id!,
@@ -253,7 +230,7 @@ export function EmbedTourPage() {
 
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, [fullscreenEnabled, id, postMessage, trackEvent]);
+  }, [id, postMessage]);
 
   // Auto-hide controls on inactivity
   useEffect(() => {
@@ -604,9 +581,7 @@ export function EmbedTourPage() {
 
       {/* Hotspot Content Modal */}
       <HotspotContentModal
-        hotspot={activeHotspot}
-        open={showHotspotModal}
-        onOpenChange={setShowHotspotModal}
+        {...hotspotModal}
       />
     </div>
   );
