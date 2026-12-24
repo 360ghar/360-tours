@@ -101,26 +101,30 @@ export function useWebSocket(
     setState('connecting');
     stateRef.current = 'connecting';
 
+    const failAndRetry = () => {
+      if (connectionTimeoutRef.current) {
+        clearTimeout(connectionTimeoutRef.current);
+        connectionTimeoutRef.current = null;
+      }
+      setState('error');
+      stateRef.current = 'error';
+      if (autoReconnect && enabled) {
+        reconnectTimeoutRef.current = setTimeout(() => {
+          connectRef.current();
+        }, reconnectDelay);
+      }
+    };
+
     if (connectionTimeoutMs > 0) {
       connectionTimeoutRef.current = setTimeout(() => {
         if (connectionIdRef.current !== connectionId || stateRef.current !== 'connecting') return;
 
         connectionIdRef.current += 1;
-        connectionTimeoutRef.current = null;
-
         if (wsRef.current) {
           wsRef.current.close();
           wsRef.current = null;
         }
-
-        setState('error');
-        stateRef.current = 'error';
-
-        if (autoReconnect && enabled) {
-          reconnectTimeoutRef.current = setTimeout(() => {
-            connectRef.current();
-          }, reconnectDelay);
-        }
+        failAndRetry();
       }, connectionTimeoutMs);
     }
 
@@ -129,13 +133,7 @@ export function useWebSocket(
       try {
         accessToken = await supabaseAuth.getAccessToken();
       } catch {
-        if (connectionIdRef.current !== connectionId) return;
-        if (connectionTimeoutRef.current) {
-          clearTimeout(connectionTimeoutRef.current);
-          connectionTimeoutRef.current = null;
-        }
-        setState('error');
-        stateRef.current = 'error';
+        if (connectionIdRef.current === connectionId) failAndRetry();
         return;
       }
 
@@ -156,13 +154,7 @@ export function useWebSocket(
       try {
         ws = new WebSocket(wsUrl);
       } catch {
-        if (connectionIdRef.current !== connectionId) return;
-        if (connectionTimeoutRef.current) {
-          clearTimeout(connectionTimeoutRef.current);
-          connectionTimeoutRef.current = null;
-        }
-        setState('error');
-        stateRef.current = 'error';
+        if (connectionIdRef.current === connectionId) failAndRetry();
         return;
       }
       wsRef.current = ws;

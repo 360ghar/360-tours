@@ -12,6 +12,7 @@ vi.mock('@/lib/supabaseAuth', () => ({
 }));
 
 import { useWebSocket } from '@/hooks/useWebSocket';
+import { supabaseAuth } from '@/lib/supabaseAuth';
 import { useAuthStore } from '@/stores/authStore';
 
 /**
@@ -145,6 +146,44 @@ describe('useWebSocket', () => {
     });
 
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('reconnects after the access token could not be read', async () => {
+    const urlBuilder = vi.fn(() => 'ws://localhost/ws/user');
+    vi.mocked(supabaseAuth.getAccessToken).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useWebSocket(urlBuilder, { reconnectDelay: 3000 }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.state).toBe('error');
+    expect(FakeWebSocket.instances).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it.each([
+    [true, 2],
+    [false, 1],
+  ])('retries a socket that failed to open (autoReconnect %s)', async (autoReconnect, attempts) => {
+    let calls = 0;
+    globalThis.WebSocket = class extends FakeWebSocket {
+      constructor(url: string) {
+        calls += 1;
+        if (calls === 1) throw new Error('blocked');
+        super(url);
+      }
+    } as unknown as typeof WebSocket;
+    const urlBuilder = vi.fn(() => 'ws://localhost/ws/user');
+    renderHook(() => useWebSocket(urlBuilder, { reconnectDelay: 3000, autoReconnect }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(calls).toBe(attempts);
   });
 
   it('reconnects after an abnormal close', async () => {
