@@ -36,10 +36,7 @@ extension _Spatial on UploadQueue {
             job['step'] = 'pollSpatial';
             break;
           }
-          final response = await _api.requestSpatialAi(
-            tourId,
-            captureMetrics: _captureMetrics(asset),
-          );
+          final response = await _api.requestSpatialAi(tourId);
           final jobId = response['id'];
           if (jobId is! String || jobId.isEmpty) {
             throw StateError('The spatial job response had no id.');
@@ -122,36 +119,4 @@ extension _Spatial on UploadQueue {
     asset.id,
     (c) => c.copyWith(spatialAiPending: false, spatialAiFailed: true),
   );
-
-  List<Map<String, dynamic>>? _captureMetrics(ScanAsset asset) {
-    final sceneId = asset.remoteSceneId;
-    if (sceneId == null) return null;
-    final entry = <String, dynamic>{'scene_id': sceneId};
-    if (asset.captureCoveragePercent != null) {
-      entry['coverage_percent'] = asset.captureCoveragePercent;
-    }
-    if (asset.captureSeamScore != null) {
-      entry['seam_score'] = asset.captureSeamScore;
-    }
-    if (asset.captureExposureScore != null) {
-      entry['exposure_score'] = asset.captureExposureScore;
-    }
-    if (asset.captureSharpnessScore != null) {
-      entry['sharpness_score'] = asset.captureSharpnessScore;
-    }
-    if (asset.captureFrameCount != null && asset.captureFrameCount! > 0) {
-      entry['low_quality'] = {
-        'total': asset.captureFrameCount,
-        'low_quality': asset.captureLowQualityCount ?? 0,
-      };
-    }
-    if (asset.capturePlanTargetCount != null &&
-        asset.capturePlanTargetCount! > 0) {
-      entry['skipped'] = {
-        'total': asset.capturePlanTargetCount,
-        'skipped': asset.captureSkippedCount ?? 0,
-      };
-    }
-    return [entry];
-  }
 }
