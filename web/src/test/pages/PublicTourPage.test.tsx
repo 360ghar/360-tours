@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -184,6 +184,21 @@ describe('PublicTourPage states', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to homepage' })).toHaveAttribute('href', '/');
   });
+
+  it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
+    'leaves browser shortcuts with %s alone',
+    async modifier => {
+      vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour());
+      renderPage();
+      await screen.findByTestId('panorama-viewer');
+
+      fireEvent.keyDown(document.body, { key: 'n', [modifier]: true });
+      expect(screen.queryByTestId('hotspot-hs-bedroom')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(document.body, { key: 'n' });
+      expect(await screen.findByTestId('hotspot-hs-bedroom')).toBeInTheDocument();
+    }
+  );
 
   it('renders the like count from the fetched tour and takes the new count from the like answer', async () => {
     // The public tour carries no per-viewer flag: the server counts each viewer once.

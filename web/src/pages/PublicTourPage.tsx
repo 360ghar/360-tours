@@ -101,6 +101,8 @@ export function PublicTourPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      // Ctrl/Cmd+F, +P and +S belong to the browser.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Ignore shortcuts while typing in form fields / contenteditable elements.
       const target = e.target as HTMLElement;
       if (
