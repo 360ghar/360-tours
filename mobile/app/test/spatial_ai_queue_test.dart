@@ -414,6 +414,9 @@ void main() {
         };
         await store.upsert('upload_queue', job);
 
+        await queue.dispose();
+        store = LocalStore(dir);
+        setUpQueue(spatialAiEnabled: true, currentOwner: () => owner);
         final alarms = <Timer>[];
         await runZoned(
           () async {
