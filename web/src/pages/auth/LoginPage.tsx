@@ -1,22 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { authReturnPath } from '@/lib/authReturn';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Lock, Mail, KeyRound, ArrowLeft } from 'lucide-react';
-import { Button, Input, PhoneInput } from '@/components/ui';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { GoogleSignInButton } from '@/components/features';
 import { useAuthStore } from '@/stores';
 import { checkIdentifierStatusSafe, type IdentifierChannel } from '@/api';
 import { stashOAuthNext, supabaseAuth } from '@/lib/supabaseAuth';
-import { useWebOtp, useResendTimer } from '@/hooks';
+import { useResendTimer } from '@/hooks';
 import { getLastAuthMethod } from '@/lib/lastAuthMethod';
 import {
   emailIdentifierSchema,
   phoneIdentifierSchema,
   passwordStepSchema,
   loginPasswordSchema,
-  otpSchema,
   type PasswordStepFormData,
   type OTPFormData,
 } from '@/utils/validation';
@@ -26,6 +25,7 @@ import {
   UNVERIFIED_ACCOUNT_MESSAGE,
   IDENTIFIER_STATUS_UNAVAILABLE_MESSAGE,
 } from '@/lib/authErrors';
+import { ChannelToggle, IdentifierField, OtpStep, PasswordField } from './AuthFormParts';
 
 type Step = 'identifier' | 'password' | 'otp' | 'set-password';
 type IdentifierFormData = { identifier: string };
@@ -51,8 +51,6 @@ export function LoginPage() {
     return method === 'email_password' || method === 'email_otp' ? 'email' : 'phone';
   });
   const [identifier, setIdentifier] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [stepLoading, setStepLoading] = useState(false);
   // Surface Google-callback errors. Never show the text of ?error=: anyone can
@@ -84,25 +82,6 @@ export function LoginPage() {
     resolver: zodResolver(passwordStepSchema),
     defaultValues: { password: '' },
   });
-
-  const otpForm = useForm<OTPFormData>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { token: '' },
-  });
-
-  // Auto-focus the OTP input when the step becomes active.
-  const otpInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (step === 'otp') {
-      otpInputRef.current?.focus();
-    }
-  }, [step]);
-
-  // SMS OTP autofill (Android Chrome) — only listens during the phone OTP step.
-  useWebOtp(
-    code => otpForm.setValue('token', code, { shouldValidate: true }),
-    step === 'otp' && channel === 'phone'
-  );
 
   // 30s cooldown for the Resend control on the OTP step.
   const resendTimer = useResendTimer();
@@ -254,12 +233,9 @@ export function LoginPage() {
     setRequiresPasswordSetup(false);
     passwordForm.reset();
     setPasswordForm.reset();
-    otpForm.reset();
     resendTimer.reset();
     resetErrors();
   };
-
-  const { ref: otpTokenRef, ...otpTokenField } = otpForm.register('token');
 
   return (
     <div className="animate-fade-in">
@@ -303,74 +279,14 @@ export function LoginPage() {
               <div className="h-px flex-1 bg-[var(--color-border)]" />
             </div>
 
-            {/* Channel toggle */}
-            <div
-              role="tablist"
-              aria-label="Sign-in channel"
-              className="flex rounded-lg border border-[var(--color-border)] p-1 text-sm"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={channel === 'phone'}
-                onClick={() => switchChannel('phone')}
-                className={
-                  channel === 'phone'
-                    ? 'flex min-h-10 flex-1 items-center justify-center rounded-md bg-[var(--color-primary-600)] py-1.5 font-medium text-white'
-                    : 'flex min-h-10 flex-1 items-center justify-center rounded-md py-1.5 text-[var(--color-text-muted)]'
-                }
-              >
-                Phone
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={channel === 'email'}
-                onClick={() => switchChannel('email')}
-                className={
-                  channel === 'email'
-                    ? 'flex min-h-10 flex-1 items-center justify-center rounded-md bg-[var(--color-primary-600)] py-1.5 font-medium text-white'
-                    : 'flex min-h-10 flex-1 items-center justify-center rounded-md py-1.5 text-[var(--color-text-muted)]'
-                }
-              >
-                Email
-              </button>
-            </div>
+            <ChannelToggle
+              label="Sign-in channel"
+              channel={channel}
+              onChange={switchChannel}
+            />
 
             <form onSubmit={identifierForm.handleSubmit(onSubmitIdentifier)} className="space-y-6">
-              {channel === 'phone' ? (
-                <Controller
-                  name="identifier"
-                  control={identifierForm.control}
-                  render={({ field }) => (
-                    <PhoneInput
-                      name="identifier"
-                      value={field.value}
-                      onChange={field.onChange}
-                      error={identifierForm.formState.errors.identifier?.message}
-                      placeholder="Phone number"
-                      ariaLabel="Phone number"
-                      autoComplete="tel"
-                      required
-                    />
-                  )}
-                />
-              ) : (
-                <div className="relative">
-                  <Mail className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-                  <Input
-                    {...identifierForm.register('identifier')}
-                    type="email"
-                    placeholder="Email address"
-                    aria-label="Email address"
-                    autoComplete="email"
-                    inputMode="email"
-                    required
-                    error={identifierForm.formState.errors.identifier?.message}
-                    className="pl-10"
-                  />
-                </div>
-              )}
+              <IdentifierField channel={channel} form={identifierForm} />
 
               <Button
                 type="submit"
@@ -393,27 +309,12 @@ export function LoginPage() {
               <span className="font-medium text-[var(--color-text-primary)]">{identifier}</span>
             </div>
 
-            <div className="relative">
-              <Lock className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...passwordForm.register('password')}
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Password"
-                aria-label="Password"
-                autoComplete="current-password"
-                required
-                error={passwordForm.formState.errors.password?.message}
-                className="pl-10 pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
+            <PasswordField
+              label="Password"
+              field={passwordForm.register('password')}
+              autoComplete="current-password"
+              error={passwordForm.formState.errors.password?.message}
+            />
 
             <div className="flex justify-end">
               <button
@@ -439,54 +340,17 @@ export function LoginPage() {
 
         {/* Step 2b: OTP */}
         {step === 'otp' && (
-          <form onSubmit={otpForm.handleSubmit(onSubmitOtp)} className="space-y-6">
-            <div className="rounded-lg bg-[var(--color-surface)] p-3 text-sm text-[var(--color-text-muted)]">
-              Enter the code sent to{' '}
-              <span className="font-medium text-[var(--color-text-primary)]">{identifier}</span>
-            </div>
-
-            <div className="relative">
-              <KeyRound className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...otpTokenField}
-                ref={el => {
-                  otpInputRef.current = el;
-                  otpTokenRef(el);
-                }}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="6-digit code"
-                aria-label="One-time code"
-                error={otpForm.formState.errors.token?.message}
-                className="pl-10"
-              />
-            </div>
-
-            <div className="flex gap-3">
-              <Button type="button" variant="outline" className="w-full" onClick={backToIdentifier}>
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
-              <Button type="submit" className="w-full" isLoading={isLoading}>
-                Verify
-              </Button>
-            </div>
-
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={resendOtp}
-              isLoading={stepLoading}
-              disabled={resendTimer.isCoolingDown}
-            >
-              {resendTimer.isCoolingDown
-                ? `Resend code in ${resendTimer.secondsLeft}s`
-                : 'Resend code'}
-            </Button>
-          </form>
+          <OtpStep
+            channel={channel}
+            identifier={identifier}
+            backIcon={<ArrowLeft className="h-4 w-4" />}
+            timer={resendTimer}
+            isVerifying={isLoading}
+            isResending={stepLoading}
+            onVerify={onSubmitOtp}
+            onBack={backToIdentifier}
+            onResend={resendOtp}
+          />
         )}
 
         {/* Step 3: Mandatory set-password (non-skippable) for passwordless accounts */}
@@ -497,27 +361,12 @@ export function LoginPage() {
               time.
             </div>
 
-            <div className="relative">
-              <Lock className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...setPasswordForm.register('password')}
-                type={showNewPassword ? 'text' : 'password'}
-                placeholder="New password"
-                aria-label="New password"
-                autoComplete="new-password"
-                required
-                error={setPasswordForm.formState.errors.password?.message}
-                className="pl-10 pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNewPassword(!showNewPassword)}
-                aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
-                className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-              >
-                {showNewPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
+            <PasswordField
+              label="New password"
+              field={setPasswordForm.register('password')}
+              autoComplete="new-password"
+              error={setPasswordForm.formState.errors.password?.message}
+            />
 
             <div className="flex gap-3">
               <Button type="button" variant="outline" className="w-full" onClick={backToIdentifier}>

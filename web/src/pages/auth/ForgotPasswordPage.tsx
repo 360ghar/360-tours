@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { authReturnPath } from '@/lib/authReturn';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, CheckCircle, KeyRound, Mail } from 'lucide-react';
-import { Button, Input, PhoneInput } from '@/components/ui';
+import { ArrowLeft, CheckCircle } from 'lucide-react';
+import { Button, Input } from '@/components/ui';
 import { authApi, checkIdentifierStatusSafe } from '@/api';
-import { useWebOtp, useResendTimer } from '@/hooks';
+import { useResendTimer } from '@/hooks';
 import {
   emailIdentifierSchema,
   phoneIdentifierSchema,
-  otpSchema,
   resetPasswordSchema,
   type OTPFormData,
   type ResetPasswordFormData,
 } from '@/utils/validation';
 import { ROUTES } from '@/constants';
 import { mapSupabaseAuthError, IDENTIFIER_STATUS_UNAVAILABLE_MESSAGE } from '@/lib/authErrors';
+import { ChannelToggle, IdentifierField, OtpStep } from './AuthFormParts';
 
 type ResetStep = 'request' | 'verify' | 'reset' | 'success';
 
@@ -38,29 +38,10 @@ export function ForgotPasswordPage() {
     defaultValues: { identifier: routeState?.identifier ?? '' },
   });
 
-
-  const otpForm = useForm<OTPFormData>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { token: '' },
-  });
-
   const resetForm = useForm<ResetPasswordFormData>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { password: '', confirm_password: '' },
   });
-
-  // SMS OTP autofill (Android Chrome) — only listens during the phone verify step.
-  useWebOtp(
-    code => otpForm.setValue('token', code, { shouldValidate: true }),
-    step === 'verify' && channel === 'phone'
-  );
-
-  const otpInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (step === 'verify') {
-      otpInputRef.current?.focus();
-    }
-  }, [step]);
 
   // 30s cooldown for the Resend control on the verify step.
   const resendTimer = useResendTimer();
@@ -174,8 +155,6 @@ export function ForgotPasswordPage() {
     }
   };
 
-  const { ref: otpTokenRef, ...otpTokenField } = otpForm.register('token');
-
   if (step === 'success') {
     return (
       <div className="animate-fade-in text-center">
@@ -226,72 +205,13 @@ export function ForgotPasswordPage() {
             </div>
           )}
 
-          <div
-            role="tablist"
-            aria-label="Password reset channel"
-            className="flex rounded-lg border border-[var(--color-border)] p-1 text-sm"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={channel === 'phone'}
-              onClick={() => switchChannel('phone')}
-              className={
-                channel === 'phone'
-                  ? 'flex min-h-10 flex-1 items-center justify-center rounded-md bg-[var(--color-primary-600)] py-1.5 font-medium text-white'
-                  : 'flex min-h-10 flex-1 items-center justify-center rounded-md py-1.5 text-[var(--color-text-muted)]'
-              }
-            >
-              Phone
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={channel === 'email'}
-              onClick={() => switchChannel('email')}
-              className={
-                channel === 'email'
-                  ? 'flex min-h-10 flex-1 items-center justify-center rounded-md bg-[var(--color-primary-600)] py-1.5 font-medium text-white'
-                  : 'flex min-h-10 flex-1 items-center justify-center rounded-md py-1.5 text-[var(--color-text-muted)]'
-              }
-            >
-              Email
-            </button>
-          </div>
+          <ChannelToggle
+            label="Password reset channel"
+            channel={channel}
+            onChange={switchChannel}
+          />
 
-          {channel === 'phone' ? (
-            <Controller
-              name="identifier"
-              control={requestForm.control}
-              render={({ field }) => (
-                <PhoneInput
-                  name="identifier"
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={requestForm.formState.errors.identifier?.message}
-                  placeholder="Phone number"
-                  ariaLabel="Phone number"
-                  autoComplete="tel"
-                  required
-                />
-              )}
-            />
-          ) : (
-            <div className="relative">
-              <Mail className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...requestForm.register('identifier')}
-                type="email"
-                placeholder="Email address"
-                aria-label="Email address"
-                autoComplete="email"
-                inputMode="email"
-                required
-                error={requestForm.formState.errors.identifier?.message}
-                className="pl-10"
-              />
-            </div>
-          )}
+          <IdentifierField channel={channel} form={requestForm} />
 
           <Button type="submit" className="w-full" size="lg" isLoading={isLoading}>
             Send OTP
@@ -300,7 +220,7 @@ export function ForgotPasswordPage() {
       )}
 
       {step === 'verify' && (
-        <form onSubmit={otpForm.handleSubmit(onVerifyOTP)} className="mt-8 space-y-6">
+        <div className="mt-8 space-y-6">
           {notice && (
             <div className="rounded-lg bg-[var(--color-surface-raised)] p-3 text-sm text-[var(--color-text-muted)]">
               {notice}
@@ -316,61 +236,23 @@ export function ForgotPasswordPage() {
             </div>
           )}
 
-          <div className="rounded-lg bg-[var(--color-surface)] p-3 text-sm text-[var(--color-text-muted)]">
-            Enter the OTP sent to{' '}
-            <span className="font-medium text-[var(--color-text-primary)]">{identifier}</span>
-          </div>
-
-          <div className="relative">
-            <KeyRound className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-            <Input
-              {...otpTokenField}
-              ref={el => {
-                otpInputRef.current = el;
-                otpTokenRef(el);
-              }}
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="OTP"
-              aria-label="One-time code"
-              error={otpForm.formState.errors.token?.message}
-              className="pl-10"
-            />
-          </div>
-
-          <div className="flex gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => {
-                setStep('request');
-                setError(null);
-                setNotice(null);
-                otpForm.reset();
-                resendTimer.reset();
-              }}
-            >
-              Back
-            </Button>
-            <Button type="submit" className="w-full" isLoading={isLoading}>
-              Verify OTP
-            </Button>
-          </div>
-
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full"
-            onClick={resendOtp}
-            isLoading={isLoading}
-            disabled={resendTimer.isCoolingDown}
-          >
-            {resendTimer.isCoolingDown ? `Resend OTP in ${resendTimer.secondsLeft}s` : 'Resend OTP'}
-          </Button>
-        </form>
+          <OtpStep
+            channel={channel}
+            identifier={identifier}
+            noun="OTP"
+            timer={resendTimer}
+            isVerifying={isLoading}
+            isResending={isLoading}
+            onVerify={onVerifyOTP}
+            onBack={() => {
+              setStep('request');
+              setError(null);
+              setNotice(null);
+              resendTimer.reset();
+            }}
+            onResend={resendOtp}
+          />
+        </div>
       )}
 
       {step === 'reset' && (

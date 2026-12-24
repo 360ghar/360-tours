@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Lock, Mail, User, KeyRound } from 'lucide-react';
-import { Button, Input, PhoneInput, Checkbox } from '@/components/ui';
+import { User } from 'lucide-react';
+import { Button, Input, Checkbox } from '@/components/ui';
 import { GoogleSignInButton } from '@/components/features';
 import { checkIdentifierStatusSafe, type IdentifierChannel } from '@/api';
 import { stashOAuthNext, supabaseAuth } from '@/lib/supabaseAuth';
-import { useWebOtp, useResendTimer } from '@/hooks';
+import { useResendTimer } from '@/hooks';
 import { maskIdentifier } from '@/lib/lastAuthMethod';
 import { useAuthStore } from '@/stores';
 import { IDENTIFIER_STATUS_UNAVAILABLE_MESSAGE } from '@/lib/authErrors';
@@ -15,11 +15,11 @@ import {
   emailIdentifierSchema,
   phoneIdentifierSchema,
   passwordSchema,
-  otpSchema,
   type OTPFormData,
 } from '@/utils/validation';
 import { ROUTES } from '@/constants';
 import { authReturnPath } from '@/lib/authReturn';
+import { ChannelToggle, IdentifierField, OtpStep, PasswordField } from './AuthFormParts';
 
 type Step = 'identifier' | 'otp' | 'set-password';
 
@@ -41,8 +41,6 @@ export function RegisterPage() {
   const [channel, setChannel] = useState<IdentifierChannel>('phone');
   const [identifier, setIdentifier] = useState('');
   const [fullName, setFullName] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [stepLoading, setStepLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -55,27 +53,9 @@ export function RegisterPage() {
     defaultValues: { identifier: '' },
   });
 
-  const otpForm = useForm<OTPFormData>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { token: '' },
-  });
-
   const setPasswordForm = useForm<SetPasswordFormData>({
     defaultValues: { password: '', confirm_password: '' },
   });
-
-  // SMS OTP autofill (Android Chrome) — only listens during the phone OTP step.
-  useWebOtp(
-    code => otpForm.setValue('token', code, { shouldValidate: true }),
-    step === 'otp' && channel === 'phone'
-  );
-
-  const otpInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (step === 'otp') {
-      otpInputRef.current?.focus();
-    }
-  }, [step]);
 
   // 30s cooldown for the Resend control on the OTP step.
   const resendTimer = useResendTimer();
@@ -248,13 +228,10 @@ export function RegisterPage() {
 
   const backToIdentifier = () => {
     setStep('identifier');
-    otpForm.reset();
     setPasswordForm.reset();
     resendTimer.reset();
     resetErrors();
   };
-
-  const { ref: otpTokenRef, ...otpTokenField } = otpForm.register('token');
 
   return (
     <div className="animate-fade-in">
@@ -304,39 +281,11 @@ export function RegisterPage() {
               <div className="h-px flex-1 bg-[var(--color-border)]" />
             </div>
 
-            {/* Channel toggle */}
-            <div
-              role="tablist"
-              aria-label="Registration channel"
-              className="flex rounded-lg border border-[var(--color-border)] p-1 text-sm"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={channel === 'phone'}
-                onClick={() => switchChannel('phone')}
-                className={
-                  channel === 'phone'
-                    ? 'flex min-h-10 flex-1 items-center justify-center rounded-md bg-[var(--color-primary-600)] py-1.5 font-medium text-white'
-                    : 'flex min-h-10 flex-1 items-center justify-center rounded-md py-1.5 text-[var(--color-text-muted)]'
-                }
-              >
-                Phone
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={channel === 'email'}
-                onClick={() => switchChannel('email')}
-                className={
-                  channel === 'email'
-                    ? 'flex min-h-10 flex-1 items-center justify-center rounded-md bg-[var(--color-primary-600)] py-1.5 font-medium text-white'
-                    : 'flex min-h-10 flex-1 items-center justify-center rounded-md py-1.5 text-[var(--color-text-muted)]'
-                }
-              >
-                Email
-              </button>
-            </div>
+            <ChannelToggle
+              label="Registration channel"
+              channel={channel}
+              onChange={switchChannel}
+            />
 
             <form onSubmit={identifierForm.handleSubmit(onSubmitIdentifier)} className="space-y-5">
               {/* Full Name */}
@@ -355,39 +304,7 @@ export function RegisterPage() {
               </div>
 
               {/* Phone or Email */}
-              {channel === 'phone' ? (
-                <Controller
-                  name="identifier"
-                  control={identifierForm.control}
-                  render={({ field }) => (
-                    <PhoneInput
-                      name="identifier"
-                      value={field.value}
-                      onChange={field.onChange}
-                      error={identifierForm.formState.errors.identifier?.message}
-                      placeholder="Phone number"
-                      ariaLabel="Phone number"
-                      autoComplete="tel"
-                      required
-                    />
-                  )}
-                />
-              ) : (
-                <div className="relative">
-                  <Mail className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-                  <Input
-                    {...identifierForm.register('identifier')}
-                    type="email"
-                    placeholder="Email address"
-                    aria-label="Email address"
-                    autoComplete="email"
-                    inputMode="email"
-                    required
-                    error={identifierForm.formState.errors.identifier?.message}
-                    className="pl-10"
-                  />
-                </div>
-              )}
+              <IdentifierField channel={channel} form={identifierForm} />
 
               {/* Terms */}
               <div>
@@ -450,53 +367,16 @@ export function RegisterPage() {
 
         {/* Step 2: OTP verification */}
         {step === 'otp' && (
-          <form onSubmit={otpForm.handleSubmit(onSubmitOtp)} className="space-y-6">
-            <div className="rounded-lg bg-[var(--color-surface)] p-3 text-sm text-[var(--color-text-muted)]">
-              Enter the code sent to{' '}
-              <span className="font-medium text-[var(--color-text-primary)]">{identifier}</span>
-            </div>
-
-            <div className="relative">
-              <KeyRound className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...otpTokenField}
-                ref={el => {
-                  otpInputRef.current = el;
-                  otpTokenRef(el);
-                }}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="6-digit code"
-                aria-label="One-time code"
-                error={otpForm.formState.errors.token?.message}
-                className="pl-10"
-              />
-            </div>
-
-            <div className="flex gap-3">
-              <Button type="button" variant="outline" className="w-full" onClick={backToIdentifier}>
-                Back
-              </Button>
-              <Button type="submit" className="w-full" isLoading={stepLoading}>
-                Verify
-              </Button>
-            </div>
-
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={resendOtp}
-              isLoading={stepLoading}
-              disabled={resendTimer.isCoolingDown}
-            >
-              {resendTimer.isCoolingDown
-                ? `Resend code in ${resendTimer.secondsLeft}s`
-                : 'Resend code'}
-            </Button>
-          </form>
+          <OtpStep
+            channel={channel}
+            identifier={identifier}
+            timer={resendTimer}
+            isVerifying={stepLoading}
+            isResending={stepLoading}
+            onVerify={onSubmitOtp}
+            onBack={backToIdentifier}
+            onResend={resendOtp}
+          />
         )}
 
         {/* Step 3: Set password */}
@@ -510,47 +390,17 @@ export function RegisterPage() {
               .
             </div>
 
-            <div className="relative">
-              <Lock className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...setPasswordForm.register('password')}
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Password"
-                aria-label="Password"
-                autoComplete="new-password"
-                required
-                className="pl-10 pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
+            <PasswordField
+              label="Password"
+              field={setPasswordForm.register('password')}
+              autoComplete="new-password"
+            />
 
-            <div className="relative">
-              <Lock className="absolute left-3 top-5 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              <Input
-                {...setPasswordForm.register('confirm_password')}
-                type={showConfirmPassword ? 'text' : 'password'}
-                placeholder="Confirm password"
-                aria-label="Confirm password"
-                autoComplete="new-password"
-                required
-                className="pl-10 pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-              >
-                {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
+            <PasswordField
+              label="Confirm password"
+              field={setPasswordForm.register('confirm_password')}
+              autoComplete="new-password"
+            />
 
             <Button type="submit" className="w-full" size="lg" isLoading={stepLoading}>
               Create account
