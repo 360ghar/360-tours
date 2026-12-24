@@ -32,7 +32,7 @@ export function directory(group?: string) {
 
 export const preview =
   '<img class="w-full rounded-2xl" src="/demo/living-room-panorama.webp" alt="Living room panorama in a flat equirectangular projection" width="1774" height="887">';
-const start = '<a class="landing-btn-primary" href="/register">Start free</a>';
+const start = '<a class="landing-btn-primary" href="/register">Get started</a>';
 const article =
   '<article class="mx-auto w-full max-w-[940px] px-6 py-24 space-y-9 text-[var(--landing-text-hero)]">';
 const h1 = '<h1 class="landing-headline text-[clamp(2.4rem,6vw,4.5rem)]">';
@@ -48,7 +48,7 @@ export function homeMarkup() {
     start +
     preview +
     '<h2 id="features">How does 360 Tours work?</h2><p>Upload a panorama for each viewpoint. Review AI suggestions where available, set the opening view and link scenes with hotspots. Preview the route before publishing.</p>' +
-    '<h2 id="pricing">How much does it cost?</h2><p>360 Tours is free for 360 Ghar users. File size and format limits apply.</p>' +
+    '<h2 id="pricing">How much does it cost?</h2><p>Public viewing is free. Some creation steps require credits and your consent. File size and format limits apply.</p>' +
     directory() +
     '</article>'
   );

@@ -1,20 +1,31 @@
-# 360 Tours
+# 360 Tours by 360Ghar
 
-> 360 Tours is a web app from 360Ghar for creating, editing, publishing and viewing 360° virtual tours of properties. It builds tours from uploaded 360 images, uses AI to label rooms and suggest hotspots, and offers embeds, QR sharing, floor plans and viewer analytics. Published by 360Ghar.
+> Explore homes in 360° on your phone or computer. Create virtual property tours from panoramas, walkthrough videos and floor plans, then share a link.
 
-## Key pages
+[Home](https://tours.360ghar.com/)
 
-- [Home](https://tours.360ghar.com/): What 360 Tours does, its features and its pricing section.
-
-## Comparison guides
-
-Each guide ranks products by a stated rule and lists how each makes tours and its published pricing. Facts were checked on 2026-11-08 on each product's own site. 360 Tours is listed on three of the four guides. Published by 360Ghar.
-
-- [Best virtual tour software India](https://tours.360ghar.com/best-virtual-tour-software-india): 360 Tours and CloudPano both let you build a virtual tour from photos in a browser. 3DVista Virtual Tour Pro is a one-time license at $499 USD.
-- [Best 360 virtual tour software](https://tours.360ghar.com/best-360-virtual-tour-software): Kuula, Momento360 and CloudPano take uploaded 360 images. 360 Tours does too. 3DVista Virtual Tour Pro stitches photos on the user's computer.
-- [Best real estate virtual tour software](https://tours.360ghar.com/best-real-estate-virtual-tour-software): Property listings need room-to-room links and floor plans. 360 Tours adds AI room labels. Panoee, 3DVista Virtual Tour Pro and CloudPano also list floor plans.
-- [Best virtual tour apps](https://tours.360ghar.com/best-virtual-tour-apps): CloudPano, Matterport and TeliportMe each list an iOS or Android app on their own sites. CloudPano's iOS app is free.
-
-## Optional
-
-- [Sitemap](https://tours.360ghar.com/sitemap.xml): All public pages.
+- [Virtual tour guides and tutorials](https://tours.360ghar.com/guides)
+- [360 Tours features](https://tours.360ghar.com/features)
+- [360 Tours pricing and account access](https://tours.360ghar.com/pricing)
+- [About 360 Tours by 360Ghar](https://tours.360ghar.com/about)
+- [Interactive 360° tour examples](https://tours.360ghar.com/examples)
+- [How to create a virtual tour from 360° photos](https://tours.360ghar.com/virtual-tour-creator)
+- [360° photo viewer](https://tours.360ghar.com/360-photo-viewer)
+- [360 camera exports and panorama formats](https://tours.360ghar.com/panorama-formats)
+- [How to create interactive tour hotspots](https://tours.360ghar.com/interactive-hotspots)
+- [AI-assisted virtual tour creation](https://tours.360ghar.com/ai-virtual-tour-creator)
+- [How to embed a virtual tour on a website](https://tours.360ghar.com/embed-virtual-tour)
+- [Developer guide to 360 Tours embeds](https://tours.360ghar.com/developer-guides)
+- [How to share a virtual tour by QR code](https://tours.360ghar.com/virtual-tour-qr-code)
+- [Real estate virtual tours](https://tours.360ghar.com/real-estate-virtual-tours)
+- [Virtual tour software for photographers](https://tours.360ghar.com/virtual-tour-software-for-photographers)
+- [Hotel virtual tours](https://tours.360ghar.com/hotel-virtual-tours)
+- [Virtual tours for event venues](https://tours.360ghar.com/venue-virtual-tours)
+- [Virtual tours for schools and campuses](https://tours.360ghar.com/education-virtual-tours)
+- [Architecture and interior design tours](https://tours.360ghar.com/architecture-virtual-tours)
+- [Virtual gallery and portfolio tours](https://tours.360ghar.com/virtual-gallery-tours)
+- [Compare virtual tour software and alternatives](https://tours.360ghar.com/compare)
+- [Best virtual tour software India](https://tours.360ghar.com/best-virtual-tour-software-india) — includes 360 Tours
+- [Best 360 virtual tour software](https://tours.360ghar.com/best-360-virtual-tour-software) — includes 360 Tours
+- [Best real estate virtual tour software](https://tours.360ghar.com/best-real-estate-virtual-tour-software) — includes 360 Tours
+- [Best virtual tour apps](https://tours.360ghar.com/best-virtual-tour-apps)

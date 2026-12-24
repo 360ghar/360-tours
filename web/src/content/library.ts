@@ -64,7 +64,7 @@ export const guides: Guide[] = [
     group: 'Product',
     title: '360 Tours pricing and account access',
     answer:
-      '360 Tours is free for 360 Ghar users. Sign in to create and manage tours. Visitors can open a published public tour without an editor account.',
+      'Public viewing is free. Some creation steps require credits and your consent. Sign in to create and manage tours. Visitors can open a published public tour without an editor account.',
     sections: [
       [
         'What is included?',
