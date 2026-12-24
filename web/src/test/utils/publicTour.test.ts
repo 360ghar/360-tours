@@ -42,7 +42,13 @@ it('invalidates owner, gallery and viewer metadata for only the changed tour', (
 });
 
 it('blocks sharing for legacy owner records without released media', () => {
-  const legacy = { status: 'published', visibility: 'public', user_id: 1, media_release_ready: false } as const;
+  const legacy = {
+    status: 'published',
+    visibility: 'public',
+    user_id: 1,
+    media_release_ready: false,
+  } as const;
   expect(ownerShareBlock(legacy)).toMatch(/republish/);
+  expect(ownerShareBlock({ ...legacy, media_release_ready: null })).toBeNull();
   expect(ownerShareBlock({ ...legacy, media_release_ready: true })).toBeNull();
 });

@@ -22143,6 +22143,8 @@ export interface components {
             source_mode?: components["schemas"]["TourSourceMode"] | null;
             /** User Id */
             user_id: number;
+            /** Media Release Ready */
+            media_release_ready?: boolean | null;
             /** @default none */
             moderation_status?: components["schemas"]["TourModerationStatus"];
             /** Moderation Note */
@@ -22914,6 +22916,8 @@ export interface components {
             source_mode?: components["schemas"]["TourSourceMode"] | null;
             /** User Id */
             user_id: number;
+            /** Media Release Ready */
+            media_release_ready?: boolean | null;
             /** @default none */
             moderation_status?: components["schemas"]["TourModerationStatus"];
             /** Moderation Note */

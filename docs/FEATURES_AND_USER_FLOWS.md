@@ -1325,4 +1325,4 @@ Implementation is in `web/src/components/features/WalkthroughEditor.tsx`, `walkt
 
 ### Owner sharing and media releases
 
-The owner share control stays disabled when the API reports that a media release is unavailable. Review the media and republish before sharing. Property linking is a separate owner action.
+Owner sharing is unavailable when the API returns `media_release_ready: false`. An omitted or null value preserves the existing sharing rules. Review the media and republish before sharing. Property linking is a separate owner action.
