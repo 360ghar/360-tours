@@ -1,5 +1,7 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  formatDuration,
   formatDateOnly,
   formatDateOnlyForApi,
   getLocalDateKey,
@@ -59,5 +61,32 @@ describe('formatDateOnly', () => {
 
   it('returns a value that is not a date-only string unchanged', () => {
     expect(formatDateOnly('not a date')).toBe('not a date');
+  });
+});
+
+describe('formatDuration', () => {
+  it.each([
+    [59.7, '1m'],
+    [119.6, '2m'],
+    [3599.6, '1h'],
+    [90, '1m 30s'],
+    [5400, '1h 30m'],
+  ])('formats %s seconds as %s', (seconds, text) => {
+    expect(formatDuration(seconds)).toBe(text);
+  });
+
+  it('never shows 60 of a unit and always shows the rounded time', () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 86_400, noNaN: true }), seconds => {
+        const text = formatDuration(seconds);
+        const part = (unit: string) => Number(new RegExp(`(\\d+)${unit}`).exec(text)?.[1] ?? 0);
+        const [h, m, s] = [part('h'), part('m'), part('s')];
+        expect(m).toBeLessThan(60);
+        expect(s).toBeLessThan(60);
+        const total = Math.round(seconds);
+        // Hours hide the seconds.
+        expect(h * 3600 + m * 60 + s).toBe(h > 0 ? total - (total % 60) : total);
+      })
+    );
   });
 });

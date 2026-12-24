@@ -120,12 +120,14 @@ export function formatCompactNumber(num: number): string {
  * Format duration in seconds to human-readable format
  */
 export function formatDuration(seconds: number): string {
-  if (seconds < 60) {
-    return `${Math.round(seconds)}s`;
+  // Round before the split, or 119.6 becomes "1m 60s".
+  const total = Math.round(seconds);
+  if (total < 60) {
+    return `${total}s`;
   }
 
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = Math.round(seconds % 60);
+  const minutes = Math.floor(total / 60);
+  const remainingSeconds = total % 60;
 
   if (minutes < 60) {
     return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`;
