@@ -1,3 +1,4 @@
+import { guides } from '@/content/library';
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense, Component } from 'react';
 import type { ReactNode } from 'react';
@@ -127,6 +128,17 @@ export const router = createBrowserRouter([
       </RootRedirect>
     ),
     children: [{ index: true, element: <HomePage /> }],
+  },
+
+  {
+    element: <PublicLayout />,
+    children: guides.map(page => ({
+      path: '/' + page.slug,
+      lazy: async () => {
+        const { GuidePage } = await import('@/pages/GuidePage');
+        return { element: <GuidePage key={page.slug} page={page} /> };
+      },
+    })),
   },
 
   // "Best X" comparison pages (public, static HTML at build time)

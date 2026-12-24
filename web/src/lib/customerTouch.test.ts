@@ -71,3 +71,14 @@ it('drops seven-digit numbers and sentences from campaign labels', () => {
   const url = new URL('https://example.org/?ref=555-1234&utm_campaign=ad5551234&utm_content=Alice+Smith+needs+a+room');
   expect(landing(url, '')).toEqual({landing: 'Home',source: 'Unknown'});
 });
+
+it('normalizes assistant referrals without exposing queries or personal links', () => {
+  const page = new URL('https://example.org/guides?utm_source=chatgpt.com');
+  expect(landing(page, '')).toEqual({ source: 'ChatGPT', landing: 'guides' });
+  page.search = '';
+  expect(landing(page, 'https://gemini.google.com/app/private')).toEqual({ source: 'Gemini', landing: 'guides' });
+  expect(landing(page, 'https://www.perplexity.ai/search/private').source).toBe('Perplexity');
+  expect(landing(page, 'https://claude.ai/chat/secret').source).toBe('Claude');
+  expect(landing(page, 'https://copilot.microsoft.com/').source).toBe('Copilot');
+  expect(landing(page, 'https://chatgpt.com.example.org/').source).toBe('External');
+});

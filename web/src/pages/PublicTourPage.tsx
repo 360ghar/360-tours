@@ -337,6 +337,8 @@ export function PublicTourPage() {
       {tour && (
         <>
           <MetaTags
+            noindex={tour.visibility !== 'public' || tour.status !== 'published'}
+            url={window.location.origin + '/view/' + encodeURIComponent(tour.id)}
             title={tour.title}
             description={tour.description || undefined}
             image={
@@ -349,6 +351,7 @@ export function PublicTourPage() {
             twitterCard="summary_large_image"
           />
           <VirtualTourStructuredData
+            url={window.location.origin + '/view/' + encodeURIComponent(tour.id)}
             name={tour.title}
             description={tour.description || '360° virtual tour'}
             image={tour.thumbnail_url || tour.scenes?.[0]?.thumbnail_url || undefined}

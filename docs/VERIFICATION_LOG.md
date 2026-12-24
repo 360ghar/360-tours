@@ -1,5 +1,10 @@
 # 360-tours — Verification Log
 
+## Public search and viewer checks · 2026-12-23
+
+The web build checked the 26 sitemap URLs for canonical URLs, titles, descriptions, headings, social URLs, parseable structured data and discovery within three links. Vitest covered the public Worker status and privacy branches with simulated API responses. Local Chromium checked desktop and mobile public pages, a local panorama and the interactive viewer. Production edge connectivity, mobile app handoff, Search Console coverage and live rankings remain unverified.
+
+
 > Note: this log is a dated snapshot. The splat lab, 3D viewer, reel and collaboration stories it mentions were removed in the 2026-10 release.
 
 Phase-2 verification results for every user story in `docs/FEATURES_AND_USER_FLOWS.md` (the canonical story doc). Each story's acceptance criteria were verified against the code by tracing implementation paths and running targeted existing tests; criteria requiring a live backend/device are marked `NOT-RUN(b)` (static trace only). Every error found is logged with file:line evidence and feeds the fix pass. Status key: **PASS** / **PARTIAL** / **FAIL** / **NOT-RUN(b)** = needs backend or device, static trace only.

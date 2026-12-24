@@ -101,7 +101,11 @@ describe('prerender-seo-pages', () => {
     }
   );
 
-  it('leaves the dist/index.html shell untouched', () => {
-    expect(readFileSync(join(dir, 'index.html'), 'utf-8')).toBe(SHELL);
+  it('renders an indexable homepage separate from the app shell', () => {
+    const home = readFileSync(join(dir, 'index.html'), 'utf-8');
+    expect(home).toContain('Create virtual tours from 360° photos');
+    expect(home).toContain('rel="canonical" href="https://tours.360ghar.com/"');
+    expect(home).toContain('href="/guides"');
+    expect(readFileSync(join(dir, 'app-shell.html'), 'utf-8')).toContain('<div id="root"></div>');
   });
 });

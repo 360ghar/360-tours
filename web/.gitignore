@@ -45,3 +45,5 @@ public/splats/*.ksplat
 # Old local capture / drive dumps
 drive-download*/
 videoplayback*
+
+.wrangler/
