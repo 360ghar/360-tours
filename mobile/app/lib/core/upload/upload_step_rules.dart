@@ -25,10 +25,6 @@ String? cloudFailureCode(ApiException e) {
   return e.code ?? (e.statusCode == 402 ? 'QUOTA_EXCEEDED' : 'UPLOAD_FAILED');
 }
 
-/// Cloudinary presigned signatures are valid for ~1h; re-sign when the stored
-/// one is older than this (crash-restart / long backoff resume).
-const presignMaxAge = Duration(minutes: 55);
-
 /// Steps that run before the main scene exists. A job holding a scene id never
 /// re-enters them: the panorama is uploaded and the scene is created.
 const stepsBeforeScene = {
@@ -38,16 +34,6 @@ const stepsBeforeScene = {
   'confirm',
   'createScene',
 };
-
-/// True when the stored Cloudinary signature is missing or likely expired.
-bool presignStale(Map<String, dynamic> job) {
-  final at = job['presignedAt'];
-  if (at is! int) return true; // absent → stale
-  return DateTime.now()
-          .difference(DateTime.fromMillisecondsSinceEpoch(at))
-          .compareTo(presignMaxAge) >
-      0;
-}
 
 /// Computes the step a stalled job should resume from. Never restarts before
 /// `presign` once a tour already exists (duplicate-tour risk), never re-enters

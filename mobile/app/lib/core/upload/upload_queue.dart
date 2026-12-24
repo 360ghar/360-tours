@@ -81,10 +81,8 @@ class UploadQueue {
   /// Backoff never waits longer than this, even when the server asks for more.
   static const _maxDelay = Duration(minutes: 5);
 
-  /// How often a running cloud stitch job is polled, and how long the queue
-  /// waits for it before it reports a failure.
+  /// How often a running cloud stitch job is polled.
   static const stitchPollInterval = Duration(seconds: 5);
-  static const stitchTimeout = Duration(minutes: 20);
   static const maxSpatialPolls = 60;
 
   final LocalStore _store;

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 
 import '../models/api_dtos.dart';
@@ -172,24 +170,6 @@ class BackendApi extends _ApiTransport with _PipelineApi {
 
   // ---- Scenes & hotspots ---------------------------------------------------
 
-  /// The server appends the scene. `order_index` is not a request key.
-  Future<SceneDto> createScene({
-    required String tourId,
-    required String imageUrl,
-    String? title,
-    String? idempotencyKey,
-  }) => _send(
-    () => _dio.post<dynamic>(
-      '/tours/$tourId/scenes',
-      data: {
-        'image_url': imageUrl,
-        'title': ?(title == null ? null : clampName(title)),
-      },
-      options: _idempotency(idempotencyKey),
-    ),
-    (data) => SceneDto.fromJson(asJsonMap(data, 'scene')),
-  );
-
   Future<HotspotDto> createHotspot({
     required String sceneId,
     required double yaw,
@@ -251,105 +231,7 @@ class BackendApi extends _ApiTransport with _PipelineApi {
     (data) => FloorPlanDto.fromJson(asJsonMap(data, 'floor plan')),
   );
 
-  // ---- Uploads (presigned → Cloudinary → confirm) --------------------------
-
-  /// `file_size` is required by the backend and checked again on confirm.
-  Future<PresignedUploadDto> createPresignedUpload({
-    required String filename,
-    required StorageFolderType folderType,
-    required String tourId,
-    required int fileSize,
-    String? sceneId,
-  }) async {
-    final items = await _send(
-      () => _dio.post<dynamic>(
-        '/upload/presigned',
-        data: {
-          'files': [
-            {
-              'filename': filename,
-              'content_type': 'image/jpeg',
-              'file_size': fileSize,
-              'folder_type': folderType.toJson(),
-              'tour_id': tourId,
-              'scene_id': ?sceneId,
-            },
-          ],
-        },
-      ),
-      (data) => [
-        for (final item
-            in (asJsonMap(data, 'presign')['items'] as List? ?? const []))
-          PresignedUploadDto.fromJson(asJsonMap(item, 'presign item')),
-      ],
-    );
-    if (items.isEmpty) {
-      throw ApiException.badResponse(201, 'no presigned item');
-    }
-    return items.first;
-  }
-
-  /// Direct multipart upload to Cloudinary using the presigned params.
-  Future<void> uploadToCloudinary({
-    required PresignedUploadDto presigned,
-    required File file,
-    void Function(double fraction)? onProgress,
-  }) async {
-    final form = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path),
-      ...signedUploadFields(presigned),
-    });
-    try {
-      // Bare Dio: Cloudinary must not receive our Authorization header.
-      await Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 60),
-          sendTimeout: const Duration(seconds: 60),
-        ),
-      ).post<dynamic>(
-        presigned.signedUrl,
-        data: form,
-        onSendProgress: onProgress == null
-            ? null
-            : (sent, total) {
-                if (total > 0) onProgress(sent / total);
-              },
-      );
-    } on DioException catch (e) {
-      throw ApiException.fromDio(e, fromStorage: true);
-    }
-  }
-
-  /// The signed fields Cloudinary needs next to the file. The backend names the
-  /// signature `signature`. `type` is sent only when the backend returns it
-  /// (the signature covers it).
-  Map<String, dynamic> signedUploadFields(PresignedUploadDto presigned) => {
-    'api_key': presigned.apiKey,
-    'signature': presigned.signature,
-    'timestamp': presigned.timestamp,
-    'public_id': presigned.publicId,
-    'type': ?presigned.type,
-  };
-
-  Future<UploadConfirmDto> confirmUpload(String uploadId) => _send(
-    () => _dio.post<dynamic>('/upload/confirm/$uploadId'),
-    (data) => UploadConfirmDto.fromJson(asJsonMap(data, 'confirm')),
-  );
-
-  // ---- AI jobs (cloud-stitch fallback) ---------------------------------------
-
-  /// Starts a cloud stitch. The server answers 202 with the job.
-  Future<AiJobSnapshotDto> requestCloudStitch({
-    required String sceneId,
-    required List<String> frameUrls,
-  }) => _send(
-    () => _dio.post<dynamic>(
-      '/scenes/$sceneId/stitch',
-      data: {'frame_urls': frameUrls},
-    ),
-    (data) => AiJobSnapshotDto.fromJson(asJsonMap(data, 'job')),
-  );
+  // ---- AI jobs ---------------------------------------------------------------
 
   /// Status of a job. The stitch outcome is read from here, never assumed.
   Future<AiJobSnapshotDto> getAiJob(String jobId) => _send(

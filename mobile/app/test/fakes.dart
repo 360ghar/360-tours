@@ -221,12 +221,10 @@ class FakeBackendApi extends BackendApi with FakePipeline {
 
   @override
   final calls = <String>[];
-  final folderTypes = <StorageFolderType>[];
 
   /// `Idempotency-Key` of each create call, in call order.
   final tourKeys = <String?>[];
   final tourPropertyIds = <int?>[];
-  final sceneKeys = <String?>[];
 
   /// Unpublishing retains this code even though the tour is a draft.
   String? draftShareCode;
@@ -237,8 +235,6 @@ class FakeBackendApi extends BackendApi with FakePipeline {
   /// Statuses `getAiJob` returns in order. The last one repeats.
   final jobStatuses = <AIJobStatus>[AIJobStatus.completed];
   String? jobError;
-
-  int _scenesCreated = 0;
 
   /// Hotspots `getHotspots` returns, for any scene.
   final hotspotList = <HotspotDto>[];
@@ -264,12 +260,9 @@ class FakeBackendApi extends BackendApi with FakePipeline {
 
   bool failPublishOnce = false;
   bool failWithAuth = false;
-  bool failScene = false;
 
-  /// Thrown by `createTour`, `createScene` or `uploadToCloudinary` when set.
+  /// Thrown by `createTour` when set.
   Object? tourError;
-  Object? sceneError;
-  Object? uploadError;
 
   /// Thrown by `deleteMyAccount` when set (after the call is recorded).
   Object? deleteAccountError;
@@ -315,52 +308,6 @@ class FakeBackendApi extends BackendApi with FakePipeline {
   }
 
   @override
-  Future<PresignedUploadDto> createPresignedUpload({
-    required String filename,
-    required StorageFolderType folderType,
-    required String tourId,
-    required int fileSize,
-    String? sceneId,
-  }) async {
-    calls.add('presign');
-    folderTypes.add(folderType);
-    return const PresignedUploadDto(
-      uploadId: 'up-1',
-      signedUrl: 'https://cloudinary.example/upload',
-      signature: 'sig',
-      apiKey: 'key',
-      timestamp: 1,
-      publicId: 'pid',
-      path: 'p',
-      publicUrl: 'https://res.cloudinary.example/pano.jpg',
-    );
-  }
-
-  @override
-  Future<void> uploadToCloudinary({
-    required PresignedUploadDto presigned,
-    required File file,
-    void Function(double fraction)? onProgress,
-  }) async {
-    final error = uploadError;
-    if (error != null) {
-      uploadError = null;
-      throw error;
-    }
-    calls.add('putCloudinary');
-  }
-
-  @override
-  Future<UploadConfirmDto> confirmUpload(String uploadId) async {
-    calls.add('confirm:$uploadId');
-    return const UploadConfirmDto(
-      mediaId: 'm-1',
-      fileUrl: 'https://res.cloudinary.example/pano.jpg',
-      uploadStatus: UploadStatus.complete,
-    );
-  }
-
-  @override
   Future<TourDetailDto> getTour(String tourId) async {
     calls.add('getTour');
     return TourDetailDto(
@@ -378,30 +325,6 @@ class FakeBackendApi extends BackendApi with FakePipeline {
   }
 
   @override
-  Future<SceneDto> createScene({
-    required String tourId,
-    required String imageUrl,
-    String? title,
-    String? idempotencyKey,
-  }) async {
-    sceneKeys.add(idempotencyKey);
-    if (failScene) throw Exception('scene boom');
-    final error = sceneError;
-    if (error != null) {
-      sceneError = null;
-      throw error;
-    }
-    calls.add('createScene:$tourId');
-    return SceneDto(
-      id: 'scene-${++_scenesCreated}',
-      tourId: tourId,
-      title: title,
-      imageUrl: imageUrl,
-      orderIndex: 0,
-    );
-  }
-
-  @override
   Future<TourDto> publishTour(String tourId) async {
     if (failPublishOnce) {
       failPublishOnce = false;
@@ -414,23 +337,6 @@ class FakeBackendApi extends BackendApi with FakePipeline {
       status: TourStatus.published,
       visibility: TourVisibility.unlisted,
       shortCode: 'abc12',
-    );
-  }
-
-  @override
-  Future<AiJobSnapshotDto> requestCloudStitch({
-    required String sceneId,
-    required List<String> frameUrls,
-  }) async {
-    calls.add('requestStitch:$sceneId:${frameUrls.length}');
-    return const AiJobSnapshotDto(
-      job: AiJobDto(
-        id: 'job-1',
-        jobType: AIJobType.panoramaStitch,
-        status: AIJobStatus.pending,
-        progress: 0,
-        errorMessage: null,
-      ),
     );
   }
 

@@ -174,35 +174,6 @@ void main() {
     expect(plan.markers, isEmpty);
   });
 
-  group('uploads', () {
-    final data = fixture('uploads');
-    final items = (data['presigned'] as Map)['items'] as List;
-
-    test('presign: every Cloudinary field is present and typed', () {
-      final p = PresignedUploadDto.fromJson(obj(items.single));
-      expect(p.uploadId, 'up-7f3e');
-      expect(p.signature, isNotEmpty);
-      expect(p.apiKey, '123456789012345');
-      expect(p.timestamp, 1760520600);
-      expect(p.publicId, contains('/originals/'));
-      expect(p.publicUrl, startsWith('https://res.cloudinary.com/'));
-      expect(p.type, isNull);
-    });
-
-    test('presign: a document folder returns type authenticated', () {
-      final auth = ((data['presigned_authenticated'] as Map)['items'] as List)
-          .single;
-      expect(PresignedUploadDto.fromJson(obj(auth)).type, 'authenticated');
-    });
-
-    test('confirm returns the media row', () {
-      final c = UploadConfirmDto.fromJson(obj(data['confirmed']));
-      expect(c.uploadStatus, UploadStatus.complete);
-      expect(c.mediaId, isNotEmpty);
-      expect(c.fileUrl, contains('/originals/'));
-    });
-  });
-
   group('AI jobs', () {
     final data = fixture('ai_jobs');
 

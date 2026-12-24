@@ -12,7 +12,7 @@ Inventory of `app/lib` for agent navigation. Update when features are added, ren
 | `api/backend_api_v2.dart` | Capture sessions, upload tickets, scenes, image jobs and assembly |
 | `api/r2_transfer.dart` | Signed streaming PUT of one file or a byte range |
 | `env.dart` | dart-define config |
-| `models/api_dtos.dart` | Typed response DTOs (`CursorPage`, `TourDto`, `HotspotDto`, `PresignedUploadDto`, `AiJobSnapshotDto`, ...) |
+| `models/api_dtos.dart` | Typed response DTOs (`CursorPage`, `TourDto`, `HotspotDto`, `AiJobSnapshotDto`, ...) |
 | `models/capture_session_dtos.dart`, `models/intake_dtos.dart` | Capture, private inputs and attachment responses |
 | `models/pipeline_result.dart`, `models/wire_object.dart` | Job results and strict JSON reads |
 | `models/upload_state.dart` | Typed progress and safe actions for guided and gallery jobs |

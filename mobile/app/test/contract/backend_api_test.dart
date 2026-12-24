@@ -10,7 +10,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/api/api_exception.dart';
 import 'package:tours360/core/api/backend_api.dart';
-import 'package:tours360/core/models/wire_enums.dart';
 
 import 'support.dart';
 
@@ -18,7 +17,6 @@ void main() {
   final schemas = fixture('request_schemas');
   final hotspots = fixture('hotspots');
   final tours = fixture('tours');
-  final uploads = fixture('uploads');
 
   BackendApi apiAnswering(
     ResponseBody Function(RequestOptions) respond, {
@@ -65,30 +63,12 @@ void main() {
       expect(tour.propertyId, 42);
     });
 
-    test('POST /tours/{id}/scenes: no order_index, key on the call', () async {
-      final sent = <RequestOptions>[];
-      final api = apiAnswering(
-          (_) => jsonBody(fixture('scenes')['created'], status: 201),
-          log: sent);
-      await api.createScene(
-        tourId: 't1',
-        imageUrl: 'https://res.cloudinary.com/x',
-        title: 'Kitchen',
-        idempotencyKey: 'scene-a1',
-      );
-      final body = bodyOf(sent.single);
-      expectDeclaredKeys(schemas, 'SceneCreate', body);
-      expect(body.containsKey('order_index'), isFalse);
-      expect(body.containsKey('metadata'), isFalse);
-      expect(sent.single.headers['Idempotency-Key'], 'scene-a1');
-    });
-
     test('a create without a key sends no Idempotency-Key header', () async {
       final sent = <RequestOptions>[];
       final api = apiAnswering(
-          (_) => jsonBody(fixture('scenes')['created'], status: 201),
+          (_) => jsonBody(tours['created'], status: 201),
           log: sent);
-      await api.createScene(tourId: 't1', imageUrl: 'https://x');
+      await api.createTour(title: 'Flat 4B');
       expect(sent.single.headers.containsKey('Idempotency-Key'), isFalse);
     });
 
@@ -143,41 +123,6 @@ void main() {
           targetSceneId: 's2', title: 'Bedroom');
       expect(h.targetSceneId, isNull);
       expect(h.title, 'Bedroom');
-    });
-
-    test('POST /upload/presigned: file_size and folder_type, no folder',
-        () async {
-      final sent = <RequestOptions>[];
-      final api = apiAnswering(
-          (_) => jsonBody(uploads['presigned'], status: 201),
-          log: sent);
-      final p = await api.createPresignedUpload(
-        filename: 'panorama.jpg',
-        folderType: StorageFolderType.tourOriginal,
-        tourId: 't1',
-        fileSize: 2483120,
-      );
-      final body = bodyOf(sent.single);
-      expectDeclaredKeys(schemas, 'PresignedUploadRequest', body);
-      final item = obj((body['files'] as List).single);
-      expectDeclaredKeys(schemas, 'PresignedUploadItem', item);
-      expect(item['file_size'], 2483120);
-      expect(item['folder_type'], 'tour_original');
-      expect(item.containsKey('folder'), isFalse);
-      expect(p.uploadId, 'up-7f3e');
-    });
-
-    test('POST /scenes/{id}/stitch: frame_urls only', () async {
-      final sent = <RequestOptions>[];
-      final api = apiAnswering(
-          (_) => jsonBody(fixture('ai_jobs')['stitch_started'], status: 202),
-          log: sent);
-      final started = await api.requestCloudStitch(
-        sceneId: 's1',
-        frameUrls: ['https://res.cloudinary.com/a', 'https://res.cloudinary.com/b'],
-      );
-      expectDeclaredKeys(schemas, 'SceneStitchRequest', bodyOf(sent.single));
-      expect(started.job.id, isNotEmpty);
     });
   });
 
@@ -321,7 +266,7 @@ void main() {
     test('a 503 keeps its Retry-After', () async {
       final api = apiAnswering((_) => jsonBody(
             {
-              'error': {'code': 'STORAGE_LOOKUP_FAILED', 'message': 'later'}
+              'error': {'code': 'SERVICE_UNAVAILABLE', 'message': 'later'}
             },
             status: 503,
             headers: {
@@ -329,7 +274,7 @@ void main() {
             },
           ));
       await expectLater(
-        api.confirmUpload('up-1'),
+        api.getTour('t1'),
         throwsA(isA<ApiException>()
             .having((e) => e.retryAfter, 'retryAfter',
                 const Duration(seconds: 30))),
@@ -338,16 +283,10 @@ void main() {
 
     test('a 2xx body that misses a required field is a BAD_RESPONSE',
         () async {
-      final broken = obj(uploads['presigned']);
-      (broken['items'] as List).first.remove('signature');
+      final broken = obj(tours['created'])..remove('id');
       final api = apiAnswering((_) => jsonBody(broken, status: 201));
       await expectLater(
-        api.createPresignedUpload(
-          filename: 'p.jpg',
-          folderType: StorageFolderType.tourOriginal,
-          tourId: 't1',
-          fileSize: 1,
-        ),
+        api.createTour(title: 'x'),
         throwsA(isA<ApiException>()
             .having((e) => e.code, 'code', 'BAD_RESPONSE')),
       );

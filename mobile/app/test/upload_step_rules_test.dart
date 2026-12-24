@@ -44,20 +44,6 @@ void main() {
     });
   });
 
-  group('presignStale', () {
-    test('is stale when no timestamp was persisted', () {
-      expect(presignStale({}), isTrue);
-      expect(presignStale({'presignedAt': 'not-an-int'}), isTrue);
-    });
-
-    test('is fresh just after signing and stale past the max age', () {
-      final now = DateTime.now();
-      expect(presignStale({'presignedAt': now.millisecondsSinceEpoch}), isFalse);
-      final old = now.subtract(presignMaxAge).subtract(const Duration(minutes: 1));
-      expect(presignStale({'presignedAt': old.millisecondsSinceEpoch}), isTrue);
-    });
-  });
-
   group('isAuthExpired', () {
     Response<dynamic> response(int code) => Response(
           requestOptions: RequestOptions(path: '/x'),
