@@ -42,7 +42,7 @@ This client's role:
 ## Backend contract
 
 - `POST /ai/tours/{tour_id}/connect-spatial` takes no request body
-  and returns a `job` object. See `connect_tour_spatial` in
+  and returns `{"job": {...}}`. The client also accepts a bare job for compatibility. See `connect_tour_spatial` in
   `app/api/api_v1/endpoints/ai.py` in the backend repository.
 - `GET /ai/jobs/{job_id}` supplies status. On completion the app saves
   `quality.overall_score` when supplied in the result or output data.
