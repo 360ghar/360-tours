@@ -152,6 +152,21 @@ class UploadQueue {
     _tickets.clear();
   }
 
+  /// Recovery can fail on an unrelated quarantined file. Re-arm intact
+  /// jobs for this owner before reporting the original filesystem error.
+  Future<void> resumeAfterSignIn(
+    String owner,
+    Future<void> Function() recover,
+  ) async {
+    if (_disposed || !_owns(owner)) return;
+    try {
+      await recover();
+    } on FileSystemException {
+      if (_owns(owner)) await pump();
+      rethrow;
+    }
+  }
+
   Future<void> dispose() async {
     _disposed = true;
     accountChanged();

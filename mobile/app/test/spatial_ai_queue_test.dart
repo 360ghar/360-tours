@@ -393,6 +393,43 @@ void main() {
     },
   );
 
+  for (final switched in [false, true]) {
+    test(
+      'recovery failure wakes only the returning owner (switched: $switched)',
+      () async {
+        var owner = 'u1';
+        setUpQueue(
+          spatialAiEnabled: true,
+          currentOwner: () => owner,
+          pollDelay: const Duration(minutes: 1),
+        );
+        addTearDown(queue.dispose);
+        assets['a1'] = makeAsset('a1', tourId: 'tour');
+        await store.upsert('upload_queue', {
+          'id': 'spatial-a1',
+          'kind': 'spatial',
+          'assetId': 'a1',
+          'step': 'pollSpatial',
+          'spatialJobId': 'spatial-job-1',
+          'nextPollAt': 1,
+        });
+        queue.accountChanged();
+        final failure = FileSystemException('unrelated quarantine failure');
+        await expectLater(
+          queue.resumeAfterSignIn(owner, () async {
+            if (switched) owner = 'u2';
+            throw failure;
+          }),
+          throwsA(same(failure)),
+        );
+        expect(
+          api.calls,
+          switched ? isEmpty : equals(['getAiJob:spatial-job-1']),
+        );
+      },
+    );
+  }
+
   for (final deadline in ['nextRetryAt', 'nextPollAt']) {
     test(
       'spatial $deadline survives restart, repeated pumps and owner changes',
