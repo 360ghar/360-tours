@@ -20,7 +20,7 @@
 # Cache headers live in web/public/_headers (shared with Cloudflare).
 
 # SPA fallback for Netlify. It is here and not in web/public/_redirects because
-# Cloudflare rejects that rule (it uses not_found_handling in web/wrangler.jsonc).
+# Cloudflare rejects that rule (web/worker.ts serves the app there).
 [[redirects]]
   from = "/*"
   to = "/index.html"

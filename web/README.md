@@ -54,7 +54,7 @@ npm run test:e2e       # Playwright
 
 - `/tours/create` or `/tours/new`: create a tour (manual + AI wizard)
 - `/tours/:id/edit`: tour editor
-- `/view/:id` (also `/tour/:id`): public tour viewer
+- `/view/:id`: public tour viewer
 - `/embed/:id`: embed-safe viewer
 
 ## Documentation

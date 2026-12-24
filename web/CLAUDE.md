@@ -14,14 +14,14 @@ Backend is the shared 360Ghar FastAPI monolith (`../../360ghar-backend`, i.e. a 
 
 ## Tech Stack
 
-- **React 19** + **TypeScript ~5.9** (strict), **Vite 7**, project-references tsconfig
+- **React 19** + **TypeScript ~5.9** (strict), **Vite 8**, project-references tsconfig
 - **Routing:** `react-router-dom 7` via `createBrowserRouter` + `RouterProvider`
 - **Server state:** `@tanstack/react-query 5` (pages and the `useSceneProcessing` hook)
-- **Client state:** `zustand 5` (6 stores — see below)
+- **Client state:** `zustand 5` (5 stores — see below)
 - **Styling:** Tailwind CSS v4 (CSS-based config via `@tailwindcss/vite`, **no `tailwind.config.ts`**) + Radix UI primitives, composed with `class-variance-authority` + `clsx` + `tailwind-merge` (`cn()`)
 - **Forms:** `react-hook-form 7` + `@hookform/resolvers` + `zod 4`
 - **360° rendering:** `@photo-sphere-viewer/core 5.15.1` with matching markers, gyroscope, stereo, virtual tour and equirectangular tiles packages
-- **HTTP:** `axios 1.18`
+- **HTTP:** `axios 1.22`
 - **Other runtime:** `@dnd-kit/*` (drag-and-drop), `react-dropzone`, `recharts`, `date-fns`, `react-day-picker`, `qrcode`, `lucide-react`
 - **Realtime:** in-app WebSocket hooks (`useWebSocket`, `useAIJobWebSocket`) for AI jobs + notifications
 - **Test:** `vitest 3` + `@testing-library/react` + `jsdom` + `msw` (unit); `@playwright/test` (E2E)
@@ -64,7 +64,7 @@ Production build values (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABAS
 
 ## Deploy
 
-tours.360ghar.com is the Cloudflare Worker `360-tours-web`, static assets only (`web/wrangler.jsonc`, since 2026-11-08). Build `npm run build`, deploy `npx wrangler deploy`, both in `web/`. `not_found_handling: single-page-application` is the SPA fallback; do not add `/* /index.html 200` to `web/public/_redirects` (Cloudflare rejects it as an infinite loop). Headers are in `web/public/_headers`. The route `tours.360ghar.com/*` sits on a proxied CNAME that still points at Netlify; deleting the route rolls back to Netlify.
+tours.360ghar.com is the Cloudflare Worker `360-tours-web` (`web/wrangler.jsonc`, since 2026-11-08). Build `npm run build`, deploy `npx wrangler deploy`, both in `web/`. Static assets answer first; `web/worker.ts` answers every other path (`not_found_handling: none`). It serves the prerendered `/app-shell` for the routes in its `app` pattern, adds title and Open Graph tags for a public `/view/:id`, and answers 404 for the rest, so **a new route in `src/constants/routes.ts` also needs `worker.ts`**. Do not add `/* /index.html 200` to `web/public/_redirects` (Cloudflare rejects it as an infinite loop). Headers are in `web/public/_headers`. The route `tours.360ghar.com/*` sits on a proxied CNAME that still points at Netlify; deleting the route rolls back to Netlify.
 
 Workers Builds branch previews use `web` as the root directory, `npm run build` as the build command, and `npx wrangler preview` as the deploy command.
 
@@ -122,7 +122,7 @@ Router is `createBrowserRouter` (`src/lib/router.tsx`). Entry pages (`HomePage`,
 | `/media`, `/analytics`, `/profile`, `/settings` | app pages | protected |
 | `*` | `NotFoundPage` | public |
 
-> There is **no** `/tours/new` and **no** `/tour/:id` alias — only `/tours/create` and `/view/:id`. (The README mentions `/tour/:id`; the router does not register it.)
+> There is **no** `/tours/new` and **no** `/tour/:id` alias — only `/tours/create` and `/view/:id`.
 
 ## State Management — Zustand (`src/stores/`)
 
