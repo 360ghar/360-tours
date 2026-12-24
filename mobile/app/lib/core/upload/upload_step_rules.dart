@@ -85,13 +85,15 @@ int? _statusOf(Object e) => switch (e) {
 
 /// True when [e] is a 401 from the 360ghar API — i.e. the client's single
 /// refresh already failed and the session can no longer be repaired from inside
-/// the queue.
+/// the queue. A deactivated account counts too: its session has ended, and the
+/// job must be there if the account comes back.
 ///
 /// Typed check only: string-matching `e.toString()` was brittle across Dio
 /// versions/error shapes. A 401 from Cloudinary is not session expiry: it means
 /// the upload signature was rejected (see [failureAction]).
 bool isAuthExpired(Object e) {
   if (e is ApiException && e.fromStorage) return false;
+  if (e is ApiException && e.code == userInactiveCode) return true;
   return _statusOf(e) == 401;
 }
 

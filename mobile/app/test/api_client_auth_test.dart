@@ -24,9 +24,16 @@ class _Auth extends Fake implements GoTrueClient {
   final Future<AuthResponse> Function() onRefresh;
   var _token = 'old';
   var user = 'u1';
+  var signOuts = 0;
 
   @override
-  Session? get currentSession => _session(_token, user: user);
+  Session? get currentSession =>
+      signOuts > 0 ? null : _session(_token, user: user);
+
+  @override
+  Future<void> signOut({SignOutScope scope = SignOutScope.local}) async {
+    signOuts++;
+  }
 
   /// Like the SDK: a successful refresh makes the new token the current one.
   @override
@@ -49,7 +56,8 @@ class _Supabase extends Fake implements SupabaseClient {
 
 /// Answers by token: the stale one gets 401, the fresh one gets [freshStatus].
 class _Adapter implements HttpClientAdapter {
-  _Adapter({this.freshStatus = 200, this.beforeResponse});
+  _Adapter({this.freshStatus = 200, this.freshBody = '{}', this.beforeResponse});
+  final String freshBody;
   final void Function()? beforeResponse;
 
   final int freshStatus;
@@ -67,7 +75,7 @@ class _Adapter implements HttpClientAdapter {
     final status = fresh ? freshStatus : 401;
     beforeResponse?.call();
     return ResponseBody.fromString(
-      '{}',
+      fresh ? freshBody : '{}',
       status,
       headers: {
         'content-type': ['application/json'],
@@ -234,6 +242,28 @@ void main() {
       expect(await expired(), isFalse);
     },
   );
+
+  test('a deactivated account is signed out, another 403 is not', () async {
+    for (final (code, signOuts) in [('FORBIDDEN', 0), ('USER_INACTIVE', 1)]) {
+      final auth = _Auth(() async => AuthResponse(session: _session('new')));
+      final dio = createApiClient(supabase: _Supabase(auth))
+        ..httpClientAdapter = _Adapter(
+          freshStatus: 403,
+          freshBody: '{"error": {"code": "$code", "message": "no"}}',
+        );
+      await expectLater(
+        dio.get<dynamic>('/tours'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'status',
+            403,
+          ),
+        ),
+      );
+      expect(auth.signOuts, signOuts, reason: code);
+    }
+  });
 
   test(
     'the stream yields the current state first, then false on recovery',

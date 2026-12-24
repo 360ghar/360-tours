@@ -16,6 +16,9 @@ class ApiFieldError {
   final String type;
 }
 
+/// The code of the 403 that every call of a deactivated account gets.
+const userInactiveCode = 'USER_INACTIVE';
+
 /// A failed backend call, parsed from the error envelope
 /// `{"error": {"code", "message", "details"}}`. Nothing else is read: the
 /// legacy `{"detail": ...}` shape is gone from the backend.

@@ -51,6 +51,8 @@ next pump (app start, connectivity, re-auth). Holds are bounded by
 `_maxAuthHolds` (8): each hold needs one more `pump()` (app start, connectivity, re-auth), so a session that never comes back reaches `failed` only after eight such pumps. With none, the job stays on `waiting-auth` and the row shows the sign-in prompt. Any
 successful call clears the hold budget. The room list surfaces the parked state
 as "Paused — sign in to resume", and delete is always available.
+A 403 `USER_INACTIVE` (deactivated account) signs the user out and parks the job
+the same way.
 
 **Rule:** Do not bypass the queue with one-off multi-parallel uploads from UI for the main panorama path.
 

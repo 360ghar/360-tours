@@ -70,6 +70,17 @@ void main() {
         isAuthExpired(DioException(requestOptions: RequestOptions(path: '/x'))),
         isFalse,
       );
+      // A deactivated account keeps its jobs; another 403 does not hold them.
+      expect(
+        isAuthExpired(const ApiException(
+            statusCode: 403, code: 'USER_INACTIVE', message: 'x')),
+        isTrue,
+      );
+      expect(
+        isAuthExpired(const ApiException(
+            statusCode: 403, code: 'FORBIDDEN', message: 'x')),
+        isFalse,
+      );
       // Nor may a message that merely mentions 401.
       expect(isAuthExpired(StateError('status code of 401')), isFalse);
     });

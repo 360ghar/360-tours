@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../campaign_touch.dart';
 import '../env.dart';
+import 'api_exception.dart';
 
 /// Session-expired state: `true` once the single 401 refresh has failed (the
 /// session can no longer be refreshed and the user must sign in again), `false`
@@ -182,6 +183,19 @@ Dio createApiClient({SupabaseClient? supabase}) {
             return handler.resolve(await dio.fetch<dynamic>(opts));
           } on DioException catch (replayError) {
             return handler.next(replayError);
+          }
+        }
+        // The account was deactivated: no refresh brings it back. The router
+        // and the queue follow the sign-out event.
+        if (error.response?.statusCode == 403 &&
+            auth != null &&
+            auth.currentSession?.user.id == owner &&
+            ApiException.fromDio(error).code == userInactiveCode) {
+          try {
+            await auth.signOut();
+          } catch (e) {
+            // The local session is gone; only the server call failed.
+            debugPrint('createApiClient: sign-out call failed: ${e.runtimeType}');
           }
         }
         handler.next(error);
