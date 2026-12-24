@@ -189,10 +189,20 @@ export const supabaseAuth = {
     };
   },
 
-  async getAccessToken(): Promise<string | null> {
+  /**
+   * The current access token. Pass the token a 401 rejected to get another one:
+   * getSession() only checks the local expiry, so it keeps returning a token
+   * that the server has revoked.
+   */
+  async getAccessToken(rejectedToken?: string | null): Promise<string | null> {
     const client = requireClient();
-    const { data } = await client.auth.getSession();
-    cachedSession = normalizeSession(data.session);
+    let { session } = (await client.auth.getSession()).data;
+    if (rejectedToken && session?.access_token === rejectedToken) {
+      const { data, error } = await client.auth.refreshSession();
+      if (error) throw error;
+      session = data.session;
+    }
+    cachedSession = normalizeSession(session);
     return cachedSession?.access_token ?? null;
   },
 

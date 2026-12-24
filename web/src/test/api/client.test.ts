@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import axios from 'axios';
+import { AuthRetryableFetchError } from '@supabase/supabase-js';
 
 vi.mock('@/lib/supabaseAuth', () => ({
   supabaseAuth: {
@@ -186,6 +187,43 @@ describe('API Client', () => {
       await expect(interceptor.rejected(error)).rejects.toThrow(ERROR_MESSAGES.SESSION_EXPIRED);
       expect(supabaseAuth.getAccessToken).toHaveBeenCalled();
       expect(supabaseAuth.signOut).toHaveBeenCalled();
+    });
+
+    it('names the rejected token when it asks for another one', async () => {
+      (supabaseAuth.getAccessToken as Mock).mockResolvedValue(null);
+      const error = new axios.AxiosError('Unauthorized', '401', undefined, undefined, {
+        status: 401,
+        data: {},
+        statusText: 'Unauthorized',
+        headers: {},
+        config: { headers: new axios.AxiosHeaders() } as never,
+      });
+      error.config = {
+        headers: new axios.AxiosHeaders({ Authorization: 'Bearer rejected' }),
+        url: '/test',
+      } as never;
+
+      await expect(getResponseInterceptor().rejected(error)).rejects.toThrow();
+      expect(supabaseAuth.getAccessToken).toHaveBeenCalledWith('rejected');
+    });
+
+    it('keeps the session when the auth service cannot be reached for a refresh', async () => {
+      const outage = new AuthRetryableFetchError('Failed to fetch', 0);
+      (supabaseAuth.getAccessToken as Mock).mockRejectedValueOnce(outage);
+      const error = new axios.AxiosError('Unauthorized', '401', undefined, undefined, {
+        status: 401,
+        data: {},
+        statusText: 'Unauthorized',
+        headers: {},
+        config: { headers: new axios.AxiosHeaders() } as never,
+      });
+      error.config = {
+        headers: new axios.AxiosHeaders({ Authorization: 'Bearer rejected' }),
+        url: '/test',
+      } as never;
+
+      await expect(getResponseInterceptor().rejected(error)).rejects.toBe(outage);
+      expect(supabaseAuth.signOut).not.toHaveBeenCalled();
     });
 
     it('signs out on 401 when token retry limit is exceeded', async () => {

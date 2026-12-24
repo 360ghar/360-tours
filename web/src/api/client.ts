@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { API_BASE_URL, API_TIMEOUT, ERROR_MESSAGES } from '@/constants';
 import { supabaseAuth } from '@/lib/supabaseAuth';
 import { envelopeMessage, parseApiError } from './errors';
@@ -151,10 +152,10 @@ async function expireSessionIfStillStale(failedToken: string | null): Promise<vo
   notifyAuthExpired();
 }
 
-async function tryRefreshToken(): Promise<string | null> {
+async function tryRefreshToken(rejectedToken: string | null): Promise<string | null> {
   if (!isRefreshingToken) {
     isRefreshingToken = true;
-    refreshPromise = supabaseAuth.getAccessToken();
+    refreshPromise = supabaseAuth.getAccessToken(rejectedToken);
   }
   try {
     const token = await refreshPromise;
@@ -304,9 +305,11 @@ apiClient.interceptors.response.use(
 
         let newToken: string | null = null;
         try {
-          newToken = await waitForToken(extendedRequest, tryRefreshToken());
+          newToken = await waitForToken(extendedRequest, tryRefreshToken(failedToken));
         } catch (refreshError) {
           if (axios.isCancel(refreshError)) throw refreshError;
+          // The auth service could not be reached: the session may still be good.
+          if (isAuthRetryableFetchError(refreshError)) throw refreshError;
           // refresh failed, fall through to sign-out
         }
 
