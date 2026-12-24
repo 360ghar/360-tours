@@ -1,5 +1,7 @@
 # Netlify config for the tours web app (React + Vite SPA in web/).
 # The repo is a monorepo: Netlify must build from web/, not the repo root.
+# Keep this the only netlify.toml: with a second one in web/ (the build base),
+# Netlify reads that one and ignores this file, the SPA fallback included.
 [build]
   base = "web"
   command = "npm run build"
