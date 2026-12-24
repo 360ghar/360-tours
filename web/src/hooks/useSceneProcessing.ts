@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { aiApi, toursApi } from '@/api';
 import { QUERY_KEYS } from '@/constants';
 import { indexSceneStates, SCENE_JOB_TYPES } from '@/lib/sceneState';
 import type { Scene, AIProcessingJob } from '@/types';
 import { accountSignal } from '@/lib/accountStorage';
+
+const POLL_MS = 4000;
+const MAX_POLL_MS = 60_000;
 
 export function useSceneProcessing(tourId: string | undefined, scenes: Scene[]) {
   const client = useQueryClient();
@@ -14,6 +17,7 @@ export function useSceneProcessing(tourId: string | undefined, scenes: Scene[]) 
   );
   const queryKey = [QUERY_KEYS.AI_JOBS, 'scene-processing', tourId, missing];
   const refresh = () => client.invalidateQueries({ queryKey: [QUERY_KEYS.SCENES, tourId] });
+  const emptyPolls = useRef(0);
   const {
     data: jobs,
     isPending,
@@ -38,10 +42,13 @@ export function useSceneProcessing(tourId: string | undefined, scenes: Scene[]) 
       if (!signal.aborted && (!open.length || !previous || previous.some(j => !openIds.has(j.id)))) {
         void refresh();
       }
+      emptyPolls.current = open.length || previous?.length !== 0 ? 0 : emptyPolls.current + 1;
       return open;
     },
-    // Another client can enqueue processing after an empty poll.
-    refetchInterval: missing.length ? 4000 : false,
+    // Another client can enqueue processing after an empty poll, so keep asking,
+    // but slow down: a scene that failed for good stays without an image.
+    refetchInterval: () =>
+      missing.length > 0 && Math.min(POLL_MS * 2 ** emptyPolls.current, MAX_POLL_MS),
   });
   const states = useMemo(() => indexSceneStates(scenes, jobs ?? []), [scenes, jobs]);
   async function retry(sceneId: string) {
