@@ -258,7 +258,8 @@ export function EmbedTourPage() {
     };
 
     window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseleave', handleMouseLeave);
+    // `mouseleave` does not bubble, so it never reaches the window.
+    document.documentElement.addEventListener('mouseleave', handleMouseLeave);
     window.addEventListener('touchstart', handleTouchStart);
 
     // Initial hide after 3 seconds
@@ -266,7 +267,7 @@ export function EmbedTourPage() {
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseleave', handleMouseLeave);
+      document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
       window.removeEventListener('touchstart', handleTouchStart);
       clearTimeout(timeout);
     };

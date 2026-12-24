@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, waitFor, screen } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -327,6 +327,22 @@ describe('EmbedTourPage postMessage', () => {
         data: { isFullscreen: false, is_fullscreen: false },
       })
     );
+  });
+
+  it('hides the controls one second after the pointer leaves the embed', async () => {
+    renderPage('/embed/tour-1?autohide=true');
+    const button = await screen.findByRole('button', { name: 'Enter fullscreen' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.mouseMove(window);
+      expect(button).toHaveClass('opacity-100');
+      // The browser sends it to the document and <html>, never to the window.
+      document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(button).toHaveClass('opacity-0');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('renders the floor plan overlay from the top-level tour.floor_plans', async () => {
