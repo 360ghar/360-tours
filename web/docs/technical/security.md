@@ -54,10 +54,11 @@ Unlisted tours use unguessable UUIDs to prevent enumeration.
 
 ### Client-side
 
-Zod schemas (`src/utils/validation.ts`) validate all form inputs:
+Zod schemas (`src/utils/validation.ts`) validate tours and the auth forms. Hotspots are checked in
+`src/utils/hotspotValidation.ts`, photos in `src/lib/panoIntake.ts`:
 
 - Tour creation/update: title length, visibility enum, settings shape.
-- Hotspot creation: position range (yaw -180..180, pitch -90..90), type enum.
+- Hotspots: link and media URLs, field lengths.
 - File uploads: MIME type, file size limits.
 - Auth forms: phone format, password strength.
 

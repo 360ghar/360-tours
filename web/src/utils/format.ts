@@ -2,8 +2,6 @@ import { format, formatDistanceToNow, parse, parseISO } from 'date-fns';
 
 const OFFSET_OR_Z_SUFFIX = /([zZ]|[+-]\d{2}:\d{2})$/;
 
-const padDatePart = (value: number): string => String(value).padStart(2, '0');
-
 function normalizeServerTimestamp(value: string): string {
   const trimmed = value.trim();
   if (trimmed.includes('T') && !OFFSET_OR_Z_SUFFIX.test(trimmed)) {
@@ -17,51 +15,6 @@ export function parseServerTimestamp(value: string | Date): Date {
     return value;
   }
   return parseISO(normalizeServerTimestamp(value));
-}
-
-export function serverTimestampToLocalInput(value: string | Date | null | undefined): string {
-  if (!value) return '';
-  const parsed = parseServerTimestamp(value);
-
-  const date = [
-    parsed.getFullYear(),
-    padDatePart(parsed.getMonth() + 1),
-    padDatePart(parsed.getDate()),
-  ].join('-');
-
-  const time = `${padDatePart(parsed.getHours())}:${padDatePart(parsed.getMinutes())}`;
-  return `${date}T${time}`;
-}
-
-export function localInputToServerTimestamp(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
-}
-
-export function formatDateOnlyForApi(value: string | Date | null | undefined): string | null {
-  if (!value) return null;
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      return trimmed;
-    }
-  }
-
-  const parsed = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-
-  return [
-    parsed.getFullYear(),
-    padDatePart(parsed.getMonth() + 1),
-    padDatePart(parsed.getDate()),
-  ].join('-');
-}
-
-export function getLocalDateKey(value: string | Date): string {
-  return format(parseServerTimestamp(value), 'yyyy-MM-dd');
 }
 
 /**
@@ -137,14 +90,6 @@ export function formatDuration(seconds: number): string {
   const remainingMinutes = minutes % 60;
 
   return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
-}
-
-/**
- * Truncate text with ellipsis
- */
-export function truncate(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength - 3)}...`;
 }
 
 /**

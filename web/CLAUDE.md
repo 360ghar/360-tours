@@ -55,7 +55,6 @@ Only `VITE_*` vars are exposed to the client. Parsed in `src/constants/config.ts
 | `VITE_SUPABASE_URL` | _(empty, required)_ | Auth throws at load if unset (non-test) |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | _(empty, required)_ | Supabase anon key |
 | `VITE_MAX_UPLOAD_SIZE_MB` | `50` | Client upload cap |
-| `VITE_ALLOWED_IMAGE_TYPES` | `image/jpeg,image/png,image/webp` | Accept list |
 | `VITE_AUTH_REDIRECT_URL` | `window.location.origin/auth/callback` | Google OAuth redirect override |
 | `VITE_APP_NAME` / `VITE_APP_VERSION` | `360 Viewer` / `1.0.0` | Display metadata |
 | `VITE_TOURS_APP_STORE_URL` / `VITE_TOURS_PLAY_STORE_URL` | _(empty)_ | Store buttons on `/tours/capture`. `https:` only; an empty or non-https value hides the button (`utils/appLinks.ts`) |
