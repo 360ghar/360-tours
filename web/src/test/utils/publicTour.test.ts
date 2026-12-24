@@ -49,6 +49,12 @@ it('blocks sharing for legacy owner records without released media', () => {
     media_release_ready: false,
   } as const;
   expect(ownerShareBlock(legacy)).toMatch(/republish/);
-  expect(ownerShareBlock({ ...legacy, media_release_ready: null })).toBeNull();
+  expect(
+    ownerShareBlock({
+      status: legacy.status,
+      visibility: legacy.visibility,
+      user_id: legacy.user_id,
+    })
+  ).toBeNull();
   expect(ownerShareBlock({ ...legacy, media_release_ready: true })).toBeNull();
 });
