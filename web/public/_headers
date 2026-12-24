@@ -9,3 +9,9 @@
 # Send the existing React robots policy even when a crawler does not execute JS.
 /embed/*
   X-Robots-Tag: noindex, nofollow
+
+/app-shell.html
+  X-Robots-Tag: noindex, nofollow
+
+/app-shell
+  X-Robots-Tag: noindex, nofollow

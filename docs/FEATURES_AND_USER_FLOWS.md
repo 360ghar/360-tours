@@ -55,6 +55,12 @@ Each section documents its route/screen inventory, then every feature as a user 
 | `/local/:propertyId` | `src/pages/LocalTourPage.tsx` | Dev-only harness rendering `seed_properties/<id>/tour.json` from a local copy of the seed folder (`?calibrate=1` for position readout) | dev-only |
 | `*` | `src/pages/NotFoundPage.tsx` | 404 fallback with Go Home / Go Back | public |
 
+## Public guides and previews
+
+The static web route inventory lives in web/src/content/library.ts and web/src/content/bestPages.ts.
+
+The /guides directory links product, industry, publishing and integration pages. On /360-photo-viewer visitors can preview a JPEG, PNG or WebP locally and use rotation controls. Replacing the photo or leaving the page revokes its object URL. The editor separately accepts panorama originals up to 200 MiB. The Worker allows indexing of published public tours with a scene or playable world. Metadata outages preserve viewer access with noindex. Roll back through Worker versions while keeping the route active.
+
 ## Features & User Stories
 
 ### 1. Landing & Marketing

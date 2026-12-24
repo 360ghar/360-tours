@@ -1,3 +1,4 @@
+import { guideSlugs } from '@/content/guideRoutes';
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense, Component } from 'react';
 import type { ReactNode } from 'react';
@@ -97,6 +98,7 @@ class ChunkErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
   }
 }
 
+const GuideRoute = lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuideRoute })));
 function LazyPage({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={<PageLoader />}>
@@ -127,6 +129,18 @@ export const router = createBrowserRouter([
       </RootRedirect>
     ),
     children: [{ index: true, element: <HomePage /> }],
+  },
+
+  {
+    element: <PublicLayout />,
+    children: guideSlugs.map(slug => ({
+      path: '/' + slug,
+      element: (
+        <LazyPage>
+          <GuideRoute key={slug} slug={slug} />
+        </LazyPage>
+      ),
+    })),
   },
 
   // "Best X" comparison pages (public, static HTML at build time)
@@ -246,7 +260,6 @@ export const router = createBrowserRouter([
           </LazyPage>
         ),
       },
-
     ],
   },
   {

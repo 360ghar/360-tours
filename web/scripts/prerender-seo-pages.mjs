@@ -1,17 +1,16 @@
-// Writes dist/<slug>/index.html for each "best X" page. Runs after `vite build`.
-//
-// Each file (dist/<slug>.html) is the built dist/index.html with per-page head tags and JSON-LD,
-// and the page body as static HTML inside #root. React replaces #root on mount.
-// The content comes from src/content/bestPages.ts, the same module the React
-// page uses, so the static text and the React text match.
-//
-// Run: node --experimental-strip-types scripts/prerender-seo-pages.mjs
-// DIST_DIR overrides the output folder (the vitest check uses it).
-
+// Prerender public documents from the same catalogue as the router.
+import { HOME, guides, catalogue, guideSchema } from '../src/content/library.ts';
+import { homeMarkup, guideMarkup } from '../src/content/libraryMarkup.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BEST_PAGES, SITE_NAME, SITE_ORIGIN, bestPageJsonLd, pageUrl } from '../src/content/bestPages.ts';
+import {
+  BEST_PAGES,
+  SITE_NAME,
+  SITE_ORIGIN,
+  bestPageJsonLd,
+  pageUrl,
+} from '../src/content/bestPages.ts';
 import { escapeHtml, renderBestPageArticle } from '../src/content/bestPageMarkup.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,11 +34,11 @@ function stripSharedHead(html) {
     .replace(/<link\s+rel="canonical"[^>]*>\s*/g, '');
 }
 
-function pageHeadTags(page) {
+function pageHeadTags(page, blocks = bestPageJsonLd(page)) {
   const url = pageUrl(page);
   const title = `${page.term} | ${SITE_NAME}`;
-  const jsonLd = bestPageJsonLd(page).map(
-    (block) =>
+  const jsonLd = blocks.map(
+    block =>
       `<script id="structured-data-${block.type}" type="application/ld+json">${jsonForScript({
         '@context': 'https://schema.org',
         '@type': block.type,
@@ -72,16 +71,16 @@ function pageBodyHtml(page) {
   return `<div id="root"><div>${renderBestPageArticle(page)}</div></div>`;
 }
 
-function renderPage(page, shell) {
+function renderPage(page, shell, body, blocks) {
   const stripped = stripSharedHead(shell);
   const headEnd = stripped.indexOf('</head>');
   if (headEnd === -1) throw new Error('dist/index.html has no </head>.');
   if (!stripped.includes(ROOT_PLACEHOLDER)) {
     throw new Error(`dist/index.html has no ${ROOT_PLACEHOLDER}; the React root changed.`);
   }
-  const withHead = `${stripped.slice(0, headEnd)}    ${pageHeadTags(page)}\n  ${stripped.slice(headEnd)}`;
+  const withHead = `${stripped.slice(0, headEnd)}    ${pageHeadTags(page, blocks)}\n  ${stripped.slice(headEnd)}`;
   // Function replacement: the body text contains "$" (prices), which a string replacement would treat as a pattern.
-  return withHead.replace(ROOT_PLACEHOLDER, () => pageBodyHtml(page));
+  return withHead.replace(ROOT_PLACEHOLDER, () => body ?? pageBodyHtml(page));
 }
 
 function main() {
@@ -91,11 +90,72 @@ function main() {
   }
   const shell = readFileSync(indexPath, 'utf-8');
 
+  writeFileSync(
+    resolve(DIST_DIR, 'app-shell.html'),
+    stripSharedHead(shell)
+      .replace(/<script id="structured-data-[^"]+"[^>]*>.*?<\/script>/gs, '')
+      .replace('</head>', '<title>360 Tours</title></head>')
+  );
+  const root = markup => '<div id="root"><main>' + markup + '</main></div>';
+  for (const guide of guides) {
+    const page = { slug: guide.slug, term: guide.title, description: guide.answer };
+    writeFileSync(
+      resolve(DIST_DIR, guide.slug + '.html'),
+      renderPage(page, shell, root(guideMarkup(guide)), [guideSchema(guide)])
+    );
+  }
+  const home = { slug: '', term: HOME.title, description: HOME.description };
+  writeFileSync(indexPath, renderPage(home, shell, root(homeMarkup()), []));
+  const paths = ['', ...catalogue.map(item => item.slug)];
+  if (new Set(paths).size !== paths.length) throw new Error('Duplicate public URL');
+  const entries = paths.map(path => '  <url><loc>' + SITE_ORIGIN + '/' + path + '</loc></url>');
+  writeFileSync(
+    resolve(DIST_DIR, 'sitemap.xml'),
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...entries,
+      '</urlset>',
+      '',
+    ].join('\n')
+  );
+  const links = catalogue.map(
+    item =>
+      '- [' +
+      item.title +
+      '](' +
+      SITE_ORIGIN +
+      '/' +
+      item.slug +
+      ')' +
+      (BEST_PAGES.find(page => page.slug === item.slug)?.products.some(
+        product => product.name === SITE_NAME
+      )
+        ? ' — includes 360 Tours'
+        : '')
+  );
+  writeFileSync(
+    resolve(DIST_DIR, 'llms.txt'),
+    [
+      '# 360 Tours by 360Ghar',
+      '',
+      '> ' + HOME.description,
+      '',
+      '[Home](' + SITE_ORIGIN + '/)',
+      '',
+      ...links,
+      '',
+    ].join('\n')
+  );
+
   for (const page of BEST_PAGES) {
     const html = renderPage(page, shell);
     // Self-check: the exact term must be in the title and the H1.
     const term = esc(page.term);
-    if (!html.includes(`<title>${term} | ${esc(SITE_NAME)}</title>`) || !html.includes(`>${term}</h1>`)) {
+    if (
+      !html.includes(`<title>${term} | ${esc(SITE_NAME)}</title>`) ||
+      !html.includes(`>${term}</h1>`)
+    ) {
       throw new Error(`/${page.slug}: term missing from <title> or <h1>.`);
     }
     // Flat file (dist/<slug>.html), not dist/<slug>/index.html: Netlify 301s
