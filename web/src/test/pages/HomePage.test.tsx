@@ -103,6 +103,10 @@ describe('Homepage views', () => {
     model.unmount();
     const inside = home('/?view=inside');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Step inside.');
+    expect(await screen.findByRole('link', { name: 'Tour this home' })).toHaveAttribute(
+      'href',
+      '/showcase/114?room=walk'
+    );
     const expand = screen.getByRole('button', { name: 'Hide introduction' });
     fireEvent.click(expand);
     expect(screen.getByRole('button', { name: 'Show introduction' })).toBeVisible();
@@ -111,6 +115,19 @@ describe('Homepage views', () => {
     inside.unmount();
     home();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Step inside.');
+  });
+
+  it('removes the direct Inside walkthrough when the listing becomes unavailable', async () => {
+    mockListings();
+    const { client } = home('/?view=inside');
+    await screen.findByRole('link', { name: 'Tour this home' });
+    mockListings({ is_available: false });
+    await client.invalidateQueries();
+    expect(await screen.findByRole('link', { name: 'Explore tours' })).toHaveAttribute(
+      'href',
+      '#tours'
+    );
+    expect(screen.queryByRole('link', { name: 'Tour this home' })).toBeNull();
   });
 
   it('lets reduced-motion visitors choose each chapter without scrolling', async () => {

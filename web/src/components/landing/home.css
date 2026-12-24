@@ -638,11 +638,6 @@
     height: clamp(365px, 107vw, 530px);
     margin: 12px 0 50px;
   }
-  .tour-intro .house canvas,
-  .tour-intro .roomLinks {
-    height: calc(100% - 68px);
-    top: 22px;
-  }
   .tour-intro .house .rotor {
     bottom: 0;
   }
@@ -1236,9 +1231,11 @@
     bottom: 25px;
     font-size: 12px;
   }
-  .tour-intro .house .poster {
-    top: 22px;
-    height: calc(100% - 68px);
+  .tour-intro .house .poster,
+  .tour-intro .house canvas,
+  .tour-intro .roomLinks {
+    top: 44px;
+    height: calc(100% - 96px);
   }
   .tour-intro .storyControls {
     width: 100%;

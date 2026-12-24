@@ -91,9 +91,14 @@ export function mount(
       camera.position.set(0, 22 * Math.sin(angle), 22 * Math.cos(angle));
       camera.lookAt(0, 0, 0);
     } else {
-      const a =
-          heading + (image?.includes('showcase') ? -0.42 : -0.33) + 0.28 * scroll - 0.075 * ease,
-        b = tilt - 0.12;
+      // Portrait crops the sides of the panorama. Keep the sofa and table in view.
+      const portrait =
+        image?.includes('showcase') && camera instanceof T.PerspectiveCamera
+          ? Math.max(0, Math.min(1, (1 - camera.aspect) * 2))
+          : 0;
+      const start = image?.includes('showcase') ? -0.42 + 0.3 * portrait : -0.33;
+      const a = heading + start + 0.28 * scroll - 0.075 * ease;
+      const b = tilt - 0.12 - 0.17 * portrait;
       camera.lookAt(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
     }
     if (indicator) indicator.style.transform = 'rotate(' + (heading + scroll * 0.28) + 'rad)';

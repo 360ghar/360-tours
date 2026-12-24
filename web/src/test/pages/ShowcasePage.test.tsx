@@ -182,7 +182,7 @@ describe('Illustrated listing tours', () => {
       );
       expect(new URLSearchParams(router.state.location.search).get('from')).toBe('gallery');
       expect(new URLSearchParams(router.state.location.search).get('room')).toBe('living');
-      fireEvent.click(views.getByRole('button', { name: 'Floor plan' }));
+      fireEvent.click(views.getByRole('button', { name: 'Listing plan' }));
       expect(await screen.findByText('360Ghar listing plan · Open for full size')).toBeVisible();
       expect(screen.queryByText(disclosure)).toBeNull();
       const original = screen.getByRole('img', {
@@ -225,7 +225,17 @@ describe('Illustrated listing tours', () => {
       fireEvent.change(rooms, { target: { value: 'primary' } });
       expect(rooms).toHaveDisplayValue('Primary bedroom');
       const views = within(screen.getByRole('group', { name: 'Tour views' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Floor plan' }));
+      expect(screen.getByRole('group', { name: 'Floor plan rooms' })).toBeVisible();
       expect(views.getByRole('button', { name: 'Walk in 3D', pressed: true })).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'Listing plan' }));
+      expect(
+        await views.findByRole('button', { name: 'Listing plan', pressed: true })
+      ).toBeVisible();
+      expect(screen.getByRole('img', { name: /Original listing floor plan/ })).toHaveAttribute(
+        'src',
+        listing.floor_plan_url
+      );
       fireEvent.click(views.getByRole('button', { name: 'Living room' }));
       expect(
         await views.findByRole('button', { name: 'Living room', pressed: true })

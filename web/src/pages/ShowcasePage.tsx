@@ -21,7 +21,7 @@ const modes = [
   ['living', 'Living room', Sofa],
   ['primary', 'Bedroom', BedDouble],
   ['walk', 'Walk in 3D', Footprints],
-  ['plan', 'Floor plan', Map],
+  ['plan', 'Listing plan', Map],
 ] as const;
 type Mode = (typeof modes)[number][0];
 
