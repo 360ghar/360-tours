@@ -13,6 +13,12 @@
   'use strict';
 
   function getBaseUrl() {
+    // The running script is this file. The scan below is for old browsers only:
+    // it can find the embed.js of another vendor.
+    var current = document.currentScript && document.currentScript.src;
+    if (current && current.indexOf('/embed.js') !== -1) {
+      return current.replace(/\/embed\.js.*$/, '');
+    }
     var scripts = document.getElementsByTagName('script');
     for (var i = scripts.length - 1; i >= 0; i--) {
       var src = scripts[i].src || '';
