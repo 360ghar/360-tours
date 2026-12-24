@@ -93,6 +93,16 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
+ * Format a media position as M:SS. A media element has no finite duration
+ * before its metadata loads (NaN) or for a live stream (Infinity).
+ */
+export function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds)) return '0:00';
+  const total = Math.floor(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
  * Generate initials from a name
  */
 export function getInitials(name: string): string {

@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  formatClock,
   formatDuration,
   formatDateOnly,
   parseServerTimestamp,
@@ -53,6 +54,30 @@ describe('formatDuration', () => {
         const total = Math.round(seconds);
         // Hours hide the seconds.
         expect(h * 3600 + m * 60 + s).toBe(h > 0 ? total - (total % 60) : total);
+      })
+    );
+  });
+});
+
+describe('formatClock', () => {
+  it.each([
+    [0, '0:00'],
+    [59.9, '0:59'],
+    [61, '1:01'],
+    [3600, '60:00'],
+    [NaN, '0:00'],
+    [Infinity, '0:00'],
+  ])('formats %s seconds as %s', (seconds, text) => {
+    expect(formatClock(seconds)).toBe(text);
+  });
+
+  it('shows the whole seconds played, never 60 of them', () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 86_400, noNaN: true }), seconds => {
+        const text = formatClock(seconds);
+        expect(text).toMatch(/^\d+:[0-5]\d$/);
+        const [minutes, rest] = text.split(':').map(Number);
+        expect(minutes * 60 + rest).toBe(Math.floor(seconds));
       })
     );
   });
