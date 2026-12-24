@@ -22,6 +22,7 @@ interface TourSummary {
   title?: string;
   description?: string;
   thumbnail_url?: string;
+  worlds?: { status: string; url?: string; format: string }[];
   scenes?: { thumbnail_url?: string }[];
 }
 
@@ -37,7 +38,11 @@ async function publicPreview(request: Request, env: Env, path: string, tour: Tou
   if (
     tour.visibility !== 'public' ||
     tour.status !== 'published' ||
-    !tour.scenes?.length ||
+    (!tour.scenes?.length &&
+      !tour.worlds?.some(
+        w =>
+          w.status === 'ready' && w.url?.trim() && ['glb', 'spz', 'rad', 'sog'].includes(w.format)
+      )) ||
     !tour.title
   ) {
     return shell(request, env);
@@ -47,7 +52,7 @@ async function publicPreview(request: Request, env: Env, path: string, tour: Tou
   const canonical = 'https://tours.360ghar.com' + path;
   const title = escapeText(tour.title);
   const description = escapeText(tour.description || 'Explore this 360° virtual tour.');
-  const thumbnail = tour.thumbnail_url || tour.scenes[0].thumbnail_url;
+  const thumbnail = tour.thumbnail_url || tour.scenes?.[0]?.thumbnail_url;
   const image = thumbnail?.startsWith('https://')
     ? escapeText(thumbnail)
     : 'https://tours.360ghar.com/og-image-home.jpg';
@@ -107,11 +112,11 @@ export default {
         }
       );
       if ([403, 404, 410].includes(response.status)) return shell(request, env, false, 404);
-      if (!response.ok) return shell(request, env, false, 503);
+      if (!response.ok) return shell(request, env);
       const tour = (await response.json()) as TourSummary;
       return await publicPreview(request, env, path, tour);
     } catch {
-      return shell(request, env, false, 503);
+      return shell(request, env);
     }
   },
 };

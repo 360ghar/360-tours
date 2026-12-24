@@ -62,5 +62,25 @@ it('only indexes published public tours, without forwarding credentials or track
     expect(privateResponse.headers.get('X-Robots-Tag')).toContain('noindex');
   }
   expect((await serve('/view/missing')).status).toBe(404);
-  expect((await serve('/view/outage')).status).toBe(503);
+  const fallback = await serve('/view/outage');
+  expect(fallback.status).toBe(200);
+  expect(fallback.headers.get('X-Robots-Tag')).toContain('noindex');
+});
+
+it('renders public world-only tours with playable media', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({
+          visibility: 'public',
+          status: 'published',
+          title: 'World',
+          scenes: [],
+          worlds: [{ status: 'ready', format: 'glb', url: 'https://example.org/model.glb' }],
+        })
+      )
+  );
+  expect((await serve('/view/world')).headers.has('X-Robots-Tag')).toBe(false);
 });

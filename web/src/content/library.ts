@@ -170,7 +170,7 @@ export const guides: Guide[] = [
       ],
       [
         'Which files can I upload?',
-        'The default web uploader accepts JPEG, PNG and WebP, up to 50 MB each. Follow the limit displayed in your editor if it differs. Preserve the original and compress a copy for the web.',
+        'The panorama uploader accepts JPEG, PNG, WebP, HEIC and HEIF up to 200 MiB each. The local preview accepts JPEG, PNG and WebP with a separate size limit. Follow the limit displayed in your editor if it differs. Preserve the original and compress a copy for the web.',
       ],
       [
         'Check before a large upload',

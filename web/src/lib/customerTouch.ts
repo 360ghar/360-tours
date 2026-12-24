@@ -56,7 +56,7 @@ export function landing(url: URL, referrer: string): Attribution {
     : section.startsWith('best-') || section === 'compare' ? 'comparison'
     : /^(list-a-room|replacement-flatmate)$/.test(section) ? 'hosting'
     : /^(rent-split-calculator|flatmate-compatibility-test|360-photo-viewer)$/.test(section) ? 'tools'
-    : /^(guides|examples|features|pricing|about|developer-guides|pg-vs-shared-flat|roommate-interview|interactive-hotspots|panorama-formats|[a-z-]*virtual-tour[a-z-]*)$/.test(section) ? 'guides'
+    : /^(guides|virtual-gallery-tours|examples|features|pricing|about|developer-guides|pg-vs-shared-flat|roommate-interview|interactive-hotspots|panorama-formats|[a-z-]*virtual-tour[a-z-]*)$/.test(section) ? 'guides'
     : /^(properties|property|search|buy|rent|flatmates|tours|pg|dashboard|blog|stays|login|register|projects|data-hub)$/.test(
           section
         )

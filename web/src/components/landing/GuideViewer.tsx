@@ -161,12 +161,15 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
     };
 
     initViewerRef.current = initViewer;
-    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer?.disconnect();
-        if (!disposed) void initViewer();
-      }
-    });
+    const observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) {
+              observer?.disconnect();
+              if (!disposed) void initViewer();
+            }
+          });
     if (observer && container) observer.observe(container);
     else void initViewer();
 
@@ -186,31 +189,48 @@ export function GuideViewer({ className, panorama = DEMO_PANORAMA_URL }: GuideVi
     void initViewerRef.current();
   };
 
+  function turn(delta: number) {
+    const viewer = viewerRef.current as {
+      getPosition(): { yaw: number; pitch: number };
+      rotate(p: { yaw: number; pitch: number }): void;
+    } | null;
+    if (viewer) {
+      const { yaw, pitch } = viewer.getPosition();
+      viewer.rotate({ yaw: yaw + delta, pitch });
+    }
+  }
+
   return (
-    <div
-      ref={containerRef}
-      role="img"
-      aria-label="Interactive 360 degree tour preview. Drag or swipe to explore the room."
-      // Inline style beats PSV's own white radial-gradient background
-      // (loaded after Tailwind, same specificity) so the container reads as
-      // the intended dark "viewport" even before the panorama renders.
-      style={{ background: 'center / cover no-repeat #0A0A0B url("' + panorama + '")' }}
-      className={cn(
-        'relative w-full aspect-[16/10] rounded-2xl overflow-hidden bg-[#0A0A0B]',
-        'shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)]',
-        className
-      )}
-    >
-      {loadFailed && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#0A0A0B] p-6 text-center">
-          <p className="text-sm text-white/80">
-            Couldn&apos;t load the interactive preview right now.
-          </p>
-          <Button variant="outline" size="sm" onClick={handleRetry}>
-            Retry
-          </Button>
-        </div>
-      )}
-    </div>
+    <>
+      <div
+        ref={containerRef}
+        role="img"
+        aria-label="Interactive 360 degree tour preview. Drag or swipe to explore the room."
+        // Inline style beats PSV's own white radial-gradient background
+        // (loaded after Tailwind, same specificity) so the container reads as
+        // the intended dark "viewport" even before the panorama renders.
+        style={{ background: 'center / cover no-repeat #0A0A0B url("' + panorama + '")' }}
+        className={cn(
+          'relative w-full aspect-[16/10] rounded-2xl overflow-hidden bg-[#0A0A0B]',
+          'shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)]',
+          className
+        )}
+      >
+        {loadFailed && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#0A0A0B] p-6 text-center">
+            <p className="text-sm text-white/80">
+              Couldn&apos;t load the interactive preview right now.
+            </p>
+            <Button variant="outline" size="sm" onClick={handleRetry}>
+              Retry
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="flex gap-3 mt-3">
+        <Button onClick={() => turn(-Math.PI / 6)}>Look left</Button>
+        <Button onClick={() => turn(Math.PI / 6)}>Look right</Button>
+      </div>
+    </>
   );
 }
