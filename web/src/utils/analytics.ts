@@ -184,5 +184,26 @@ export function formatDateRange(from: Date, to: Date): string {
   return `${format(from, 'MMM d, yyyy')} - ${format(to, 'MMM d, yyyy')}`;
 }
 
-// Re-export formatDuration from format utils for backwards compatibility
-export { formatDuration } from './format';
+const DEVICES = [
+  { key: 'desktop', name: 'Desktop', color: 'var(--color-primary-500)' },
+  { key: 'mobile', name: 'Mobile', color: 'var(--color-success-500)' },
+  { key: 'tablet', name: 'Tablet', color: 'var(--color-warning-500)' },
+  { key: 'vr', name: 'VR', color: 'var(--color-info-500)' },
+] as const;
+
+/** Pie slices of the devices that have views. A device keeps its colour on every tour. */
+export function deviceSlices(breakdown: TourAnalytics['device_breakdown'] | undefined) {
+  return DEVICES.map(({ key, name, color }) => ({
+    name,
+    color,
+    value: breakdown?.[key] ?? 0,
+  })).filter(slice => slice.value > 0);
+}
+
+/** `contentStyle` of every chart tooltip. */
+export const CHART_TOOLTIP_STYLE = {
+  backgroundColor: 'var(--color-surface-elevated)',
+  border: '1px solid var(--color-border)',
+  borderRadius: '8px',
+  fontSize: '12px',
+};

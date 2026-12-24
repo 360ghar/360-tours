@@ -25,7 +25,7 @@ import {
 import { toursApi } from '@/api';
 import { ROUTES, QUERY_KEYS } from '@/constants';
 import { formatCompactNumber, formatDuration } from '@/utils/format';
-import { downloadAnalyticsCSV } from '@/utils/analytics';
+import { CHART_TOOLTIP_STYLE, deviceSlices, downloadAnalyticsCSV } from '@/utils/analytics';
 import type { Tour, TourAnalytics } from '@/types';
 import {
   BarChart,
@@ -41,13 +41,6 @@ import {
   LineChart,
   Line,
 } from 'recharts';
-
-const DEVICE_COLORS = [
-  'var(--color-primary-500)',
-  'var(--color-success-500)',
-  'var(--color-warning-500)',
-  'var(--color-info-500)',
-];
 
 export function AnalyticsPage() {
   const [selectedTourId, setSelectedTourId] = useState<string | null>(null);
@@ -338,14 +331,7 @@ export function AnalyticsPage() {
 }
 
 function TourAnalyticsDetail({ analytics, tour }: { analytics: TourAnalytics; tour: Tour }) {
-  const deviceData = analytics.device_breakdown
-    ? [
-        { name: 'Desktop', value: analytics.device_breakdown.desktop || 0 },
-        { name: 'Mobile', value: analytics.device_breakdown.mobile || 0 },
-        { name: 'Tablet', value: analytics.device_breakdown.tablet || 0 },
-        { name: 'VR', value: analytics.device_breakdown.vr || 0 },
-      ].filter(d => d.value > 0)
-    : [];
+  const deviceData = deviceSlices(analytics.device_breakdown);
 
   // Build a map of scene IDs to titles for the scene views chart. A tour row has no
   // scenes: read them from the scenes route.
@@ -421,14 +407,7 @@ function TourAnalyticsDetail({ analytics, tour }: { analytics: TourAnalytics; to
                       tickLine={false}
                       axisLine={false}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--color-surface-elevated)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: '8px',
-                        fontSize: '12px',
-                      }}
-                    />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                     <Line
                       type="monotone"
                       dataKey="views"
@@ -465,11 +444,11 @@ function TourAnalyticsDetail({ analytics, tour }: { analytics: TourAnalytics; to
                         `${name ?? 'Unknown'} ${((percent ?? 0) * 100).toFixed(0)}%`
                       }
                     >
-                      {deviceData.map((_, index) => (
-                        <Cell key={index} fill={DEVICE_COLORS[index % DEVICE_COLORS.length]} />
+                      {deviceData.map(({ name, color }) => (
+                        <Cell key={name} fill={color} />
                       ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -506,14 +485,7 @@ function TourAnalyticsDetail({ analytics, tour }: { analytics: TourAnalytics; to
                       tickLine={false}
                       axisLine={false}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--color-surface-elevated)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: '8px',
-                        fontSize: '12px',
-                      }}
-                    />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                     <Bar dataKey="views" fill="var(--color-primary-500)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

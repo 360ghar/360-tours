@@ -32,8 +32,13 @@ import {
 } from '@/components/ui';
 import { toursApi } from '@/api';
 import { QUERY_KEYS, ROUTES } from '@/constants';
-import { formatCompactNumber, formatDateOnly } from '@/utils/format';
-import { downloadAnalyticsCSV, downloadAnalyticsJSON, formatDuration } from '@/utils/analytics';
+import { formatCompactNumber, formatDateOnly, formatDuration } from '@/utils/format';
+import {
+  CHART_TOOLTIP_STYLE,
+  deviceSlices,
+  downloadAnalyticsCSV,
+  downloadAnalyticsJSON,
+} from '@/utils/analytics';
 import { useToast } from '@/hooks/useToast';
 import {
   BarChart,
@@ -53,13 +58,6 @@ import {
   Scatter,
   ZAxis,
 } from 'recharts';
-
-const COLORS = [
-  'var(--color-primary-500, #3b82f6)',
-  'var(--color-success-500, #22c55e)',
-  'var(--color-warning-500, #eab308)',
-  'var(--color-error-500, #ef4444)',
-];
 
 interface StatCardProps {
   title: string;
@@ -193,23 +191,7 @@ export function TourAnalyticsPage() {
   }, [hotspotClicks, scenes]);
 
   // Process device data for pie chart
-  const deviceData = useMemo(() => {
-    if (!deviceBreakdown) {
-      return [
-        { name: 'Desktop', value: 0 },
-        { name: 'Mobile', value: 0 },
-        { name: 'Tablet', value: 0 },
-        { name: 'VR', value: 0 },
-      ];
-    }
-
-    return Object.entries(deviceBreakdown)
-      .map(([name, value]) => ({
-        name: name.charAt(0).toUpperCase() + name.slice(1),
-        value: value as number,
-      }))
-      .filter(d => d.value > 0);
-  }, [deviceBreakdown]);
+  const deviceData = useMemo(() => deviceSlices(deviceBreakdown), [deviceBreakdown]);
 
   // Process daily views data
   const dailyViewsData = useMemo(() => {
@@ -455,11 +437,7 @@ export function TourAnalyticsPage() {
                     axisLine={false}
                   />
                   <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--color-surface-elevated)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: '8px',
-                    }}
+                    contentStyle={CHART_TOOLTIP_STYLE}
                     labelFormatter={value => formatDateOnly(String(value), 'EEEE, MMMM d, yyyy')}
                   />
                   <Area
@@ -502,17 +480,11 @@ export function TourAnalyticsPage() {
                         }
                         labelLine={false}
                       >
-                        {deviceData.map((_, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        {deviceData.map(({ name, color }) => (
+                          <Cell key={name} fill={color} />
                         ))}
                       </Pie>
-                      <RechartsTooltip
-                        contentStyle={{
-                          backgroundColor: 'var(--color-surface-elevated)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: '8px',
-                        }}
-                      />
+                      <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} />
                       <Legend />
                     </PieChart>
                   </ResponsiveContainer>
@@ -544,13 +516,7 @@ export function TourAnalyticsPage() {
                         fontSize={12}
                         width={80}
                       />
-                      <RechartsTooltip
-                        contentStyle={{
-                          backgroundColor: 'var(--color-surface-elevated)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: '8px',
-                        }}
-                      />
+                      <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} />
                       <Bar dataKey="views" fill="var(--color-primary-500)" radius={[0, 4, 4, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -588,13 +554,7 @@ export function TourAnalyticsPage() {
                         value.length > 15 ? `${value.slice(0, 15)}...` : value
                       }
                     />
-                    <RechartsTooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--color-surface-elevated)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: '8px',
-                      }}
-                    />
+                    <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} />
                     <Bar dataKey="views" fill="var(--color-primary-600)" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -641,13 +601,7 @@ export function TourAnalyticsPage() {
                     }
                   />
                   <YAxis stroke="var(--color-text-muted)" fontSize={12} />
-                  <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--color-surface-elevated)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: '8px',
-                    }}
-                  />
+                  <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} />
                   <Bar dataKey="clicks" fill="var(--color-secondary-500)" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -727,11 +681,7 @@ export function TourAnalyticsPage() {
                       <ZAxis type="number" dataKey="count" range={[20, 400]} name="Interactions" />
                       <RechartsTooltip
                         cursor={{ strokeDasharray: '3 3' }}
-                        contentStyle={{
-                          backgroundColor: 'var(--color-surface-elevated)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: '8px',
-                        }}
+                        contentStyle={CHART_TOOLTIP_STYLE}
                         formatter={(value, name) => {
                           const numericValue = typeof value === 'number' ? value : 0;
                           if (name === 'Yaw') return [`${numericValue.toFixed(1)}°`, 'Yaw'];
