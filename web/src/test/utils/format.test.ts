@@ -42,8 +42,8 @@ describe('formatDuration', () => {
     expect(formatDuration(seconds)).toBe(text);
   });
 
-  it('never shows 60 of a unit and always shows the rounded time', () => {
-    fc.assert(
+  it('never shows 60 of a unit and always shows the rounded time', async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 0, max: 86_400, noNaN: true }), seconds => {
         const text = formatDuration(seconds);
         const part = (unit: string) => Number(new RegExp(`(\\d+)${unit}`).exec(text)?.[1] ?? 0);
