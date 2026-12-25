@@ -1,6 +1,8 @@
+import * as fc from 'fast-check';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useAuthStore } from '@/stores/authStore';
 import { authApi } from '@/api';
+import { accountSignal } from '@/lib/accountStorage';
 import { supabaseAuth } from '@/lib/supabaseAuth';
 import { ERROR_MESSAGES } from '@/constants';
 import type { User, AuthTokens } from '@/types';
@@ -16,11 +18,18 @@ vi.mock('@/api', () => ({
   },
 }));
 
+type AuthListener = (event: string, session: object | null) => Promise<void>;
+// The store subscribes once per page load, so keep its listener for the whole file.
+const auth = vi.hoisted((): { listener?: AuthListener } => ({}));
+
 vi.mock('@/lib/supabaseAuth', () => ({
   sessionReady: Promise.resolve(),
   supabaseAuth: {
     getTokens: vi.fn(),
-    onAuthStateChange: vi.fn(() => ({ unsubscribe: vi.fn() })),
+    onAuthStateChange: vi.fn((listener: AuthListener) => {
+      auth.listener = listener;
+      return { unsubscribe: vi.fn() };
+    }),
     signInWithPassword: vi.fn(),
     signInWithEmailPassword: vi.fn(),
     verifyOtp: vi.fn(),
@@ -355,6 +364,43 @@ describe('authStore', () => {
       expect(state.isAuthenticated).toBe(false);
       expect(state.isLoading).toBe(false);
       expect(state.error).toBeNull();
+    });
+  });
+
+  // Sign-up, password reset and a sign-in in another tab replace the Supabase session
+  // without the store's login actions, while another account can still be signed in.
+  describe('session changes from outside the store', () => {
+    it('never shows one account with the session or the cached data of another', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await useAuthStore.getState().checkAuth();
+      const change = fc.record({
+        event: fc.constantFrom('SIGNED_IN', 'TOKEN_REFRESHED', 'SIGNED_OUT'),
+        id: fc.constantFrom(1, 2),
+        reply: fc.constantFrom('ok', 'offline', 'refused'),
+      });
+      await fc.assert(
+        fc.asyncProperty(fc.array(change, { maxLength: 8 }), async changes => {
+          useAuthStore.setState({ user: null, tokens: null, isAuthenticated: false });
+          for (const { event, id, reply } of changes) {
+            const before = useAuthStore.getState().user?.id;
+            const signal = accountSignal();
+            if (reply === 'ok') vi.mocked(authApi.getCurrentUser).mockResolvedValue(
+              createMockUser({ id, supabase_user_id: `auth-${id}` })
+            );
+            else vi.mocked(authApi.getCurrentUser).mockRejectedValue({
+              response: { status: reply === 'offline' ? 503 : 401 },
+            });
+            await auth.listener!(event, event === 'SIGNED_OUT' ? null : {
+              ...createMockSession(), user: { id: `auth-${id}` },
+            });
+            const { user, isAuthenticated } = useAuthStore.getState();
+            const shown = user?.id;
+            expect(isAuthenticated).toBe(shown !== undefined);
+            if (shown !== undefined) expect(shown).toBe(id);
+            if (before !== undefined && before !== shown) expect(signal.aborted).toBe(true);
+          }
+        })
+      );
     });
   });
 });

@@ -296,6 +296,13 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
             return;
           }
 
+          // Sign-up, password reset and another tab change the session without the
+          // login actions. Never keep the previous account beside the new session.
+          const shown = get().user;
+          if (shown && session?.user && session.user.id !== shown.supabase_user_id) {
+            get().clearAuth();
+          }
+
           if (session) {
             set({
               tokens: {
