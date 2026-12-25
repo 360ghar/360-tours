@@ -499,7 +499,7 @@ test('building-first walkthrough renders GLB, retains attribution and offers roo
     format: 'glb',
     url: 'https://example.com/tower.glb',
     status: 'ready',
-    provenance: 'rendered_from_plan',
+    provenance: 'map_data',
     created_at: '2026-01-01T00:00:00Z',
   };
   const later = {
