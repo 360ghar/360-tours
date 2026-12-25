@@ -13,7 +13,6 @@ type Schemas = components['schemas'];
 // ─── Users ──────────────────────────────────────────────────────────────
 /** `GET|PUT /users/me`. `id` is an integer, `supabase_user_id` is the Supabase UUID. */
 export type User = Schemas['SelfUser'];
-export type NotificationSettings = Schemas['NotificationSettings'];
 export type NotificationSettingsWrite = Schemas['NotificationSettingsWrite'];
 export type UserUpdate = Schemas['UserUpdate'];
 
@@ -84,7 +83,6 @@ export type FloorPlanMarker = Schemas['FloorPlanMarker'];
 export type FloorPlanMarkerInput = Schemas['FloorPlanMarkerIn'];
 export type FloorPlan = Schemas['FloorPlanResponse'] &
   Required<Pick<Schemas['FloorPlanResponse'], 'markers'>>;
-export type FloorPlanResponse = FloorPlan;
 export type FloorPlanCreateInput = Schemas['FloorPlanCreate'];
 export type FloorPlanUpdateInput = Schemas['FloorPlanUpdate'];
 
@@ -95,7 +93,6 @@ export type Scene = Schemas['Scene'] & Required<Pick<Schemas['Scene'], 'hotspots
 export type PublicScene = Schemas['PublicScene'] &
   Required<Pick<Schemas['PublicScene'], 'hotspots'>>;
 export type SceneMetadata = Schemas['SceneMetadata'];
-export type SceneCreateInput = Schemas['SceneCreate'];
 export type SceneUpdateInput = Schemas['SceneUpdate'];
 
 // ─── Hotspots ───────────────────────────────────────────────────────────
@@ -105,7 +102,6 @@ export type HotspotPosition = Schemas['HotspotPosition'];
 export type HotspotCreateInput = Schemas['HotspotCreate'];
 export type HotspotUpdateInput = Schemas['HotspotUpdate'];
 
-export type NavigationHotspotContent = Schemas['NavigationContent'];
 export type InfoHotspotContent = Schemas['InfoContent'];
 export type AudioHotspotContent = Schemas['AudioContent'];
 export type VideoHotspotContent = Schemas['VideoContent'];
@@ -116,15 +112,11 @@ export type LinkHotspotTarget = NonNullable<LinkHotspotContent['target']>;
 /** Content as the backend stores and returns it (the keys of the hotspot type). */
 export type HotspotContent = NonNullable<Hotspot['content']>;
 
-export type HotspotCustomData = NonNullable<Hotspot['custom_data']>;
-
 // ─── Analytics ──────────────────────────────────────────────────────────
 /** Analytics counters: the server always sends every key. */
 export type TourAnalytics = Required<Omit<Schemas['TourAnalytics'], 'device_breakdown'>> & {
   device_breakdown: Required<Schemas['DeviceBreakdown']>;
 };
-/** One aggregated view direction: one point per 5-degree cell per scene. */
-export type HeatmapPoint = Schemas['HeatmapPoint'];
 /** `heatmap` is always a list (empty when no viewer looked yet). */
 export type TourHeatmapData = Required<Schemas['TourHeatmapData']>;
 export type ViewerEventType = Schemas['ViewerEventType'];
@@ -135,11 +127,7 @@ export type DashboardStats = Required<Schemas['DashboardStats']>;
 export type DashboardRealtimeStats = Required<Schemas['DashboardRealtimeStats']>;
 
 // ─── Errors and pagination ──────────────────────────────────────────────
-export type ErrorEnvelope = Schemas['ErrorEnvelope'];
-export type ValidationErrorEnvelope = Schemas['ValidationErrorEnvelope'];
 export type ValidationFieldError = Schemas['ValidationFieldError'];
-/** Body of every non-2xx JSON response. */
-export type ApiError = ErrorEnvelope | ValidationErrorEnvelope;
 
 /** One page of any list route. `total` is null unless `include_total=true`. */
 export interface CursorPaginatedResponse<T> {
@@ -159,14 +147,6 @@ export interface AuthTokens {
 }
 
 // ─── Uploads and media ──────────────────────────────────────────────────
-export interface UploadProgress {
-  file_name: string;
-  progress: number;
-  status: 'pending' | 'uploading' | 'processing' | 'completed' | 'error';
-  error?: string;
-  url?: string;
-}
-
 /** `POST /upload` (201). `media` carries the new MediaFile row. */
 export type FileUploadResponse = Schemas['UploadResult'];
 export type StorageFolderType = Schemas['StorageFolderType'];
@@ -192,8 +172,6 @@ export type TourAssemblyReport = Schemas['TourAssemblyReport'];
 export type TourLocation = Schemas['TourLocation'];
 export type TourLocationResponse = Schemas['TourLocationResponse'];
 export type TourLocationPatch = Schemas['TourLocationPatch'];
-export type ScenePosition = Schemas['ScenePosition'];
-export type ScenePositionItem = Schemas['ScenePositionItem'];
 export type ScenePositionsPut = Schemas['ScenePositionsPut'];
 export type ScenePositionsResponse = Schemas['ScenePositionsResponse'];
 export type PlanModelResponse = Schemas['PlanModelResponse'];

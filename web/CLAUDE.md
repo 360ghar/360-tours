@@ -56,7 +56,7 @@ Only `VITE_*` vars are exposed to the client. Parsed in `src/constants/config.ts
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | _(empty, required)_ | Supabase anon key |
 | `VITE_MAX_UPLOAD_SIZE_MB` | `50` | Client upload cap |
 | `VITE_AUTH_REDIRECT_URL` | `window.location.origin/auth/callback` | Google OAuth redirect override |
-| `VITE_APP_NAME` / `VITE_APP_VERSION` | `360 Viewer` / `1.0.0` | Display metadata |
+| `VITE_APP_NAME` | `360 Viewer` | Display metadata |
 | `VITE_TOURS_APP_STORE_URL` / `VITE_TOURS_PLAY_STORE_URL` | _(empty)_ | Store buttons on `/tours/capture`. `https:` only; an empty or non-https value hides the button (`utils/appLinks.ts`) |
 | `VITE_VR_BASE_URL` | _(empty)_ | Base of the `360-vr` app for the "Enter VR" link (`<base>/t/<tourId>`). `http(s)`, trimmed, trailing slashes cut; empty or a value with `?` or `#` hides the link (`utils/webxr.ts`) |
 
@@ -91,7 +91,7 @@ src/
 ├── types/                # Tour/Scene/Hotspot/TourSettings domain types (+ hotspotContent.ts)
 ├── utils/                # cn(), coordinates (yaw/pitch ↔ degrees), helpers
 ├── assets/  test/  …
-e2e/                      # playwright specs + fixtures + page-objects (+ .auth/ storage state, gitignored)
+e2e/                      # playwright specs + fixtures (+ .auth/ storage state, gitignored)
 docs/                     # indexed by docs/README.md (features/, ai-features/, technical/, roadmap/, ux/, plans/)
 public/  DESIGN.md  PRODUCT.md  AGENTS.md
 ```

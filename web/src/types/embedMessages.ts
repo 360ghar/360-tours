@@ -13,13 +13,6 @@ export interface EmbedOutboundData {
   [key: string]: unknown;
 }
 
-/** Data for `panoramaClick` (posted only when the embed runs with `editmode=1`). */
-export interface EmbedPanoramaClickData extends EmbedOutboundData {
-  yaw: number;
-  pitch: number;
-  sceneId?: string;
-}
-
 export interface EmbedOutboundMessage {
   type: EmbedOutboundMessageType;
   tourId: string;

@@ -7,7 +7,6 @@
 import type {
   FloorPlan,
   AIProcessingJob,
-  TourAssemblyReport,
   SceneBatchItem,
   TourLocation,
   PlanModelResponse,
@@ -258,19 +257,6 @@ export function makeSceneBatchItem(overrides: Partial<SceneBatchItem> = {}): Sce
     scene: makeScene({ image_url: '', is_processed: false }),
     job: makeJob(),
     error: null,
-    ...overrides,
-  };
-}
-
-export function makeAssemblyReport(
-  overrides: Partial<TourAssemblyReport> = {}
-): TourAssemblyReport {
-  return {
-    version: 2,
-    scenes: 1,
-    positions: { status: 'estimated' },
-    hotspots: { source: 'geometry' },
-    plan_model: { status: 'written' },
     ...overrides,
   };
 }

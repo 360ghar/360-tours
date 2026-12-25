@@ -24,25 +24,4 @@ function SkeletonCard({ className }: { className?: string }) {
   );
 }
 
-function SkeletonTable({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="space-y-3">
-      <Skeleton className="h-10 w-full" />
-      {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className="h-14 w-full" />
-      ))}
-    </div>
-  );
-}
-
-function SkeletonAvatar({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
-  const sizeClasses = {
-    sm: 'h-8 w-8',
-    md: 'h-10 w-10',
-    lg: 'h-12 w-12',
-  };
-
-  return <Skeleton className={cn('rounded-full', sizeClasses[size])} />;
-}
-
-export { Skeleton, SkeletonCard, SkeletonTable, SkeletonAvatar };
+export { Skeleton, SkeletonCard };

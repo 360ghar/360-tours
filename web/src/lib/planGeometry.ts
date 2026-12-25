@@ -5,20 +5,11 @@ export interface PlanPoint {
 export function normalizeDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
-export function planBearingDeg(from: PlanPoint, to: PlanPoint): number {
-  return normalizeDeg((Math.atan2(to.x - from.x, to.z - from.z) * 180) / Math.PI);
-}
 export function northPlanBearing(tourHeadingDeg: number | null | undefined): number | null {
   return tourHeadingDeg == null ? null : normalizeDeg(-tourHeadingDeg);
 }
-export function tourHeadingFromNorth(northPlanBearingDeg: number): number {
-  return normalizeDeg(-northPlanBearingDeg);
-}
 export function planToSvg(p: PlanPoint): { x: number; y: number } {
   return { x: p.x, y: -p.z };
-}
-export function svgToPlan(p: { x: number; y: number }): PlanPoint {
-  return { x: p.x, z: -p.y };
 }
 export function planViewBox(points: PlanPoint[], paddingM = 1, minSizeM = 6): string {
   const corners = points.length ? points.map(planToSvg) : [{ x: 0, y: 0 }];

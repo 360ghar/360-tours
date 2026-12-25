@@ -1,26 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { parseEmbedInboundCommand, parseEmbedOriginParam } from '@/types/embedMessages';
-import type { EmbedOutboundMessage, EmbedPanoramaClickData } from '@/types/embedMessages';
-
-describe('EmbedOutboundMessage', () => {
-  it('accepts panoramaClick with yaw/pitch/sceneId data', () => {
-    const data: EmbedPanoramaClickData = { yaw: 42.5, pitch: -12.25, sceneId: 'scene-1' };
-    const message: EmbedOutboundMessage = { type: 'panoramaClick', tourId: 'tour-1', data };
-
-    expect(message.type).toBe('panoramaClick');
-    expect(message.data).toEqual({ yaw: 42.5, pitch: -12.25, sceneId: 'scene-1' });
-  });
-
-  it('accepts panoramaClick without a scene id', () => {
-    const message: EmbedOutboundMessage = {
-      type: 'panoramaClick',
-      tourId: 'tour-1',
-      data: { yaw: 0, pitch: 0 } satisfies EmbedPanoramaClickData,
-    };
-
-    expect(message.data).toEqual({ yaw: 0, pitch: 0 });
-  });
-});
 
 describe('parseEmbedInboundCommand', () => {
   it('parses goToScene with top-level camelCase scene id', () => {

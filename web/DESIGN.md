@@ -425,8 +425,6 @@ Same styling as Input with `min-h-[80px]` and `resize-y`.
 | Item | `rounded-md px-2 py-1.5 text-sm gap-2 text-[--color-text-primary] hover:bg-[--color-surface]` |
 | Label | `px-2 py-1.5 text-xs font-medium text-[--color-text-muted]` |
 | Separator | `h-px bg-[--color-border]` |
-| Shortcut | `ml-auto text-xs tracking-widest text-[--color-text-muted]` |
-| Checkbox/Radio Item | `py-1.5 pl-8 pr-2 rounded-md` |
 
 ### Alert Dialog
 
@@ -577,11 +575,6 @@ Same overlay/content pattern as Dialog. Confirm action uses `buttonVariants({ va
 ### Label
 
 `text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70`
-
-### Separator
-
-- Horizontal: `h-px w-full bg-[--color-border]`
-- Vertical: `h-full w-px bg-[--color-border]`
 
 ---
 

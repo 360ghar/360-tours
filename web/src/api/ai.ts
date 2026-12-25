@@ -10,8 +10,6 @@ type Schemas = components['schemas'];
 export type AIJobResponse = Schemas['AIJobResponse'];
 /** `GET /ai/jobs/{id}` and `POST /ai/jobs/{id}/cancel`: `{job, result}`. */
 export type AIJobStatusResponse = Schemas['AIJobStatusResponse'];
-/** The `result` of a finished job: one model per job type, null while it has none. */
-export type AIJobResult = NonNullable<AIJobStatusResponse['result']>;
 export type DescriptionOptions = Schemas['DescriptionOptions'];
 
 /** Metrics captured on the device and sent with spatial generation. */

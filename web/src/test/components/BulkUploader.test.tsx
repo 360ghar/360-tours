@@ -5,9 +5,7 @@ import { render, waitFor, fireEvent, screen } from '../test-utils';
 
 // Mock the API barrel so no upload/scene-creation network calls can fire.
 vi.mock('@/api', () => ({
-  toursApi: {
-    createScene: vi.fn().mockResolvedValue({}),
-  },
+  toursApi: {},
   uploadApi: {
     uploadFile: vi.fn().mockResolvedValue({
       public_url: 'https://example.com/uploaded.jpg',
@@ -16,7 +14,7 @@ vi.mock('@/api', () => ({
 }));
 
 import { BulkUploader } from '@/components/features/BulkUploader';
-import { toursApi, uploadApi } from '@/api';
+import { uploadApi } from '@/api';
 
 const createImageFile = (name: string) =>
   new File(['fake-image-bytes'], name, { type: 'image/jpeg' });
@@ -100,7 +98,6 @@ describe('BulkUploader preview URL cleanup', () => {
       expect(screen.getByText(/1 file skipped/i)).toBeInTheDocument();
     });
 
-    expect(toursApi.createScene).not.toHaveBeenCalled();
     expect(uploadApi.uploadFile).not.toHaveBeenCalled();
   });
 });

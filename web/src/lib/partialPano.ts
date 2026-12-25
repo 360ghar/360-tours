@@ -9,9 +9,6 @@ export interface PanoDataLike {
   croppedX: number;
   croppedY: number;
 }
-export function isFullAspect(width: number, height: number): boolean {
-  return height > 0 && Math.abs(width - 2 * height) <= 0.02 * height;
-}
 export function coversSeam(c: PanoCoverageLike): boolean {
   return c.yaw_max_deg > 180;
 }

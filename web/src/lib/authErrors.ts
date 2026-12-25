@@ -106,8 +106,5 @@ export function mapSupabaseAuthError(
 export const UNVERIFIED_ACCOUNT_MESSAGE =
   "Your account isn't verified yet. We've sent a code — enter it below or resend.";
 
-export const NO_ACCOUNT_FOUND_MESSAGE =
-  'No account found with this email or phone. Check the address or sign up.';
-
 export const IDENTIFIER_STATUS_UNAVAILABLE_MESSAGE =
   "Can't reach the server to verify your account. Check your connection and try again.";

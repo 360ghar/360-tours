@@ -36,9 +36,5 @@ export const VIEWER_DEFAULTS = {
   defaultZoom: 50,
   minFov: 30,
   maxFov: 90,
-  moveSpeed: 1,
-  zoomSpeed: 1,
   autorotateDelay: 2000,
-  autorotateSpeed: '1rpm',
-  navbar: ['autorotate', 'zoom', 'fullscreen'],
 } as const;

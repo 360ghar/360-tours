@@ -2,14 +2,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sparkles,
-  Loader2,
   CheckCircle2,
   XCircle,
   RefreshCw,
   Route,
   AlertTriangle,
 } from 'lucide-react';
-import { Button, Card, CardContent, Badge, Progress } from '@/components/ui';
+import { Button, Card, CardContent, Badge } from '@/components/ui';
 import { aiApi, type SpatialGenerationResult } from '@/api';
 import { QUERY_KEYS } from '@/constants';
 import { cn } from '@/utils';
@@ -329,19 +328,5 @@ function Stat({ label, value }: { label: string; value: number }) {
       <p className="text-lg font-bold">{value}</p>
       <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
     </div>
-  );
-}
-
-export function SpatialNavigationSkeleton() {
-  return (
-    <Card>
-      <CardContent className="p-5">
-        <div className="flex items-center gap-3">
-          <Loader2 className="h-5 w-5 animate-spin text-[var(--color-primary-500)]" />
-          <p className="text-sm text-[var(--color-text-muted)]">Checking AI navigation…</p>
-        </div>
-        <Progress value={0} className="mt-3" />
-      </CardContent>
-    </Card>
   );
 }

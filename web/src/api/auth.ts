@@ -11,8 +11,6 @@ type Schemas = components['schemas'];
 export type IdentifierStatus = Schemas['IdentifierStatusResponse'];
 /** Channel the identifier resolves to. */
 export type IdentifierChannel = IdentifierStatus['channel'];
-/** Next step the login state-machine should take. */
-export type IdentifierNextStep = IdentifierStatus['next_step'];
 
 /**
  * Result of {@link checkIdentifierStatusSafe}. On network/5xx failure the

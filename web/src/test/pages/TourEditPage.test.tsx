@@ -31,7 +31,6 @@ vi.mock('@/api', () => ({
     updateHotspot: vi.fn(),
     deleteHotspot: vi.fn(),
     updateHotspotPosition: vi.fn(),
-    createScene: vi.fn(),
     updateScene: vi.fn(),
     deleteScene: vi.fn(),
     reorderScenes: vi.fn(),

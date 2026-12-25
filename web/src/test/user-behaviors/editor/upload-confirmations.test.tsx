@@ -11,14 +11,11 @@ vi.mock('@/api/tourUploads', () => ({
 }));
 
 const apiMocks = vi.hoisted(() => ({
-  createScene: vi.fn(),
   uploadFile: vi.fn(),
 }));
 
 vi.mock('@/api', () => ({
-  toursApi: {
-    createScene: (...args: unknown[]) => apiMocks.createScene(...args),
-  },
+  toursApi: {},
   uploadApi: {
     uploadFile: (...args: unknown[]) => apiMocks.uploadFile(...args),
   },
@@ -93,7 +90,6 @@ describe('Upload confirmation behavior', () => {
 
   beforeEach(() => {
     useAuthStore.setState({ user: makeUser() });
-    apiMocks.createScene.mockReset();
     apiMocks.uploadFile.mockReset();
     apiMocks.uploadFile.mockReturnValue(new Promise(() => {}));
     URL.createObjectURL = vi.fn(() => 'blob:mock-preview') as typeof URL.createObjectURL;

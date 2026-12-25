@@ -6,7 +6,6 @@ export {
   MAX_UPLOAD_SIZE_MB,
   MAX_UPLOAD_SIZE_BYTES,
   APP_NAME,
-  APP_VERSION,
   ENABLE_AI_FEATURES,
 } from './config';
 

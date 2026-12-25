@@ -314,10 +314,6 @@ export const BEST_PAGES: BestPageContent[] = [
   },
 ];
 
-export function getBestPage(slug: string): BestPageContent | undefined {
-  return BEST_PAGES.find((page) => page.slug === slug);
-}
-
 export function pageUrl(page: BestPageContent): string {
   return `${SITE_ORIGIN}/${page.slug}`;
 }

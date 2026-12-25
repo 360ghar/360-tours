@@ -65,12 +65,7 @@ e2e/
   public-viewer.spec.ts  # Public viewing experience
   ai-features.spec.ts    # AI feature flows
   fixtures/              # Test data and fixtures
-  page-objects/          # Page object models
 ```
-
-### Page objects
-
-E2E tests use the Page Object pattern to encapsulate page-specific selectors and actions, keeping test files focused on behavior.
 
 ### Auth setup
 

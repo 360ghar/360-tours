@@ -21,7 +21,6 @@ import type {
   TourCreateInput,
   TourUpdateInput,
   Scene,
-  SceneCreateInput,
   SceneUpdateInput,
   Hotspot,
   HotspotCreateInput,
@@ -274,12 +273,6 @@ export const toursApi = {
       );
       return extractData(response);
     });
-  },
-
-  /** Add a scene. The server appends it; order it with `reorderScenes`. */
-  async createScene(tourId: string, data: SceneCreateInput): Promise<Scene> {
-    const response = await apiClient.post<Scene>(`/tours/${tourId}/scenes`, data);
-    return extractData(response);
   },
 
   async updateScene(id: string, data: SceneUpdateInput): Promise<Scene> {
