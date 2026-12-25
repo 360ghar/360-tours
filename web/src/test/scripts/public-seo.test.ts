@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { matchPath } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import worker from '../../../worker';
 import { BEST_PAGES } from '@/content/bestPages';
@@ -107,4 +109,18 @@ it('serves every address the router knows and nothing next to it', async () => {
     expect([address, (await serve(address + '/extra/more')).status]).toEqual([address, 404]);
     expect((await serve('/x' + address)).status).toBe(404);
   }
-});
+  // Every address of up to three parts, made of an id and each name that the
+  // router or the pattern of the worker holds.
+  const pattern = /const app =\s+\/(.+)\/;/.exec(readFileSync('worker.ts', 'utf8'))![1];
+  const names = (linked.join() + pattern.replace(/\[\^\/\]/g, '')).match(/(?<!:)\b[a-z0-9]+(-[a-z0-9]+)*/g)!;
+  const parts = [...new Set([...names, 'abc-1'])].map(name => '/' + name);
+  expect(parts).toContain('/forgot-password');
+  const two = parts.flatMap(a => parts.map(b => a + b));
+  const wrong = [];
+  for (const address of [...parts, ...two, ...two.flatMap(a => parts.map(b => a + b))]) {
+    if (files.has(address)) continue;
+    const known = linked.some(path => matchPath(path, address));
+    if ((await serve(address)).status !== (known ? 200 : 404)) wrong.push(address);
+  }
+  expect(wrong).toEqual([]);
+}, 20_000);
