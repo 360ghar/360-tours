@@ -142,28 +142,3 @@ Vec3 equirectToWorld(double x, double y, int width, int height) {
 /// Half-angle tangents for a profile: `tan(hFov/2)` / `tan(vFov/2)`.
 (double, double) fovTangents(CameraProfile profile) =>
     (tan(profile.hFovDeg * pi / 360), tan(profile.vFovDeg * pi / 360));
-
-/// True when tangent-space coords lie inside the frame's FOV (boundary
-/// inclusive, small epsilon for float noise at exactly half-FOV).
-bool insideFov(double u, double v, CameraProfile profile) {
-  final (tanH, tanV) = fovTangents(profile);
-  return u.abs() <= tanH * (1 + 1e-9) && v.abs() <= tanV * (1 + 1e-9);
-}
-
-/// Equirect pixel coords of a direction expressed in [basis]'s camera frame
-/// (u/v tangent coords): inverse pinhole mapping, used by tests and the
-/// roll-invariant check.
-(double, double) cameraToEquirect(
-  double u,
-  double v,
-  CameraBasis basis,
-  int width,
-  int height,
-) {
-  final d = Vec3(
-    u * basis.right.x + v * basis.up.x + basis.forward.x,
-    u * basis.right.y + v * basis.up.y + basis.forward.y,
-    u * basis.right.z + v * basis.up.z + basis.forward.z,
-  );
-  return worldToEquirect(d, width, height);
-}

@@ -173,40 +173,6 @@ enum HotspotType {
   String toJson() => wire;
 }
 
-enum StorageFolderType {
-  avatar('avatar'),
-  propertyImage('property_image'),
-  propertyVideo('property_video'),
-  propertyDocument('property_document'),
-  tourThumbnail('tour_thumbnail'),
-  tourOriginal('tour_original'),
-  scene('scene'),
-  documentLease('document_lease'),
-  documentMaintenance('document_maintenance'),
-  documentGeneral('document_general'),
-  generic('generic');
-
-  const StorageFolderType(this.wire);
-
-  final String wire;
-
-  static final Map<String, StorageFolderType> _byWire = {
-    for (final v in StorageFolderType.values) v.wire: v,
-  };
-
-  /// Null for null and for a value the app does not know (logged).
-  static StorageFolderType? fromJson(Object? value) {
-    if (value == null) return null;
-    final match = _byWire[value];
-    if (match == null) {
-      debugPrint('StorageFolderType: unknown wire value $value');
-    }
-    return match;
-  }
-
-  String toJson() => wire;
-}
-
 enum TourSourceMode {
   capture('capture'),
   upload('upload'),
@@ -310,32 +276,6 @@ enum TourVisibility {
     final match = _byWire[value];
     if (match == null) {
       debugPrint('TourVisibility: unknown wire value $value');
-    }
-    return match;
-  }
-
-  String toJson() => wire;
-}
-
-enum UploadStatus {
-  pending('pending'),
-  complete('complete'),
-  failed('failed');
-
-  const UploadStatus(this.wire);
-
-  final String wire;
-
-  static final Map<String, UploadStatus> _byWire = {
-    for (final v in UploadStatus.values) v.wire: v,
-  };
-
-  /// Null for null and for a value the app does not know (logged).
-  static UploadStatus? fromJson(Object? value) {
-    if (value == null) return null;
-    final match = _byWire[value];
-    if (match == null) {
-      debugPrint('UploadStatus: unknown wire value $value');
     }
     return match;
   }

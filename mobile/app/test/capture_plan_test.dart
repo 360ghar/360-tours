@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tours360/core/models/models.dart';
 import 'package:tours360/features/capture/domain/capture_targets.dart';
 
 /// Validates the PHASE 1L invariants on any plan. Returns human-readable
@@ -184,22 +183,10 @@ void main() {
     expect(plan.rings[2].pitchDeg - 69 / 2, closeTo(-90, 1e-9));
   });
 
-  test('missingTargets / misalignedTargets helpers', () {
+  test('missingTargets lists the targets without a frame', () {
     final plan = kFallbackCapturePlan;
     final captured = {0, 1, 2, 3};
     expect(plan.missingTargets(captured), isNot(contains(0)));
     expect(plan.missingTargets(captured), contains(4));
-
-    const target0 = CaptureTarget(0, 0);
-    expect(target0.yaw, 0);
-    final aligned = {
-      0: const FrameOrientation(yaw: 2, pitch: 1),
-      1: const FrameOrientation(yaw: 36, pitch: 0),
-    };
-    expect(plan.misalignedTargets(aligned), isEmpty);
-    final off = {
-      0: const FrameOrientation(yaw: 40, pitch: 0), // 40° off target 0
-    };
-    expect(plan.misalignedTargets(off), [0]);
   });
 }

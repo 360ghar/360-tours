@@ -116,14 +116,10 @@ void main() {
       expect(worldToCamera(Vec3(0, -1, 0), b), isNull);
     });
 
-    test('FOV boundaries: exactly half-FOV is inside, beyond is outside', () {
-      const profile = CameraProfile.fallbackWide;
-      final tanH = tan(55 * pi / 360);
-      final tanV = tan(69 * pi / 360);
-      expect(insideFov(tanH, 0, profile), isTrue);
-      expect(insideFov(0, tanV, profile), isTrue);
-      expect(insideFov(tanH * 1.01, 0, profile), isFalse);
-      expect(insideFov(0, tanV * 1.01, profile), isFalse);
+    test('FOV tangents are those of half the field of view', () {
+      final (tanH, tanV) = fovTangents(CameraProfile.fallbackWide);
+      expect(tanH, closeTo(tan(55 * pi / 360), 1e-9));
+      expect(tanV, closeTo(tan(69 * pi / 360), 1e-9));
     });
 
     test('a rolled frame maps the same world direction to rotated camera '

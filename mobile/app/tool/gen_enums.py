@@ -31,12 +31,10 @@ USED = [
     "CaptureSessionStatus",
     "CaptureTrackingBackend",
     "HotspotType",
-    "StorageFolderType",
     "TourSourceMode",
     "TourStatus",
     "TourUploadKind",
     "TourVisibility",
-    "UploadStatus",
 ]
 
 DART_RESERVED = {

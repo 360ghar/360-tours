@@ -13,28 +13,6 @@ class CaptureTarget {
   const CaptureTarget(this.yaw, this.pitch);
 }
 
-/// Legacy fixed plan used by the original controller. New captures use the
-/// profile-driven [CaptureTargetPlanner], but this constant keeps old session
-/// and controller callers source-compatible while they migrate.
-const List<CaptureTarget> kCaptureTargets = [
-  CaptureTarget(0, 0),
-  CaptureTarget(45, 0),
-  CaptureTarget(90, 0),
-  CaptureTarget(135, 0),
-  CaptureTarget(180, 0),
-  CaptureTarget(-135, 0),
-  CaptureTarget(-90, 0),
-  CaptureTarget(-45, 0),
-  CaptureTarget(0, 45),
-  CaptureTarget(90, 45),
-  CaptureTarget(180, 45),
-  CaptureTarget(-90, 45),
-  CaptureTarget(0, -45),
-  CaptureTarget(90, -45),
-  CaptureTarget(180, -45),
-  CaptureTarget(-90, -45),
-];
-
 /// Camera field of view basis for the guide.
 ///
 /// SOURCE OF TRUTH: the `camera` plugin (0.12.x, verified in this repo)
@@ -166,22 +144,6 @@ class CapturePlan {
     }
     return missing;
   }
-
-  /// Captured indices whose frame orientation is not within [tolerance] of
-  /// their target (an aligned capture of target N is at least
-  /// `spacing - 2*tolerance` away from its neighbors, so this only trips on
-  /// real misalignment or a stale sensor reading).
-  List<int> misalignedTargets(
-    Map<int, FrameOrientation> orientations, {
-    double tolerance = kAlignToleranceDeg,
-  }) {
-    final bad = <int>[];
-    orientations.forEach((index, o) {
-      if (index < 0 || index >= targets.length) return;
-      if (!isAlignedWithTolerance(targets[index], o, tolerance)) bad.add(index);
-    });
-    return bad;
-  }
 }
 
 /// True when two look directions are within [tolerance] (degrees) of each
@@ -193,14 +155,6 @@ bool sameDirection(
 }) =>
     wrapDegrees(a.yaw - b.yaw).abs() < tolerance &&
     (a.pitch - b.pitch).abs() < tolerance;
-
-bool isAlignedWithTolerance(
-  CaptureTarget target,
-  FrameOrientation orientation,
-  double tolerance,
-) =>
-    wrapDegrees(target.yaw - orientation.yaw).abs() < tolerance &&
-    (target.pitch - orientation.pitch).abs() < tolerance;
 
 /// Geometry-driven capture layout for a [CameraProfile].
 ///

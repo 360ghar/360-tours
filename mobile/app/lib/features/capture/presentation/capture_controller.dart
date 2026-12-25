@@ -46,20 +46,9 @@ class CaptureController extends Notifier<CaptureState> {
   bool _initializing = false;
   int _consecutiveRejects = 0;
   Timer? _movementClearTimer;
-  FrameQualityGate _qualityGate = const FrameQualityGate();
-
-  /// The documented capture resolution: ~1080p (was 720p). The OpenCV stitch
-  /// rung downscales to <=1600px long side anyway, so memory stays bounded;
-  /// falls back to [ResolutionPreset.high] when veryHigh cannot open.
-  static const ResolutionPreset kCaptureResolution = ResolutionPreset.veryHigh;
-  static const ResolutionPreset kCaptureResolutionFallback =
-      ResolutionPreset.high;
+  final _qualityGate = const FrameQualityGate();
 
   bool get isCameraPaused => _cameraPaused;
-
-  /// Test seam: inject a deterministic gate.
-  @visibleForTesting
-  set qualityGate(FrameQualityGate gate) => _qualityGate = gate;
 
   @override
   CaptureState build() {

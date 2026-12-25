@@ -52,11 +52,6 @@ void main() {
           HotspotType.fromJson,
           (e) => (e as HotspotType).toJson(),
         ),
-        'StorageFolderType': (
-          StorageFolderType.values.map((e) => e.wire).toList(),
-          StorageFolderType.fromJson,
-          (e) => (e as StorageFolderType).toJson(),
-        ),
         'TourStatus': (
           TourStatus.values.map((e) => e.wire).toList(),
           TourStatus.fromJson,
@@ -66,11 +61,6 @@ void main() {
           TourVisibility.values.map((e) => e.wire).toList(),
           TourVisibility.fromJson,
           (e) => (e as TourVisibility).toJson(),
-        ),
-        'UploadStatus': (
-          UploadStatus.values.map((e) => e.wire).toList(),
-          UploadStatus.fromJson,
-          (e) => (e as UploadStatus).toJson(),
         ),
       };
 
@@ -99,14 +89,6 @@ void main() {
       expect(fromJson(42), isNull);
     });
   }
-
-  test('the backend sends tour_original, not the removed tour folder', () {
-    expect(
-      StorageFolderType.fromJson('tour_original'),
-      StorageFolderType.tourOriginal,
-    );
-    expect(StorageFolderType.fromJson('tour'), isNull);
-  });
 
   test('capture-terminal "done" is not a value anywhere the app uses', () {
     for (final wires in published.values) {

@@ -61,19 +61,6 @@
     "link",
     "custom"
   ],
-  "StorageFolderType": [
-    "avatar",
-    "property_image",
-    "property_video",
-    "property_document",
-    "tour_thumbnail",
-    "tour_original",
-    "scene",
-    "document_lease",
-    "document_maintenance",
-    "document_general",
-    "generic"
-  ],
   "TourSourceMode": [
     "capture",
     "upload",
@@ -99,10 +86,5 @@
     "private",
     "unlisted",
     "public"
-  ],
-  "UploadStatus": [
-    "pending",
-    "complete",
-    "failed"
   ]
 }
