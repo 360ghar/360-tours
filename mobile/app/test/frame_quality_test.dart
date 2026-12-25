@@ -81,31 +81,6 @@ void main() {
   tearDown(() => dir.delete(recursive: true));
 
   group('calibration', () {
-    test('prints measured sharpness/brightness of the fixtures', () async {
-      final sharp = await write('sharp', _textured());
-      final blur4 = await write(
-        'blur4',
-        img.gaussianBlur(_textured(), radius: 4),
-      );
-      final blur8 = await write(
-        'blur8',
-        img.gaussianBlur(_textured(), radius: 8),
-      );
-      final blur2 = await write(
-        'blur2',
-        img.gaussianBlur(_textured(), radius: 2),
-      );
-      final dark = await write('dark', _solid(8));
-      final bright = await write('bright', _solid(255));
-      for (final f in [sharp, blur2, blur4, blur8, dark, bright]) {
-        final q = gate.evaluate(f);
-        // ignore: avoid_print
-        print(
-          'quality ${f.split(Platform.pathSeparator).last}: sharp=${q.sharpness.toStringAsFixed(1)} bright=${q.brightness.toStringAsFixed(3)}',
-        );
-      }
-    });
-
     test('photo-like room fixture: blur sweep vs kMinSharpness (Phase 3 '
         'calibration evidence)', () async {
       // A representative room image (ceiling/wall/floor/window/edge) blurred
