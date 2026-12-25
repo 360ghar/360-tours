@@ -13,9 +13,7 @@
 *.skill
 
 # Local agent / skill workspaces — scoped to generated eval runs so
-# project-maintained files under .claude/skills/* and .agents/skills/*
-# stay trackable.
-.claude/skills/*-workspace/
+# project-maintained files under .agents/skills/* stay trackable.
 .agents/skills/*-workspace/
 .playwright-mcp/
 

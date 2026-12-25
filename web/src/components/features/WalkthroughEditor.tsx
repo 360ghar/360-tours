@@ -328,8 +328,9 @@ function Floor({
                   </p>
                   <Button onClick={() => download(model)}>Download layout</Button>
                   <p>
-                    In the 360 Tours repository, use /walkthrough-layout in Claude Code with the
-                    file path and your changes. You can also use this instruction.
+                    In the 360 Tours repository, ask your coding agent to follow
+                    .agents/skills/walkthrough-layout with the file path and your changes. You can
+                    also use this instruction.
                   </p>
                   <blockquote className="border-l-2 px-3">
                     Edit only the furniture array. Keep IDs unique. Use metres for x, z, width_m,
