@@ -367,6 +367,26 @@ describe('authStore', () => {
     });
   });
 
+  // A sign-out in another tab arrives while GET /users/me is still open.
+  it.each(['checkAuth', 'SIGNED_IN'])('ignores a profile that %s receives after a sign-out', async from => {
+    vi.mocked(supabaseAuth.getTokens).mockReturnValue(null);
+    await useAuthStore.getState().checkAuth();
+    let answer!: (user: User) => void;
+    vi.mocked(authApi.getCurrentUser).mockReturnValue(new Promise(resolve => (answer = resolve)));
+    vi.mocked(supabaseAuth.getTokens).mockReturnValue(createMockTokens());
+    const loading =
+      from === 'checkAuth'
+        ? useAuthStore.getState().checkAuth()
+        : auth.listener!('SIGNED_IN', createMockSession());
+    await vi.waitFor(() => expect(authApi.getCurrentUser).toHaveBeenCalled());
+    await auth.listener!('SIGNED_OUT', null);
+    answer(createMockUser());
+    await loading;
+    expect(useAuthStore.getState()).toMatchObject({
+      user: null, tokens: null, isAuthenticated: false, isLoading: false,
+    });
+  });
+
   // Sign-up, password reset and a sign-in in another tab replace the Supabase session
   // without the store's login actions, while another account can still be signed in.
   describe('session changes from outside the store', () => {
