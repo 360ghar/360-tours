@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/storage/capture_paths.dart';
 import 'package:tours360/features/capture/data/capture_references.dart';
 
+import 'support/seeded.dart';
+
 /// The guards of capture folder deletes (ExecPlan `ws1-m1-1-capture-ux.md`,
 /// Decision Log "folder deletes use an explicit root" and "kill window").
 void main() {
@@ -94,6 +96,33 @@ void main() {
         isFalse,
       );
       expect(isFolderOwned('/c/1', const <String>{}), isFalse);
+    });
+  });
+
+  test('any path is inside the root only by its real segments', () {
+    forSeeds(3000, (random) {
+      final segments = [
+        for (var i = random.nextInt(6); i >= 0; i--)
+          random.pick([
+            'docs', 'captures', 'captures2', '1700', '.', '..', '...', '',
+          ]),
+      ];
+      final path = '/${segments.join('/')}';
+      while (segments.isNotEmpty && segments.last.isEmpty) {
+        segments.removeLast();
+      }
+      final dots = segments.any((s) => s == '.' || s == '..');
+      final inside =
+          !dots &&
+          segments.length > 2 &&
+          segments[0] == 'docs' &&
+          segments[1] == 'captures';
+      expect(isUnder(path, root), inside, reason: path);
+      expect(
+        isDirectChildOf(path, root),
+        inside && segments.length == 3,
+        reason: path,
+      );
     });
   });
 }

@@ -57,4 +57,36 @@ void main() {
         code: 'abc12', assetId: 'a', createdAt: DateTime(2026));
     expect(link.url, 'https://api.360ghar.com/v/abc12');
   });
+
+  // Web runs the same 256 cases against the same file (embedCode.test.ts).
+  test('every combination of switches keeps the golden snippet', () {
+    final golden = File('../../docs/embed-parity-golden.html')
+        .readAsStringSync()
+        .replaceAll('__VIEWER_BASE__', Env.viewerBase)
+        .replaceAll('__TOUR_ID__', 't1');
+    const names = [
+      'autoplay', 'navbar', 'minimal', 'autohide',
+      'fullscreen', 'vr', 'rotate', 'branding',
+    ];
+    for (var bits = 0; bits < 256; bits++) {
+      bool on(int i) => bits & (1 << i) != 0;
+      final query = [
+        for (var i = 0; i < names.length; i++) '${names[i]}=${on(i)}',
+      ].join('&');
+      expect(
+        generateEmbedCode(
+          't1',
+          autoplay: on(0),
+          navbar: on(1),
+          minimal: on(2),
+          autohide: on(3),
+          fullscreen: on(4),
+          vr: on(5),
+          rotate: on(6),
+          branding: on(7),
+        ),
+        golden.replaceFirst(RegExp(r'\?[^"]*'), '?$query'),
+      );
+    }
+  });
 }

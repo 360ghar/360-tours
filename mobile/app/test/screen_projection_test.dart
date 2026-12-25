@@ -5,6 +5,8 @@ import 'package:tours360/features/capture/domain/camera_intrinsics.dart';
 import 'package:tours360/features/capture/domain/pose_math.dart';
 import 'package:tours360/features/capture/domain/screen_projection.dart';
 
+import 'support/seeded.dart';
+
 /// K with the principal point at the image centre.
 const _k = CameraIntrinsics(
   fx: 2843.5,
@@ -138,6 +140,36 @@ void main() {
       p.screenDirection(logDirection(180, 0), portraitHoldQuat(0, 0)),
       const Offset(1, 0),
     );
+  });
+
+  test('any pose: the edge arrow and the dot point the same way', () {
+    forSeeds(2000, (random) {
+      final view = PreviewProjector(
+        k: _k,
+        viewSize: _phone,
+        sensorOrientationDeg: random.pick([90, 270]),
+      );
+      final pose = portraitHoldQuat(
+        random.between(-180, 180),
+        random.between(-90, 90),
+        rollDeg: random.between(-180, 180),
+      );
+      final direction = logDirection(
+        random.between(-180, 180),
+        random.between(-90, 90),
+      );
+      final arrow = view.screenDirection(direction, pose)!;
+      expect(arrow.distance, closeTo(1, 1e-9));
+      final dot = view.project(direction, pose);
+      final ahead = angleBetweenDeg(forwardOf(pose), direction) < 90 - 1e-4;
+      if (ahead) expect(dot, isNotNull);
+      if (dot == null) return;
+      final fromCentre = dot - _phone.center(Offset.zero);
+      expect(
+        (fromCentre / fromCentre.distance - arrow).distance,
+        closeTo(0, 1e-6),
+      );
+    });
   });
 }
 

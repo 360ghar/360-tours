@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/features/capture/domain/pose_conversion.dart';
 import 'package:tours360/features/capture/domain/pose_math.dart';
 
+import 'support/seeded.dart';
+
 Matcher _vec(List<double> expected, [double tol = 1e-9]) =>
     predicate<List<double>>(
       (v) => List.generate(
@@ -111,5 +113,30 @@ void main() {
   test('normalizeVec', () {
     expect(normalizeVec(const [3, 0, 4]), _vec([0.6, 0, 0.8]));
     expect(normalizeVec(const [0, 0, 0]), isNull);
+  });
+
+  test('a yaw turn moves any direction in yaw alone and keeps its length', () {
+    forSeeds(1000, (random) {
+      final yaw = random.between(-720, 720);
+      final pitch = random.between(-90, 90);
+      final turn = random.between(-720, 720);
+      final turned = rotateYawVec(logDirection(yaw, pitch), turn);
+      expect(turned, _vec(logDirection(yaw + turn, pitch)));
+      final pose = portraitHoldQuat(
+        yaw,
+        pitch,
+        rollDeg: random.between(-180, 180),
+      );
+      expect(
+        forwardOf(rotateYaw(pose, turn)),
+        _vec(logDirection(yaw + turn, pitch)),
+      );
+      final there = angleBetweenDeg(logDirection(yaw, pitch), turned);
+      expect(there, inInclusiveRange(0, 180));
+      expect(
+        there,
+        closeTo(angleBetweenDeg(turned, logDirection(yaw, pitch)), 1e-9),
+      );
+    });
   });
 }

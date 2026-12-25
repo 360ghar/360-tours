@@ -4,6 +4,7 @@ import 'package:tours360/features/capture/domain/coverage_grid.dart';
 import 'package:tours360/features/capture/domain/pose_math.dart';
 
 import 'support/pose_replay.dart';
+import 'support/seeded.dart';
 
 CoverageGrid _paintPlan(CameraIntrinsics k, {bool skipNadir = false}) {
   final grid = CoverageGrid();
@@ -74,5 +75,31 @@ void main() {
     grid.clear();
     expect(grid.fraction, 0);
     expect(grid.version, 2);
+  });
+
+  test('coverage only grows, stays within 0 and 1, and ignores order', () {
+    forSeeds(25, (random) {
+      final poses = [
+        for (var i = 0; i < 12; i++)
+          portraitHoldQuat(
+            random.between(-180, 180),
+            random.between(-90, 90),
+            rollDeg: random.between(-180, 180),
+          ),
+      ];
+      final k = random.pick([kMainLensK, kUltraWideK]);
+      final forward = CoverageGrid();
+      var last = 0.0;
+      for (final pose in poses) {
+        forward.paintFrame(pose, k);
+        expect(forward.fraction, inInclusiveRange(last, 1 + 1e-9));
+        last = forward.fraction;
+      }
+      final backward = CoverageGrid();
+      for (final pose in poses.reversed) {
+        backward.paintFrame(pose, k);
+      }
+      expect(backward.fraction, closeTo(forward.fraction, 1e-9));
+    });
   });
 }

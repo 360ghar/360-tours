@@ -85,6 +85,76 @@ void main() {
       expect(isAuthExpired(StateError('status code of 401')), isFalse);
     });
   });
+
+  test('no stored job creates a second tour or a second scene', () {
+    const steps = [
+      null, 'createTour', 'presign', 'putCloudinary', 'confirm',
+      'createScene', 'publish', 'share',
+    ];
+    for (final kind in [null, 'asset', 'room']) {
+      for (final step in steps) {
+        // A room belongs to a tour that exists: it never holds createTour.
+        if (kind == 'room' && step == 'createTour') continue;
+        for (final tour in [null, 't1']) {
+          for (final scene in [null, 's1']) {
+            final job = <String, dynamic>{
+              'kind': ?kind,
+              'lastStep': ?step,
+              'tourId': ?tour,
+              'sceneId': ?scene,
+              'presigned': {'signature': 'old'},
+            };
+            final next = resumeStep(job);
+            final reason = '$kind $step tour=$tour scene=$scene -> $next';
+            if (tour != null) {
+              expect(next, isNot('createTour'), reason: reason);
+            }
+            if (scene != null) {
+              expect(
+                const {'createTour', 'presign', 'putCloudinary', 'confirm'},
+                isNot(contains(next)),
+                reason: reason,
+              );
+              // A room records its known scene in createScene.
+              if (kind != 'room') {
+                expect(next, isNot('createScene'), reason: reason);
+              }
+            }
+            // An old upload ticket is never used again.
+            expect(next, isNot(anyOf('putCloudinary', 'confirm')));
+            if (next == 'presign' && step != 'presign' && step != null &&
+                step != 'createTour') {
+              expect(job, isNot(contains('presigned')), reason: reason);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  test('every status has one action, and an API 401 costs no attempt', () {
+    for (var status = 100; status < 600; status++) {
+      for (final storage in [false, true]) {
+        final action = failureAction(
+          ApiException(statusCode: status, message: 'x', fromStorage: storage),
+        );
+        final FailureAction expected;
+        if (status == 401 && !storage) {
+          expected = FailureAction.holdForAuth;
+        } else if (storage && (status == 401 || status == 403)) {
+          expected = FailureAction.retry;
+        } else if (status >= 400 &&
+            status < 500 &&
+            status != 408 &&
+            status != 429) {
+          expected = FailureAction.fail;
+        } else {
+          expected = FailureAction.retry;
+        }
+        expect(action, expected, reason: '$status storage=$storage');
+      }
+    }
+  });
 }
 
 void rulesAddedInPassA() {

@@ -5,6 +5,7 @@ import 'package:tours360/features/capture/domain/capture_mode.dart';
 import 'package:tours360/features/capture/domain/guided_session.dart';
 
 import 'support/pose_replay.dart';
+import 'support/seeded.dart';
 
 GuidedSessionRecord _record() => GuidedSessionRecord(
   sessionId: 's-1',
@@ -154,5 +155,48 @@ void main() {
     expect(r.nextFrameIndex, 1);
     expect(r.pivotAnchor, [1, 2, 3]);
     expect(r.propertyId, 42);
+  });
+
+  test('any progress survives the store, and damaged JSON never throws', () {
+    forSeeds(600, (random) {
+      final base = _record();
+      Set<int> some() => {
+        for (var i = 0; i < base.plan.length; i++)
+          if (random.nextInt(3) == 0) i,
+      };
+      final record = base.copyWith(
+        frameByTarget: {for (final t in some()) t: random.nextInt(100)},
+        lowQualityTargets: some(),
+        skippedTargets: some(),
+        nextFrameIndex: random.nextInt(100),
+        yawOriginRawDeg: random.between(-180, 180),
+        pivotAnchor: [for (var i = 0; i < 3; i++) random.between(-2, 2)],
+      );
+      final json = _json(record);
+      final restored = GuidedSessionRecord.fromJson(json)!;
+      expect(jsonEncode(restored.toJson()), jsonEncode(record.toJson()));
+
+      Object node = json;
+      while (true) {
+        final keys = node is Map ? node.keys.toList() : null;
+        final key = keys != null
+            ? random.pick(keys)
+            : random.nextInt((node as List).length);
+        final child = node is Map ? node[key] : (node as List)[key as int];
+        final leaf =
+            (child is! Map || child.isEmpty) &&
+            (child is! List || child.isEmpty);
+        if (leaf || random.nextInt(3) == 0) {
+          final junk = random.pick<Object?>([
+            null, -1, 0, 1.5, 1e308, '', 'x', true, <Object?>[], <String, Object?>{},
+            <Object?>[null], <String, Object?>{'0': 'x'},
+          ]);
+          node is Map ? node[key] = junk : (node as List)[key as int] = junk;
+          break;
+        }
+        node = child as Object;
+      }
+      GuidedSessionRecord.fromJson(json);
+    });
   });
 }

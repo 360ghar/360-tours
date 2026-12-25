@@ -6,6 +6,7 @@ import 'package:tours360/features/capture/domain/pose_conversion.dart';
 import 'package:tours360/features/capture/domain/pose_math.dart';
 
 import 'support/pose_replay.dart';
+import 'support/seeded.dart';
 
 ShutterInputs _ok({
   double? aim = 1,
@@ -192,5 +193,51 @@ void main() {
       checked++;
     }
     expect(checked, greaterThan(2));
+  });
+
+  test('any sensor stream: at most one shot per rearm, only when aimed', () {
+    forSeeds(400, (random) {
+      final tracker = AimTracker();
+      final shutter = AutoShutter();
+      final target = logDirection(0, 0);
+      var t = 0.0;
+      var clearBefore = false;
+      var shots = 0;
+      for (var i = 0; i < 80; i++) {
+        t += random.pick([0.02, 0.02, 0.02, 0.0, -0.1, double.nan, 5]);
+        if (t.isNaN) t = i * 0.02;
+        final yaw = random.pick([0.0, 0.0, 0.0, 0.05, 2.9, 3.1, 180.0]);
+        final scale = random.pick([
+          1.0, 1.0, 1.0, 1.0, 1.0, 1e-3, 1e3, 0.0, double.nan, double.infinity,
+        ]);
+        final q = portraitHoldQuat(yaw, 0);
+        tracker.add(
+          random.nextInt(40) == 0 ? double.nan : t,
+          Quat(w: q.w * scale, x: q.x * scale, y: q.y * scale, z: q.z * scale),
+        );
+        final aim = tracker.aimErrorDeg(target);
+        final rate = tracker.angularRateRadS;
+        // NaN passes both limits of the shutter, so it must never come out.
+        if (aim != null) expect(aim, inInclusiveRange(0, 180));
+        if (rate != null) {
+          expect(rate.isFinite && rate >= 0, isTrue, reason: '$rate');
+        }
+        if (random.nextInt(20) == 0) {
+          shutter.rearm();
+          shots = 0;
+          clearBefore = false;
+        }
+        final input = _ok(aim: aim, rate: rate, busy: random.nextInt(9) == 0);
+        final clear = shutter.block(input) == ShutterBlock.none;
+        if (shutter.shouldFire(input)) {
+          shots++;
+          expect(shots, 1);
+          expect(clear && clearBefore, isTrue);
+          expect(aim, lessThanOrEqualTo(kMaxAimErrorDeg));
+          expect(rate, lessThan(0.1));
+        }
+        clearBefore = clear;
+      }
+    });
   });
 }
