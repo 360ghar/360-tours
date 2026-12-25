@@ -38,6 +38,10 @@ const session = {
 
 /** The answer to every call of the signed-in account. */
 let refusal = INACTIVE;
+/** Each answer waits for its gate. */
+let tourGate: Promise<void> = Promise.resolve();
+let accountGate: Promise<void> = Promise.resolve();
+const tourAsked = vi.fn();
 const hardRedirect = vi.fn();
 
 async function answer(config: InternalAxiosRequestConfig) {
@@ -49,11 +53,14 @@ async function answer(config: InternalAxiosRequestConfig) {
     config,
   });
   if (config.url?.startsWith('/public/tours/')) {
+    tourAsked();
+    await tourGate;
     return reply(
       200,
       makePublicTour({ id: 'tour-1', title: 'Demo Flat', scenes: [makePublicScene()] })
     );
   }
+  await accountGate;
   const { status, code, message } = refusal;
   const response = reply(status, { error: { code, message } });
   throw new axios.AxiosError(message, String(status), config, undefined, response);
@@ -97,6 +104,7 @@ beforeAll(() => {
 beforeEach(() => {
   hardRedirect.mockClear();
   refusal = INACTIVE;
+  tourGate = Promise.resolve();
   useAuthStore.setState(useAuthStore.getInitialState());
 });
 
@@ -129,6 +137,20 @@ describe.each([
     expect(await screen.findByTestId('panorama-viewer')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(path);
     expect(hardRedirect).not.toHaveBeenCalled();
+  });
+
+  it('still shows a public tour that answers after the sign-out', async () => {
+    let refuse = () => {};
+    let sendTour = () => {};
+    accountGate = new Promise(resolve => (refuse = resolve));
+    tourGate = new Promise(resolve => (sendTour = resolve));
+    await openSignedIn('/view/tour-1');
+    await waitFor(() => expect(tourAsked).toHaveBeenCalled());
+    refuse();
+    await signedOut();
+    sendTour();
+
+    expect(await screen.findByTestId('panorama-viewer')).toBeInTheDocument();
   });
 
   it('leaves a protected page for the login page, which knows the way back', async () => {

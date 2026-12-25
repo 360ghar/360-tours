@@ -14,6 +14,7 @@ export function publicTourQuery(id: string | undefined) {
   // The server counts the view at fetch time, once per viewer per 30 minutes.
   return queryOptions({
     queryKey: ['public-tour', id],
+    meta: { public: true },
     queryFn: ({ client, queryKey }) =>
       navigator.doNotTrack === '1' ||
       (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl ||

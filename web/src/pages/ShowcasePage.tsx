@@ -28,6 +28,7 @@ type Mode = (typeof modes)[number][0];
 function Walk({ id }: { id: ShowcaseProperty['id'] }) {
   const plan = useQuery({
     queryKey: ['showcase-layout', id],
+    meta: { public: true },
     queryFn: async () => (await plans[id]()).default,
     staleTime: Infinity,
   });
@@ -178,6 +179,7 @@ export default function ShowcasePage() {
   const id = Number(propertyId);
   const listing = useQuery({
     queryKey: ['showcase-listing', propertyId],
+    meta: { public: true },
     queryFn: ({ signal }) => (String(id) === propertyId ? getShowcaseProperty(id, signal) : null),
     gcTime: 0,
     staleTime: 0,
