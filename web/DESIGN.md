@@ -177,15 +177,6 @@ Used for secondary actions, highlights, and warm accents.
 - Clash Display: 400, 500, 600, 700
 - Satoshi: 400, 500, 700, 900
 
-### Editorial Utility Classes
-
-| Class | Properties |
-|---|---|
-| `.app-headline` | `font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; color: var(--color-text-primary)` |
-| `.app-subhead` | `font-family: var(--font-body); font-weight: 500; line-height: 1.4; color: var(--color-text-secondary)` |
-| `.app-body` | `font-family: var(--font-body); font-weight: 400; line-height: 1.6; color: var(--color-text-primary)` |
-| `.app-eyebrow` | `font-family: var(--font-body); font-weight: 600; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-primary-600)` |
-
 ### Landing Utility Classes
 
 | Class | Properties |
@@ -618,22 +609,6 @@ Same overlay/content pattern as Dialog. Confirm action uses `buttonVariants({ va
 | `slideIn` | `opacity: 0; translateX(-10px)` | `opacity: 1; translateX(0)` |
 | `spin` | `rotate(0deg)` | `rotate(360deg)` |
 | `pulse` | `opacity: 1` → `0.5` | `opacity: 1` |
-| `scaleIn` | `opacity: 0; scale(0.9)` | `opacity: 1; scale(1)` |
-| `shimmer` | `background-position: -200% 0` | `background-position: 200% 0` |
-
-### Landing Page Animations
-
-| Name | Duration / Easing | From | To |
-|---|---|---|---|
-| `fadeInUp` | `0.7s cubic-bezier(0.16, 1, 0.3, 1)` | `opacity: 0; translateY(40px)` | `opacity: 1; translateY(0)` |
-| `fadeInRight` | `0.7s cubic-bezier(0.16, 1, 0.3, 1)` | `opacity: 0; translateX(-40px)` | `opacity: 1; translateX(0)` |
-| `fadeInLeft` | `0.7s cubic-bezier(0.16, 1, 0.3, 1)` | `opacity: 0; translateX(40px)` | `opacity: 1; translateX(0)` |
-| `drawPath` | `2s ease-out forwards` | `stroke-dashoffset: 1000` | `stroke-dashoffset: 0` |
-| `marquee` | `40s linear infinite` | `translateX(0)` | `translateX(-50%)` |
-
-### Stagger Delays
-
-Available classes: `0ms`, `100ms`, `200ms`, `300ms`, `400ms`, `500ms`, `600ms`, `700ms`, `800ms`, `900ms`, `1000ms`, `1200ms`.
 
 ---
 
