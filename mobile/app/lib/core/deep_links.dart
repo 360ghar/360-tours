@@ -71,8 +71,13 @@ const _toursPrefix = 'tours';
 bool _isHttp(Uri uri) => uri.scheme == 'http' || uri.scheme == 'https';
 
 /// Non-empty path segments of [uri].
-List<String> _pathOf(Uri uri) =>
-    uri.pathSegments.where((s) => s.isNotEmpty).toList();
+List<String> _pathOf(Uri uri) {
+  try {
+    return uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  } on FormatException {
+    return const []; // for example `%FF`, which is not UTF-8
+  }
+}
 
 /// Path segments of a deep-link URI. Custom-scheme links (e.g.
 /// `tours360://view/{id}`) carry the route in the host, so a route-looking

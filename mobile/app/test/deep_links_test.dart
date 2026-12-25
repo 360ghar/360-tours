@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tours360/core/deep_links.dart';
 import 'package:tours360/core/env.dart';
 
+import 'support/seeded.dart';
+
 void main() {
   group('parseDeepLink', () {
     test('v/{code} opens the asset detail (share link)', () {
@@ -235,6 +237,29 @@ void main() {
         );
         expect(url.startsWith('http://api.360ghar.com/tours/'), isFalse);
       }
+    });
+  });
+
+  test('no link throws, and an app link never leaves our two hosts', () {
+    forSeeds(4000, (random) {
+      final part = [
+        'v', 'view', 'view3d', 'create', 'tours', 'new', '12', 'abc', '',
+        '%2F', '%3Fx=1', '%23', '%FF', '%zz', '..', 'evil.example', '@evil',
+      ];
+      final uri = Uri.tryParse(
+        '${random.pick(['tours360://', 'https://tours.360ghar.com/', 'tours360:///'])}'
+        '${[for (var i = random.nextInt(4); i >= 0; i--) random.pick(part)].join('/')}',
+      );
+      if (uri == null) return;
+      final intent = parseDeepLink(uri);
+      if (intent is! OpenAssetIntent) return;
+      final url = deepLinkBrowserUrl(uri);
+      expect(url.scheme, 'https', reason: '$uri');
+      expect(
+        [Uri.parse(Env.viewerBase).host, Uri.parse(Env.apiRoot).host],
+        contains(url.host),
+        reason: '$uri',
+      );
     });
   });
 }
