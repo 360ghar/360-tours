@@ -18,13 +18,13 @@ it('keeps each button independent and extends feedback after a second copy', asy
     await result.current[0].copy('link');
   });
   expect(result.current.map(button => button.copied)).toEqual([true, false]);
-  act(() => vi.advanceTimersByTime(1500));
+  act(() => void vi.advanceTimersByTime(1500));
   await act(async () => {
     await result.current[0].copy('link');
   });
-  act(() => vi.advanceTimersByTime(500));
+  act(() => void vi.advanceTimersByTime(500));
   expect(result.current[0].copied).toBe(true);
-  act(() => vi.advanceTimersByTime(1500));
+  act(() => void vi.advanceTimersByTime(1500));
   expect(result.current[0].copied).toBe(false);
   await act(async () => {
     await result.current[1].copy('embed');

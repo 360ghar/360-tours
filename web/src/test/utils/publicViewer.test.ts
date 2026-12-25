@@ -26,13 +26,13 @@ describe('openHotspotLink', () => {
     );
   });
 
-  it('opens a link only when the editor would accept its scheme', () => {
+  it('opens a link only when the editor would accept its scheme', async () => {
     const scheme = fc.oneof(
       fc.constantFrom('http', 'https', 'mailto', 'tel', 'HTTPS'),
       fc.constantFrom('javascript', 'JaVaScRiPt', 'data', 'vbscript', 'blob', 'file', 'ftp'),
       fc.stringMatching(/^[a-z][a-z0-9+.-]{0,8}$/)
     );
-    fc.assert(
+    await fc.assert(
       fc.property(scheme, fc.constantFrom('', ' ', '\n'), (name, lead) => {
         open.mockClear();
         const allowed = SAFE_LINK_PROTOCOLS.includes(`${name.toLowerCase()}:`);

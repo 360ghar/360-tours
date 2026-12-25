@@ -338,7 +338,7 @@ describe('EmbedTourPage postMessage', () => {
       expect(button).toHaveClass('opacity-100');
       // The browser sends it to the document and <html>, never to the window.
       document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
-      act(() => vi.advanceTimersByTime(1000));
+      act(() => void vi.advanceTimersByTime(1000));
       expect(button).toHaveClass('opacity-0');
     } finally {
       vi.useRealTimers();

@@ -100,7 +100,7 @@ describe('PanoramaViewer viewer lifecycle stability', () => {
       fullWidth: 1600,
       croppedX: 400,
     });
-    act(() => psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'ready')![1]());
+    act(() => void psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'ready')![1]());
     const swap = psv.instances[0].setPanorama;
     rerender(view(createScene({ assets: null })));
     await waitForViewerInit();
@@ -150,8 +150,9 @@ describe('PanoramaViewer viewer lifecycle stability', () => {
       )
       .mockResolvedValueOnce(false);
     rerender(view('second.jpg'));
-    act(() =>
-      psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'panorama-error')![1]()
+    act(
+      () =>
+        void psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'panorama-error')![1]()
     );
     expect(swap.mock.calls[0][0]).toBe('second.jpg');
     rerender(view('third.jpg'));
@@ -163,7 +164,7 @@ describe('PanoramaViewer viewer lifecycle stability', () => {
     const hotspot = makeHotspot({ auto_source: 'llm', title: '<room>' });
     render(<PanoramaViewer scene={createScene()} hotspots={[hotspot]} isEditor={isEditor} />);
     await waitForViewerInit();
-    act(() => psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'ready')![1]());
+    act(() => void psv.addEventListenerSpy.mock.calls.find(([event]) => event === 'ready')![1]());
     const marker = psv.addMarker.mock.calls.at(-1)![0];
     expect(marker.html.includes('psv-hotspot--estimated')).toBe(isEditor);
     expect(marker.html.includes('dashed')).toBe(isEditor);

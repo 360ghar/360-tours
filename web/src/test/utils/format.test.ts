@@ -71,8 +71,8 @@ describe('formatClock', () => {
     expect(formatClock(seconds)).toBe(text);
   });
 
-  it('shows the whole seconds played, never 60 of them', () => {
-    fc.assert(
+  it('shows the whole seconds played, never 60 of them', async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 0, max: 86_400, noNaN: true }), seconds => {
         const text = formatClock(seconds);
         expect(text).toMatch(/^\d+:[0-5]\d$/);
