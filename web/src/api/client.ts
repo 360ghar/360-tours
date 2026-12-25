@@ -23,8 +23,7 @@ const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
  * True when a request method is safe to replay automatically after an
- * ambiguous failure (5xx / network error). Exportable for unit tests — the
- * interceptor's retry branch is disabled under `import.meta.env.TEST`.
+ * ambiguous failure (5xx / network error).
  */
 export function isIdempotentMethod(method: string | undefined): boolean {
   return IDEMPOTENT_METHODS.has((method ?? 'GET').toUpperCase());
@@ -355,14 +354,9 @@ apiClient.interceptors.response.use(
       // Retry 5xx server errors and network failures (with exponential backoff).
       // Only idempotent methods (GET/HEAD/OPTIONS) are replayed: a lost-response
       // 500 on a mutating request must not be resent (duplicate-tour risk).
-      // Disabled in test environment to prevent interceptor re-entry in unit tests.
       const isNetworkError = !error.response;
       const isServerError = error.response?.status !== undefined && error.response.status >= 500;
-      if (
-        (isNetworkError || isServerError) &&
-        !import.meta.env?.TEST &&
-        isIdempotentMethod(method)
-      ) {
+      if ((isNetworkError || isServerError) && isIdempotentMethod(method)) {
         const retryCount = extendedRequest._serverRetryCount || 0;
         if (retryCount < MAX_RETRY_ATTEMPTS) {
           extendedRequest._serverRetryCount = retryCount + 1;

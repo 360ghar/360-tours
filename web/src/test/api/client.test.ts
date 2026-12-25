@@ -577,6 +577,34 @@ describe('API Client', () => {
     });
   });
 
+  // The answer to a POST can be lost after the server created the tour.
+  describe('response interceptor - 5xx and network errors', () => {
+    const methods = ['get', 'head', 'options', 'post', 'put', 'patch', 'delete'];
+    it.each(methods.flatMap(method => [[method, 500], [method, 503], [method, undefined]] as const))(
+      'a %s that ends with status %s is sent again only when that is safe',
+      async (method, status) => {
+        (supabaseAuth.getAccessToken as Mock).mockResolvedValue('token');
+        const originalAdapter = apiClient.defaults.adapter;
+        let callCount = 0;
+        apiClient.defaults.adapter = async config => {
+          callCount++;
+          const response = status && { status, data: {}, statusText: '', headers: {}, config };
+          throw new axios.AxiosError('failed', undefined, config, undefined, response || undefined);
+        };
+        vi.useFakeTimers();
+        try {
+          const result = expect(apiClient.request({ method, url: '/tours' })).rejects.toThrow('failed');
+          await vi.advanceTimersByTimeAsync(60_000);
+          await result;
+          expect(callCount).toBe(['get', 'head', 'options'].includes(method) ? 4 : 1);
+        } finally {
+          apiClient.defaults.adapter = originalAdapter;
+          vi.useRealTimers();
+        }
+      }
+    );
+  });
+
   describe('retry replay policy (isIdempotentMethod)', () => {
     // 5xx/network retries replay the original request; only idempotent methods
     // are safe to replay (a lost-response 500 may have processed a mutation).
@@ -662,6 +690,7 @@ describe('API Client', () => {
       });
       error.config = {
         headers: new axios.AxiosHeaders(),
+        method: 'post', // not sent again
         url: '/test',
       } as never;
       error.message = '';
@@ -681,6 +710,7 @@ describe('API Client', () => {
       });
       error.config = {
         headers: new axios.AxiosHeaders(),
+        method: 'post', // not sent again
         url: '/test',
       } as never;
 
@@ -699,6 +729,7 @@ describe('API Client', () => {
       });
       error.config = {
         headers: new axios.AxiosHeaders(),
+        method: 'post', // not sent again
         url: '/test',
       } as never;
       error.message = '';
@@ -712,6 +743,7 @@ describe('API Client', () => {
       const error = new axios.AxiosError('Network Error', 'ERR_NETWORK');
       error.config = {
         headers: new axios.AxiosHeaders(),
+        method: 'post', // not sent again
         url: '/test',
       } as never;
 
