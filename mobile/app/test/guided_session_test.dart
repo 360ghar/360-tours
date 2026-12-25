@@ -174,7 +174,12 @@ void main() {
       );
       final json = _json(record);
       final restored = GuidedSessionRecord.fromJson(json)!;
-      expect(jsonEncode(restored.toJson()), jsonEncode(record.toJson()));
+      expect(restored.frameByTarget, record.frameByTarget);
+      expect(restored.lowQualityTargets, record.lowQualityTargets);
+      expect(restored.skippedTargets, record.skippedTargets);
+      expect(restored.nextFrameIndex, record.nextFrameIndex);
+      expect(restored.yawOriginRawDeg, record.yawOriginRawDeg);
+      expect(restored.pivotAnchor, record.pivotAnchor);
 
       Object node = json;
       while (true) {
