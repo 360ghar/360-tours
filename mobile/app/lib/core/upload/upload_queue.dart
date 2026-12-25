@@ -435,11 +435,6 @@ class UploadQueue {
       waitForAuth = holds < _maxAuthHolds;
     } else {
       job['lastError'] = describeError(e);
-      if (action == FailureAction.retryFromPresign) {
-        job['step'] = 'presign';
-        job.remove('presigned');
-        job.remove('presignedAt');
-      }
       if (action != FailureAction.fail) {
         final attempts = (job['attempts'] as int? ?? 0) + 1;
         job['attempts'] = attempts;

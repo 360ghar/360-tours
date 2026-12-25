@@ -18,9 +18,6 @@ bool isAssetJob(Map<String, dynamic> job) =>
 /// transport errors have a separate bounded retry budget.
 String? cloudFailureCode(ApiException e) {
   if (e.code == 'R2_NOT_CONFIGURED') return e.code;
-  if (e.fromStorage && (e.statusCode == 401 || e.statusCode == 403)) {
-    return null;
-  }
   if (failureAction(e) != FailureAction.fail) return null;
   return e.code ?? (e.statusCode == 402 ? 'QUOTA_EXCEEDED' : 'UPLOAD_FAILED');
 }
@@ -89,8 +86,8 @@ int? _statusOf(Object e) => switch (e) {
 /// job must be there if the account comes back.
 ///
 /// Typed check only: string-matching `e.toString()` was brittle across Dio
-/// versions/error shapes. A 401 from Cloudinary is not session expiry: it means
-/// the upload signature was rejected (see [failureAction]).
+/// versions/error shapes. A 401 from storage is not session expiry: it means
+/// the upload ticket was rejected (see [failureAction]).
 bool isAuthExpired(Object e) {
   if (e is ApiException && e.fromStorage) return false;
   if (e is ApiException && e.code == userInactiveCode) return true;
@@ -106,16 +103,16 @@ enum FailureAction {
   /// fail the job now.
   fail,
 
-  /// Cloudinary rejected the signature: sign again, then retry.
-  retryFromPresign,
-
   /// Transient: retry with backoff.
   retry,
 }
 
 FailureAction failureAction(Object e) {
-  if (e is ApiException && e.fromStorage && e.statusCode == 401) {
-    return FailureAction.retryFromPresign;
+  // Storage rejected the ticket: the upload dropped it, so a retry signs again.
+  if (e is ApiException &&
+      e.fromStorage &&
+      (e.statusCode == 401 || e.statusCode == 403)) {
+    return FailureAction.retry;
   }
   if (isAuthExpired(e)) return FailureAction.holdForAuth;
   final status = _statusOf(e);

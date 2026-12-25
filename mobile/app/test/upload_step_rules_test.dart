@@ -138,10 +138,14 @@ void rulesAddedInPassA() {
       expect(isAuthExpired(status(401)), isTrue);
     });
 
-    test('401 from Cloudinary signs again; it is not an expired session', () {
-      final e = status(401, fromStorage: true);
-      expect(failureAction(e), FailureAction.retryFromPresign);
-      expect(isAuthExpired(e), isFalse);
+    test('401 or 403 from storage is retried; it is not an expired session',
+        () {
+      for (final code in [401, 403]) {
+        final e = status(code, fromStorage: true);
+        expect(failureAction(e), FailureAction.retry, reason: '$code');
+        expect(cloudFailureCode(e), isNull, reason: '$code');
+        expect(isAuthExpired(e), isFalse, reason: '$code');
+      }
     });
 
     test('4xx other than 408 and 429 is terminal', () {
