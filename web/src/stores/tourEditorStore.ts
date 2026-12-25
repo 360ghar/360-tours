@@ -8,11 +8,7 @@ interface TourEditorState {
   selectedHotspotId: string | null;
 
   // Editor UI state
-  isEditing: boolean;
-  isPreviewing: boolean;
-  showScenePanel: boolean;
   showHotspotPanel: boolean;
-  showSettingsPanel: boolean;
 
   // Pending Save payloads. TourEditPage's Save action only persists tour
   // fields; scene and hotspot create/update/delete flows persist directly in
@@ -47,11 +43,7 @@ interface TourEditorActions {
   selectHotspot: (hotspotId: string | null) => void;
 
   // UI actions
-  setEditing: (isEditing: boolean) => void;
-  setPreviewing: (isPreviewing: boolean) => void;
-  toggleScenePanel: () => void;
   toggleHotspotPanel: () => void;
-  toggleSettingsPanel: () => void;
 
   // Save actions
   markAsSaved: () => void;
@@ -64,11 +56,7 @@ const initialState: TourEditorState = {
   currentTour: null,
   currentSceneId: null,
   selectedHotspotId: null,
-  isEditing: false,
-  isPreviewing: false,
-  showScenePanel: true,
   showHotspotPanel: true,
-  showSettingsPanel: false,
   hasUnsavedChanges: false,
   pendingChanges: {},
 };
@@ -123,11 +111,7 @@ export const useTourEditorStore = create<TourEditorStore>()(set => ({
   },
 
   // UI actions
-  setEditing: isEditing => set({ isEditing }),
-  setPreviewing: isPreviewing => set({ isPreviewing }),
-  toggleScenePanel: () => set(state => ({ showScenePanel: !state.showScenePanel })),
   toggleHotspotPanel: () => set(state => ({ showHotspotPanel: !state.showHotspotPanel })),
-  toggleSettingsPanel: () => set(state => ({ showSettingsPanel: !state.showSettingsPanel })),
 
   // Save actions
   markAsSaved: () => {

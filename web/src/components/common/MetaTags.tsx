@@ -9,9 +9,6 @@ interface MetaTagsProps {
   image?: string;
   url?: string;
   type?: 'website' | 'article' | 'product';
-  publishedTime?: string;
-  modifiedTime?: string;
-  author?: string;
   twitterCard?: 'summary' | 'summary_large_image' | 'player';
   noindex?: boolean;
   children?: React.ReactNode;
@@ -49,9 +46,6 @@ export function MetaTags({
   image,
   url,
   type = 'website',
-  publishedTime,
-  modifiedTime,
-  author,
   twitterCard = 'summary_large_image',
   noindex = false,
 }: MetaTagsProps) {
@@ -89,9 +83,6 @@ export function MetaTags({
     if (keywords.length > 0) {
       setMetaTag('keywords', keywords.join(', '));
     }
-    if (author) {
-      setMetaTag('author', author);
-    }
     if (noindex) {
       setMetaTag('robots', 'noindex, nofollow');
     } else {
@@ -106,12 +97,6 @@ export function MetaTags({
     setMetaTag('og:image', ogImage, true);
     setMetaTag('og:image:alt', fullTitle, true);
     setMetaTag('og:site_name', APP_NAME, true);
-    if (publishedTime) {
-      setMetaTag('article:published_time', publishedTime, true);
-    }
-    if (modifiedTime) {
-      setMetaTag('article:modified_time', modifiedTime, true);
-    }
 
     setMetaTag('twitter:card', twitterCard);
     setMetaTag('twitter:title', fullTitle);
@@ -145,9 +130,6 @@ export function MetaTags({
     image,
     currentUrl,
     type,
-    publishedTime,
-    modifiedTime,
-    author,
     twitterCard,
     noindex,
   ]);

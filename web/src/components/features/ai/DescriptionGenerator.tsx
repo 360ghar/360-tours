@@ -42,7 +42,6 @@ interface DescriptionGeneratorProps {
   tourId: string;
   scenes: Scene[];
   onApply: (descriptions: Record<string, string>) => void;
-  isLoading?: boolean;
 }
 
 export function DescriptionGenerator({
@@ -51,7 +50,6 @@ export function DescriptionGenerator({
   tourId,
   scenes,
   onApply,
-  isLoading = false,
 }: DescriptionGeneratorProps) {
   const { error: toastError, success: toastSuccess } = useToast();
   const [jobId, setJobId] = useState<string | null>(null);
@@ -414,7 +412,6 @@ export function DescriptionGenerator({
           <Button
             onClick={handleApply}
             disabled={Object.keys(editedDescriptions).length === 0}
-            isLoading={isLoading}
           >
             <Check className="h-4 w-4" />
             Apply Descriptions

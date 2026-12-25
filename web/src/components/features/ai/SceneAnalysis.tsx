@@ -44,7 +44,6 @@ interface SceneAnalysisProps {
   tourId: string;
   scenes: Scene[];
   onApply: (updates: Array<{ scene_id: string; title?: string; description?: string }>) => void;
-  isLoading?: boolean;
 }
 
 // Room type icon mapping
@@ -85,7 +84,6 @@ export function SceneAnalysis({
   tourId,
   scenes,
   onApply,
-  isLoading = false,
 }: SceneAnalysisProps) {
   const { error: toastError } = useToast();
   const [jobId, setJobId] = useState<string | null>(null);
@@ -402,7 +400,6 @@ export function SceneAnalysis({
           <Button
             onClick={handleApply}
             disabled={updates.length === 0}
-            isLoading={isLoading}
           >
             <Check className="h-4 w-4" />
             Apply to {updates.length} Scene{updates.length !== 1 ? 's' : ''}

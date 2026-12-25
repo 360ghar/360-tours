@@ -9,7 +9,7 @@ interface ToastOptions {
 }
 
 export function useToast() {
-  const { addToast, removeToast, clearToasts } = useUIStore();
+  const { addToast, removeToast } = useUIStore();
 
   const toast = useCallback(
     (type: ToastType, message: string, options?: ToastOptions) => {
@@ -50,6 +50,5 @@ export function useToast() {
     warning,
     info,
     dismiss: removeToast,
-    dismissAll: clearToasts,
   };
 }

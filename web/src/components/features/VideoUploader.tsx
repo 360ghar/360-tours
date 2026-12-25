@@ -52,14 +52,15 @@ interface VideoUploaderProps {
     duration: number;
     title: string;
   }) => void;
-  maxFileSize?: number; // in MB
-  acceptedFormats?: string[];
   /** Allow several files at once. A single-value caller (one hotspot video) passes false. */
   multiple?: boolean;
 }
 
-const DEFAULT_MAX_SIZE = 500; // 500MB
-const DEFAULT_FORMATS = ['video/mp4', 'video/webm', 'video/quicktime'];
+const MAX_SIZE_MB = 500;
+const ACCEPTED_FORMATS = ['video/mp4', 'video/webm', 'video/quicktime'];
+const ACCEPTED_FORMAT_LABEL = ACCEPTED_FORMATS.map(format =>
+  format.replace('video/', '').replace('quicktime', 'mov').toUpperCase()
+).join(', ');
 
 const createVideoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
@@ -67,16 +68,10 @@ export function VideoUploader({
   open,
   onOpenChange,
   onUploadComplete,
-  maxFileSize = DEFAULT_MAX_SIZE,
-  acceptedFormats = DEFAULT_FORMATS,
   multiple = true,
 }: VideoUploaderProps) {
   const [videos, setVideos] = useState<VideoFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-
-  const acceptedFormatLabel = acceptedFormats
-    .map(format => format.replace('video/', '').replace('quicktime', 'mov').toUpperCase())
-    .join(', ');
 
   const extractThumbnail = async (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -160,7 +155,7 @@ export function VideoUploader({
 
       for (const file of acceptedFiles) {
         // Validate file size
-        if (file.size > maxFileSize * 1024 * 1024) {
+        if (file.size > MAX_SIZE_MB * 1024 * 1024) {
           const id = createVideoId();
           newVideos.push({
             id,
@@ -169,7 +164,7 @@ export function VideoUploader({
             size: file.size,
             status: 'error',
             progress: 0,
-            error: `File exceeds ${maxFileSize}MB size limit`,
+            error: `File exceeds ${MAX_SIZE_MB}MB size limit`,
             canRetry: false,
           });
           continue;
@@ -209,7 +204,7 @@ export function VideoUploader({
 
       setVideos(prev => [...prev, ...newVideos]);
     },
-    [maxFileSize]
+    []
   );
 
   const onDropRejected = useCallback(
@@ -218,9 +213,9 @@ export function VideoUploader({
         const isTooLarge = errors.some(error => error.code === 'file-too-large');
         const isInvalidType = errors.some(error => error.code === 'file-invalid-type');
         const error = isTooLarge
-          ? `File exceeds ${maxFileSize}MB size limit`
+          ? `File exceeds ${MAX_SIZE_MB}MB size limit`
           : isInvalidType
-            ? `Unsupported video format. Use ${acceptedFormatLabel}.`
+            ? `Unsupported video format. Use ${ACCEPTED_FORMAT_LABEL}.`
             : errors[0]?.message || 'This file could not be added.';
 
         return {
@@ -237,15 +232,15 @@ export function VideoUploader({
 
       setVideos(prev => [...prev, ...rejectedVideos]);
     },
-    [acceptedFormatLabel, maxFileSize]
+    []
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     onDropRejected,
-    accept: acceptedFormats.reduce((acc, format) => ({ ...acc, [format]: [] }), {}),
+    accept: ACCEPTED_FORMATS.reduce((acc, format) => ({ ...acc, [format]: [] }), {}),
     multiple,
-    maxSize: maxFileSize * 1024 * 1024,
+    maxSize: MAX_SIZE_MB * 1024 * 1024,
     disabled: isUploading,
   });
 
@@ -426,7 +421,7 @@ export function VideoUploader({
                   Drag & drop 360° videos here
                 </p>
                 <p className="text-sm text-[var(--color-text-muted)] mt-1">
-                  or click to browse - {acceptedFormatLabel} - Max {maxFileSize}MB per file
+                  or click to browse - {ACCEPTED_FORMAT_LABEL} - Max {MAX_SIZE_MB}MB per file
                 </p>
               </>
             )}

@@ -12,7 +12,6 @@ interface FloorPlanOverlayProps {
   scenes: Scene[];
   onSceneChange: (sceneId: string) => void;
   className?: string;
-  defaultExpanded?: boolean;
   position?: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
 }
 
@@ -22,10 +21,9 @@ export function FloorPlanOverlay({
   scenes,
   onSceneChange,
   className,
-  defaultExpanded = false,
   position = 'bottom-left',
 }: FloorPlanOverlayProps) {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [manualFloorSelection, setManualFloorSelection] = useState<{
     index: number;

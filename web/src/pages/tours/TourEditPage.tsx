@@ -132,7 +132,6 @@ export function TourEditPage() {
   const {
     currentTour,
     currentSceneId,
-    showScenePanel,
     showHotspotPanel,
     hasUnsavedChanges,
     setCurrentTour,
@@ -1101,7 +1100,7 @@ export function TourEditPage() {
         {/* Editor Content */}
         <div className="flex flex-1 overflow-hidden">
           {/* Scene Panel */}
-          {!isMobile && showScenePanel && (
+          {!isMobile && (
             <ScenePanel
               processing={processing}
               tourId={id!}

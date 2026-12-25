@@ -25,11 +25,7 @@ interface VideoPlayerProps {
   sources?: VideoSource[];
   poster?: string;
   autoPlay?: boolean;
-  loop?: boolean;
   muted?: boolean;
-  onTimeUpdate?: (currentTime: number, duration: number) => void;
-  onEnded?: () => void;
-  className?: string;
 }
 
 export function VideoPlayer({
@@ -37,11 +33,7 @@ export function VideoPlayer({
   sources,
   poster,
   autoPlay = false,
-  loop = false,
   muted: initialMuted = false,
-  onTimeUpdate,
-  onEnded,
-  className,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -107,7 +99,6 @@ export function VideoPlayer({
 
     const handleTimeUpdate = () => {
       setCurrentTime(video.currentTime);
-      onTimeUpdate?.(video.currentTime, video.duration);
 
       // Update buffered
       if (video.buffered.length > 0) {
@@ -115,10 +106,7 @@ export function VideoPlayer({
       }
     };
 
-    const handleEnded = () => {
-      setIsPlaying(false);
-      onEnded?.();
-    };
+    const handleEnded = () => setIsPlaying(false);
 
     const handleWaiting = () => setIsLoading(true);
     const handleCanPlay = () => {
@@ -152,7 +140,7 @@ export function VideoPlayer({
       video.removeEventListener('pause', handlePause);
       video.removeEventListener('error', handleError);
     };
-  }, [onTimeUpdate, onEnded]);
+  }, []);
 
   // Fullscreen change handler
   useEffect(() => {
@@ -300,8 +288,7 @@ export function VideoPlayer({
       ref={containerRef}
       className={cn(
         'relative bg-black rounded-lg overflow-hidden group',
-        isFullscreen && 'fixed inset-0 z-50 rounded-none',
-        className
+        isFullscreen && 'fixed inset-0 z-50 rounded-none'
       )}
       onMouseMove={resetHideControlsTimeout}
       onMouseLeave={() => isPlaying && setShowControls(false)}
@@ -312,7 +299,6 @@ export function VideoPlayer({
         ref={videoRef}
         poster={poster}
         autoPlay={autoPlay}
-        loop={loop}
         muted={isMuted}
         playsInline
         className="w-full h-full object-contain"

@@ -39,7 +39,6 @@ interface HotspotSuggestionsProps {
   /** Receives the scene the suggestions were computed FOR, never the scene
    * that happens to be selected when Apply is pressed. */
   onApply: (sceneId: string, suggestions: HotspotSuggestion[]) => void;
-  isLoading?: boolean;
 }
 
 export function HotspotSuggestions({
@@ -49,7 +48,6 @@ export function HotspotSuggestions({
   scene,
   allScenes,
   onApply,
-  isLoading = false,
 }: HotspotSuggestionsProps) {
   const { error: toastError } = useToast();
   const [jobId, setJobId] = useState<string | null>(null);
@@ -410,7 +408,6 @@ export function HotspotSuggestions({
           <Button
             onClick={handleApply}
             disabled={selectedSuggestions.size === 0}
-            isLoading={isLoading}
           >
             <Check className="h-4 w-4" />
             Add {selectedSuggestions.size} Hotspot{selectedSuggestions.size !== 1 ? 's' : ''}

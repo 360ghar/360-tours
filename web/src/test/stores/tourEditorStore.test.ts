@@ -19,11 +19,7 @@ describe('tourEditorStore', () => {
       expect(state.currentTour).toBeNull();
       expect(state.currentSceneId).toBeNull();
       expect(state.selectedHotspotId).toBeNull();
-      expect(state.isEditing).toBe(false);
-      expect(state.isPreviewing).toBe(false);
-      expect(state.showScenePanel).toBe(true);
       expect(state.showHotspotPanel).toBe(true);
-      expect(state.showSettingsPanel).toBe(false);
       expect(state.hasUnsavedChanges).toBe(false);
       expect(state.pendingChanges).toEqual({});
     });
@@ -212,38 +208,12 @@ describe('tourEditorStore', () => {
   });
 
   describe('UI actions', () => {
-    it('setEditing updates isEditing', () => {
-      useTourEditorStore.getState().setEditing(true);
-      expect(useTourEditorStore.getState().isEditing).toBe(true);
-      useTourEditorStore.getState().setEditing(false);
-      expect(useTourEditorStore.getState().isEditing).toBe(false);
-    });
-
-    it('setPreviewing updates isPreviewing', () => {
-      useTourEditorStore.getState().setPreviewing(true);
-      expect(useTourEditorStore.getState().isPreviewing).toBe(true);
-    });
-
-    it('toggleScenePanel toggles showScenePanel', () => {
-      expect(useTourEditorStore.getState().showScenePanel).toBe(true);
-      useTourEditorStore.getState().toggleScenePanel();
-      expect(useTourEditorStore.getState().showScenePanel).toBe(false);
-      useTourEditorStore.getState().toggleScenePanel();
-      expect(useTourEditorStore.getState().showScenePanel).toBe(true);
-    });
-
     it('toggleHotspotPanel toggles showHotspotPanel', () => {
       expect(useTourEditorStore.getState().showHotspotPanel).toBe(true);
       useTourEditorStore.getState().toggleHotspotPanel();
       expect(useTourEditorStore.getState().showHotspotPanel).toBe(false);
       useTourEditorStore.getState().toggleHotspotPanel();
       expect(useTourEditorStore.getState().showHotspotPanel).toBe(true);
-    });
-
-    it('toggleSettingsPanel toggles showSettingsPanel', () => {
-      expect(useTourEditorStore.getState().showSettingsPanel).toBe(false);
-      useTourEditorStore.getState().toggleSettingsPanel();
-      expect(useTourEditorStore.getState().showSettingsPanel).toBe(true);
     });
   });
 
@@ -263,10 +233,7 @@ describe('tourEditorStore', () => {
     it('resets all state to initial values', () => {
       const store = useTourEditorStore.getState();
       store.setCurrentTour(createMockTour());
-      store.setEditing(true);
-      store.setPreviewing(true);
       store.toggleHotspotPanel();
-      store.toggleSettingsPanel();
       store.updateTourDraft({ title: 'Changed' });
 
       useTourEditorStore.getState().reset();
@@ -275,11 +242,7 @@ describe('tourEditorStore', () => {
       expect(state.currentTour).toBeNull();
       expect(state.currentSceneId).toBeNull();
       expect(state.selectedHotspotId).toBeNull();
-      expect(state.isEditing).toBe(false);
-      expect(state.isPreviewing).toBe(false);
-      expect(state.showScenePanel).toBe(true);
       expect(state.showHotspotPanel).toBe(true);
-      expect(state.showSettingsPanel).toBe(false);
       expect(state.hasUnsavedChanges).toBe(false);
       expect(state.pendingChanges).toEqual({});
     });

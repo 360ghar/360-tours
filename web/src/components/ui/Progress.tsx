@@ -2,14 +2,10 @@ import * as React from 'react';
 import * as ProgressPrimitive from '@radix-ui/react-progress';
 import { cn } from '@/utils';
 
-interface ProgressProps extends React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root> {
-  indicatorClassName?: string;
-}
-
 const Progress = React.forwardRef<
   React.ElementRef<typeof ProgressPrimitive.Root>,
-  ProgressProps
->(({ className, value, indicatorClassName, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root>
+>(({ className, value, ...props }, ref) => {
   const max = typeof props.max === 'number' ? props.max : 100;
   const clampedValue =
     typeof value === 'number' ? Math.min(Math.max(value, 0), max) : value;
@@ -27,10 +23,7 @@ const Progress = React.forwardRef<
       {...props}
     >
       <ProgressPrimitive.Indicator
-        className={cn(
-          'h-full w-full flex-1 bg-[var(--color-primary-600)] transition-all duration-300 ease-out',
-          indicatorClassName
-        )}
+        className="h-full w-full flex-1 bg-[var(--color-primary-600)] transition-all duration-300 ease-out"
         style={{ transform: `translateX(-${100 - indicatorValue}%)` }}
       />
     </ProgressPrimitive.Root>
