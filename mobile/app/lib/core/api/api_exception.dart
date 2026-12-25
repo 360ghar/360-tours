@@ -52,8 +52,8 @@ class ApiException implements Exception {
   /// Wait requested by the server (`Retry-After`, seconds) on 429 and 503.
   final Duration? retryAfter;
 
-  /// The failure came from the Cloudinary host, not from the 360ghar API. A 401
-  /// there means a rejected upload signature, not an expired session.
+  /// The failure came from the storage host, not from the 360ghar API. A 401
+  /// there means a rejected upload ticket, not an expired session.
   final bool fromStorage;
 
   /// No response arrived.

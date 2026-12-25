@@ -131,7 +131,6 @@ API and storage responses for queue tests.
 | `room_list_screen_test.dart` | Room states, sign-in, paid consent and free retry |
 | `share_repository_test.dart` | Share link from `short_code`, analytics |
 | `upload_sweep_test.dart` | Startup sweep, quarantine recovery |
-| `backend_api_signed_fields_test.dart` | Cloudinary form fields |
 | `contract/` | Backend-shaped fixtures parsed by the DTOs, request bodies checked against the OpenAPI schemas, wire enums |
 | `orientation_engine_test.dart` | Sensor fusion / wrap |
 | `stitcher_test.dart` | Naive/OpenCV path behavior |

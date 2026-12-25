@@ -9,7 +9,7 @@ Operators capturing real-estate or interior spaces: they need a trustworthy 360Â
 1. Sign in (email, Apple, Google when configured).
 2. Capture a room as a guided multi-frame panorama in about a minute.
 3. Stitch on device (or fall back) into an equirectangular panorama.
-4. Publish to 360ghar backend (presigned Cloudinary upload + scene + publish).
+4. Publish to 360ghar backend (R2 ticket upload + scene + publish).
 5. Share a short public link / embed; optionally add rooms, hotspots, floor plans, 3D generation, analytics.
 
 ## What "done" means for a capture

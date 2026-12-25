@@ -120,7 +120,6 @@ The ladder serves the legacy capture flow. The guided flow makes its panorama wi
 | Supabase Auth | Identity; JWT |
 | `api.360ghar.com/api/v1` | Tours, scenes, hotspots, presigned uploads, AI jobs |
 | R2 | Private single or multipart PUT using a bare HTTP client |
-| Cloudinary | Legacy signed form upload without the app Authorization header |
 | `tours.360ghar.com` | Embed and view web app (`/embed`, `/view`); `/view3d` is a legacy route that opens the 360 viewer. Source lives at `../web` in this monorepo; coordinate route/embed-contract changes across both |
 | Apple RoomPlan / RealityKit | LiDAR plugin |
 | Insta360 camera WiFi | Optional capture path (SDK NDA-gated) |

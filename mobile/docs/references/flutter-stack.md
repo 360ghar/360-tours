@@ -15,7 +15,7 @@ and JVM suite when migrating.
 |-------|-------------------|------|
 | State / DI | `flutter_riverpod` | Providers + overrides in main |
 | Routing | `go_router` | Auth redirect + feature routes |
-| HTTP | `dio` | Owner-scoped backend client and bare R2 and Cloudinary uploads |
+| HTTP | `dio` | Owner-scoped backend client and bare R2 uploads |
 | Auth | `supabase_flutter`, `google_sign_in`, `sign_in_with_apple` | Identity |
 | Camera | `camera`, `sensors_plus`, `permission_handler` | Capture |
 | Gallery | `file_picker` | System Photos and Files, original byte streams |
