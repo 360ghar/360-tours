@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest';
+import type { AIJobStatus, AIJobType } from '@/types';
 import { describeSceneFailure, indexSceneStates, sceneProcessingState } from '@/lib/sceneState';
 import { makeScene } from '../fixtures';
 
@@ -19,6 +20,37 @@ it('uses only a matching open scene job, and a ready image wins', () => {
     expect(sceneProcessingState(scene, [{ ...job, job_type, status: 'processing' }])).toBe(
       'processing'
     );
+});
+it('follows the rule for every job status, job type, picture and error', () => {
+  const open: Record<AIJobStatus, boolean> = {
+    pending: true, processing: true, completed: false, failed: false, cancelled: false,
+  };
+  const makesPicture: Record<AIJobType, boolean> = {
+    pano_stitch_v3: true, pano_preprocess: true, pano_derive: true,
+    analyze_scene: false, analyze_scenes: false, generate_description: false,
+    generate_descriptions: false, generate_tour: false, optimize_tour: false,
+    spatial_connect: false, analyze_floor_plan: false, suggest_hotspots: false,
+    suggest_tour_hotspots: false, panorama_stitch: false, tour_media_purge: false,
+    floorplan_build: false, floorplan_render: false, video_to_tour: false,
+    video_to_world: false, depth: false, blur: false, inpaint: false,
+    floorplan_parse: false, building_massing: false, atlas_draft: false, stage_room: false,
+  };
+  const statuses = Object.keys(open) as AIJobStatus[];
+  const types = [null, ...(Object.keys(makesPicture) as AIJobType[])];
+  for (const image_url of ['', 'room.jpg'])
+    for (const processing_error of [null, 'x'])
+      for (const scene_id of ['room', 'other', null])
+        for (const status of statuses)
+          for (const job_type of types) {
+            const job = { scene_id, status, job_type };
+            const scene = { id: 'room', image_url, processing_error };
+            const busy = scene_id === 'room' && open[status] && !!job_type && makesPicture[job_type];
+            const expected = image_url
+              ? 'ready'
+              : busy ? 'processing' : processing_error ? 'failed' : 'not_processed';
+            expect([job, sceneProcessingState(scene, [job])]).toEqual([job, expected]);
+            expect([job, indexSceneStates([scene], [job]).get('room')]).toEqual([job, expected]);
+          }
 });
 it('matches individual scene checks across status combinations and overlapping jobs', () => {
   const scenes = Array.from({ length: 24 }, (_, i) =>
