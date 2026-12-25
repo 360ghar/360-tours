@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -119,6 +120,24 @@ describe('embedCode utilities', () => {
         .replaceAll('__VIEWER_BASE__', BASE_ORIGIN)
         .replaceAll('__TOUR_ID__', TEST_TOUR_ID);
       expect(generateIframeCode(TEST_TOUR_ID)).toBe(golden);
+
+      // Every on/off combination. The Dart suite checks the same 256 against the same file.
+      const params = ['autoplay', 'navbar', 'minimal', 'autohide', 'fullscreen', 'vr', 'rotate', 'branding'];
+      for (let bits = 0; bits < 256; bits += 1) {
+        const on = params.map((_, i) => ((bits >> i) & 1) === 1);
+        const code = generateIframeCode(TEST_TOUR_ID, {
+          autoplay: on[0],
+          showNavbar: on[1],
+          minimal: on[2],
+          autoHideControls: on[3],
+          enableFullscreen: on[4],
+          enableVR: on[5],
+          autoRotate: on[6],
+          branding: on[7],
+        });
+        const query = params.map((name, i) => `${name}=${on[i]}`).join('&');
+        expect(code).toBe(golden.replace(/autoplay=[^"]+/, query));
+      }
     });
 
     it('applies custom width and height as numbers', () => {
@@ -228,6 +247,22 @@ describe('embedCode utilities', () => {
       expect(code).toContain('\\u003c/script>');
       // Exactly one real closing tag for each of the two script elements.
       expect(code.match(/<\/script>/g)).toHaveLength(2);
+    });
+
+    it('keeps two script elements and the exact ids for any id text', async () => {
+      const id = fc
+        .array(fc.oneof(fc.constantFrom('</script', '<script>', '<!--', '>', '"', '\\'), fc.string()))
+        .map(parts => parts.join(''));
+      await fc.assert(
+        fc.property(id, id, (tourId, startSceneId) => {
+          const code = generateJsCode(tourId, { startSceneId });
+          expect(code.match(/<script/gi)).toHaveLength(2);
+          expect(code.match(/<\/script/gi)).toHaveLength(2);
+          const config = JSON.parse(code.slice(code.indexOf(', {\n') + 2, code.lastIndexOf(');')));
+          expect(config.tourId).toBe(tourId);
+          expect(config.startScene).toBe(startSceneId || undefined);
+        })
+      );
     });
   });
 

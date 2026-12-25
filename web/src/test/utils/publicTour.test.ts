@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { QueryClient } from '@tanstack/react-query';
 import { QUERY_KEYS } from '@/constants';
 import { invalidateTourPublication } from '@/lib/tourMediaCache';
@@ -57,4 +58,24 @@ it('blocks sharing for legacy owner records without released media', () => {
     })
   ).toBeNull();
   expect(ownerShareBlock({ ...legacy, media_release_ready: true })).toBeNull();
+});
+
+it('blocks playback and sharing for every moderation status it does not know', async () => {
+  const status = fc.oneof(
+    fc.constantFrom(null, '', 'pending', 'flagged', 'rejected', 'APPROVED', 'approved '),
+    fc.string()
+  );
+  await fc.assert(
+    fc.property(status, fc.constantFrom('public', 'unlisted'), (moderation, visibility) => {
+      fc.pre(moderation !== 'none' && moderation !== 'approved');
+      const tour = {
+        status: 'published',
+        visibility,
+        moderation_status: moderation,
+        user_id: 1,
+      } as Parameters<typeof ownerShareBlock>[0];
+      expect(isPlayablePublicTour(tour)).toBe(false);
+      expect(ownerShareBlock(tour)).toMatch(/unavailable/i);
+    })
+  );
 });

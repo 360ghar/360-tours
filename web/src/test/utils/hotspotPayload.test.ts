@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, it, expect } from 'vitest';
 import {
   buildHotspotContent,
@@ -140,4 +141,36 @@ it('leaves geometry unchanged on icon edits and sends only changed geometry', ()
   expect(
     buildHotspotUpdate({ ...nav, position: { yaw: 21, pitch: 5 } }, null, original)
   ).toHaveProperty('position', { yaw: 21, pitch: 5 });
+});
+
+it('sends exactly one video source, whatever the link and the stored content are', async () => {
+  const id = fc.stringMatching(/^[A-Za-z0-9_-]{1,12}$/);
+  const link = fc.oneof(
+    id.map(v => `https://youtu.be/${v}`),
+    id.map(v => `https://www.youtube.com/watch?v=${v}`),
+    fc.constantFrom('youtu.be/', 'https://youtu.be/', 'https://www.youtube.com/watch', 'x'),
+    fc.nat().map(v => `https://vimeo.com/${v}`),
+    fc.webUrl()
+  );
+  const stored = fc.record(
+    {
+      youtube_id: id,
+      vimeo_id: id,
+      video_url: fc.webUrl(),
+      poster_url: fc.webUrl(),
+      autoplay: fc.boolean(),
+    },
+    { requiredKeys: [] }
+  );
+  await fc.assert(
+    fc.property(link, stored, (videoUrl, before) => {
+      const content = buildHotspotContent({ ...base, type: 'video', videoUrl }, before)!;
+      const sources = ['youtube_id', 'vimeo_id', 'video_url'].filter(key => key in content);
+      expect(sources).toHaveLength(1);
+      expect(content).toMatchObject({
+        ...('poster_url' in before && { poster_url: before.poster_url }),
+        ...('autoplay' in before && { autoplay: before.autoplay }),
+      });
+    })
+  );
 });

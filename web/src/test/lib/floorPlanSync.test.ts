@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const toursApiMock = vi.hoisted(() => ({
@@ -167,4 +168,49 @@ describe('floorPlanValidationError', () => {
     expect(isNewFloorPlan({ id: newFloorPlanId() })).toBe(true);
     expect(isNewFloorPlan({ id: 'fp-1' })).toBe(false);
   });
+});
+
+it('leaves the server with exactly the edited list, whatever was edited', async () => {
+  const fields = {
+    name: fc.constantFrom('Ground', 'First', 'Roof '),
+    image_url: fc.constantFrom('a.png', 'b.png'),
+    floor_number: fc.integer({ min: 0, max: 3 }),
+    markers: fc.array(
+      fc.record(
+        { scene_id: fc.constantFrom('s1', 's2'), x: fc.nat(3), y: fc.nat(3), label: fc.constant('Hall') },
+        { requiredKeys: ['scene_id', 'x', 'y'] }
+      ),
+      { maxLength: 2 }
+    ),
+  };
+  const before = fc.uniqueArray(
+    fc.record({ id: fc.constantFrom('fp-1', 'fp-2', 'fp-3'), ...fields }),
+    { selector: plan => plan.id }
+  );
+  const after = fc.uniqueArray(
+    fc.record({ id: fc.constantFrom('fp-1', 'fp-2', 'fp-3', 'new-floor-plan-1'), ...fields }),
+    { selector: plan => plan.id }
+  );
+  await fc.assert(
+    fc.asyncProperty(before, after, async (rows, edited) => {
+      const known = edited.filter(d => isNewFloorPlan(d) || rows.some(row => row.id === d.id));
+      const server = new Map<string, object>(rows.map(row => [row.id, { ...row }]));
+      toursApiMock.deleteFloorPlan.mockImplementation(async (_tour, id) => server.delete(id));
+      toursApiMock.createFloorPlan.mockImplementation(async (_tour, body) =>
+        server.set('new-floor-plan-1', { id: 'new-floor-plan-1', ...body })
+      );
+      toursApiMock.updateFloorPlan.mockImplementation(async (_tour, id, body) =>
+        server.set(id, { ...server.get(id), ...body })
+      );
+      await syncFloorPlans('tour-1', rows.map(row => makeFloorPlan(row)), known, signal);
+      expect(server).toEqual(
+        new Map(
+          known.map(draft => {
+            const same = rows.find(row => row.id === draft.id)?.name === draft.name;
+            return [draft.id, { ...draft, name: same ? draft.name : draft.name.trim() }];
+          })
+        )
+      );
+    })
+  );
 });

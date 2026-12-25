@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { authDestination, authReturnPath } from '@/lib/authReturn';
 
@@ -41,4 +42,29 @@ describe('post-authentication navigation', () => {
       url
     );
   });
+});
+
+it('accepts only a path that stays on this origin and is not a sign-in page', async () => {
+  const piece = fc.constantFrom(
+    '/', '//', '\\', '.', '..', '%2f', '%5C', '%252F', '%6c', '\t', '\n', ' ', '?', '#', '@', ':',
+    'login', 'LOGIN', 'register', 'forgot-password', 'auth/callback', 'tours', 'outside.example'
+  );
+  const path = fc.oneof(
+    fc.array(piece, { maxLength: 7 }).map(parts => '/' + parts.join('')),
+    fc.webUrl(),
+    fc.string()
+  );
+  await fc.assert(
+    fc.property(path, value => {
+      const result = authDestination(value);
+      if (result === null) return;
+      expect(result).toBe(value);
+      const url = new URL(result, 'https://tours.example');
+      expect(url.origin).toBe('https://tours.example');
+      const route = decodeURIComponent(url.pathname).toLowerCase().replace(/\/+$/, '');
+      expect(['/login', '/register', '/forgot-password', '/auth/callback']).not.toContain(route);
+      expect(route).not.toMatch(/^[\\/]{2}/);
+    }),
+    { numRuns: 1000 }
+  );
 });

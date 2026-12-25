@@ -31,3 +31,35 @@ describe('viewer links', () => {
     expect(resolveViewerSettings(settings, params, 'embed').branding.show_watermark).toBe(false);
   });
 });
+
+// Every owner setting against every state of its URL flag, so this is exhaustive.
+it.each(['public', 'embed'] as const)(
+  'never lets a link show a control the owner hid on the %s route',
+  route => {
+    const owner = [true, false, null, undefined];
+    const flags = [null, 'true', 'false', '1', '0', '', 'maybe'];
+    const controls = [
+      ['navbar', 'show_navbar'],
+      ['fullscreen', 'enable_fullscreen'],
+      ['vr', 'enable_vr'],
+    ] as const;
+    for (const [param, key] of controls) {
+      for (const stored of owner) {
+        for (const flag of flags) {
+          const params = new URLSearchParams(flag === null ? {} : { [param]: flag });
+          const shown = resolveViewerSettings({ [key]: stored }, params, route)[key];
+          expect(shown).toBe(stored !== false && flag !== 'false' && flag !== '0');
+        }
+      }
+    }
+    for (const stored of owner) {
+      for (const flag of flags) {
+        const params = new URLSearchParams(flag === null ? {} : { branding: flag });
+        const settings = { branding: { show_watermark: stored } };
+        const shown = resolveViewerSettings(settings, params, route).branding.show_watermark;
+        const hidden = route === 'embed' && (flag === 'false' || flag === '0');
+        expect(shown).toBe(stored !== false && !hidden);
+      }
+    }
+  }
+);

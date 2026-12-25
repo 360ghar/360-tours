@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import worker from '../../../worker';
+import { BEST_PAGES } from '@/content/bestPages';
+import { guideSlugs } from '@/content/guideRoutes';
+import { router } from '@/lib/router';
 
 const serve = (path: string) =>
   worker.fetch(
@@ -86,4 +89,22 @@ it('renders public world-only tours with playable media', async () => {
   expect(response.status).toBe(200);
   expect(response.headers.has('X-Robots-Tag')).toBe(false);
   expect(await response.text()).toContain('<h1>World</h1>');
+});
+
+it('serves every address the router knows and nothing next to it', async () => {
+  const pages = router.routes
+    .flatMap(route => [route, ...(route.children ?? [])])
+    .map(route => route.path)
+    .filter((path): path is string => !!path && path !== '*');
+  // These are built as HTML files, so they never reach the worker.
+  const files = new Set(['/', ...[...guideSlugs, ...BEST_PAGES.map(p => p.slug)].map(s => '/' + s)]);
+  const linked = pages.filter(path => !files.has(path));
+  expect(linked.length).toBeGreaterThan(15);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+  for (const path of linked) {
+    const address = path.replace(/:\w+/g, 'abc-1');
+    expect([address, (await serve(address)).status]).toEqual([address, 200]);
+    expect([address, (await serve(address + '/extra/more')).status]).toEqual([address, 404]);
+    expect((await serve('/x' + address)).status).toBe(404);
+  }
 });

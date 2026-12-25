@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import {
   planViewBox,
@@ -29,4 +30,32 @@ it('centres the minimum viewport and includes all corners', () => {
       6
     )
   ).toBe('-1 -11 14 12');
+});
+
+it('turns a heading into a bearing that cancels it, for any heading', async () => {
+  await fc.assert(
+    fc.property(fc.double({ min: -1e4, max: 1e4, noNaN: true }), heading => {
+      const bearing = northPlanBearing(heading)!;
+      expect(bearing).toBeGreaterThanOrEqual(0);
+      expect(bearing).toBeLessThan(360);
+      const turns = (heading + bearing) / 360;
+      expect(turns).toBeCloseTo(Math.round(turns), 8);
+    })
+  );
+});
+
+it('keeps every corner inside the view box', async () => {
+  const metre = fc.double({ min: -1000, max: 1000, noNaN: true });
+  await fc.assert(
+    fc.property(fc.array(fc.record({ x: metre, z: metre }), { maxLength: 12 }), points => {
+      const [x, y, width, height] = planViewBox(points).split(' ').map(Number);
+      expect(Math.min(width, height)).toBeGreaterThanOrEqual(6);
+      for (const p of points.map(planToSvg)) {
+        expect(p.x).toBeGreaterThan(x);
+        expect(p.x).toBeLessThan(x + width);
+        expect(p.y).toBeGreaterThan(y);
+        expect(p.y).toBeLessThan(y + height);
+      }
+    })
+  );
 });
