@@ -320,9 +320,8 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
           if (event === 'SIGNED_IN' && session && !get().isAuthenticated) {
             try {
               const user = await authApi.getCurrentUser();
-              // Re-check: a concurrent loginWithPassword may have finished, or
-              // a sign-out may have ended this session.
-              if (!get().isAuthenticated && get().tokens) {
+              // Re-check: a concurrent loginWithPassword may have finished.
+              if (!get().isAuthenticated) {
                 set({ user, isAuthenticated: true, isLoading: false });
               }
             } catch (error) {
@@ -385,7 +384,6 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
 
       try {
         const user = await authApi.getCurrentUser();
-        if (!get().tokens) return; // signed out while the profile loaded
         set({ user, isAuthenticated: true, isLoading: false });
       } catch (error) {
         if (isAuthError(error)) {

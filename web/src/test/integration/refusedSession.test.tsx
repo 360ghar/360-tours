@@ -12,7 +12,7 @@ import { STORAGE_KEYS } from '@/constants';
 import { router } from '@/lib/router';
 import { supabaseAuth } from '@/lib/supabaseAuth';
 import { useAuthStore } from '@/stores';
-import { makePublicScene, makePublicTour } from '@/test/fixtures';
+import { makePublicScene, makePublicTour, makeUser } from '@/test/fixtures';
 
 // The Supabase client is made when its module loads.
 vi.hoisted(() => {
@@ -36,12 +36,20 @@ const session = {
   user: { id: 'user-1', aud: 'authenticated', app_metadata: {}, user_metadata: {} },
 };
 
-/** The answer to every call of the signed-in account. */
-let refusal = INACTIVE;
+const secondSession = {
+  ...session,
+  access_token: 'access-2',
+  refresh_token: 'refresh-2',
+  user: { ...session.user, id: 'user-2' },
+};
+
+/** The answer to every call of the signed-in account; null gives the profile of the token. */
+let refusal: typeof INACTIVE | null = INACTIVE;
 /** Each answer waits for its gate. */
 let tourGate: Promise<void> = Promise.resolve();
 let accountGate: Promise<void> = Promise.resolve();
 const tourAsked = vi.fn();
+const accountAsked = vi.fn();
 const hardRedirect = vi.fn();
 
 async function answer(config: InternalAxiosRequestConfig) {
@@ -60,7 +68,15 @@ async function answer(config: InternalAxiosRequestConfig) {
       makePublicTour({ id: 'tour-1', title: 'Demo Flat', scenes: [makePublicScene()] })
     );
   }
-  await accountGate;
+  const second = config.headers.Authorization === 'Bearer access-2';
+  if (!second) {
+    accountAsked();
+    await accountGate;
+  }
+  if (!refusal) {
+    const user = second ? { id: 2, supabase_user_id: 'user-2' } : { supabase_user_id: 'user-1' };
+    return reply(200, makeUser(user));
+  }
   const { status, code, message } = refusal;
   const response = reply(status, { error: { code, message } });
   throw new axios.AxiosError(message, String(status), config, undefined, response);
@@ -72,6 +88,7 @@ beforeAll(() => {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes('grant_type=pkce')) return Response.json(session);
+    if (url.includes('grant_type=password')) return Response.json(secondSession);
     if (url.includes('grant_type=refresh_token'))
       return Response.json({ code: 'refresh_token_not_found', msg: 'gone' }, { status: 400 });
     return new Response(null, { status: 204 });
@@ -105,6 +122,8 @@ beforeEach(() => {
   hardRedirect.mockClear();
   refusal = INACTIVE;
   tourGate = Promise.resolve();
+  accountGate = Promise.resolve();
+  accountAsked.mockClear();
   useAuthStore.setState(useAuthStore.getInitialState());
 });
 
@@ -172,5 +191,35 @@ describe.each([
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
     expect(router.state.location.pathname).toBe('/login');
     expect(hardRedirect).not.toHaveBeenCalled();
+  });
+});
+
+// The client drops an answer whose account no longer owns the session, so the
+// store needs no check of its own.
+describe.each(['checkAuth', 'fetchCurrentUser'] as const)('a profile that %s asked for', load => {
+  it.each([
+    ['a sign-out', () => supabaseAuth.signOut(), { user: null, tokens: null, isAuthenticated: false }],
+    [
+      'a sign-in of another account',
+      () => supabaseAuth.signInWithEmailPassword({ email: 'two@example.com', password: 'secret' }),
+      { user: { id: 2 }, tokens: { access_token: 'access-2' }, isAuthenticated: true },
+    ],
+  ])('is ignored when it arrives after %s', async (_, change, expected) => {
+    refusal = null;
+    await supabaseAuth.signOut();
+    localStorage.setItem(STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(session));
+    await supabaseAuth.getAccessToken();
+    let send = () => {};
+    accountGate = new Promise(resolve => (send = resolve));
+
+    const loading = useAuthStore.getState()[load]();
+    await waitFor(() => expect(accountAsked).toHaveBeenCalled());
+    await change();
+    send();
+    await loading;
+
+    await waitFor(() =>
+      expect(useAuthStore.getState()).toMatchObject({ ...expected, isLoading: false })
+    );
   });
 });
