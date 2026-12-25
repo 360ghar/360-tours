@@ -1,0 +1,154 @@
+/**
+ * The whole app with the real API client, auth store and Supabase client, when
+ * the server refuses the stored or new session.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import axios from 'axios';
+import type { InternalAxiosRequestConfig } from 'axios';
+import App from '@/App';
+import { apiClient } from '@/api';
+import { STORAGE_KEYS } from '@/constants';
+import { router } from '@/lib/router';
+import { supabaseAuth } from '@/lib/supabaseAuth';
+import { useAuthStore } from '@/stores';
+import { makePublicScene, makePublicTour } from '@/test/fixtures';
+
+// The Supabase client is made when its module loads.
+vi.hoisted(() => {
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'test-publishable-key');
+});
+
+vi.mock('@/components/features/PanoramaViewer', () => ({
+  PanoramaViewer: () => <div data-testid="panorama-viewer" />,
+}));
+
+const INACTIVE = { status: 403, code: 'USER_INACTIVE', message: 'This account is deactivated.' };
+const REVOKED = { status: 401, code: 'TOKEN_INVALID', message: 'Invalid token.' };
+
+const session = {
+  access_token: 'access',
+  refresh_token: 'refresh',
+  token_type: 'bearer',
+  expires_in: 3600,
+  expires_at: Math.floor(Date.now() / 1000) + 3600,
+  user: { id: 'user-1', aud: 'authenticated', app_metadata: {}, user_metadata: {} },
+};
+
+/** The answer to every call of the signed-in account. */
+let refusal = INACTIVE;
+const hardRedirect = vi.fn();
+
+async function answer(config: InternalAxiosRequestConfig) {
+  const reply = (status: number, data: unknown) => ({
+    status,
+    data,
+    statusText: '',
+    headers: {},
+    config,
+  });
+  if (config.url?.startsWith('/public/tours/')) {
+    return reply(
+      200,
+      makePublicTour({ id: 'tour-1', title: 'Demo Flat', scenes: [makePublicScene()] })
+    );
+  }
+  const { status, code, message } = refusal;
+  const response = reply(status, { error: { code, message } });
+  throw new axios.AxiosError(message, String(status), config, undefined, response);
+}
+
+beforeAll(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  apiClient.defaults.adapter = answer;
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('grant_type=pkce')) return Response.json(session);
+    if (url.includes('grant_type=refresh_token'))
+      return Response.json({ code: 'refresh_token_not_found', msg: 'gone' }, { status: 400 });
+    return new Response(null, { status: 204 });
+  });
+  // jsdom cannot load another page: record the attempt.
+  const real = window.location;
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: {
+      get origin() {
+        return real.origin;
+      },
+      get href() {
+        return real.href;
+      },
+      get pathname() {
+        return real.pathname;
+      },
+      get search() {
+        return real.search;
+      },
+      get hash() {
+        return real.hash;
+      },
+      replace: hardRedirect,
+    },
+  });
+});
+
+beforeEach(() => {
+  hardRedirect.mockClear();
+  refusal = INACTIVE;
+  useAuthStore.setState(useAuthStore.getInitialState());
+});
+
+/** Open `path` like a page load of a browser that has a stored session. */
+async function openSignedIn(path: string) {
+  localStorage.setItem(STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(session));
+  await supabaseAuth.getAccessToken();
+  await act(() => router.navigate(path));
+  render(<App />);
+}
+
+const signedOut = () =>
+  waitFor(() => {
+    expect(supabaseAuth.getTokens()).toBeNull();
+    expect(useAuthStore.getState()).toMatchObject({ tokens: null, isLoading: false });
+  });
+
+describe.each([
+  ['a deactivated account', INACTIVE, 'Action not allowed.'],
+  ['a revoked session', REVOKED, 'Your session has expired. Please log in again.'],
+])('%s', (_, answerOfServer, reason) => {
+  beforeEach(() => {
+    refusal = answerOfServer;
+  });
+
+  it.each(['/view/tour-1', '/embed/tour-1'])('stays on the public tour at %s', async path => {
+    await openSignedIn(path);
+    await signedOut();
+
+    expect(await screen.findByTestId('panorama-viewer')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(path);
+    expect(hardRedirect).not.toHaveBeenCalled();
+  });
+
+  it('leaves a protected page for the login page, which knows the way back', async () => {
+    await openSignedIn('/tours?status=draft');
+    await signedOut();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(router.state.location.state).toMatchObject({
+      from: { pathname: '/tours', search: '?status=draft' },
+    });
+    expect(hardRedirect).not.toHaveBeenCalled();
+  });
+
+  it('shows on the login page why the Google sign-in failed', async () => {
+    localStorage.setItem(`${STORAGE_KEYS.AUTH_TOKENS}-code-verifier`, JSON.stringify('verifier'));
+    await act(() => router.navigate('/auth/callback?code=abc'));
+    render(<App />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    expect(router.state.location.pathname).toBe('/login');
+    expect(hardRedirect).not.toHaveBeenCalled();
+  });
+});

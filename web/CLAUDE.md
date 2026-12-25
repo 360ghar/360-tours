@@ -98,7 +98,7 @@ public/  DESIGN.md  PRODUCT.md  AGENTS.md
 
 ## App Bootstrap & Provider Stack (`src/App.tsx`)
 
-Outer → inner: `<ErrorBoundary>` → `<QueryProvider>` (TanStack + Devtools in DEV) → `<ThemeInitializer>` (applies `useUIStore().theme`) → `<GlobalErrorHandler>` → `<AuthInitializer>` (runs `checkAuth()`, subscribes to `onAuthExpired` → redirect to `/login?next=…`) → `<RouterProvider>` → `<Toaster>` / `<ConfirmDialog>` / `<OfflineIndicator>`.
+Outer → inner: `<ErrorBoundary>` → `<QueryProvider>` (TanStack + Devtools in DEV) → `<ThemeInitializer>` (applies `useUIStore().theme`) → `<GlobalErrorHandler>` → `<AuthInitializer>` (runs `checkAuth()`, subscribes to `onAuthExpired` → `clearAuth()`; `ProtectedRoute` then redirects to `/login` with the return path in router state, public pages stay open) → `<RouterProvider>` → `<Toaster>` / `<ConfirmDialog>` / `<OfflineIndicator>`.
 
 **The router is never gated on `authStore.isLoading`.** Public routes (`/view/:id`, `/embed/:id`, the landing page) are anonymous by contract and must render while `checkAuth()` is still in flight — gating the whole router blanked the embedded viewer for the entire `/users/me` retry window. Routes that *do* depend on the session gate themselves: `ProtectedRoute` and `RootRedirect` render a `<PageLoader>` while `isLoading`.
 
@@ -169,7 +169,7 @@ Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, marke
 
 - Supabase client (`src/lib/supabaseAuth.ts`): `flowType: 'pkce'`, `persistSession`, `autoRefreshToken`, `detectSessionInUrl: false` (the app exchanges the OAuth code itself on `/auth/callback`), storageKey `STORAGE_KEYS.AUTH_TOKENS`. **Throws at import** if URL/key missing (non-test). Methods: password (phone + email), OTP (phone + email), Google (`signInWithGoogle` → `/auth/callback` → `exchangeCodeForSession`), `updatePassword`.
 - Bearer token attached in the Axios request interceptor; 401 → one refresh retry → sign-out + auth-expired redirect.
-- Route protection (`components/features/ProtectedRoute.tsx`): gates on `isAuthenticated`; optional `requiredRole?: 'user'|'agent'|'admin'` (admin always allowed; mismatch → dashboard). `App.tsx` redirects expired sessions to `/login?next=<path>`, skipping the blocklist `[LOGIN, REGISTER, AUTH_CALLBACK]`.
+- Route protection (`components/features/ProtectedRoute.tsx`): gates on `isAuthenticated`; optional `requiredRole?: 'user'|'agent'|'admin'` (admin always allowed; mismatch → dashboard). It also handles an expired session: `App.tsx` only clears the auth store on `onAuthExpired`, so public and sign-in pages stay where they are.
 - `src/lib/lastAuthMethod.ts` remembers the last successful method + masked identifier (localStorage `360ghar:lastAuthMethod`).
 
 ## Realtime (WebSockets)

@@ -10,14 +10,6 @@ import { useAuthStore } from '@/stores';
 import { useUIStore } from '@/stores';
 import { applyTheme } from '@/stores/uiStore';
 import { onAuthExpired } from '@/api';
-import { ROUTES } from '@/constants';
-import { isSameOriginPath } from '@/utils/url';
-
-const AUTH_REDIRECT_BLOCKLIST: readonly string[] = [
-  ROUTES.LOGIN,
-  ROUTES.REGISTER,
-  ROUTES.AUTH_CALLBACK,
-];
 
 function ThemeInitializer() {
   const { theme } = useUIStore();
@@ -36,26 +28,9 @@ function AuthInitializer() {
     checkAuth();
   }, [checkAuth]);
 
-  useEffect(() => {
-    const unsubscribe = onAuthExpired(() => {
-      // Soft-clear store first; hard redirect only when not already on login.
-      // Avoid full reloads when already on /login (that caused bounce loops).
-      if (window.location.pathname === ROUTES.LOGIN) {
-        return;
-      }
-      const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      const loginUrl = new URL(ROUTES.LOGIN, window.location.origin);
-      if (
-        isSameOriginPath(returnPath) &&
-        !AUTH_REDIRECT_BLOCKLIST.includes(window.location.pathname)
-      ) {
-        loginUrl.searchParams.set('next', returnPath);
-      }
-      // Use replace so back-button doesn't re-enter a dying dashboard session.
-      window.location.replace(loginUrl.toString());
-    });
-    return unsubscribe;
-  }, []);
+  // Only clear the store. ProtectedRoute then opens the login page and keeps the
+  // way back. A public tour stays open, and a sign-in page can show its error.
+  useEffect(() => onAuthExpired(() => useAuthStore.getState().clearAuth()), []);
 
   // The router mounts immediately, even while checkAuth is still in flight.
   // Public routes (/view/:id, /embed/:id, the landing page) have
