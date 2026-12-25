@@ -114,6 +114,21 @@ describe('AITourWizard job result', () => {
     expect(onComplete).toHaveBeenCalledWith('tour-1');
   });
 
+  it('keeps a job for the next visit when its result arrives after the wizard closed', async () => {
+    let finish!: (value: unknown) => void;
+    aiApiMock.getJobStatus.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
+    const props = { onOpenChange: vi.fn(), onComplete: vi.fn() };
+    const { rerender } = render(<AITourWizard open {...props} />);
+    await waitFor(() => expect(aiApiMock.getJobStatus).toHaveBeenCalled());
+    rerender(<AITourWizard open={false} {...props} />);
+    await act(async () => finish({ job: job('completed'), result: generatedResult }));
+    expect(readAccountItem('aiPendingJob', USER_ID)).not.toBeNull();
+
+    aiApiMock.getJobStatus.mockResolvedValue({ job: job('completed'), result: generatedResult });
+    rerender(<AITourWizard open {...props} />);
+    expect(await screen.findByText('Tour Generated Successfully!')).toBeInTheDocument();
+  });
+
   it('shows the assembly report, including skipped rooms', async () => {
     aiApiMock.getJobStatus.mockResolvedValue({
       job: job('completed'),
