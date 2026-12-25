@@ -17,18 +17,6 @@ const RUNNING_JOB = {
   actual_duration: null,
 };
 
-test.describe('AI Features — unauthenticated', () => {
-  test('redirects unauthenticated visitors from /tours/create to /login', async ({ page }) => {
-    await page.goto('/tours/create');
-    await expect(page).toHaveURL(/\/login$/);
-  });
-
-  test('redirects unauthenticated visitors from /tours/:id/edit to /login', async ({ page }) => {
-    await page.goto('/tours/test-tour-id/edit');
-    await expect(page).toHaveURL(/\/login$/);
-  });
-});
-
 test.describe('AI Tour Wizard — hermetic (mocked auth + API)', () => {
   test.beforeEach(async ({ page }) => {
     await installMockAuth(page);
@@ -96,7 +84,9 @@ test.describe('AI Tour Wizard — hermetic (mocked auth + API)', () => {
       });
       await page.route('**/api/v1/tours/tour-1/scenes/from-uploads', route => {
         calls.push('attach');
-        expect(route.request().postDataJSON()).toEqual({ items: [{ original_key: key }] });
+        expect(route.request().postDataJSON()).toEqual({
+          items: [{ original_key: key, provenance: 'camera_360' }],
+        });
         const fail = scenario === 'retry' && !attached;
         attached = true;
         return route.fulfill({

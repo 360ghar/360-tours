@@ -3,8 +3,8 @@
  *
  * Runs hermetically in the `chromium` project: a fake Supabase session +
  * `page.route()` mocks stand in for auth and the backend, so the three-step
- * wizard and the upload pipeline actually complete. The unauthenticated test
- * asserts the real redirect behavior.
+ * wizard and the upload pipeline actually complete. `tours.spec.ts` covers
+ * the login redirect.
  */
 import { test, expect } from '@playwright/test';
 import {
@@ -19,13 +19,6 @@ import {
 const panorama = Buffer.from(TINY_PNG);
 panorama.writeUInt32BE(2, 16);
 panorama.writeUInt32BE(1, 20);
-
-test.describe('Tour Creation — unauthenticated', () => {
-  test('redirects unauthenticated visitors to /login', async ({ page }) => {
-    await page.goto('/tours/create');
-    await expect(page).toHaveURL(/\/login$/);
-  });
-});
 
 test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
   test.beforeEach(async ({ page }) => {
@@ -67,7 +60,7 @@ test.describe('Tour Creation — hermetic (mocked auth + API)', () => {
     );
     await page.route('**/api/v1/tours/new-tour-id/scenes/from-uploads', route => {
       expect(route.request().postDataJSON()).toEqual({
-        items: [{ original_key: key, title: 'living-room' }],
+        items: [{ original_key: key, title: 'living-room', provenance: 'camera_360' }],
       });
       return route.fulfill({
         json: {

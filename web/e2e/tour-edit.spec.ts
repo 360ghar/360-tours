@@ -3,20 +3,12 @@
  *
  * Runs hermetically in the `chromium` project with mocked auth + API: the
  * editor mounts against mocked tour/scenes data and the scene panel behaviors
- * are asserted against real DOM. The unauthenticated test asserts the real
- * redirect behavior.
+ * are asserted against real DOM. `tours.spec.ts` covers the login redirect.
  */
 import { test, expect } from '@playwright/test';
 import { installMockAuth, cursorPage, MOCK_TOUR, MOCK_SCENES, TINY_PNG } from './fixtures/mockAuth';
 
 const TOUR_ID = 'test-tour-id';
-
-test.describe('Tour Editor — unauthenticated', () => {
-  test('redirects unauthenticated visitors to /login', async ({ page }) => {
-    await page.goto(`/tours/${TOUR_ID}/edit`);
-    await expect(page).toHaveURL(/\/login$/);
-  });
-});
 
 test.describe('Tour Editor — hermetic (mocked auth + API)', () => {
   test.beforeEach(async ({ page }) => {
