@@ -100,6 +100,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('2 opens'), findsOneWidget);
+      expect(find.textContaining('Jan 1, 2026, '), findsOneWidget);
       expect(adapter.requests.map((r) => r.method), ['POST', 'GET']);
     },
   );

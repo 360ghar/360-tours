@@ -243,6 +243,7 @@ class _Body extends ConsumerWidget {
           key: ValueKey((asset.ownerId, asset.remoteTourId)),
           asset: asset,
         ),
+        const SizedBox(height: 14),
         // QR — rendered by the backend, no extra dependency.
         Container(
           padding: const EdgeInsets.all(20),

@@ -8,6 +8,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/models/models.dart';
 import '../../../core/models/recipient_link.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../assets/presentation/asset_providers.dart';
 
@@ -71,7 +72,9 @@ class _RecipientLinksState extends ConsumerState<RecipientLinks> {
                 result.status == ShareResultStatus.unavailable) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(AppLocalizations.of(context).cloudShareUnavailable),
+                  content: Text(
+                    AppLocalizations.of(context).cloudShareUnavailable,
+                  ),
                 ),
               );
             }
@@ -109,31 +112,67 @@ class _RecipientLinksState extends ConsumerState<RecipientLinks> {
     if (ref.watch(activeOwnerIdProvider) != widget.asset.ownerId) {
       return const SizedBox.shrink();
     }
-    return Column(
-      children: [
-        FilledButton.icon(
-          onPressed: busy ? null : () => run(send: true),
-          icon: const Icon(Icons.send),
-          label: const Text('Send a new link on WhatsApp'),
-        ),
-        const Text(
-          'Choose one recipient. Opens are counted per link, including forwards.',
-        ),
-        TextButton(
-          onPressed: busy ? null : () => run(),
-          child: const Text('Refresh recipient links'),
-        ),
-        if (links?.isEmpty == true) const Text('No active recipient links'),
-        for (final link in links ?? const <RecipientLink>[])
-          ListTile(
-            title: Text(link.createdAt.toLocal().toString()),
-            subtitle: Text('${link.opens} opens'),
-            trailing: TextButton(
-              onPressed: busy ? null : () => run(revoke: link.id),
-              child: const Text('Revoke'),
-            ),
+    const dim = TextStyle(color: AppColors.inkDim, fontSize: 13);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Links for one recipient', style: dim),
+          const SizedBox(height: 6),
+          const Text('Opens are counted per link, including forwards.'),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => run(send: true),
+            icon: const Icon(Icons.send, size: 18),
+            label: const Text('Send a new link on WhatsApp'),
           ),
-      ],
+          for (final link in links ?? const <RecipientLink>[])
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_sentAt(context, link.createdAt.toLocal())),
+                        Text(
+                          link.opens == 1 ? '1 open' : '${link.opens} opens',
+                          style: dim,
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: busy ? null : () => run(revoke: link.id),
+                    child: const Text('Revoke'),
+                  ),
+                ],
+              ),
+            ),
+          if (links?.isEmpty == true)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text('No active recipient links', style: dim),
+            ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: busy ? null : () => run(),
+            child: const Text('Refresh recipient links'),
+          ),
+        ],
+      ),
     );
+  }
+
+  String _sentAt(BuildContext context, DateTime at) {
+    final l = MaterialLocalizations.of(context);
+    final time = l.formatTimeOfDay(TimeOfDay.fromDateTime(at));
+    return '${l.formatShortDate(at)}, $time';
   }
 }
