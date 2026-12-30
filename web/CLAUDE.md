@@ -178,7 +178,7 @@ Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, marke
 
 ## Design System
 
-`DESIGN.md` is canonical — warm/professional property-tech with an orange-red primary (`--color-primary-500: #FF5733`), light + dark (`.dark`), motion `cubic-bezier(0.4,0,0.2,1)`. Tokens live as CSS custom properties in `src/index.css`. Fonts (Clash Display / Satoshi / JetBrains Mono) load from Fontshare CDN in `index.html`. Use `cn()` + Tailwind semantic utilities over raw values; reach for `components/ui/` primitives first.
+`DESIGN.md` is canonical — warm/professional property-tech with an orange-red primary (`--color-primary-500: #FF5733`), light + dark (`.dark`), motion `cubic-bezier(0.4,0,0.2,1)`. Tokens live as CSS custom properties in `src/index.css`. Only the display font (Clash Display) loads, from the Fontshare CDN in `index.html`; body and mono text use the system faces. Use `cn()` + Tailwind semantic utilities over raw values; reach for `components/ui/` primitives first.
 
 ## Testing
 
