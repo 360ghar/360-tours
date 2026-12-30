@@ -101,6 +101,30 @@ test.describe('Tour Editor — hermetic (mocked auth + API)', () => {
     await expect(sceneCards.nth(1)).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('shows the whole tour name on a 320 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.route('**/api/v1/tours/test-tour-id', route =>
+      route.fulfill({
+        json: {
+          ...MOCK_TOUR,
+          id: TOUR_ID,
+          title: 'Godrej Meridien, 4 BHK corner home',
+          scenes: MOCK_SCENES,
+          floor_plans: [],
+        },
+      })
+    );
+    await page.goto(`/tours/${TOUR_ID}/edit`);
+    const toolbar = page.locator('[data-testid="toolbar"]');
+    const title = toolbar.getByRole('heading', { level: 1 });
+    await expect(title).toHaveText('Godrej Meridien, 4 BHK corner home', { timeout: 15000 });
+    expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await title.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+    // The scene count keeps to one line.
+    const count = (await toolbar.getByText('2 scenes').boundingBox())!;
+    expect(count.height).toBeLessThan(30);
+  });
+
   test('Save is disabled until there are unsaved changes', async ({ page }) => {
     await page.goto(`/tours/${TOUR_ID}/edit`);
 

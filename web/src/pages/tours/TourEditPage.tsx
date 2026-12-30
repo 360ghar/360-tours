@@ -861,12 +861,15 @@ export function TourEditPage() {
           className="flex flex-col gap-2 border-b border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3"
           data-testid="toolbar"
         >
-          <div className="flex items-center gap-2 sm:gap-4">
+          {/* On a phone the tour name has its own line. The buttons follow the status and drop
+              below it when it is long. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 sm:gap-x-4">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  className="sm:row-span-2"
                   onClick={() => navigate(ROUTES.TOURS)}
                   aria-label="Back to tours"
                 >
@@ -875,133 +878,138 @@ export function TourEditPage() {
               </TooltipTrigger>
               <TooltipContent>Back to Tours</TooltipContent>
             </Tooltip>
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate font-semibold text-[var(--color-text-primary)]">
+            <div className="max-sm:col-span-2">
+              <h1 className="line-clamp-2 font-semibold text-[var(--color-text-primary)]">
                 {currentTour?.title || tour.title}
               </h1>
               {shareBlock && (tour.status === 'published' || review) && (
                 <p role="status">{shareBlock}</p>
               )}
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)]">
+            </div>
+            <div className="col-span-3 flex flex-wrap items-center gap-2 sm:contents">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)] sm:col-start-2">
                 <Badge variant={currentTour?.status === 'published' ? 'success' : 'secondary'}>
                   {currentTour?.status || tour.status}
                 </Badge>
                 {hasUnsavedChanges && <Badge variant="warning">Unsaved changes</Badge>}
-                <span>{currentTour?.scenes?.length || 0} scenes</span>
+                <span className="whitespace-nowrap">{currentTour?.scenes?.length || 0} scenes</span>
                 <span className="hidden text-xs sm:inline">{isMac ? '⌘S' : 'Ctrl+S'} to save</span>
               </div>
-            </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                size="sm"
-                isLoading={updateMutation.isPending}
-                onClick={() => updateMutation.mutate()}
-                disabled={!hasUnsavedChanges || updateMutation.isPending}
-                data-testid="save-button"
-              >
-                <Save className="h-4 w-4" />
-                <span className="sr-only sm:not-sr-only">Save</span>
-              </Button>
-
-              {!shareBlock && currentTour?.status === 'published' && (
+              <div className="ml-auto flex items-center gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1">
                 <Button
-                  variant="outline"
                   size="sm"
-                  onClick={() => setShowShare(true)}
-                  data-testid="share-button"
+                  isLoading={updateMutation.isPending}
+                  onClick={() => updateMutation.mutate()}
+                  disabled={!hasUnsavedChanges || updateMutation.isPending}
+                  data-testid="save-button"
                 >
-                  <Share2 className="h-4 w-4" />
-                  <span className="sr-only sm:not-sr-only">Share</span>
+                  <Save className="h-4 w-4" />
+                  <span className="sr-only sm:not-sr-only">Save</span>
                 </Button>
-              )}
 
-              {currentTour?.status !== 'published' && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex" tabIndex={publishDisabledReason ? 0 : undefined}>
-                      <Button
-                        variant="success"
-                        size="sm"
-                        isLoading={publishMutation.isPending}
-                        onClick={() => publishMutation.mutate()}
-                        disabled={
-                          !!publishDisabledReason ||
-                          publishMutation.isPending ||
-                          updateMutation.isPending
-                        }
-                        data-testid="publish-button"
-                      >
-                        Publish
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{publishDisabledReason || 'Publish tour'}</TooltipContent>
-                </Tooltip>
-              )}
-
-              {/* Let the selected dialog own the pointer lock. Two overlapping
-                modal locks can leave the editor inert after the dialog closes. */}
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="More tour actions">
-                    <MoreVertical className="h-4 w-4" />
+                {!shareBlock && currentTour?.status === 'published' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowShare(true)}
+                    data-testid="share-button"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    <span className="sr-only sm:not-sr-only">Share</span>
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => setShowBranding(true)}>
-                    <Palette className="h-4 w-4" />
-                    Branding
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setShowFloorPlans(true)}>
-                    <Map className="h-4 w-4" />
-                    Floor Plans
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setShowSceneAnalysis(true)}>
-                    <Sparkles className="h-4 w-4" />
-                    AI Scene Analysis
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setShowDescriptions(true)}>
-                    <Wand2 className="h-4 w-4" />
-                    AI Descriptions
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => setShowHotspotSuggestions(true)}
-                    disabled={!currentScene}
-                  >
-                    <Lightbulb className="h-4 w-4" />
-                    AI Hotspots
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => setShowConnectRooms(true)}
-                    disabled={!currentTour || readyScenes.length < 2}
-                  >
-                    <Route className="h-4 w-4" />
-                    Connect Rooms with AI
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => duplicateMutation.mutate()}
-                    disabled={duplicateMutation.isPending}
-                  >
-                    <Copy className="h-4 w-4" />
-                    Duplicate Tour
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate(`${ROUTES.TOURS}/${id}/analytics`)}>
-                    <Archive className="h-4 w-4" />
-                    View Analytics
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-[var(--color-error-500)]"
-                    onClick={() => setShowDeleteDialog(true)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Delete Tour
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                )}
+
+                {currentTour?.status !== 'published' && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        className="inline-flex"
+                        tabIndex={publishDisabledReason ? 0 : undefined}
+                      >
+                        <Button
+                          variant="success"
+                          size="sm"
+                          isLoading={publishMutation.isPending}
+                          onClick={() => publishMutation.mutate()}
+                          disabled={
+                            !!publishDisabledReason ||
+                            publishMutation.isPending ||
+                            updateMutation.isPending
+                          }
+                          data-testid="publish-button"
+                        >
+                          Publish
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>{publishDisabledReason || 'Publish tour'}</TooltipContent>
+                  </Tooltip>
+                )}
+
+                {/* Let the selected dialog own the pointer lock. Two overlapping
+                  modal locks can leave the editor inert after the dialog closes. */}
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="More tour actions">
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setShowBranding(true)}>
+                      <Palette className="h-4 w-4" />
+                      Branding
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setShowFloorPlans(true)}>
+                      <Map className="h-4 w-4" />
+                      Floor Plans
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => setShowSceneAnalysis(true)}>
+                      <Sparkles className="h-4 w-4" />
+                      AI Scene Analysis
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setShowDescriptions(true)}>
+                      <Wand2 className="h-4 w-4" />
+                      AI Descriptions
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setShowHotspotSuggestions(true)}
+                      disabled={!currentScene}
+                    >
+                      <Lightbulb className="h-4 w-4" />
+                      AI Hotspots
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setShowConnectRooms(true)}
+                      disabled={!currentTour || readyScenes.length < 2}
+                    >
+                      <Route className="h-4 w-4" />
+                      Connect Rooms with AI
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => duplicateMutation.mutate()}
+                      disabled={duplicateMutation.isPending}
+                    >
+                      <Copy className="h-4 w-4" />
+                      Duplicate Tour
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate(`${ROUTES.TOURS}/${id}/analytics`)}>
+                      <Archive className="h-4 w-4" />
+                      View Analytics
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-[var(--color-error-500)]"
+                      onClick={() => setShowDeleteDialog(true)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Delete Tour
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
           </div>
 
