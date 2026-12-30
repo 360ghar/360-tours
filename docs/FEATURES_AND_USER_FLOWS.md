@@ -944,7 +944,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   1. With "Refine on this phone", a capture produces a panorama also when OpenCV fails or times out.
   2. With "Quick blend", no OpenCV attempt happens.
   3. Stitch output is 2:1; a thumbnail file exists next to the panorama.
-  4. When the stitch itself throws (for example a frame file is missing), the asset or the room is marked `failed`.
+  4. When the stitch itself throws (for example a frame file is missing), the asset or the room is marked `failed`. When only the upload could not be queued, the panorama and the status stay and the next app start queues it.
 
 ### 5. Upload Queue & Background Reliability
 

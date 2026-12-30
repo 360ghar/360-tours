@@ -76,6 +76,10 @@ class StitchPipeline {
       await assets.saveAsset(stitched);
       await assets.enqueueUpload(stitched);
     } catch (e) {
+      debugPrint('StitchPipeline.stitchAndUpload: $e');
+      final saved = await assets.getAsset(asset.id);
+      // Stitched, only not queued: the start-up sweep queues it.
+      if (saved?.panoramaPath != null) return;
       await assets.saveAsset(asset.copyWith(status: AssetStatus.failed));
     }
   }
@@ -109,7 +113,8 @@ class StitchPipeline {
       final saved = (await assets.getRooms(assetId))
           .where((r) => r.id == room.id)
           .firstOrNull;
-      if (saved == null) return;
+      // Stitched, only not queued: the start-up sweep queues it.
+      if (saved == null || saved.panoramaPath != null) return;
       await assets.saveRoom(
         saved.copyWith(
           status: 'failed',
