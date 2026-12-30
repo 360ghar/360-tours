@@ -266,7 +266,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudWorldReady.
   ///
   /// In en, this message translates to:
-  /// **'Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.'**
+  /// **'Model ready. Review and publish it in your browser, signed in with the same account. Once it is published you can view and share it here.'**
   String get cloudWorldReady;
 
   /// No description provided for @cloudWorldReview.

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/providers.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/upload/upload_queue.dart';
 import '../../../../l10n/app_localizations.dart';
 
@@ -37,10 +38,12 @@ class WorldStatus extends ConsumerWidget {
         if (job['mode'] == 'map') Text(l.cloudWorldMapCredit),
         if (job['mode'] == 'floor_plan') Text(l.cloudWorldIllustrated),
         if (review) ...[
+          const SizedBox(height: 14),
           CustomPaint(
             size: const Size(double.infinity, 240),
             painter: _Outline(job['polygons'] as List),
           ),
+          const SizedBox(height: 14),
           FilledButton(
             onPressed: () async {
               try {
@@ -101,7 +104,7 @@ class _Outline extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xff008888)
+        ..color = AppColors.accent
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3 / k,
     );

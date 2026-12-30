@@ -104,7 +104,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudWorldReady =>
-      'Model ready. Review it in your browser and sign in with the same account. Publish there to enable viewing and sharing in the app.';
+      'Model ready. Review and publish it in your browser, signed in with the same account. Once it is published you can view and share it here.';
 
   @override
   String get cloudWorldReview => 'Review in browser';

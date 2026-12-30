@@ -8,6 +8,7 @@ import '../../../../core/models/models.dart';
 import '../../../../core/providers.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../asset_providers.dart';
+import 'asset_detail_controls.dart';
 
 final ownerBrowserProvider = Provider<Future<bool> Function(Uri)>(
   (ref) =>
@@ -87,24 +88,24 @@ class WorldActions extends ConsumerWidget {
           icon: const Icon(Icons.open_in_browser),
           label: Text(l.cloudWorldReview),
         ),
-        if (!reviewOnly)
-          OutlinedButton.icon(
-            onPressed: () => browser(edit: true),
-            icon: const Icon(Icons.edit_outlined),
-            label: Text(l.cloudWorldEdit),
+        if (!reviewOnly) ...[
+          const SizedBox(height: 14),
+          AssetAction(
+            icon: Icons.threesixty,
+            label: l.cloudWorldView,
+            onTap: () => context.push('/asset/${asset.id}/view'),
           ),
-        if (!reviewOnly)
-          OutlinedButton.icon(
-            onPressed: () => context.push('/asset/${asset.id}/view'),
-            icon: const Icon(Icons.threesixty),
-            label: Text(l.cloudWorldView),
+          AssetAction(
+            icon: Icons.ios_share,
+            label: l.cloudWorldShare,
+            onTap: () => context.push('/asset/${asset.id}/share'),
           ),
-        if (!reviewOnly)
-          OutlinedButton.icon(
-            onPressed: () => context.push('/asset/${asset.id}/share'),
-            icon: const Icon(Icons.ios_share),
-            label: Text(l.cloudWorldShare),
+          AssetAction(
+            icon: Icons.edit_outlined,
+            label: l.cloudWorldEdit,
+            onTap: () => browser(edit: true),
           ),
+        ],
       ],
     );
   }
