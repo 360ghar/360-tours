@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { authApi, checkIdentifierStatusSafe } from '@/api';
 import { useResendTimer } from '@/hooks';
+import { useAuthStore } from '@/stores';
 import {
   emailIdentifierSchema,
   phoneIdentifierSchema,
@@ -23,6 +24,7 @@ type ResetStep = 'request' | 'verify' | 'reset' | 'success';
 export function ForgotPasswordPage() {
   const location = useLocation();
   const from = authReturnPath(location);
+  const fetchCurrentUser = useAuthStore(s => s.fetchCurrentUser);
   const [step, setStep] = useState<ResetStep>('request');
   // Pre-fill identifier and channel from route state (e.g. passed from LoginPage).
   const routeState = location.state as { identifier?: string; channel?: 'phone' | 'email' } | null;
@@ -147,6 +149,7 @@ export function ForgotPasswordPage() {
     setError(null);
     try {
       await authApi.updatePassword(data.password);
+      await fetchCurrentUser();
       setStep('success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update password');

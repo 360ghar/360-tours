@@ -185,12 +185,13 @@ describe the site and application.
   1. User opens `/forgot-password` (optionally pre-filled from LoginPage route state), picks channel, enters identifier.
   2. `POST /auth/identifier-status` decides existence (network failure → "unavailable" error, no OTP). If the identifier does not exist, an error is shown and the flow stops.
   3. Existing identifier → Supabase `requestOtp`/`requestEmailOtp` (`shouldCreateUser: false`), then the verify step checks the OTP (`verifyOtp`/`verifyEmailOtp`) → reset step.
-  4. Reset step: new password + confirmation validated, `supabaseAuth.updatePassword` applied → success screen with "Back to sign in".
+  4. Reset step: new password + confirmation validated, `supabaseAuth.updatePassword` applied → success screen with "Back to sign in". Leaving, reloading or closing the page before the password is saved ends the session of the code, as on `/login`.
 - **User story:** "As a user who forgot their password, I want to reset it with an OTP, so that I can regain access to my account."
 - **Expected behavior:** OTP resend with cooldown; errors keep the user on the current step; success screen is a dead-end with a link to `/login`.
 - **Acceptance criteria:**
   - Given a valid existing identifier, when OTP is verified, then the user can set a new password and sees the success screen.
   - Given a wrong OTP, when verified, then an inline error appears and the user stays on the verify step.
+  - Given the reset step, when the page is left, reloaded or closed, then nobody is signed in.
   - Given an identifier with no account, when OTP is requested, then the flow shows the same neutral notice and the same verify step as an existing identifier, and no OTP is dispatched (enumeration-uniform: the words *and* the screen match).
 
 #### Feature: Google OAuth sign-in & callback

@@ -130,10 +130,10 @@ export const authApi = {
   },
 
   /**
-   * Verify a phone OTP to establish a session.
+   * Verify a phone OTP. Its session counts once the new password is saved.
    */
   async verifyPasswordResetOTP(phone: string, token: string): Promise<AuthTokens> {
-    const session = await supabaseAuth.verifyOtp({ phone, token, type: 'sms' });
+    const session = await supabaseAuth.verifyOtp({ phone, token, newPassword: true });
     return tokensFromSession(session);
   },
 
@@ -145,10 +145,10 @@ export const authApi = {
   },
 
   /**
-   * Verify an email OTP to establish a session for password reset.
+   * Verify an email OTP. Its session counts once the new password is saved.
    */
   async verifyPasswordResetEmailOTP(email: string, token: string): Promise<AuthTokens> {
-    const session = await supabaseAuth.verifyEmailOtp({ email, token, type: 'email' });
+    const session = await supabaseAuth.verifyEmailOtp({ email, token, newPassword: true });
     return tokensFromSession(session);
   },
 

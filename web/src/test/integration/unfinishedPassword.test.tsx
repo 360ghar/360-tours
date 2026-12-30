@@ -98,7 +98,7 @@ async function enterCode() {
     await userEvent.click(screen.getByRole('checkbox'));
   }
   await userEvent.type(screen.getByLabelText('Email address'), 'a@example.com');
-  await click('button', /^(Continue|Send verification code)$/);
+  await click('button', /^(Continue|Send verification code|Send OTP)$/);
   await userEvent.type(await screen.findByLabelText('One-time code'), '123456');
 }
 
@@ -120,6 +120,7 @@ async function expectSignedOut(page: Page) {
 const PAGES = [
   ['/login', false],
   ['/register', false],
+  ['/forgot-password', true],
 ] as const;
 
 /** Every way out of the page that keeps the tab. */
@@ -178,7 +179,7 @@ describe.each(PAGES)('%s, code accepted and no password saved', (path, exists) =
   it('a saved password signs in and stays signed in after a reload', async () => {
     await verify();
     for (const field of await passwordFields()) await userEvent.type(field, 'Str0ng!passw0rd');
-    await click('button', /^(Set password and continue|Create account)$/);
+    await click('button', /^(Set password and continue|Create account|Update password)$/);
     await waitFor(() =>
       expect(page.store.getState()).toMatchObject({
         isAuthenticated: true,
@@ -217,4 +218,18 @@ it('says that the session has ended when another tab ended it', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Your session has ended. Please sign in again.'
   );
+});
+
+it('a wrong reset code leaves the session that was open before', async () => {
+  known = true;
+  localStorage.setItem(STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(session));
+  const page = await loadPage('/forgot-password');
+  codeIsRight = false;
+  await enterCode();
+  await verify();
+  await screen.findByRole('alert');
+  page.unmount();
+  const next = await loadPage('/best-360-virtual-tour-software');
+  expect(next.store.getState().isAuthenticated).toBe(true);
+  expect(signedOutWith).not.toHaveBeenCalled();
 });
