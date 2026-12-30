@@ -98,7 +98,7 @@ class AssetListScreen extends ConsumerWidget {
                     crossAxisCount: 2,
                     mainAxisSpacing: 14,
                     crossAxisSpacing: 14,
-                    childAspectRatio: 0.82,
+                    childAspectRatio: 0.76,
                   ),
                   itemCount: items.length,
                   itemBuilder: (_, i) => _AssetCard(asset: items[i]),
@@ -162,7 +162,7 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 10),
             const Text(
               'Stand in the middle of a room, tap Scan, and follow '
-              'the dots. Sixteen shots, under a minute.',
+              'the dots until every angle is captured.',
               style: TextStyle(
                 color: AppColors.inkDim,
                 fontSize: 16,
@@ -238,18 +238,19 @@ class _AssetCard extends ConsumerWidget {
                 children: [
                   Text(
                     asset.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
+                      height: 1.25,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     _relativeDate(asset.createdAt),
                     style: const TextStyle(
-                      color: AppColors.inkFaint,
+                      color: AppColors.inkDim,
                       fontSize: 13,
                     ),
                   ),
@@ -270,25 +271,27 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (status) {
-      AssetStatus.capturing => ('Capturing', AppColors.inkDim),
-      AssetStatus.stitching => ('Stitching…', AppColors.accent),
-      AssetStatus.uploading => ('Uploading…', AppColors.accent),
-      AssetStatus.pendingCloudStitch => ('Uploading…', AppColors.accent),
-      AssetStatus.processing3d => ('Processing…', AppColors.accent),
-      AssetStatus.failed => ('Failed', AppColors.danger),
-      AssetStatus.ready => ('Ready', AppColors.success),
+    final label = switch (status) {
+      AssetStatus.capturing => 'Capturing',
+      AssetStatus.stitching => 'Stitching…',
+      AssetStatus.uploading => 'Uploading…',
+      AssetStatus.pendingCloudStitch => 'Uploading…',
+      AssetStatus.processing3d => 'Processing…',
+      AssetStatus.failed => 'Failed',
+      AssetStatus.ready => 'Ready',
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.65),
+        color: status == AssetStatus.failed
+            ? AppColors.dangerStrong
+            : AppColors.ink.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: color,
+        style: const TextStyle(
+          color: Colors.white,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
