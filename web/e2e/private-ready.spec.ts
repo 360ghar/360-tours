@@ -72,4 +72,8 @@ test('phone-width draft preview uses JWT only for owner renditions and renders c
   await page.getByRole('combobox', { name: 'Edit', exact: true }).selectOption('declutter');
   await expect(start).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // The app shell hides its overflow, so a page that is too wide loses content without a scroll bar.
+  const main = page.locator('#main-content');
+  expect(await main.evaluate(el => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

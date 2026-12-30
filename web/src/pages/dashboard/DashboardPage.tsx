@@ -171,7 +171,7 @@ export function DashboardPage() {
       )}
 
       {/* Chart and Recent Tours */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Views Chart */}
         <Card>
           <CardHeader>
@@ -316,7 +316,7 @@ export function DashboardPage() {
                       <h4 className="truncate font-medium text-[var(--color-text-primary)]">
                         {tour.title}
                       </h4>
-                      <div className="mt-1 flex items-center gap-3 text-sm text-[var(--color-text-muted)]">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-[var(--color-text-muted)]">
                         <span className="flex items-center gap-1">
                           <Eye className="h-3.5 w-3.5" />
                           {formatCompactNumber(tour.view_count)}

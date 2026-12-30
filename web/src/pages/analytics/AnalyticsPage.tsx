@@ -209,7 +209,7 @@ export function AnalyticsPage() {
       ) : (
         <>
           {/* Tour Selector */}
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <label htmlFor="analytics-tour-select" className="sr-only">
               Select tour for analytics
             </label>

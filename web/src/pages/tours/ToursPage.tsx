@@ -257,7 +257,7 @@ export function ToursPage() {
         <div
           className={cn(
             viewMode === 'grid'
-              ? 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+              ? 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
               : 'space-y-4'
           )}
         >
@@ -311,7 +311,7 @@ export function ToursPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'grid' ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {tours.map(tour => (
             <TourCard
               key={tour.id}

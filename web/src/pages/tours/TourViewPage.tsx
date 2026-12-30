@@ -278,7 +278,7 @@ export function TourViewPage() {
       {/* Preview */}
       <Card>
         <CardContent className="p-0">
-          <div className="relative aspect-video min-h-72 overflow-hidden rounded-t-xl">
+          <div className="relative aspect-video min-h-72 w-full overflow-hidden rounded-t-xl">
             <WorldLayer
               scenes={tour.scenes}
               worlds={readyWorlds(tour)}

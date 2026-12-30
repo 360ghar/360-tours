@@ -311,7 +311,7 @@ export function TourAnalyticsPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DateRangePicker value={dateRange} onChange={setDateRange} presets />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
