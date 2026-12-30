@@ -296,13 +296,13 @@ export function TourAnalyticsPage() {
     <div className="animate-fade-in space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-center gap-4">
           <Link to={`/tours/${id}`}>
             <Button variant="ghost" size="icon" aria-label="Back to tour">
               <ArrowLeft className="h-5 w-5" />
             </Button>
           </Link>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">
               Analytics: {tour.title}
             </h1>
@@ -311,7 +311,7 @@ export function TourAnalyticsPage() {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           <DateRangePicker value={dateRange} onChange={setDateRange} presets />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
