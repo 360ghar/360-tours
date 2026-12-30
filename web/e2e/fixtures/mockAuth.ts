@@ -3,10 +3,10 @@
  * Supabase credentials).
  *
  * Approach: install a fake Supabase session into localStorage BEFORE the app
- * boots (`page.addInitScript`). supabase-js restores the session on startup
+ * boots (`page.addInitScript`). auth-js restores the session on startup
  * (storage key STORAGE_KEYS.AUTH_TOKENS) and the Axios interceptor attaches
  * the fake Bearer token. The fake access token is a structurally valid JWT
- * with a future `exp`, so supabase-js treats the session as live and never
+ * with a future `exp`, so auth-js treats the session as live and never
  * attempts a network refresh. The backend API routes the page under test
  * needs are stubbed with `page.route()`.
  *
