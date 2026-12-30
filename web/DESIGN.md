@@ -122,7 +122,7 @@ Used for secondary actions, highlights, and warm accents.
 | `--color-surface-elevated` | `#ffffff` | `#1A1A1F` |
 | `--color-text-primary` | `#0A0A0B` | `#FAFAFA` |
 | `--color-text-secondary` | `#3D3D3D` | `#B8B8B8` |
-| `--color-text-muted` | `#6B6B6B` | `#6B6B6B` |
+| `--color-text-muted` | `#6B6B6B` | `#9A9A9A` |
 | `--color-text-disabled` | `#9A9A9A` | `#4A4A4A` |
 | `--color-text-inverse` | `#ffffff` | `#ffffff` |
 
@@ -145,7 +145,7 @@ Used for secondary actions, highlights, and warm accents.
 | `--landing-accent-subtle` | `#FFF0EC` | `#1F1510` |
 | `--landing-text-hero` | `#0A0A0B` | `#FAFAFA` |
 | `--landing-text-body` | `#3D3D3D` | `#B8B8B8` |
-| `--landing-text-muted` | `#6B6B6B` | `#6B6B6B` |
+| `--landing-text-muted` | `#6B6B6B` | `#9A9A9A` |
 
 **Gradients:**
 
@@ -340,7 +340,7 @@ carry a glow.
 | `default` | `--color-primary-100` | `--color-primary-700` | transparent |
 | `secondary` | `--color-surface` | `--color-text-secondary` | transparent |
 | `destructive` | `--color-error-50` | `--color-error-600` | transparent |
-| `success` | `--color-success-50` | `--color-success-600` | transparent |
+| `success` | `--color-success-50` | `--color-success-700` | transparent |
 | `warning` | `--color-warning-50` | `--color-warning-600` | transparent |
 | `info` | `--color-info-50` | `--color-info-600` | transparent |
 | `outline` | — | `--color-text-primary` | `--color-border` |
