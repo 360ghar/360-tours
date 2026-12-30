@@ -1,10 +1,10 @@
 import { clearSessionTouch } from './customerTouch';
 import {
-  createClient,
+  AuthClient,
   type AuthChangeEvent,
   type Session,
   type VerifyOtpParams,
-} from '@supabase/supabase-js';
+} from '@supabase/auth-js';
 import { STORAGE_KEYS, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/constants';
 import { mapSupabaseAuthError, type AuthErrorContext } from '@/lib/authErrors';
 import { isSameOriginPath } from '@/utils/url';
@@ -46,17 +46,24 @@ if (!IS_TEST_MODE && (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)) {
   );
 }
 
+// Only the sign-in part of Supabase is used, so only that part is downloaded. The address
+// and the headers are the ones that createClient() of supabase-js gives this client.
 const supabase =
   SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY
-    ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-        auth: {
+    ? {
+        auth: new AuthClient({
+          url: new URL('auth/v1', SUPABASE_URL.replace(/\/?$/, '/')).href,
+          headers: {
+            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+          },
           flowType: 'pkce',
           detectSessionInUrl: false,
           persistSession: true,
           autoRefreshToken: true,
           storageKey: STORAGE_KEYS.AUTH_TOKENS,
-        },
-      })
+        }),
+      }
     : null;
 
 let cachedSession: SupabaseSession | null = null;

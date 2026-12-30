@@ -2,7 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn(), refreshSession: vi.fn() }));
 
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth }) }));
+const options = vi.hoisted(() => vi.fn());
+
+vi.mock('@supabase/auth-js', () => ({
+  AuthClient: class {
+    constructor(given: unknown) {
+      options(given);
+      return auth;
+    }
+  },
+}));
 vi.mock('@/constants', async importOriginal => ({
   ...(await importOriginal<typeof import('@/constants')>()),
   SUPABASE_URL: 'https://example.supabase.co',
@@ -13,6 +22,15 @@ auth.getSession.mockResolvedValue({ data: { session: null } });
 const { supabaseAuth } = await import('@/lib/supabaseAuth');
 
 const session = (access_token: string) => ({ access_token, refresh_token: 'r', expires_in: 3600 });
+
+it('calls the auth service of the project with its publishable key', () => {
+  expect(options).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      url: 'https://example.supabase.co/auth/v1',
+      headers: { Authorization: 'Bearer test-publishable-key', apikey: 'test-publishable-key' },
+    })
+  );
+});
 
 describe('supabaseAuth.getAccessToken', () => {
   beforeEach(() => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import axios from 'axios';
-import { AuthRetryableFetchError } from '@supabase/supabase-js';
+import { AuthRetryableFetchError } from '@supabase/auth-js';
 
 vi.mock('@/lib/supabaseAuth', () => ({
   supabaseAuth: {

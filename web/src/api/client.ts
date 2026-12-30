@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
-import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError } from '@supabase/auth-js';
 import { API_BASE_URL, API_TIMEOUT, ERROR_MESSAGES } from '@/constants';
 import { supabaseAuth } from '@/lib/supabaseAuth';
 import { envelopeMessage, parseApiError } from './errors';
