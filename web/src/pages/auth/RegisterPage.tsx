@@ -134,9 +134,9 @@ export function RegisterPage() {
     setStepLoading(true);
     try {
       if (channel === 'email') {
-        await supabaseAuth.verifyEmailOtp({ email: identifier, token: data.token, type: 'email' });
+        await supabaseAuth.verifyEmailOtp({ email: identifier, token: data.token, newPassword: true });
       } else {
-        await supabaseAuth.verifyOtp({ phone: identifier, token: data.token, type: 'sms' });
+        await supabaseAuth.verifyOtp({ phone: identifier, token: data.token, newPassword: true });
       }
       // OTP verified — session established. Move to set-password step.
       setStep('set-password');

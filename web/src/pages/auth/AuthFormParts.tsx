@@ -204,7 +204,13 @@ export function OtpStep({
       </div>
 
       <div className="flex gap-3">
-        <Button type="button" variant="outline" className="w-full" onClick={onBack}>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={onBack}
+          disabled={isVerifying}
+        >
           {backIcon}
           Back
         </Button>

@@ -143,7 +143,7 @@ describe the site and application.
   2. User submits identifier → `POST /auth/identifier-status` (`checkIdentifierStatusSafe`; on network/5xx the flow stops with "identifier status unavailable" instead of falling through).
   3. If the backend says `next_step=password` (or verified+has_password) → password step. `POST`-equivalent Supabase `signInWithPassword` via `authStore.loginWithPassword`, then `GET /users/me` hydrates the user, last-method is recorded (`POST /auth/last-method`, best-effort), and the user is navigated to the safe return path (blocklist guards `/login`, `/register`, `/auth/callback`, `//`).
   4. Otherwise (unverified existing user, or unknown identifier treated as signup) → OTP step: Supabase `requestEmailOtp`/`requestOtp` (`shouldCreateUser: !exists`), user enters the 6-digit code (`useWebOtp` autofill on Android Chrome), `authStore.verifyLoginOtp` establishes the session.
-  5. If the account has no password (passwordless/unknown identifier), a mandatory, non-skippable "set password" step runs against the OTP session (`setPasswordAndComplete` → `supabaseAuth.updatePassword`), then navigates to the return path.
+  5. If the account has no password (passwordless/unknown identifier), a mandatory, non-skippable "set password" step runs against the OTP session (`setPasswordAndComplete` → `supabaseAuth.updatePassword`), then `GET /users/me` hydrates the user and the page navigates to the return path. Until the password is saved the person does not count as signed in: Back or any other way out of the page ends that session in this browser only, and a reload or a closed tab ends it at the next page load (`360viewer_password_pending` mark in `localStorage`).
   6. User exits by navigating away; session persists via Supabase (`360ghar:auth-tokens` storage key).
 - **User story:** "As a 360Ghar user, I want to sign in with phone/email via password or OTP, so that I can access my tours securely from any device."
 - **Expected behavior:**
@@ -156,6 +156,7 @@ describe the site and application.
   - Given a verified account with a password, when the correct password is entered, then the user reaches the return path and the header shows their name.
   - Given an unknown identifier, when "Continue" is clicked, then an OTP is sent and login completes only after a set-password step.
   - Given an invalid OTP, when verified, then an inline error appears and the step is not advanced.
+  - Given the set-password step, when the user goes back, leaves, reloads or closes the page, then nobody is signed in.
   - Given a 5xx on identifier-status, when continuing, then the user sees the "unavailable" message and no OTP is sent.
 
 #### Feature: Create account (register)
@@ -164,7 +165,7 @@ describe the site and application.
   1. User opens `/register`, picks phone or email channel, enters full name + identifier and accepts Terms/Privacy (client checkbox with error state; no server fetch).
   2. "Send verification code" → Supabase `requestEmailOtp`/`requestOtp` with `shouldCreateUser: true` and `data: { full_name }`.
   3. OTP step: user enters code (autofill supported); `verifyEmailOtp`/`verifyOtp` establishes the session.
-  4. Set-password step: password + confirmation validated (zod schema, min length), `supabaseAuth.updatePassword` runs on the OTP session, `fetchCurrentUser()` hydrates, then navigation to `/dashboard` (`replace`).
+  4. Set-password step: password + confirmation validated (zod schema, min length), `supabaseAuth.updatePassword` runs on the OTP session, `fetchCurrentUser()` hydrates, then navigation to `/dashboard` (`replace`). Leaving, reloading or closing the page before that ends the session, as on `/login`.
   5. User exits to the app; new account is active immediately.
 - **User story:** "As a new 360Ghar user, I want to register with my phone or email, so that I can start creating tours."
 - **Expected behavior:**
@@ -173,6 +174,7 @@ describe the site and application.
   - Any error keeps the user on the current step.
 - **Acceptance criteria:**
   - Given an unverified identifier and valid inputs, when the OTP is verified, then the user sets a password and lands on `/dashboard`.
+  - Given the set-password step, when the page is left, reloaded or closed, then nobody is signed in.
   - Given mismatched passwords, when submitting step 3, then an inline error blocks submission.
   - Given an unchecked terms box, when submitting step 1, then an inline terms error appears.
 - **Expected behavior (existing account):** the first send and every resend check the identifier status. An existing account gets "An account already exists…" with a sign-in link and no OTP; an unreachable status service sends no OTP.

@@ -55,13 +55,21 @@ interface AuthActions {
     identifier: string,
     password: string
   ) => Promise<void>;
-  /** Verify an OTP (email or phone channel) to establish a session and load the user. */
-  verifyLoginOtp: (channel: IdentifierChannel, identifier: string, token: string) => Promise<void>;
+  /**
+   * Verify an OTP (email or phone channel) to establish a session and load the user.
+   * With `newPassword` the user is loaded only after setPasswordAndComplete.
+   */
+  verifyLoginOtp: (
+    channel: IdentifierChannel,
+    identifier: string,
+    token: string,
+    newPassword?: boolean
+  ) => Promise<void>;
   /** Exchange the OAuth code of a Google redirect for a session and load the user. */
   loginWithGoogleCode: (code: string) => Promise<void>;
   /**
-   * Set a password on the current (OTP-authenticated) session, then record the
-   * password-based last_auth_method. Used by the mandatory set-password step
+   * Set a password on the current (OTP-authenticated) session, record the
+   * password-based last_auth_method and load the user. Used by the mandatory set-password step
    * after OTP when the account had no password.
    */
   setPasswordAndComplete: (
@@ -188,13 +196,18 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
       }
     },
 
-    verifyLoginOtp: async (channel, identifier, token) => {
+    verifyLoginOtp: async (channel, identifier, token, newPassword) => {
       set({ isLoading: true, error: null });
       try {
         const session =
           channel === 'email'
-            ? await supabaseAuth.verifyEmailOtp({ email: identifier, token })
-            : await supabaseAuth.verifyOtp({ phone: identifier, token });
+            ? await supabaseAuth.verifyEmailOtp({ email: identifier, token, newPassword })
+            : await supabaseAuth.verifyOtp({ phone: identifier, token, newPassword });
+
+        if (newPassword) {
+          set({ isLoading: false });
+          return;
+        }
 
         await completeSupabaseSession(session, otpMethodFor(channel), identifier);
       } catch (error) {
@@ -223,10 +236,10 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
       try {
         // Session is already established by the preceding OTP verification.
         await supabaseAuth.updatePassword(password);
-        set({ isLoading: false, error: null });
 
         // The account now logs in by password — record that as the last method.
         recordSuccessfulAuthMethod(passwordMethodFor(channel), identifier);
+        await get().fetchCurrentUser();
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to set password';
         set({ isLoading: false, error: message });
@@ -248,9 +261,10 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     },
 
     fetchCurrentUser: async () => {
-      if (!supabaseAuth.getTokens()) return;
+      const tokens = supabaseAuth.getTokens();
+      if (!tokens) return;
 
-      set({ isLoading: true });
+      set({ isLoading: true, tokens });
       try {
         const user = await authApi.getCurrentUser();
         set({ user, isAuthenticated: true, isLoading: false });
@@ -302,6 +316,9 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
           if (shown && session?.user && session.user.id !== shown.supabase_user_id) {
             get().clearAuth();
           }
+
+          // The session does not count until the new password is saved.
+          if (supabaseAuth.isPasswordPending()) return;
 
           if (session) {
             set({

@@ -35,6 +35,7 @@ vi.mock('@/lib/supabaseAuth', () => ({
     verifyOtp: vi.fn(),
     verifyEmailOtp: vi.fn(),
     updatePassword: vi.fn().mockResolvedValue(undefined),
+    isPasswordPending: () => false,
   },
 }));
 
@@ -221,15 +222,29 @@ describe('authStore', () => {
       expect(stored.method).toBe('phone_otp');
     });
 
-    it('records password auth completion after setting a password without refetching user', async () => {
+    it('loads the user only after the password that a code asked for is saved', async () => {
+      const session = createMockSession();
+      vi.mocked(supabaseAuth.verifyOtp).mockResolvedValue(session);
+      vi.mocked(supabaseAuth.getTokens).mockReturnValue(createMockTokens());
+      vi.mocked(authApi.getCurrentUser).mockResolvedValue(createMockUser());
+
+      await useAuthStore.getState().verifyLoginOtp('phone', '+1234567890', '123456', true);
+
+      expect(authApi.completeSession).not.toHaveBeenCalled();
+      expect(authApi.recordLastMethod).not.toHaveBeenCalled();
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, isLoading: false });
+
       await useAuthStore.getState().setPasswordAndComplete('phone', '+1234567890', 'new-password');
 
       expect(supabaseAuth.updatePassword).toHaveBeenCalledWith('new-password');
-      expect(authApi.completeSession).not.toHaveBeenCalled();
-      expect(authApi.getCurrentUser).not.toHaveBeenCalled();
       expect(authApi.recordLastMethod).toHaveBeenCalledWith('phone_password');
-      expect(useAuthStore.getState().isLoading).toBe(false);
-      expect(useAuthStore.getState().error).toBeNull();
+      expect(useAuthStore.getState()).toMatchObject({
+        user: createMockUser(),
+        tokens: createMockTokens(),
+        isAuthenticated: true,
+        isLoading: false,
+        error: null,
+      });
     });
   });
 

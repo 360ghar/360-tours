@@ -1,11 +1,16 @@
+import { useEffect } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { ROUTES } from '@/constants';
 import { authReturnPath } from '@/lib/authReturn';
+import { supabaseAuth } from '@/lib/supabaseAuth';
 
 export function AuthLayout() {
   const location = useLocation();
   const from = authReturnPath(location);
   const isLogin = location.pathname === ROUTES.LOGIN;
+
+  // Leaving a page between its code and the new password ends the session of the code.
+  useEffect(() => () => void supabaseAuth.endPasswordPending(), [location.pathname]);
 
   return (
     <div className="flex min-h-screen">

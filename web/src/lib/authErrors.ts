@@ -79,6 +79,9 @@ export function mapSupabaseAuthError(
   if (message.includes('expired') && (message.includes('otp') || message.includes('token'))) {
     return 'The verification code has expired. Request a new one.';
   }
+  if (message.includes('session missing')) {
+    return 'Your session has ended. Please sign in again.';
+  }
   if (message.includes('rate limit')) {
     return 'Too many requests. Please wait and try again.';
   }

@@ -163,7 +163,7 @@ export function LoginPage() {
   const onSubmitOtp = async (data: OTPFormData) => {
     resetErrors();
     try {
-      await verifyLoginOtp(channel, identifier, data.token);
+      await verifyLoginOtp(channel, identifier, data.token, requiresPasswordSetup);
       // Passwordless account (has_password===false or unknown identifier):
       // force a mandatory set-password step before completing login.
       if (requiresPasswordSetup) {
@@ -229,6 +229,7 @@ export function LoginPage() {
   };
 
   const backToIdentifier = () => {
+    void supabaseAuth.endPasswordPending();
     setStep('identifier');
     setRequiresPasswordSetup(false);
     passwordForm.reset();
@@ -369,7 +370,13 @@ export function LoginPage() {
             />
 
             <div className="flex gap-3">
-              <Button type="button" variant="outline" className="w-full" onClick={backToIdentifier}>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={backToIdentifier}
+                disabled={isLoading}
+              >
                 <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>

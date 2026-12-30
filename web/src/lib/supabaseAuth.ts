@@ -1,5 +1,10 @@
 import { clearSessionTouch } from './customerTouch';
-import { createClient, type AuthChangeEvent, type Session } from '@supabase/supabase-js';
+import {
+  createClient,
+  type AuthChangeEvent,
+  type Session,
+  type VerifyOtpParams,
+} from '@supabase/supabase-js';
 import { STORAGE_KEYS, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/constants';
 import { mapSupabaseAuthError, type AuthErrorContext } from '@/lib/authErrors';
 import { isSameOriginPath } from '@/utils/url';
@@ -57,6 +62,32 @@ const supabase =
 let cachedSession: SupabaseSession | null = null;
 
 /**
+ * Some codes only allow the person to choose a new password (sign-up, reset, an
+ * account without one). Supabase still stores the session at once, so a mark in
+ * localStorage says that it does not count until the password is saved. A page
+ * load that finds the mark ends the session.
+ */
+function setPasswordPending(pending: boolean): void {
+  try {
+    if (pending) localStorage.setItem(STORAGE_KEYS.PASSWORD_PENDING, '1');
+    else localStorage.removeItem(STORAGE_KEYS.PASSWORD_PENDING);
+  } catch {
+    // Storage is blocked: Supabase then keeps the session in memory only.
+  }
+}
+
+function isPasswordPending(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.PASSWORD_PENDING) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The code check that this tab must follow with a new password. */
+let pendingCode: Promise<unknown> | null = null;
+
+/**
  * Resolves once the persisted session (if any) has been restored from
  * storage on boot. Auth bootstrap (`authStore.checkAuth`) must await this
  * before reading {@link getTokens} — otherwise the async restore can lose
@@ -64,8 +95,9 @@ let cachedSession: SupabaseSession | null = null;
  * signed out on cold load.
  */
 export const sessionReady: Promise<void> = supabase
-  ? supabase.auth.getSession().then(({ data }) => {
-      cachedSession = normalizeSession(data.session);
+  ? supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session && isPasswordPending()) await supabase.auth.signOut({ scope: 'local' });
+      else cachedSession = normalizeSession(data.session);
     }).catch(() => {
       // Storage/boot failure (e.g. privacy mode): treat as signed out rather
       // than rejecting, which would strand checkAuth on an infinite spinner.
@@ -96,6 +128,24 @@ function requireClient() {
     );
   }
   return supabase;
+}
+
+async function openWithCode(
+  params: VerifyOtpParams,
+  newPassword = false
+): Promise<SupabaseSession> {
+  const client = requireClient();
+  // Before the request: the SIGNED_IN event comes before the answer.
+  setPasswordPending(newPassword);
+  const check = client.auth.verifyOtp(params);
+  pendingCode = newPassword ? check : null;
+  const { data, error } = await check;
+  if (error || !data.session) {
+    setPasswordPending(false);
+    throw mappedError(error, 'otp');
+  }
+  cachedSession = normalizeSession(data.session);
+  return cachedSession!;
 }
 
 /** sessionStorage key for post-OAuth relative path (not put on redirectTo). */
@@ -208,6 +258,7 @@ export const supabaseAuth = {
 
   async signInWithPassword(payload: { phone: string; password: string }): Promise<SupabaseSession> {
     const client = requireClient();
+    setPasswordPending(false);
     const { data, error } = await client.auth.signInWithPassword({
       phone: payload.phone,
       password: payload.password,
@@ -224,6 +275,7 @@ export const supabaseAuth = {
     password: string;
   }): Promise<SupabaseSession> {
     const client = requireClient();
+    setPasswordPending(false);
     const { data, error } = await client.auth.signInWithPassword({
       email: payload.email,
       password: payload.password,
@@ -240,6 +292,17 @@ export const supabaseAuth = {
     if (!supabase) return;
     await supabase.auth.signOut();
     cachedSession = null;
+  },
+
+  /** Is the stored session one that still needs a new password? */
+  isPasswordPending,
+
+  /** End, in this browser only, a session that this tab opened with a code and no password yet. */
+  async endPasswordPending(): Promise<void> {
+    const check = pendingCode;
+    pendingCode = null;
+    await check;
+    if (check && isPasswordPending()) await supabase?.auth.signOut({ scope: 'local' });
   },
 
   async requestOtp(payload: {
@@ -280,18 +343,10 @@ export const supabaseAuth = {
     phone: string;
     token: string;
     type?: 'sms' | 'phone_change';
+    newPassword?: boolean;
   }): Promise<SupabaseSession> {
-    const client = requireClient();
-    const { data, error } = await client.auth.verifyOtp({
-      phone: payload.phone,
-      token: payload.token,
-      type: payload.type ?? 'sms',
-    });
-    if (error || !data.session) {
-      throw mappedError(error, 'otp');
-    }
-    cachedSession = normalizeSession(data.session);
-    return cachedSession!;
+    const { phone, token, type = 'sms', newPassword } = payload;
+    return openWithCode({ phone, token, type }, newPassword);
   },
 
   /**
@@ -302,18 +357,10 @@ export const supabaseAuth = {
     email: string;
     token: string;
     type?: 'email' | 'email_change';
+    newPassword?: boolean;
   }): Promise<SupabaseSession> {
-    const client = requireClient();
-    const { data, error } = await client.auth.verifyOtp({
-      email: payload.email,
-      token: payload.token,
-      type: payload.type ?? 'email',
-    });
-    if (error || !data.session) {
-      throw mappedError(error, 'otp');
-    }
-    cachedSession = normalizeSession(data.session);
-    return cachedSession!;
+    const { email, token, type = 'email', newPassword } = payload;
+    return openWithCode({ email, token, type }, newPassword);
   },
 
   async updatePassword(newPassword: string): Promise<void> {
@@ -322,6 +369,7 @@ export const supabaseAuth = {
     if (error) {
       throw mappedError(error);
     }
+    setPasswordPending(false);
   },
 
   /**
@@ -357,6 +405,7 @@ export const supabaseAuth = {
    */
   async exchangeCodeForSession(code: string): Promise<SupabaseSession> {
     const client = requireClient();
+    setPasswordPending(false);
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session) {
       throw mappedError(error);

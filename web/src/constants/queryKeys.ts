@@ -24,6 +24,8 @@ export const QUERY_KEYS = {
 export const STORAGE_KEYS = {
   AUTH_TOKENS: '*********************',
   THEME: '360viewer_theme',
+  /** Set while a code has opened a session whose new password is not saved. */
+  PASSWORD_PENDING: '360viewer_password_pending',
   // sessionStorage (not localStorage): cleared when the tab closes.
   OAUTH_NEXT: '********************',
 } as const;
