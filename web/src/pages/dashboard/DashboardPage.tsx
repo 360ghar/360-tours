@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -15,26 +16,10 @@ import {
 import { toursApi } from '@/api';
 import { useAuthStore } from '@/stores';
 import { ROUTES, QUERY_KEYS } from '@/constants';
-import {
-  formatBytes,
-  formatCompactNumber,
-  formatRelativeTime,
-  parseServerTimestamp,
-} from '@/utils/format';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+import { formatBytes, formatCompactNumber, formatRelativeTime } from '@/utils/format';
 
-/** `recent_views[].timestamp` is the UTC start of a 5-minute bucket; show it in local time. */
-function formatBucketTime(value: string): string {
-  return parseServerTimestamp(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
+// The chart library is large: it loads only when there are views to draw.
+const ViewsChart = lazy(() => import('./ViewsChart').then(m => ({ default: m.ViewsChart })));
 
 export function DashboardPage() {
   const { user } = useAuthStore();
@@ -203,41 +188,9 @@ export function DashboardPage() {
                   </p>
                 </div>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={viewsData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                    <XAxis
-                      dataKey="timestamp"
-                      tickFormatter={formatBucketTime}
-                      stroke="var(--color-text-muted)"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      stroke="var(--color-text-muted)"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--color-surface-elevated)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: '8px',
-                      }}
-                      labelFormatter={value => formatBucketTime(String(value))}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="views"
-                      stroke="var(--color-primary-600)"
-                      strokeWidth={2}
-                      dot={{ fill: 'var(--color-primary-600)', strokeWidth: 0, r: 4 }}
-                      activeDot={{ r: 6, fill: 'var(--color-primary-600)' }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<Skeleton className="h-full w-full" />}>
+                  <ViewsChart data={viewsData} />
+                </Suspense>
               )}
             </div>
           </CardContent>

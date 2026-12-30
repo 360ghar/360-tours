@@ -5,7 +5,12 @@ import { gzipSync } from 'node:zlib';
 
 const dist = process.env.DIST_DIR ?? 'dist';
 const kb = 1024;
-const budgets = { index: 325 * kb, PublicTourPage: 625 * kb, EmbedTourPage: 595 * kb };
+const budgets = {
+  index: 325 * kb,
+  DashboardPage: 340 * kb,
+  PublicTourPage: 625 * kb,
+  EmbedTourPage: 595 * kb,
+};
 
 const files = readdirSync(`${dist}/assets`).filter(name => name.endsWith('.js'));
 const read = name => readFileSync(`${dist}/assets/${name}`, 'utf8');
