@@ -778,37 +778,37 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   1. Signed-in user lands on `/`: a 2-column grid of the user's own scans (filtered by `ownerId`), newest first, live-updating from the `LocalStore` watch stream.
   2. Each card shows a thumbnail (or placeholder icon), name, relative creation date, and a status badge when not `ready`: "Capturing", "Stitching…", "Uploading…" (pendingCloudStitch), "Failed".
   3. Pull-to-refresh re-reads local state; a load error shows "Could not load your scans." with Retry.
-  4. Empty state explains the flow: "Stand in the middle of a room, tap Scan, and follow the dots. Sixteen shots, under a minute."
+  4. Empty state explains the flow: "Stand in the middle of a room, tap Scan, and follow the dots until every angle is captured."
   5. App bar: Settings (→ `/settings`), Sign out (→ confirm dialog). FAB "Scan a room" → `/capture`.
   6. Tap a card → `/asset/:id`.
 - **User story:** "As a photographer, I want to see all my scans with their processing state, so that I know which ones are ready to share."
 - **Expected behavior:**
   - Only the signed-in owner's assets appear; cards update in place when status/thumbnail change (queue writes re-emit the stream).
-  - Badge colors: capturing=dim, stitching/pendingCloudStitch=accent, failed=danger, ready=no badge.
+  - Badges have white text on a dark fill (`AppColors.ink`), or on `AppColors.dangerStrong` for "Failed"; ready=no badge.
   - Deleted assets disappear from the list without a restart.
 - **Acceptance criteria:**
   1. Two scans for the same user render in newest-first order with correct badges.
   2. A status change (stitching → ready) updates the card without user interaction.
   3. Tapping a card navigates to the matching `/asset/:id`.
   4. Sign-out from the app bar signs out after confirmation.
-- **Known gap:** the empty-state text "… Sixteen shots, under a minute." is a fixed English string (asset_list_screen.dart:158-160). It is not in Hindi, and it does not describe guided capture on iPhone, which takes a different number of photos per mode.
+- **Known gap:** the empty-state text is a fixed English string (`asset_list_screen.dart`). It is not in Hindi.
 
 #### Feature: Asset detail hub (actions + delete + retry)
 
 - **Screens/Components:** `features/assets/presentation/asset_detail_screen.dart`, `features/assets/presentation/asset_providers.dart` (`assetProvider`)
 - **User flow:**
   1. Open `/asset/:id`: hero panorama preview (local file or placeholder), name, and the state of the scan. A standard capture shows a status line ("Preparing panorama…", "Virtual tour ready", "Upload could not be completed. Your panorama is saved on this device."). A guided capture shows `CloudRefineCard`, a gallery upload shows `IntakeProgressCard`, and a 3D world shows `WorldStatus`.
-  2. Action list (`widgets/asset_detail_actions.dart`): **View 360°** and **Share link** need a published tour (`ScanAsset.canViewTour`); **Rooms**, **Floor plan** and **Analytics** need `remoteTourId`, and for a gallery upload also a published tour. A disabled row shows its reason ("Available after publication", "Available after the tour is published" or "Upload failed — retry upload above").
+  2. Action list (`widgets/asset_detail_actions.dart`): **View 360°** (the filled button) and **Share link** stand side by side for a published tour (`ScanAsset.canViewTour`); **Rooms**, **Floor plan** and **Analytics** need `remoteTourId`, and for a gallery upload also a published tour. An action that cannot run is not drawn. While the tour is not published, one line says "You can view and share this tour once it is published."
   3. When the status of a standard capture is `failed`, a banner shows the last error and "Retry upload": it sets an unpublished asset back to `stitching`, enqueues the upload again (`repo.enqueueUpload`) and shows "Retrying upload…", or "Could not retry the upload." when that throws.
   4. Delete → confirmation dialog ("Delete this scan?") → `deleteAsset` waits for a running upload step and deletes the remote tour first, then the local records, upload jobs, rooms and files, also the guided-capture session folders of the asset and its guided rooms (only direct children of `<docs>/captures`); it navigates back to `/`. When the server does not confirm, the asset stays with `deletePending`, the text "Deletion is not confirmed. The link can still work." and a retry (`data/pending_delete.dart`).
 - **User story:** "As a photographer, I want one screen that tells me the state of a scan and lets me view, share, extend, or delete it."
 - **Expected behavior:**
-  - Every action row is disabled with a hint until its precondition is met.
+  - An action appears only when its precondition is met; no row is drawn disabled.
   - Retry continues the upload from the step where it stopped. It never stitches again.
   - Delete removes the remote tour, then `assets` + `rooms` + `upload_queue` entries and the local panorama, thumbnail and frames.
 - **Acceptance criteria:**
   1. A `failed` asset shows Retry upload; tapping it flips status to `stitching` and enqueues a job.
-  2. The rooms, floor plan and analytics rows are disabled with a hint while `remoteTourId == null`; view and share stay disabled until the tour is published.
+  2. The rooms, floor plan and analytics rows are absent while `remoteTourId == null`; view and share are absent, with one hint line, until the tour is published.
   3. Delete confirmation cancels on Cancel and, on confirm, removes the card from the list and returns to `/`.
 - **Known gap:** a stitch failure is a dead end: `StitchPipeline.stitchAndUpload` marks the asset `failed` with no panorama, and "Retry upload" only starts the upload, which then fails with "The panorama file is missing or changed. Please re-capture." No screen calls `retryStitch` (TD-025).
 
