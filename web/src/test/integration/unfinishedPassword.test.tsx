@@ -31,6 +31,7 @@ let known = false;
 /** The answer to a code waits for this. */
 let codeGate: Promise<void> = Promise.resolve();
 let codeIsRight = true;
+let passwordIsRight = true;
 const codeAsked = vi.fn();
 const signedOutWith = vi.fn();
 
@@ -64,11 +65,13 @@ async function loadPage(path: string) {
   return { ...view, router, supabaseAuth, store: useAuthStore };
 }
 type Page = Awaited<ReturnType<typeof loadPage>>;
+type Auth = Page['supabaseAuth'];
 
 beforeEach(() => {
   localStorage.clear();
   codeGate = Promise.resolve();
   codeIsRight = true;
+  passwordIsRight = true;
   codeAsked.mockClear();
   signedOutWith.mockClear();
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -80,6 +83,10 @@ beforeEach(() => {
         ? Response.json(session)
         : Response.json({ code: 'otp_expired', msg: 'expired' }, { status: 403 });
     }
+    if (/grant_type=(password|pkce)/.test(url))
+      return passwordIsRight
+        ? Response.json(session)
+        : Response.json({ code: 'invalid_credentials', msg: 'wrong' }, { status: 400 });
     if (url.includes('/logout')) signedOutWith(new URL(url).searchParams.get('scope'));
     if (url.includes('/user')) return Response.json(user);
     return Response.json({});
@@ -232,4 +239,45 @@ it('a wrong reset code leaves the session that was open before', async () => {
   const next = await loadPage('/best-360-virtual-tour-software');
   expect(next.store.getState().isAuthenticated).toBe(true);
   expect(signedOutWith).not.toHaveBeenCalled();
+});
+
+describe.each([
+  [
+    'a password',
+    (auth: Auth) => auth.signInWithPassword({ phone: '+910000000000', password: 'x' }),
+  ],
+  [
+    'an email and password',
+    (auth: Auth) => auth.signInWithEmailPassword({ email: 'a@example.com', password: 'x' }),
+  ],
+  ['Google', (auth: Auth) => auth.exchangeCodeForSession('abc')],
+  ['a code', (auth: Auth) => auth.verifyEmailOtp({ email: 'a@example.com', token: '123456' })],
+  [
+    'a code for a new password',
+    (auth: Auth) =>
+      auth.verifyEmailOtp({ email: 'a@example.com', token: '123456', newPassword: true }),
+  ],
+])('%s in a tab that was open before', (name, signIn) => {
+  let tab: Page;
+  beforeEach(async () => {
+    tab = await loadPage('/login');
+    // Another tab has opened a session with a code and still asks for the new password.
+    localStorage.setItem(STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(session));
+    localStorage.setItem(STORAGE_KEYS.PASSWORD_PENDING, '1');
+    localStorage.setItem(`${STORAGE_KEYS.AUTH_TOKENS}-code-verifier`, JSON.stringify('verifier'));
+  });
+
+  it('that is refused does not make the unfinished session count', async () => {
+    codeIsRight = passwordIsRight = false;
+    await expect(signIn(tab.supabaseAuth)).rejects.toThrow();
+    await expectSignedOut(await loadPage('/dashboard'));
+  });
+
+  it.skipIf(name === 'a code for a new password')('that is accepted counts at once', async () => {
+    await signIn(tab.supabaseAuth);
+    // The listener of the store must not take the new session for the unfinished one.
+    await waitFor(() => expect(tab.store.getState().isAuthenticated).toBe(true));
+    const next = await loadPage('/best-360-virtual-tour-software');
+    expect(next.store.getState().isAuthenticated).toBe(true);
+  });
 });

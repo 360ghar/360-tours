@@ -46,6 +46,24 @@ if (!IS_TEST_MODE && (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)) {
   );
 }
 
+/** Must the code that this tab checks be followed by a new password? */
+let codeNeedsPassword = false;
+
+/**
+ * Sets or clears the password mark when the server accepts a sign-in. A refused one changes
+ * nothing: the stored session can be the unfinished one of another tab. The mark is right before
+ * the client stores the new session and tells every tab about it.
+ */
+const fetchAndMark: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  const url = String(input);
+  const isCode = url.endsWith('/verify');
+  if (response.ok && (isCode || /grant_type=(password|pkce)/.test(url))) {
+    setPasswordPending(isCode && codeNeedsPassword);
+  }
+  return response;
+};
+
 // Only the sign-in part of Supabase is used, so only that part is downloaded. The address
 // and the headers are the ones that createClient() of supabase-js gives this client.
 const supabase =
@@ -62,6 +80,7 @@ const supabase =
           persistSession: true,
           autoRefreshToken: true,
           storageKey: STORAGE_KEYS.AUTH_TOKENS,
+          fetch: fetchAndMark,
         }),
       }
     : null;
@@ -142,13 +161,11 @@ async function openWithCode(
   newPassword = false
 ): Promise<SupabaseSession> {
   const client = requireClient();
-  // Before the request: the SIGNED_IN event comes before the answer.
-  setPasswordPending(newPassword);
+  codeNeedsPassword = newPassword;
   const check = client.auth.verifyOtp(params);
   pendingCode = newPassword ? check : null;
   const { data, error } = await check;
   if (error || !data.session) {
-    setPasswordPending(false);
     throw mappedError(error, 'otp');
   }
   cachedSession = normalizeSession(data.session);
@@ -265,7 +282,6 @@ export const supabaseAuth = {
 
   async signInWithPassword(payload: { phone: string; password: string }): Promise<SupabaseSession> {
     const client = requireClient();
-    setPasswordPending(false);
     const { data, error } = await client.auth.signInWithPassword({
       phone: payload.phone,
       password: payload.password,
@@ -282,7 +298,6 @@ export const supabaseAuth = {
     password: string;
   }): Promise<SupabaseSession> {
     const client = requireClient();
-    setPasswordPending(false);
     const { data, error } = await client.auth.signInWithPassword({
       email: payload.email,
       password: payload.password,
@@ -412,7 +427,6 @@ export const supabaseAuth = {
    */
   async exchangeCodeForSession(code: string): Promise<SupabaseSession> {
     const client = requireClient();
-    setPasswordPending(false);
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.session) {
       throw mappedError(error);
