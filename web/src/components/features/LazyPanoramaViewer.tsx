@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentProps } from 'react';
+import { lazy, Suspense, useEffect, type ComponentProps } from 'react';
 import { RoomLoading } from './viewer/RoomLoading';
 
 // The viewer is the largest part of a public tour. The download starts with the page, but the
@@ -8,7 +8,16 @@ const download = import('./PanoramaViewer').then(m => ({ default: m.PanoramaView
 download.catch(() => {});
 const Viewer = lazy(() => download);
 
-export function LazyPanoramaViewer(props: ComponentProps<typeof Viewer>) {
+/** Runs `onLoaded` once the viewer beside it is on the page; a failed download never gets here. */
+function Loaded({ onLoaded }: { onLoaded?: () => void }) {
+  useEffect(() => onLoaded?.(), [onLoaded]);
+  return null;
+}
+
+export function LazyPanoramaViewer({
+  onLoaded,
+  ...props
+}: ComponentProps<typeof Viewer> & { onLoaded?: () => void }) {
   return (
     <Suspense
       fallback={
@@ -18,6 +27,7 @@ export function LazyPanoramaViewer(props: ComponentProps<typeof Viewer>) {
       }
     >
       <Viewer {...props} />
+      <Loaded onLoaded={onLoaded} />
     </Suspense>
   );
 }

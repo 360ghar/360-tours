@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, waitFor, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -131,7 +131,10 @@ describe('EmbedTourPage postMessage', () => {
     window.addEventListener('message', messageListener);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // jsdom delivers a message in a later task: it must not reach the next test.
+    cleanup();
+    await new Promise(resolve => setTimeout(resolve));
     window.removeEventListener('message', messageListener);
   });
 

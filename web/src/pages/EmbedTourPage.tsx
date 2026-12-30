@@ -24,6 +24,9 @@ export function EmbedTourPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const [showControls, setShowControls] = useState(true);
+  // The host page hears about a room only when the viewer that shows it has arrived.
+  const [viewerLoaded, setViewerLoaded] = useState(false);
+  const markViewerLoaded = useCallback(() => setViewerLoaded(true), []);
   const hasPostedReadyRef = useRef(false);
   const hasPostedTourErrorRef = useRef(false);
 
@@ -127,7 +130,8 @@ export function EmbedTourPage() {
   }, [id]);
 
   useEffect(() => {
-    if (!playableTour || (!initialScene && !modelOnly) || hasPostedReadyRef.current) return;
+    if (!playableTour || hasPostedReadyRef.current) return;
+    if (!modelOnly && !(initialScene && viewerLoaded)) return;
     hasPostedReadyRef.current = true;
     postMessage({
       type: 'ready',
@@ -140,11 +144,11 @@ export function EmbedTourPage() {
         ...(initialScene ? { currentSceneId: initialScene, current_scene_id: initialScene } : {}),
       },
     });
-  }, [playableTour, sortedScenes.length, initialScene, id, postMessage, modelOnly]);
+  }, [playableTour, sortedScenes.length, initialScene, id, postMessage, modelOnly, viewerLoaded]);
 
   // Notify parent on scene change (scene_view analytics handled by usePublicTourTracking)
   useEffect(() => {
-    if (currentScene?.id) {
+    if (viewerLoaded && currentScene?.id) {
       postMessage({
         type: 'sceneChange',
         tourId: id!,
@@ -159,7 +163,7 @@ export function EmbedTourPage() {
         },
       });
     }
-  }, [currentIndex, currentScene, id, postMessage]);
+  }, [currentIndex, currentScene, id, postMessage, viewerLoaded]);
 
   // Listen for messages from parent
   useEffect(() => {
@@ -385,6 +389,7 @@ export function EmbedTourPage() {
       )}
       <LazyPanoramaViewer
         key={(tour.release_generation ?? tour.id) + ':' + variant}
+        onLoaded={markViewerLoaded}
         scenes={sortedScenes}
         plans={tour.plan_models}
         scene={applyVariant(currentScene, variant)}

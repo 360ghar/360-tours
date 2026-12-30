@@ -614,7 +614,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 - **Pages/Components:** `pages/EmbedTourPage.tsx`, `types/embedMessages.ts`, `public/embed.js` (SDK mirror)
 - **User flow:**
   1. A website embeds `/embed/:id` via the generated iframe (sandbox `allow-scripts allow-same-origin allow-popups allow-forms`).
-  2. On load the embed posts `ready` to the parent (title, scene count, initial scene); scene changes post `sceneChange`; hotspot clicks post `hotspotClick`; fullscreen changes post `fullscreenChange`; load errors post `error`.
+  2. Once the viewer code has arrived the embed posts `ready` to the parent (title, scene count, initial scene), so a failed download sends no `ready`; scene changes post `sceneChange`; hotspot clicks post `hotspotClick`; fullscreen changes post `fullscreenChange`; load errors post `error`.
   3. The parent can post commands `goToScene`, `nextScene`, `previousScene`, `toggleFullscreen`; inbound messages are origin-checked (`event.source === parent/window`).
   4. URL options: `scene`, `autoplay`, `navbar`, `branding`, `minimal` (arrows-only chrome), `autohide` (controls fade after 3s), `fullscreen`, `vr`, `rotate`. `editmode=1` turns the embed into an editor surface that posts `panoramaClick` (yaw/pitch degrees) to the parent.
   5. The embed also runs the same public analytics tracking.
