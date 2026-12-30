@@ -389,7 +389,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 - **Pages/Components:** `pages/tours/TourEditPage.tsx`, `stores/tourEditorStore.ts`, `lib/router.tsx` (useBlocker)
 - **User flow:**
   1. User opens `/tours/:id/edit`; `GET /tours/:id` + `GET /tours/:id/scenes` load; the store is seeded once (`setCurrentTour`) when it doesn't already hold the tour.
-  2. Toolbar shows title, status badge, "Unsaved changes" badge, scene count, Save (⌘S/Ctrl+S), Publish/Unpublish, Upload, Preview, Settings, and a More menu (branding, floor plans, AI tools, duplicate, analytics, delete).
+  2. Toolbar has two rows. The first always shows title, status badge, "Unsaved changes" badge, scene count, Save (⌘S/Ctrl+S), Publish or Share, and a More menu; the second holds the tools: Upload, Hotspots, Preview, Walkthrough, Positions, Settings and Unpublish. The More menu holds the rest (branding, floor plans, AI tools, duplicate, analytics, delete).
   3. Editing any draftable field (`updateTourDraft`) sets `hasUnsavedChanges`; navigation away triggers a blocker dialog ("Leave without saving?"), and closing/refreshing triggers `beforeunload`.
   4. Save → `PATCH /tours/:id` (title/description/status/visibility/settings) → toast + `markAsSaved`.
   5. Publish → `POST /tours/:id/publish` (disabled with reason when unsaved changes exist or zero scenes); Unpublish → `POST /tours/:id/unpublish`. Duplicate → `POST /tours/:id/duplicate` then navigates to the copy's editor; Delete → confirm dialog → `DELETE /tours/:id` → `/tours`.
@@ -452,7 +452,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 #### Feature: Tour settings (general, viewer, embed)
 - **Pages/Components:** `components/features/TourSettingsPanel.tsx`, `utils/embedCode.ts`
 - **User flow:**
-  1. User opens Settings (toolbar or More menu). General tab: title, description, visibility (private/unlisted/public), starting scene (`initial_scene_id`).
+  1. User opens Settings (toolbar). General tab: title, description, visibility (private/unlisted/public), starting scene (`initial_scene_id`).
   - General tab also has "Linked property": the owner's listings from `GET /properties/me` plus "Unlinked". Save sends `property_id` (null unlinks) through `PATCH /tours/{id}`. The linked listing title shows on the tour card (`ToursPage`, grid and list) and under the title in the owner viewer header (`TourViewPage`).
   2. Viewer tab: auto-rotate (+ speed slider 0.1–5), show navigation bar, enable fullscreen, VR mode, gyroscope (+ auto-start gyroscope).
   3. Embed tab: read-only share link (copy), embed options (width/height), iframe embed code, and responsive 16:9 embed code.
@@ -498,7 +498,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 
 #### Feature: Publish flow, preview, and live state
 - **Pages/Components:** `pages/tours/TourEditPage.tsx`, `pages/tours/TourViewPage.tsx`
-- **User flow:** 1. Creator finishes edits → Save → Publish (`POST /tours/:id/publish`). 2. Toolbar badge flips to `published` and the button becomes Unpublish. 3. Preview opens `/view/:id` in a new tab; the Tours list shows "View Live" for published tours. 4. Unpublish returns status to `draft`.
+- **User flow:** 1. Creator finishes edits → Save → Publish (`POST /tours/:id/publish`). 2. Toolbar badge flips to `published` and the Publish button gives way to Share; Unpublish is in the tool row. 3. Preview opens `/view/:id` in a new tab; the Tours list shows "View Live" for published tours. 4. Unpublish returns status to `draft`.
 - **User story:** "As a creator, I want a deliberate publish/unpublish toggle, so that only finished tours are publicly reachable."
 - **Expected behavior:** Publishing is blocked by unsaved changes or zero scenes; share buttons on TourViewPage unlock only when published.
 - **Acceptance criteria:**
@@ -597,7 +597,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 #### Feature: Share modal (link, QR, social, embed)
 - **Pages/Components:** `components/features/ShareModal.tsx`, `utils/embedCode.ts`, `utils/qrCode.ts`
 - **User flow:**
-  1. User opens Share (TourViewPage when published, PublicTourPage top bar, or editor More menu → "Share & Embed" → Settings embed tab).
+  1. User opens Share (TourViewPage when published, PublicTourPage top bar, the editor's Share button, or Settings embed tab).
   2. Link tab: share URL = backend `/share/tours/:id?redirect=<origin>/view/:id>`; copy button (2s "copied" state); social buttons open Facebook/Twitter/LinkedIn/WhatsApp/Email share URLs in a popup (`noopener`).
   3. QR tab: QR code auto-generates on open (200px), downloadable as PNG or SVG (512px).
   4. Embed tab: width/height options regenerate the iframe snippet with all URL params; copy button.

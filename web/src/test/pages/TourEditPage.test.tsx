@@ -175,7 +175,8 @@ describe('TourEditPage save and publish contract', () => {
     );
     expect(screen.queryByTestId('share-button')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'More tour actions' }));
-    expect(screen.queryByText('Share & Embed')).toBeNull();
+    expect(await screen.findByRole('menuitem', { name: 'Branding' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /share/i })).toBeNull();
   });
   it('publishes two ready rooms without a second spatial job', async () => {
     vi.mocked(toursApi.getScenes).mockResolvedValue([scene, makeScene({ id: 'second' })]);

@@ -14,7 +14,6 @@ import {
   Settings,
   Share2,
   Trash2,
-  ExternalLink,
   MoreVertical,
   Archive,
   Copy,
@@ -530,11 +529,13 @@ export function TourEditPage() {
           const saved = await toursApi.updateHotspotPosition(hotspotId, position);
           if (owner.aborted) return;
           await replaceHotspot(queryClient, id, saved);
-          if (!owner.aborted) toast('success', 'Position updated successfully.', { title: 'Hotspot moved' });
+          if (!owner.aborted)
+            toast('success', 'Position updated successfully.', { title: 'Hotspot moved' });
         } catch (error) {
-          if (!owner.aborted) toast('error', errorText(error, 'Could not update hotspot position.'), {
-            title: 'Failed to move hotspot',
-          });
+          if (!owner.aborted)
+            toast('error', errorText(error, 'Could not update hotspot position.'), {
+              title: 'Failed to move hotspot',
+            });
         }
       };
       const next = (pending.get(hotspotId) ?? Promise.resolve()).then(save);
@@ -857,10 +858,10 @@ export function TourEditPage() {
       <div className="flex h-[calc(100vh-4rem)] flex-col">
         {/* Editor Header */}
         <div
-          className="flex flex-col gap-3 border-b border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-2 border-b border-[var(--color-border)] bg-[var(--color-background)] px-4 py-3"
           data-testid="toolbar"
         >
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -874,31 +875,140 @@ export function TourEditPage() {
               </TooltipTrigger>
               <TooltipContent>Back to Tours</TooltipContent>
             </Tooltip>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate font-semibold text-[var(--color-text-primary)]">
-                  {currentTour?.title || tour.title}
-                </h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-semibold text-[var(--color-text-primary)]">
+                {currentTour?.title || tour.title}
+              </h1>
+              {shareBlock && (tour.status === 'published' || review) && (
+                <p role="status">{shareBlock}</p>
+              )}
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-muted)]">
                 <Badge variant={currentTour?.status === 'published' ? 'success' : 'secondary'}>
                   {currentTour?.status || tour.status}
                 </Badge>
                 {hasUnsavedChanges && <Badge variant="warning">Unsaved changes</Badge>}
+                <span>{currentTour?.scenes?.length || 0} scenes</span>
+                <span className="hidden text-xs sm:inline">{isMac ? '⌘S' : 'Ctrl+S'} to save</span>
               </div>
-              {shareBlock && (tour.status === 'published' || review) && (
-                <p role="status">{shareBlock}</p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                size="sm"
+                isLoading={updateMutation.isPending}
+                onClick={() => updateMutation.mutate()}
+                disabled={!hasUnsavedChanges || updateMutation.isPending}
+                data-testid="save-button"
+              >
+                <Save className="h-4 w-4" />
+                <span className="sr-only sm:not-sr-only">Save</span>
+              </Button>
+
+              {!shareBlock && currentTour?.status === 'published' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowShare(true)}
+                  data-testid="share-button"
+                >
+                  <Share2 className="h-4 w-4" />
+                  <span className="sr-only sm:not-sr-only">Share</span>
+                </Button>
               )}
-              <p className="text-sm text-[var(--color-text-muted)]">
-                {currentTour?.scenes?.length || 0} scenes
-                <span className="mx-2">•</span>
-                <span className="text-xs">{isMac ? '⌘S' : 'Ctrl+S'} to save</span>
-              </p>
+
+              {currentTour?.status !== 'published' && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex" tabIndex={publishDisabledReason ? 0 : undefined}>
+                      <Button
+                        variant="success"
+                        size="sm"
+                        isLoading={publishMutation.isPending}
+                        onClick={() => publishMutation.mutate()}
+                        disabled={
+                          !!publishDisabledReason ||
+                          publishMutation.isPending ||
+                          updateMutation.isPending
+                        }
+                        data-testid="publish-button"
+                      >
+                        Publish
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{publishDisabledReason || 'Publish tour'}</TooltipContent>
+                </Tooltip>
+              )}
+
+              {/* Let the selected dialog own the pointer lock. Two overlapping
+                modal locks can leave the editor inert after the dialog closes. */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="More tour actions">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setShowBranding(true)}>
+                    <Palette className="h-4 w-4" />
+                    Branding
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setShowFloorPlans(true)}>
+                    <Map className="h-4 w-4" />
+                    Floor Plans
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setShowSceneAnalysis(true)}>
+                    <Sparkles className="h-4 w-4" />
+                    AI Scene Analysis
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setShowDescriptions(true)}>
+                    <Wand2 className="h-4 w-4" />
+                    AI Descriptions
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setShowHotspotSuggestions(true)}
+                    disabled={!currentScene}
+                  >
+                    <Lightbulb className="h-4 w-4" />
+                    AI Hotspots
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setShowConnectRooms(true)}
+                    disabled={!currentTour || readyScenes.length < 2}
+                  >
+                    <Route className="h-4 w-4" />
+                    Connect Rooms with AI
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => duplicateMutation.mutate()}
+                    disabled={duplicateMutation.isPending}
+                  >
+                    <Copy className="h-4 w-4" />
+                    Duplicate Tour
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate(`${ROUTES.TOURS}/${id}/analytics`)}>
+                    <Archive className="h-4 w-4" />
+                    View Analytics
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-[var(--color-error-500)]"
+                    onClick={() => setShowDeleteDialog(true)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete Tour
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
 
-          <div className="flex max-w-full shrink-0 items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          <div className="-mx-2 flex items-center gap-1 overflow-x-auto">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="outline" size="sm" onClick={() => setShowBulkUploader(true)}>
+                <Button variant="ghost" size="sm" onClick={() => setShowBulkUploader(true)}>
                   <Upload className="h-4 w-4" />
                   Upload
                 </Button>
@@ -909,7 +1019,7 @@ export function TourEditPage() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  variant={showHotspotPanel ? 'secondary' : 'outline'}
+                  variant={showHotspotPanel ? 'secondary' : 'ghost'}
                   size="sm"
                   onClick={toggleHotspotPanel}
                   disabled={!currentScene}
@@ -925,7 +1035,7 @@ export function TourEditPage() {
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="outline" size="sm" onClick={handlePreview}>
+                <Button variant="ghost" size="sm" onClick={handlePreview}>
                   <Eye className="h-4 w-4" />
                   Preview
                 </Button>
@@ -934,7 +1044,7 @@ export function TourEditPage() {
             </Tooltip>
 
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               disabled={
                 viewerId == null ||
@@ -951,68 +1061,22 @@ export function TourEditPage() {
             >
               Walkthrough
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setShowPositions(true)}>
+            <Button variant="ghost" size="sm" onClick={() => setShowPositions(true)}>
               <Map className="h-4 w-4" />
               Positions
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="outline" size="sm" onClick={() => setShowSettings(true)}>
+                <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)}>
                   <Settings className="h-4 w-4" />
                   Settings
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Tour settings & embed code</TooltipContent>
             </Tooltip>
-
-            <Button
-              size="sm"
-              isLoading={updateMutation.isPending}
-              onClick={() => updateMutation.mutate()}
-              disabled={!hasUnsavedChanges || updateMutation.isPending}
-              data-testid="save-button"
-            >
-              <Save className="h-4 w-4" />
-              Save
-            </Button>
-
-            {!shareBlock && currentTour?.status === 'published' && (
+            {currentTour?.status === 'published' && (
               <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowShare(true)}
-                data-testid="share-button"
-              >
-                <Share2 className="h-4 w-4" />
-                Share
-              </Button>
-            )}
-
-            {currentTour?.status !== 'published' ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex" tabIndex={publishDisabledReason ? 0 : undefined}>
-                    <Button
-                      variant="success"
-                      size="sm"
-                      isLoading={publishMutation.isPending}
-                      onClick={() => publishMutation.mutate()}
-                      disabled={
-                        !!publishDisabledReason ||
-                        publishMutation.isPending ||
-                        updateMutation.isPending
-                      }
-                      data-testid="publish-button"
-                    >
-                      Publish
-                    </Button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{publishDisabledReason || 'Publish tour'}</TooltipContent>
-              </Tooltip>
-            ) : (
-              <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 isLoading={unpublishMutation.isPending}
                 onClick={() => unpublishMutation.mutate()}
@@ -1021,79 +1085,6 @@ export function TourEditPage() {
                 Unpublish
               </Button>
             )}
-
-            {/* Let the selected dialog own the pointer lock. Two overlapping
-                modal locks can leave the editor inert after the dialog closes. */}
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="More tour actions">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handlePreview}>
-                  <ExternalLink className="h-4 w-4" />
-                  Open in New Tab
-                </DropdownMenuItem>
-                {!shareBlock && (
-                  <DropdownMenuItem onClick={() => setShowShare(true)}>
-                    <Share2 className="h-4 w-4" />
-                    Share & Embed
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => setShowBranding(true)}>
-                  <Palette className="h-4 w-4" />
-                  Branding
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowFloorPlans(true)}>
-                  <Map className="h-4 w-4" />
-                  Floor Plans
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => setShowSceneAnalysis(true)}>
-                  <Sparkles className="h-4 w-4" />
-                  AI Scene Analysis
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowDescriptions(true)}>
-                  <Wand2 className="h-4 w-4" />
-                  AI Descriptions
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setShowHotspotSuggestions(true)}
-                  disabled={!currentScene}
-                >
-                  <Lightbulb className="h-4 w-4" />
-                  AI Hotspots
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setShowConnectRooms(true)}
-                  disabled={!currentTour || readyScenes.length < 2}
-                >
-                  <Route className="h-4 w-4" />
-                  Connect Rooms with AI
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => duplicateMutation.mutate()}
-                  disabled={duplicateMutation.isPending}
-                >
-                  <Copy className="h-4 w-4" />
-                  Duplicate Tour
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate(`${ROUTES.TOURS}/${id}/analytics`)}>
-                  <Archive className="h-4 w-4" />
-                  View Analytics
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-[var(--color-error-500)]"
-                  onClick={() => setShowDeleteDialog(true)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Delete Tour
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         </div>
 

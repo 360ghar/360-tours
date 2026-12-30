@@ -202,14 +202,12 @@ export function HotspotPanel({ sceneId, hotspots, scenes, className, onClose }: 
                         <Icon className="h-4 w-4" style={{ color: iconForeground }} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-medium">
-                            {hotspot.title || `${hotspot.type} hotspot`}
-                          </p>
-                          <Badge variant="secondary" className="text-xs shrink-0">
-                            {hotspot.type}
-                          </Badge>
-                        </div>
+                        <p className="line-clamp-2 text-sm font-medium">
+                          {hotspot.title || `${hotspot.type} hotspot`}
+                        </p>
+                        <Badge variant="secondary" className="mt-1 text-xs">
+                          {hotspot.type}
+                        </Badge>
                         {hotspot.description && (
                           <p className="mt-1 truncate text-xs text-[var(--color-text-muted)]">
                             {hotspot.description}
