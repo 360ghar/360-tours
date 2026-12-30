@@ -702,7 +702,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 #### Feature: App shell (header, sidebar, navigation)
 - **Pages/Components:** `components/layout/DashboardLayout.tsx`, `components/layout/Header.tsx`, `components/layout/Sidebar.tsx`
 - **User flow:**
-  1. Every protected page renders inside DashboardLayout: skip-to-content link, Sidebar (Dashboard/Tours/Media/Analytics/Settings, active highlight, collapse rail, mobile drawer with Escape/overlay close), Header (mobile menu, sidebar toggle, search box, New Tour button, theme toggle, notifications, user menu with Profile/Settings/Logout).
+  1. Every protected page renders inside DashboardLayout: skip-to-content link, Sidebar (Dashboard/Tours/Media/Analytics/Settings, active highlight, collapse rail, mobile drawer with Escape/overlay close), Header (mobile menu, sidebar toggle, search box, New Tour button except on Dashboard, Tours and Create Tour (they have their own), theme toggle, notifications, user menu with Profile/Settings/Logout).
   2. Logout clears auth and navigates to `/login`.
 - **User story:** "As a user, I want consistent chrome and quick navigation, so that I can move between areas efficiently."
 - **Expected behavior:** Sidebar nav highlights the active route; mobile drawer locks body scroll.

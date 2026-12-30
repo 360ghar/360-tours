@@ -55,6 +55,18 @@ describe('Header', () => {
     });
   });
 
+  it.each([
+    ['/dashboard', 0],
+    ['/tours', 0],
+    ['/tours/create', 0],
+    ['/tours/tour-1', 1],
+    ['/analytics', 1],
+  ])('on %s shows %i create buttons in the header', (path, count) => {
+    window.history.replaceState(null, '', path);
+    render(<Header />);
+    expect(screen.queryAllByRole('button', { name: 'New Tour' })).toHaveLength(count);
+  });
+
   describe('notifications', () => {
     it('shows an empty state before any notification arrives', async () => {
       render(<Header />);

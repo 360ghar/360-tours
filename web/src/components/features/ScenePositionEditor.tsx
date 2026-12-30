@@ -260,7 +260,7 @@ function Positions({
     void refresh();
   }
   return (
-    <>
+    <div className="space-y-4 pt-4">
       {(plan.isError || sceneList.isError || location.isError) && (
         <p role="alert">
           Some layout data could not be loaded.{' '}
@@ -312,7 +312,7 @@ function Positions({
         scenes.length > 0 &&
         !scenes.some(s => s.position_m) &&
         !dirty.length && (
-          <Button disabled={locked} onClick={() => void estimate()}>
+          <Button variant="outline" disabled={locked} onClick={() => void estimate()}>
             {skip ? 'Skip them and continue' : 'Estimate with AI (10 credits)'}
           </Button>
         )
@@ -322,6 +322,8 @@ function Positions({
         <div className="flex items-center gap-2">
           <EstimatedBadge />
           <Button
+            variant="outline"
+            size="sm"
             disabled={owner == null || !canConfirm || !plan.data.updated_at}
             onClick={() => {
               const version = plan.data?.updated_at;
@@ -402,7 +404,11 @@ function Positions({
                     ))}
                   </div>
                 ) : (
-                  <Button onClick={() => move(s.id, { x: left + width / 2, z: -top - height / 2 })}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => move(s.id, { x: left + width / 2, z: -top - height / 2 })}
+                  >
                     Place
                   </Button>
                 )}
@@ -474,6 +480,7 @@ function Positions({
             <Input type="number" value={angle} onChange={e => setHeading(e.target.value)} />
           </label>
           <Button
+            variant="outline"
             disabled={bearing === null || heading === undefined}
             onClick={() => saveLocation(true)}
           >
@@ -500,6 +507,7 @@ function Positions({
             />
           </label>
           <Button
+            variant="outline"
             disabled={
               !bounded(latitude, 90) ||
               !bounded(longitude, 180) ||
@@ -511,6 +519,6 @@ function Positions({
           </Button>
         </div>
       </fieldset>
-    </>
+    </div>
   );
 }

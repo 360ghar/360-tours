@@ -277,6 +277,7 @@ function DraftPage() {
                 </div>
                 <Button
                   type="button"
+                  variant="outline"
                   aria-label={'Create from ' + name}
                   onClick={() => {
                     setMode(id === 'video' ? 'video' : id === 'plan' ? 'floor_plan' : 'map');

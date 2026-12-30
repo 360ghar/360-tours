@@ -27,6 +27,14 @@ export function PositionMap({ scenes, rooms, plan, view, scale, locked, point, m
           ([a, b], [x, z]) => [a + x / r.polygon.length, b - z / r.polygon.length],
           [0, 0]
         );
+        const name = r.name ?? r.room_type ?? '';
+        const area = r.area_m2 != null ? r.area_m2 + ' m²' : '';
+        const xs = r.polygon.map(([x]) => x);
+        // Shrink the label to its room: a letter is about 0.6 of the font size wide.
+        const fontSize = Math.min(
+          scale * 0.65,
+          (Math.max(...xs) - Math.min(...xs)) / (0.6 * Math.max(name.length, area.length))
+        );
         return (
           <g key={r.id}>
             <polygon
@@ -39,11 +47,16 @@ export function PositionMap({ scenes, rooms, plan, view, scale, locked, point, m
             <text
               x={center[0]}
               y={center[1]}
-              fontSize={scale * 0.65}
+              fontSize={fontSize}
               textAnchor="middle"
               fill="currentColor"
             >
-              {r.name ?? r.room_type} {r.area_m2 != null && r.area_m2 + ' m²'}
+              <tspan>{name}</tspan>
+              {area && (
+                <tspan x={center[0]} dy="1.2em">
+                  {area}
+                </tspan>
+              )}
             </text>
           </g>
         );

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Settings,
   Bell,
@@ -40,8 +40,12 @@ interface NotificationItem {
 
 const MAX_NOTIFICATIONS = 20;
 
+/** These pages have their own create button, so the header does not repeat it. */
+const OWN_CREATE_BUTTON: string[] = [ROUTES.DASHBOARD, ROUTES.TOURS, ROUTES.TOUR_CREATE];
+
 export function Header() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, logout } = useAuthStore();
   const { theme, sidebarCollapsed, toggleTheme, toggleSidebar, setSidebarMobileOpen } =
     useUIStore();
@@ -136,10 +140,12 @@ export function Header() {
       {/* Right Section */}
       <div className="flex items-center gap-2">
         {/* Create Tour Button */}
-        <Button size="sm" onClick={() => navigate(ROUTES.TOUR_CREATE)} className="hidden sm:flex">
-          <Plus className="h-4 w-4" />
-          New Tour
-        </Button>
+        {!OWN_CREATE_BUTTON.includes(pathname) && (
+          <Button size="sm" onClick={() => navigate(ROUTES.TOUR_CREATE)} className="hidden sm:flex">
+            <Plus className="h-4 w-4" />
+            New Tour
+          </Button>
+        )}
 
         {/* Theme Toggle */}
         <Button
@@ -159,9 +165,7 @@ export function Header() {
               size="icon"
               className="relative"
               aria-label={
-                unreadCount > 0
-                  ? `Notifications. ${unreadCount} unread.`
-                  : 'Notifications'
+                unreadCount > 0 ? `Notifications. ${unreadCount} unread.` : 'Notifications'
               }
               aria-haspopup="dialog"
             >
@@ -188,10 +192,7 @@ export function Header() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             {notifications.length === 0 ? (
-              <div
-                role="status"
-                className="flex flex-col items-center gap-2 px-4 py-8 text-center"
-              >
+              <div role="status" className="flex flex-col items-center gap-2 px-4 py-8 text-center">
                 <BellOff className="h-6 w-6 text-[var(--color-text-muted)]" />
                 <p className="text-sm font-medium text-[var(--color-text-secondary)]">
                   No notifications yet
@@ -210,9 +211,7 @@ export function Header() {
                     <span
                       className={cn(
                         'mt-1.5 h-2 w-2 shrink-0 rounded-full',
-                        notification.read
-                          ? 'bg-transparent'
-                          : 'bg-[var(--color-primary-500)]'
+                        notification.read ? 'bg-transparent' : 'bg-[var(--color-primary-500)]'
                       )}
                       aria-hidden="true"
                     />
