@@ -145,7 +145,7 @@ API and storage responses for queue tests.
 | `account_deletion_screen_test.dart` | Deletion text (no promise on published tours), confirm and cancel, progress, 503 and retry, Hindi; Settings entry when signed in; the route in the app router |
 | `permission_strings_test.dart` | Six iOS usage keys in English and Hindi, `CFBundleLocalizations`, the `hi` variant group; Android rationale strings equal the ARB texts; exact manifest list for network and foreground location |
 | `permission_rationale_test.dart` | Camera rationale on Android (Continue, Not now, granted, restricted), none on iOS, Hindi, the legacy capture screen |
-| `capture_review_sheet_test.dart` | Review sheet text (en, hi), save, property preselect |
+| `capture_review_sheet_test.dart` | Review sheet text (en, hi), save, property preselect, screen reader label of the property dropdown |
 | `capture_warning_chip_test.dart` | Contrast of the review sheet messages |
 | `capture_error_text_test.dart` | Capture error kinds and resume failure to en and hi text |
 | `support/l10n_app.dart` | `localizedApp` test wrapper (delegates, locale) |

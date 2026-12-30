@@ -155,6 +155,18 @@ void main() {
       expect(saved, [(name: 'Kitchen', propertyId: 7)]);
     });
 
+    testWidgets('a screen reader hears what the property dropdown sets', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpSheet(tester, properties: () => _owned);
+      expect(
+        tester.getSemantics(find.text('Unlinked')),
+        isSemantics(label: 'Linked property\nUnlinked', hasTapAction: true),
+      );
+      semantics.dispose();
+    });
+
     testWidgets('Save shows a saving state while onSave runs', (tester) async {
       final gate = Completer<void>();
       await pumpSheet(tester, saveGate: () => gate.future);
@@ -215,9 +227,8 @@ void main() {
       await tester.pump();
       expect(find.text('Flat 42'), findsOneWidget);
       // The list loads again and fails; Riverpod keeps the old list.
-      ProviderScope.containerOf(
-        tester.element(find.byType(CaptureReviewSheet)),
-      ).invalidate(myPropertiesProvider);
+      ProviderScope.containerOf(tester.element(find.byType(CaptureReviewSheet)))
+          .invalidate(myPropertiesProvider);
       await tester.pump();
       await tester.pump();
       expect(calls, 2);

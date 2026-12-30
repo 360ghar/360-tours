@@ -47,42 +47,45 @@ class PropertyPicker extends ConsumerWidget {
     bool loading = false,
   }) => Padding(
     padding: const EdgeInsets.only(top: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Above the field: a floating label would straddle the edge of the
-        // borderless fill.
-        Text(
-          l.capturePropertyLabel,
-          style: const TextStyle(color: AppColors.inkDim, fontSize: 13),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<int?>(
-          key: const Key('property-picker'),
-          // The dropdown asserts that its value is one of its items: an id that
-          // is not in the list (or any id while the list loads) shows as null.
-          initialValue: list.any((p) => p.id == value) ? value : null,
-          isExpanded: true,
-          decoration: InputDecoration(
-            hintText: loading ? l.capturePropertyLoading : null,
+    // One node, so a screen reader reads the label with the dropdown.
+    child: MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Above the field: a floating label would straddle the edge of the
+          // borderless fill.
+          Text(
+            l.capturePropertyLabel,
+            style: const TextStyle(color: AppColors.inkDim, fontSize: 13),
           ),
-          items: [
-            // While loading, no item: the dropdown then shows the loading hint
-            // (with an "Unlinked" item it would show that item instead).
-            if (!loading)
-              DropdownMenuItem<int?>(
-                value: null,
-                child: Text(l.capturePropertyUnlinked),
-              ),
-            for (final p in list)
-              DropdownMenuItem<int?>(
-                value: p.id,
-                child: Text(p.title, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: loading ? null : onChanged,
-        ),
-      ],
+          const SizedBox(height: 6),
+          DropdownButtonFormField<int?>(
+            key: const Key('property-picker'),
+            // The dropdown asserts that its value is one of its items: an id that
+            // is not in the list (or any id while the list loads) shows as null.
+            initialValue: list.any((p) => p.id == value) ? value : null,
+            isExpanded: true,
+            decoration: InputDecoration(
+              hintText: loading ? l.capturePropertyLoading : null,
+            ),
+            items: [
+              // While loading, no item: the dropdown then shows the loading hint
+              // (with an "Unlinked" item it would show that item instead).
+              if (!loading)
+                DropdownMenuItem<int?>(
+                  value: null,
+                  child: Text(l.capturePropertyUnlinked),
+                ),
+              for (final p in list)
+                DropdownMenuItem<int?>(
+                  value: p.id,
+                  child: Text(p.title, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: loading ? null : onChanged,
+          ),
+        ],
+      ),
     ),
   );
 }
