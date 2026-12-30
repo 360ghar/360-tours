@@ -712,7 +712,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 
 # Mobile App — 360 Tours: Features & User Flows
 
-The mobile app is a Flutter client for **360 Tours**: a real-estate photographer captures a room as a guided 360° panorama on their phone (on iPhone: guided capture in Precise or Quick mode with an on-device preview stitch; on Android and other phones: the legacy 16-shot capture), the app stitches the frames on-device (the legacy capture has a cloud re-stitch fallback), uploads the result to the 360ghar backend (`api.360ghar.com`), and publishes a shareable public link with QR code and embed snippet. A capture can grow into a multi-room walkable tour (rooms + navigation hotspots) and carries view analytics. Auth is Supabase; tours/scenes/uploads go through a typed `BackendApi`; all asset/room data is stored locally in JSON collections (`LocalStore`) with an upload queue that persists each pipeline step so uploads survive crashes and offline periods.
+The mobile app is a Flutter client for **360 Tours**: a real-estate photographer captures a room as a guided 360° panorama on their phone (on iPhone: guided capture in Precise or Quick mode with an on-device preview stitch; on Android and other phones: the legacy 16-shot capture), the app stitches the frames on-device, uploads the originals to private storage through the 360ghar backend (`api.360ghar.com`), and publishes a shareable public link with QR code and embed snippet. A capture can grow into a multi-room walkable tour (rooms + navigation hotspots) and carries view analytics. Auth is Supabase; tours/scenes/uploads go through a typed `BackendApi`; all asset/room data is stored locally in JSON collections (`LocalStore`) with an upload queue that persists each pipeline step so uploads survive crashes and offline periods.
 
 How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 document every feature as user stories with expected behavior derived from the code (file paths + line refs). "Known gap" lines flag behavior that is missing, silently skipped, or dead — they describe the current state only, nothing is fixed here. Section 13 is the cross-app contract with the web viewer. This doc is the contract for a later verification-and-fix pass: every expected behavior is concrete and testable.
 
@@ -763,7 +763,7 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   3. Email sign-up for a confirmed account reaches the asset list; unconfirmed accounts get the inbox-check message.
   4. Google sign-in succeeds when `/auth/config` returns a valid iOS client id; when it doesn't (iOS), an explanatory error is shown.
   5. Sign-out shows a confirm dialog, signs out, and lands on `/signin`.
-- **Known gap:** auth expiry mid-upload has no recovery: if the single 401 refresh fails (e.g. refresh token expired), the request fails and the upload job just backoff-retries into `failed`; there is no forced re-auth prompt or queue pause (`core/api/api_client.dart:41-58`, `core/upload/upload_queue.dart` `_failWithBackoff`).
+- **Expired session during an upload:** when the refresh fails, the queue parks the job on `waiting-auth` and goes on after the next sign-in (`core/upload/upload_step_rules.dart`, `_drain`). After 8 parks the job is `failed`.
 
 ### 2. Asset Library (List & Detail)
 
@@ -793,20 +793,20 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 - **Screens/Components:** `features/assets/presentation/asset_detail_screen.dart`, `features/assets/presentation/asset_providers.dart` (`assetProvider`)
 - **User flow:**
-  1. Open `/asset/:id`: hero panorama preview (local file or placeholder), name, status line ("Ready to share", "Stitching and uploading. The share link is minutes away.", etc.).
-  2. Action list with enable/disable gating: **View 360°** and **Share link** need `status == ready && remoteTourId != null`; **Rooms & hotspots**, **Floor plan**, **Analytics** need only `remoteTourId`; there is no 3D action (removed with splat removal). Disabled rows show "Available after upload completes".
-  3. When status is `failed`, a "Retry upload" button appears: it sets status back to `stitching`, re-enqueues the upload (`repo.enqueueUpload`), shows "Retrying upload…"; on enqueue failure it reverts the status to `failed` and shows "Could not retry the upload." (`asset_detail_screen.dart:149-163`).
-  4. "Delete scan" → confirmation dialog ("The panorama, its share link and the published tour are removed.") → `deleteAsset` removes local records, upload jobs, rooms, and local files, also the guided-capture session folders of the asset and its guided rooms (only direct children of `<docs>/captures`; `local_asset_repository.dart:148-157`, `:167-169`, `:187-197`); best-effort `DELETE /tours/:id`; navigates back to `/`.
+  1. Open `/asset/:id`: hero panorama preview (local file or placeholder), name, and the state of the scan. A standard capture shows a status line ("Preparing panorama…", "Virtual tour ready", "Upload could not be completed. Your panorama is saved on this device."). A guided capture shows `CloudRefineCard`, a gallery upload shows `IntakeProgressCard`, and a 3D world shows `WorldStatus`.
+  2. Action list (`widgets/asset_detail_actions.dart`): **View 360°** and **Share link** need a published tour (`ScanAsset.canViewTour`); **Rooms**, **Floor plan** and **Analytics** need `remoteTourId`, and for a gallery upload also a published tour. A disabled row shows its reason ("Available after publication", "Available after the tour is published" or "Upload failed — retry upload above").
+  3. When the status of a standard capture is `failed`, a banner shows the last error and "Retry upload": it sets an unpublished asset back to `stitching`, enqueues the upload again (`repo.enqueueUpload`) and shows "Retrying upload…", or "Could not retry the upload." when that throws.
+  4. Delete → confirmation dialog ("Delete this scan?") → `deleteAsset` waits for a running upload step and deletes the remote tour first, then the local records, upload jobs, rooms and files, also the guided-capture session folders of the asset and its guided rooms (only direct children of `<docs>/captures`); it navigates back to `/`. When the server does not confirm, the asset stays with `deletePending`, the text "Deletion is not confirmed. The link can still work." and a retry (`data/pending_delete.dart`).
 - **User story:** "As a photographer, I want one screen that tells me the state of a scan and lets me view, share, extend, or delete it."
 - **Expected behavior:**
   - Every action row is disabled with a hint until its precondition is met.
-  - Retry re-runs the upload pipeline from where the job stopped (a finished cloud-stitch job re-enters at `uploadFrames` or `requestStitch`); it re-stitches on device only for an asset that has frames and no panorama.
-  - Delete removes: `assets` + `rooms` + `upload_queue` entries, local panorama/thumbnail/frames, and best-effort remote tour/scene.
+  - Retry continues the upload from the step where it stopped. It never stitches again.
+  - Delete removes the remote tour, then `assets` + `rooms` + `upload_queue` entries and the local panorama, thumbnail and frames.
 - **Acceptance criteria:**
   1. A `failed` asset shows Retry upload; tapping it flips status to `stitching` and enqueues a job.
-  2. All action rows are disabled with the upload hint while `remoteTourId == null`.
+  2. The rooms, floor plan and analytics rows are disabled with a hint while `remoteTourId == null`; view and share stay disabled until the tour is published.
   3. Delete confirmation cancels on Cancel and, on confirm, removes the card from the list and returns to `/`.
-- **Known gap:** a stitch failure is a dead end: `_stitchAndUpload` marks the asset `failed` (`capture_controller.dart:356`) with no panorama produced, and "Retry upload" (`asset_detail_screen.dart:149-163`) only re-enqueues the upload pipeline, which then fails at "panorama file missing" (`upload_queue.dart:172`) — there is no "re-stitch" path.
+- **Known gap:** a stitch failure is a dead end: `StitchPipeline.stitchAndUpload` marks the asset `failed` with no panorama, and "Retry upload" only starts the upload, which then fails with "The panorama file is missing or changed. Please re-capture." No screen calls `retryStitch` (TD-025).
 
 ### 3. Guided 360° Capture
 
@@ -837,8 +837,8 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   6. The name sheet (`CaptureReviewSheet`, with the preview photos and the preselected property for a new tour) saves the capture. A new tour returns to `/`; a room returns to `/asset/<id>/rooms`.
 - **User story:** "As a photographer with an iPhone, I want the app to take the photos for me and check the result before I leave the room, so that I do not come back for a re-shoot."
 - **Expected behavior:**
-  - The saved asset uses the session id as its id, status `stitching`, `panoramaPath` = the preview stitch, and `captureLogDir` = the session folder. It uploads through the existing upload queue (`enqueueUpload` for a tour, `enqueueRoom` for a room); the guided session record is cleared last (guided_save.dart:62-144).
-  - A guided asset never gets the legacy cloud stitch (`upload_queue.dart:180-200`, `upload_pipelines.dart:106-109`).
+  - The saved asset uses the session id as its id, status `stitching`, `panoramaPath` = the preview stitch, and `captureLogDir` = the session folder. `enqueueUpload` (tour) or `enqueueRoom` (room) starts its capture session; the guided session record is cleared last (`guided_save.dart`).
+  - The preview stitch stays on the phone. The queue sends the full-size photos and their measurements, and the server stitches them (see "Guided capture session" in section 5).
   - A save retry keeps the saved tour or room with its upload state (`remoteTourId`, `remoteSceneId`, `status`), so an upload that ended is not sent again and the remote ids stay. The retry merges into the stored record in one locked step (`LocalStore.update`), so an upload step that writes the record during the save is also kept (guided_save.dart:106-140).
   - The guided capture screen is portrait only: it locks the orientation while it is shown and removes the lock at exit, so the dots stay on the camera image (guided_capture_screen.dart:77-104). On an iPad with multitasking, iOS does not apply the lock (TD-034).
   - When the app goes to the background during a camera phase, the capture is suspended ("Capture paused"); on return the user lines up again (guided_capture_core.dart:28-30, 111).
@@ -848,7 +848,6 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
   1. A full capture reaches "Check the result" with the coverage percent.
   2. A skipped or coverage-weak photo makes "Re-shoot" the main action; a re-shoot in the same session replaces only those photos.
   3. Save creates one asset (or room) with `captureLogDir` set and queues its upload.
-- **Known gap:** the upload sends only the 4096×2048 preview stitch through the existing Cloudinary pipeline. The app does not call the new R2 upload routes (`/tours/{id}/uploads`, `scenes/from-upload`) and sends no capture provenance, so the full-resolution originals stay on the phone.
 - **Known gap:** the seam check can miss a photo that is about 4° off and can flag a good photo in a high-contrast room; for this reason it is advice only (TD-024, guided_results_sheet.dart:8-13).
 - **Known gap:** device behaviour is NOT-RUN: live preview, dot alignment, ARKit pivot limits in real hands, auto-shutter feel, the 50 Hz snap result and the preview stitch time on a phone (VM times: Precise about 2.0 s, Quick about 2.5 s). The Hindi text has no native-speaker review.
 
@@ -894,18 +893,18 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 #### Feature: Add a room to an existing tour (capture-in-asset mode)
 
-- **Screens/Components:** `capture_screen.dart` (`intoAssetId`), `capture_controller.dart` (`saveScan` → `_stitchRoomAndUpload`), `tours/presentation/room_list_screen.dart` (entry)
+- **Screens/Components:** `capture_screen.dart` (`intoAssetId`), `capture_controller.dart` (`saveScan`), `domain/stitch_pipeline.dart` (`stitchRoomAndUpload`), `tours/presentation/room_list_screen.dart` (entry)
 - **User flow:**
   1. From `/asset/:id/rooms` tap "Add room" → `/capture?assetId=<id>`.
-  2. Capture proceeds identically; review sheet says "Name this room"; Save creates a `Room` (uuid, `remoteSceneId` null) in the `rooms` collection, stitches in the background, then `enqueueRoom` uploads it (room pipeline: presign → putCloudinary → confirm → createScene), then navigates to the room list.
+  2. Capture proceeds identically; the review sheet says "Name this room"; Save creates a `Room` (uuid, `remoteSceneId` null) in the `rooms` collection, stitches in the background, then `enqueueRoom` uploads it with the same private steps as the main panorama, from `pUpload` on. The app returns to the room list.
 - **User story:** "As a photographer, I want to add extra rooms to an existing tour, so that one property becomes a walkable multi-room tour."
 - **Expected behavior:**
-  - Room upload waits for the main asset's tour job (`_advanceRoom` returns `idle` until `asset.remoteTourId` exists).
-  - The client sends no `order_index`: the server appends the scene, so the room job waits until the main scene exists.
+  - The room job waits until the asset has a tour and the main scene exists (`_startPanorama`, `_captureStep`). The client sends no `order_index`: the server appends the scene.
+  - A new tour is published only after the pictures of its added rooms passed the privacy check too (`_roomPrivacyPending`).
 - **Acceptance criteria:**
   1. Saving a room adds a tile to `/asset/:id/rooms` and eventually shows "Uploaded".
   2. The room's panorama uploads to the same tour as the main asset.
-- **Failure surfacing:** a room can fail at two points and both are visible. A stitch failure before the room is ever enqueued records `status: 'failed'` + `lastError` on the `Room` itself (`capture_controller.dart` `_stitchRoomAndUpload`); an upload failure is recorded by the queue job (`_advanceRoom`'s `onGiveUp`, or 8 auth holds). The room tile reads either source, so no room can sit on "Uploading…" indefinitely, and delete is always available.
+- **Failure surfacing:** a room can fail at two points and both are visible. A stitch failure, before any queue job exists, records `status: 'failed'` and `lastError` on the `Room` (`stitchRoomAndUpload`); an upload failure does the same from the queue (`_failPanorama`, `_failCapture`). The room tile reads the room and its job, so no room stays on "Uploading…", and delete is always available.
 
 #### Feature: Capture lab (dev tool, tours v2 WS1 M1.0)
 
@@ -924,26 +923,24 @@ How to read this doc: Section 2 is the route/screen inventory. Sections 3–13 d
 
 ### 4. Stitching & Processing
 
-#### Feature: On-device stitch ladder + cloud re-stitch
+#### Feature: On-device stitch
 
-- **Scope:** captures from the legacy 16-shot screen. A guided capture uses the preview stitch (see "Guided capture") and never gets the cloud re-stitch: `_legacyCloudStitch` and `_stepAfterDone` skip any asset with `captureLogDir` (upload_queue.dart:180-200).
-- **Screens/Components:** `capture/domain/stitching/stitcher_service.dart`, `capture/domain/capture_targets.dart` (FOV constants), `core/models/models.dart` (`AssetStatus`)
+- **Scope:** captures from the legacy 16-shot screen. A guided capture makes its own preview stitch (see "Guided capture").
+- **Screens/Components:** `capture/domain/stitch_pipeline.dart`, `capture/domain/stitching/stitcher_service.dart`, `settings/domain/processing_preference.dart`, `core/models/models.dart` (`AssetStatus`)
 - **User flow:**
-  1. After Save, `StitcherService.stitch` runs in the background: Rung 1 = OpenCV spherical stitcher (frames downscaled to ≤1600 px, 90 s timeout, output padded to 2:1 equirect); Rung 2 = pure-Dart naive compositing (isolate, 2048×1024, per-frame yaw/pitch inverse-mapped through a pinhole model) which always succeeds.
-  2. When `ProcessingPreference.cloudFirst` is set, the OpenCV rung is skipped and frames go straight to the cloud (`preferDevice: false`).
-  3. A thumbnail (640 px) is written next to the panorama; both paths are stored on the asset (`panoramaPath`, `thumbnailPath`).
-  4. Naive result → asset status `pendingCloudStitch` (raw frames will ride along to the backend); OpenCV result → status stays `stitching` until upload completes.
+  1. After Save, `StitcherService.stitch` runs in the background. Rung 1 always runs: a pure-Dart blend in an isolate places each frame by its yaw, pitch and roll on a 2048×1024 canvas.
+  2. Rung 2 is an OpenCV stitch (frames downscaled to 1600 px, 90 s timeout). It replaces the blend only when the blend does not cover the sphere and OpenCV is as complete and sharper (`openCvWins`). Settings → Processing → "Quick blend" skips it; the stored key of this choice is still `cloudFirst`.
+  3. The panorama, a 640 px thumbnail and the capture metrics (coverage, seam, exposure, sharpness) are stored on the asset. Then the upload starts.
 - **User story:** "As a photographer, I want stitching to always produce a panorama, so that a capture is never wasted on a device that is too slow."
 - **Expected behavior:**
-  - Naive stitching must not throw; it is the never-fails fallback.
-  - Output is equirectangular 2:1 (the web viewer's expected format).
-  - Cloud re-stitch (`POST /scenes/:id/stitch` with `frame_urls`) replaces the scene image server-side; the naive pano stays visible until then.
+  - The panorama is equirectangular 2:1 (the web viewer's expected format).
+  - The raw frames of a legacy capture never leave the phone, and the server never stitches them again: only the stitched panorama is uploaded.
+  - A blend result saves the status `pendingCloudStitch`, an OpenCV result `stitching`. Both mean "stitched, upload not finished"; the first name is from an older pipeline.
 - **Acceptance criteria:**
-  1. With `deviceFirst`, 16 frames produce a panorama via OpenCV or, if that fails/times out, via naive compositing — never an error state.
-  2. With `cloudFirst`, no OpenCV attempt happens and the asset goes straight to `pendingCloudStitch`.
+  1. With "Refine on this phone", a capture produces a panorama also when OpenCV fails or times out.
+  2. With "Quick blend", no OpenCV attempt happens.
   3. Stitch output is 2:1; a thumbnail file exists next to the panorama.
-- **Cloud re-stitch with missing frames:** when fewer than 2 frames uploaded and local frame files were missing, the asset is marked `failed` with a re-capture message (never `ready`); when fewer than 2 frames were captured and none were lost, the naive panorama stays and the asset is `ready`.
-- **Known gap (tours v2 P0 backend):** the cloud re-stitch now costs monthly credits (`panorama_stitch`, provisional cost 2; `360ghar-backend/app/services/tour_credits/costs.py`) and runs only when the backend worker service runs. A 402 (`QUOTA_EXCEEDED`) is a 4xx, so the queue fails the job at once with no retry (by code reading: `core/upload/upload_step_rules.dart:109-111`). The app shows no credit balance.
+  4. When the stitch itself throws (for example a frame file is missing), the asset or the room is marked `failed`.
 
 ### 5. Upload Queue & Background Reliability
 
@@ -955,31 +952,38 @@ When spatial AI is enabled, the queue can request room connections after publish
 2. Save the job ID and the next poll or retry deadline. Reopening the app or asking the queue to run again before that deadline must restore at most one alarm for the job and make no early request. Disposing the queue or changing accounts cancels pending alarms.
 3. A transport failure consumes a separate retry allowance. The queue tolerates 60 pending responses and fails on the next one. Completion records the quality score when supplied. A spatial failure leaves the published tour intact.
 
-#### Feature: Persistent, resumable publish pipeline
+#### Feature: Persistent, resumable upload queue
 
-- **Screens/Components:** `core/upload/upload_queue.dart`, `core/storage/local_store.dart` (`upload_queue` collection), `core/api/backend_api.dart`, `main.dart` (startup pump)
-- **User flow:**
-  1. Saving a scan/room enqueues a persisted job: asset jobs (`id = assetId`, kind `asset`) run `createTour → presign → putCloudinary → confirm → createScene → publish → [uploadFrames → requestStitch → awaitStitch]`; room jobs (`id = room-<roomId>`, kind `room`) run `presign → putCloudinary → confirm → createScene`.
-  2. `enqueue` skips duplicates (one active job per asset); a previously `failed` job is reset via `_resumeStep` with `attempts = 0`.
-  3. A single-flight drain processes jobs sequentially; each step persists (`LocalStore.upsert`) before the next, so a crash resumes mid-pipeline without duplicate tours.
-  4. `createTour` (`POST /tours`, `visibility: unlisted`, `Idempotency-Key`) stores `remoteTourId` on the asset; `createScene` stores the main scene id as `ScanAsset.remoteSceneId` (no `order_index` is sent; a job that has the id never uploads or creates a scene again); `publish` (`POST /tours/:id/publish`) captures `short_code` and, when the asset is `pendingCloudStitch`, switches the job to frame upload + `POST /scenes/:id/stitch` (one frame per pass, resumable). `awaitStitch` then polls `GET /ai/jobs/:id` and sets the asset `ready` or `failed` from the job.
-  5. On failure: a 4xx other than 408 and 429 fails the job at once; anything else is attempts++ with exponential backoff (5 s … 5 min, `Retry-After` honoured) and a re-pump timer; after 8 attempts the job is marked `failed` and the asset status flips to `failed` (asset jobs) or the room is marked `failed` (room jobs). The stored `lastError` is the error-envelope message, never raw Dio text.
-  6. Connectivity listener re-pumps whenever the network returns; `retry(assetId)` resets failed jobs to their resume step and re-pumps; at app start and after each sign-in `sweepStuckUploads` (`core/upload/upload_sweep.dart`) re-enqueues or fails assets and rooms that a process kill left without a job, then pumps. The queue runs only the signed-in account's jobs.
-  7. UI feedback: none during queue progress — status text comes from the asset record ("Stitching…", "Uploading frames for cloud stitch…"); terminal failure shows the "Failed" badge + Retry upload.
+- **Screens/Components:** `core/upload/upload_queue.dart` and its parts (`upload_pipelines.dart`, `upload_transfer.dart`, `upload_capture_session.dart`, `upload_follow.dart`, `upload_private.dart`), `upload_step_rules.dart`, `upload_sweep.dart`, `core/storage/local_store.dart` (`upload_queue` collection), `core/api/backend_api_v2.dart`, `core/api/r2_transfer.dart`, `main.dart` (startup pump)
+- **User flow (standard capture):**
+  1. Saving a scan or a room stores a job (`id = assetId`, kind `asset`, or `id = room-<roomId>`, kind `room`). The first pass turns it into a private job (`_startPanorama`), which runs `createTour → pUpload → pCreate → csFollow → csVerify`; a room starts at `pUpload`.
+  2. `createTour` (`POST /tours` with an `Idempotency-Key`) makes an unlisted draft. `pUpload` asks for a private ticket (`POST /tours/{id}/uploads`, kind `pano_original`), sends the file to storage in one PUT or in parts, and confirms it (`POST /tours/{id}/uploads/complete`).
+  3. `pCreate` (`POST /tours/{id}/scenes/from-uploads`) creates the scene and starts the server job that blurs faces and number plates and makes the web picture. `csFollow` polls `GET /ai/jobs/{id}` until it ends.
+  4. `csVerify` reads the tour again, checks that the scene shows the processed picture, publishes a new tour (`POST /tours/{id}/publish`) and stores the scene id, the picture URL and the share code. The asset becomes `ready`.
+- **User flow (guided capture session):**
+  1. The job runs `csCreate → csFrames → csComplete → csFollow → csVerify → csPublish`. `csCreate` opens a session (`POST /capture-sessions`) from the log on the phone; `csFrames` sends each full-size photo with a private ticket (kind `capture_frame`) and registers it with its pose; `csComplete` starts the stitch on the server, which costs credits (`pano_stitch_v3`, 5 credits; `360ghar-backend/app/services/tour_credits/costs.py`).
+  2. `csFollow` waits for the stitch and then for the privacy step. `csVerify` and `csPublish` work as above.
+  3. A failure keeps the preview on the phone. `CloudRefineCard` offers "Use current panorama" and, when it can help, a retry: a failed stitch asks for consent because a new stitch costs credits; a failed privacy step is free (`csRetryImage`).
+- **Rules for both:**
+  1. `enqueue` keeps one job per asset; a `failed` job goes on at its resume step with `attempts = 0`. One drain runs at a time, and each step is saved before the next.
+  2. A 4xx other than 401, 408 and 429 fails the job at once. Anything else waits and tries again (10 s … 5 min, `Retry-After` honoured), up to 8 attempts. A 401 from the API, or a deactivated account, parks the job on `waiting-auth` and spends no attempt; after 8 parks it fails. A 401 or 403 from storage signs a new ticket. The stored error is a fixed text or a machine code, never server text.
+  3. The queue runs again when the network returns, at app start and after each sign-in. At start and after sign-in `sweepStuckUploads` first enqueues again, or fails, the assets and rooms that a process kill left without a job. The queue runs only the jobs of the signed-in account.
+  4. An asset detail screen shows the last error with "Retry upload", or the state of the guided session with the count of photos sent.
 - **User story:** "As a photographer, I want uploads to survive a crash or a dead zone, so that a finished capture is not lost to a flaky connection."
 - **Expected behavior:**
-  - Each successful step is persisted before the next API call (no duplicated tours on resume).
-  - `_resumeStep` never recreates a tour once `tourId` exists, and re-presigns when the stored Cloudinary signature may be expired (`upload_queue.dart:371-380`).
-  - Deleting an asset drops its queue jobs and stops pumps from reading its files (`local_asset_repository.dart` `deleteAsset`).
-  - A retry of a finished job (for example after a failed cloud stitch) resumes at `requestStitch`, `uploadFrames` or `publish`; it never rewinds to `presign` and never creates a second main scene.
-  - Connectivity re-establishment resumes pending jobs automatically.
-- **Acceptance criteria:**
-  1. A job killed between `createTour` and `presign` resumes at `presign` (not `createTour`) with the same `tourId` after restart.
+  - The app never sends an unprocessed picture to public storage. A tour is published only after the processed picture is checked.
+  - A signed URL is never stored. After a restart the job asks the server whether the file arrived before it uploads again.
+  - A job from an older version (steps `presign`, `putCloudinary`, `confirm`, `createScene`, `publish`, `uploadFrames`, `requestStitch`) goes through `_startPanorama` too: it keeps the tour and scene ids, drops the old signature, and goes on with the private steps. `resumeStep` still knows the old names for this reason.
+  - A guided preview that an older version saved without a session stays private on the phone (`_holdPreview`).
+  - A job with a scene id never creates a second scene, and a job with a tour id never creates a second tour.
+  - A changed or replaced scene stops the job (`SCENE_IMAGE_REPLACED`), so the app never publishes a picture that it did not make.
+  - Deleting an asset drops its queue jobs before its files (`local_asset_repository.dart`).
+- **Acceptance criteria (tests: `private_panorama_test.dart`, `capture_session_queue_test.dart`, `upload_queue_test.dart`, `upload_step_rules_test.dart`, `upload_sweep_test.dart`):**
+  1. A job killed after `createTour` goes on at `pUpload` with the same `tourId` after restart.
   2. A failed asset job is retryable from the detail screen and its attempts reset.
   3. Enqueueing the same asset twice produces one active job.
   4. Deleting an asset removes its job and its rooms' jobs.
-- **Known gap:** expired Cloudinary presigns on crash-restart burn retries: `_resumeStep` (re-presign) runs only from `enqueue`/`retry` (`upload_queue.dart:75,392`), not from the startup `queue.pump()` (`main.dart:68`), so a job that crashed mid-`putCloudinary`/`confirm` resumes with the stale signature and consumes backoff attempts until it fails.
-- **Known gap:** queue failures are invisible to the user (TD-016): there is no progress UI and no per-step error surfacing; the only visible state is the terminal `failed` status, and room-job failures never surface at all (see section 3).
+- **Known gap:** the detail screen shows "Preparing panorama…" for the whole upload of a standard capture: its texts per upload step (`_uploadingLine`) and its progress bar still wait for the old step names, and only a gallery upload gets the status `uploading`.
 
 ### 6. Tour Management (Rooms & Hotspots)
 

@@ -62,8 +62,8 @@ Use `FloorPlan` and `FloorPlanMarker` from `../00-conventions.md`.
 - The editor SHOULD allow drag-to-adjust marker position.
 - The editor MUST allow selecting a scene for each marker.
 
-Bulk updates use:
-- `PUT /api/v1/tours/{tour_id}/floor-plans/{floor_plan_id}/markers`
+The editor saves all markers of a floor plan together:
+- `PUT /api/v1/tours/{tour_id}/floor-plans/{floor_plan_id}` with the full list in `markers`
 
 ## Viewer overlay (MVP)
 

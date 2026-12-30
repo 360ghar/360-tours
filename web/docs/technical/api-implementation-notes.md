@@ -44,7 +44,7 @@ The machine-readable contract is `openapi/openapi.json` (a copy of the backend `
 
 ### Floor plans
 
-- Floor plans are rows of the `floor_plans` table and nowhere else: `GET/POST /tours/{id}/floor-plans`, `PUT /tours/{id}/floor-plans/{floor_plan_id}`, `PUT /tours/{id}/floor-plans/{floor_plan_id}/markers` and `DELETE`. A marker is `{scene_id, x, y, label}` with `x` and `y` from 0 to 100. Viewers read `tour.floor_plans`. There is no `/public/tours/{id}/floor-plans` route.
+- Floor plans are rows of the `floor_plans` table and nowhere else: `GET/POST /tours/{id}/floor-plans`, `GET`, `PUT` and `DELETE /tours/{id}/floor-plans/{floor_plan_id}`. The `PUT` body takes the full `markers` list. A marker is `{scene_id, x, y, label}` with `x` and `y` from 0 to 100. Viewers read `tour.floor_plans`. There is no `/public/tours/{id}/floor-plans` route.
 
 ### Capture sessions
 

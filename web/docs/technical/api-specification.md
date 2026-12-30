@@ -434,16 +434,11 @@ Omit `image_url` to keep the current image. To replace it, complete a new privat
 
 Returns the updated `FloorPlan` (200) with the owner preview URL for the private image.
 
-### Replace markers (bulk)
+To replace the markers, send the full list. Omit `markers` to keep them.
 
-`PUT /api/v1/tours/{tour_id}/floor-plans/{floor_plan_id}/markers`
-
-Request:
 ```json
-[{ "scene_id": "string", "x": 50, "y": 20 }]
+{ "markers": [{ "scene_id": "string", "x": 50, "y": 20 }] }
 ```
-
-Response (200): `FloorPlan`
 
 ### Delete floor plan
 
@@ -466,12 +461,6 @@ Response (200):
 ```
 
 The payload MUST only include data for `visibility=public|unlisted` tours.
-
-### Get public tour scenes
-
-`GET /api/v1/public/tours/{tour_id}/scenes`
-
-Response (200): array of `Scene`.
 
 ### Like a tour
 
