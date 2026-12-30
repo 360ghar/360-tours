@@ -289,7 +289,7 @@ class CaptureWarningChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: positive
             ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6)
-            : theme.colorScheme.errorContainer.withValues(alpha: 0.4),
+            : AppColors.danger.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -299,9 +299,7 @@ class CaptureWarningChip extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.inkDim,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.ink),
             ),
           ),
         ],
