@@ -6,7 +6,8 @@ import {
   Trash2,
   Grid3X3,
   List,
-  FileImage,
+  File,
+  Music,
   Film,
   Download,
   Eye,
@@ -24,6 +25,12 @@ import { useDebounce } from '@/hooks';
 import { confirm } from '@/stores';
 
 type ViewMode = 'grid' | 'list';
+
+function FileIcon({ mime, className }: { mime: string; className: string }) {
+  if (mime.startsWith('video/')) return <Film className={className} />;
+  if (mime.startsWith('audio/')) return <Music className={className} />;
+  return <File className={className} />;
+}
 
 export function MediaLibraryPage() {
   const queryClient = useQueryClient();
@@ -165,9 +172,9 @@ export function MediaLibraryPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 gap-4">
-          <div className="relative flex-1 sm:max-w-xs">
+      <div className="flex items-center gap-2 sm:justify-between sm:gap-4">
+        <div className="flex min-w-0 flex-1 gap-2 sm:gap-4">
+          <div className="relative min-w-0 flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
               value={searchQuery}
@@ -262,7 +269,7 @@ export function MediaLibraryPage() {
         <div
           className={cn(
             viewMode === 'grid'
-              ? 'grid gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6'
+              ? 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6'
               : 'space-y-3'
           )}
         >
@@ -311,7 +318,7 @@ export function MediaLibraryPage() {
           </CardContent>
         </Card>
       ) : viewMode === 'grid' ? (
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {files.map(file => (
             <div
               key={file.id}
@@ -340,13 +347,12 @@ export function MediaLibraryPage() {
                     className="h-full w-full object-cover transition-transform group-hover:scale-105"
                     loading="lazy"
                   />
-                ) : isVideo(file.mime_type) ? (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <Film className="h-10 w-10 text-[var(--color-text-muted)]" />
-                  </div>
                 ) : (
                   <div className="flex h-full w-full items-center justify-center">
-                    <FileImage className="h-10 w-10 text-[var(--color-text-muted)]" />
+                    <FileIcon
+                      mime={file.mime_type}
+                      className="h-10 w-10 text-[var(--color-text-muted)]"
+                    />
                   </div>
                 )}
               </div>
@@ -419,11 +425,10 @@ export function MediaLibraryPage() {
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
-                      {isVideo(file.mime_type) ? (
-                        <Film className="h-5 w-5 text-[var(--color-text-muted)]" />
-                      ) : (
-                        <FileImage className="h-5 w-5 text-[var(--color-text-muted)]" />
-                      )}
+                      <FileIcon
+                        mime={file.mime_type}
+                        className="h-5 w-5 text-[var(--color-text-muted)]"
+                      />
                     </div>
                   )}
                 </div>
@@ -526,7 +531,10 @@ export function MediaLibraryPage() {
               <video src={previewFile.file_url} controls className="max-h-[80vh] max-w-full" />
             ) : (
               <div className="flex h-48 w-64 items-center justify-center">
-                <FileImage className="h-16 w-16 text-[var(--color-text-muted)]" />
+                <FileIcon
+                  mime={previewFile.mime_type}
+                  className="h-16 w-16 text-[var(--color-text-muted)]"
+                />
               </div>
             )}
             <div className="mt-3 text-center">

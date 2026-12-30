@@ -186,10 +186,10 @@ export function ToursPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:justify-between sm:gap-4">
+        <div className="contents sm:flex sm:flex-1 sm:items-center sm:gap-3">
           {/* Search */}
-          <div className="relative flex-1 sm:max-w-xs">
+          <div className="relative w-full sm:max-w-xs sm:flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
               value={searchQuery}
@@ -208,7 +208,7 @@ export function ToursPage() {
               setStatusFilter(next ? next.value : 'all');
             }}
             aria-label="Filter tours by status"
-            className="h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)]"
+            className="h-10 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)] sm:flex-none"
           >
             <option value="all">All Status</option>
             {TOUR_STATUS_OPTIONS.map(option => (
