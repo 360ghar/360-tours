@@ -172,9 +172,9 @@ export function MediaLibraryPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex items-center gap-2 sm:justify-between sm:gap-4">
-        <div className="flex min-w-0 flex-1 gap-2 sm:gap-4">
-          <div className="relative min-w-0 flex-1 sm:max-w-xs">
+      <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:justify-between sm:gap-4">
+        <div className="contents sm:flex sm:flex-1 sm:gap-4">
+          <div className="relative w-full sm:max-w-xs sm:flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <Input
               value={searchQuery}
@@ -194,7 +194,7 @@ export function MediaLibraryPage() {
               resetToFirstPage();
             }}
             aria-label="Filter media by type"
-            className="h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)]"
+            className="h-10 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)] sm:flex-none"
           >
             <option value="all">All Types</option>
             <option value="image">Images</option>
