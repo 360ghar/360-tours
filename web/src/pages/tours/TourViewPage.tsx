@@ -153,6 +153,12 @@ export function TourViewPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <Link to={`/tours/${id}/edit`}>
+            <Button>
+              <Pencil className="h-4 w-4" />
+              Edit Tour
+            </Button>
+          </Link>
           <Link to={`/tours/${id}/analytics`}>
             <Button variant="outline">
               <BarChart3 className="h-4 w-4" />
@@ -182,12 +188,6 @@ export function TourViewPage() {
           <Button variant="outline" asChild>
             <Link to={`/tours/${id}/edit?walkthrough=1`}>Edit walkthrough</Link>
           </Button>
-          <Link to={`/tours/${id}/edit`} className="max-sm:order-first">
-            <Button>
-              <Pencil className="h-4 w-4" />
-              Edit Tour
-            </Button>
-          </Link>
         </div>
       </div>
 
