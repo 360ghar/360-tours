@@ -556,10 +556,10 @@ Same overlay/content pattern as Dialog. Confirm action uses `buttonVariants({ va
 
 ### DateRangePicker
 
-- Selected day: `bg-[--color-primary-500] text-white hover:bg-[--color-primary-600]`
-- Range middle: `bg-[--color-primary-100] text-[--color-primary-900]`
-- Range start/end: `bg-[--color-primary-500] text-white`
-- Today: `bg-[--color-surface-elevated] font-semibold`
+- Range start/end: `bg-[--color-primary-500] text-white`, button hover `bg-[--color-primary-600]`
+- Range middle: `bg-[--color-primary-100] text-[--color-primary-800]` (800 has a dark value, 900 does not)
+- Day hover: `bg-[--color-surface]` (the popover itself is `--color-surface-elevated`)
+- Today: `font-semibold` with a `--color-border` outline
 - Outside/disabled day: `text-[--color-text-muted] opacity-50`
 - Head cell: `text-[--color-text-muted] w-9 text-[0.8rem]`
 

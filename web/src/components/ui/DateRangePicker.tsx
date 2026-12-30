@@ -6,7 +6,13 @@ import { Button } from './Button';
 import { Popover, PopoverTrigger, PopoverContent } from './Popover';
 import { cn } from '@/utils';
 
-import 'react-day-picker/dist/style.css';
+const navButton = cn(
+  'inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-border)]',
+  'opacity-50 hover:opacity-100 aria-disabled:pointer-events-none aria-disabled:opacity-25'
+);
+
+const rangeEdge =
+  'bg-[var(--color-primary-500)] text-white [&>button]:enabled:hover:bg-[var(--color-primary-600)]';
 
 export interface DateRangePickerProps {
   value?: DateRange;
@@ -154,42 +160,31 @@ export function DateRangePicker({
               numberOfMonths={2}
               disabled={{ after: new Date() }}
               classNames={{
-                months: 'flex gap-4',
+                months: 'relative flex gap-4',
                 month: 'space-y-4',
-                caption: 'flex justify-center pt-1 relative items-center',
+                nav: 'absolute inset-x-0 top-0 flex items-center justify-between',
+                button_previous: navButton,
+                button_next: navButton,
+                chevron: 'h-4 w-4 fill-current',
+                month_caption: 'flex h-7 items-center justify-center',
                 caption_label: 'text-sm font-medium',
-                nav: 'flex items-center gap-1',
-                nav_button: cn(
-                  'h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100',
-                  'inline-flex items-center justify-center rounded-md border border-[var(--color-border)]'
-                ),
-                nav_button_previous: 'absolute left-1',
-                nav_button_next: 'absolute right-1',
-                table: 'w-full border-collapse space-y-1',
-                head_row: 'flex',
-                head_cell: 'text-[var(--color-text-muted)] rounded-md w-9 font-normal text-[0.8rem]',
-                row: 'flex w-full mt-2',
-                cell: cn(
-                  'relative p-0 text-center text-sm focus-within:relative focus-within:z-20',
-                  '[&:has([aria-selected])]:bg-[var(--color-primary-100)]',
-                  '[&:has([aria-selected].day-range-end)]:rounded-r-md',
-                  '[&:has([aria-selected].day-range-start)]:rounded-l-md',
-                  '[&:has([aria-selected].day-outside)]:bg-[var(--color-primary-50)]'
-                ),
-                day: cn(
-                  'h-9 w-9 p-0 font-normal aria-selected:opacity-100',
-                  'inline-flex items-center justify-center rounded-md text-sm',
-                  'hover:bg-[var(--color-surface-elevated)]',
+                month_grid: 'border-collapse',
+                weekday: 'w-9 font-normal text-[0.8rem] text-[var(--color-text-muted)]',
+                day: 'h-9 w-9 p-0 text-center text-sm',
+                day_button: cn(
+                  'inline-flex h-9 w-9 items-center justify-center rounded-md',
+                  'enabled:hover:bg-[var(--color-surface)]',
                   'focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)]'
                 ),
-                day_range_start: 'day-range-start bg-[var(--color-primary-500)] text-white',
-                day_range_end: 'day-range-end bg-[var(--color-primary-500)] text-white',
-                day_selected: 'bg-[var(--color-primary-500)] text-white hover:bg-[var(--color-primary-600)]',
-                day_today: 'bg-[var(--color-surface-elevated)] font-semibold',
-                day_outside: 'day-outside text-[var(--color-text-muted)] opacity-50',
-                day_disabled: 'text-[var(--color-text-muted)] opacity-50 cursor-not-allowed',
-                day_range_middle: 'aria-selected:bg-[var(--color-primary-100)] aria-selected:text-[var(--color-primary-900)]',
-                day_hidden: 'invisible',
+                // A selected day is always the start, the middle or the end of the range.
+                selected: 'font-medium',
+                range_start: cn(rangeEdge, 'rounded-l-md'),
+                range_middle: 'bg-[var(--color-primary-100)] text-[var(--color-primary-800)]',
+                range_end: cn(rangeEdge, 'rounded-r-md'),
+                today: 'font-semibold [&>button]:border [&>button]:border-[var(--color-border)]',
+                outside: 'text-[var(--color-text-muted)] opacity-50',
+                disabled: 'text-[var(--color-text-muted)] opacity-50',
+                hidden: 'invisible',
               }}
             />
             <div className="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)] mt-3">
@@ -202,10 +197,7 @@ export function DateRangePicker({
               >
                 Clear
               </Button>
-              <Button
-                size="sm"
-                onClick={() => setOpen(false)}
-              >
+              <Button size="sm" onClick={() => setOpen(false)}>
                 Apply
               </Button>
             </div>
