@@ -36,15 +36,25 @@ class TargetOverlayPainter extends CustomPainter {
     final aligned = projection.angularError < kAlignToleranceDeg;
     final rejected = state.rejectionReason != null;
 
-    // Center reticle: a thin ring that tightens when aligned; tints red on a
-    // rejection so the "try again" state is visible without a dialog.
-    final reticlePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = rejected
-          ? Colors.redAccent.withValues(alpha: 0.9)
-          : Colors.white.withValues(alpha: aligned ? 0.9 : 0.35);
-    canvas.drawCircle(center, aligned ? 26 : 34, reticlePaint);
+    // Center reticle: a ring that tightens when aligned; turns red on a
+    // rejection so the "try again" state is visible without a dialog. The dark
+    // edge keeps it visible on a bright wall or window.
+    final reticle = Paint()..style = PaintingStyle.stroke;
+    final radius = aligned ? 26.0 : 34.0;
+    canvas.drawCircle(
+      center,
+      radius,
+      reticle
+        ..strokeWidth = 5
+        ..color = Colors.black45,
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      reticle
+        ..strokeWidth = 2.5
+        ..color = rejected ? Colors.redAccent : Colors.white,
+    );
 
     if (projection.onScreen) {
       final t = projection.position;

@@ -188,9 +188,17 @@ class _Reticle extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 40,
     height: 40,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      border: Border.all(color: Colors.white70, width: 1.5),
+    // The dark edge keeps the ring visible on a bright wall or window.
+    decoration: _circle(Colors.black45, 5),
+    foregroundDecoration: _circle(Colors.white, 2.5),
+  );
+
+  BoxDecoration _circle(Color color, double width) => BoxDecoration(
+    shape: BoxShape.circle,
+    border: Border.all(
+      color: color,
+      width: width,
+      strokeAlign: BorderSide.strokeAlignCenter,
     ),
   );
 }

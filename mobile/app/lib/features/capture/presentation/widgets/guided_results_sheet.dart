@@ -62,8 +62,7 @@ class GuidedResultsSheet extends StatelessWidget {
     final weak = report.weakReasons.entries
         .where(
           (e) =>
-              e.value != WeakReason.residual &&
-              !skippedTargets.contains(e.key),
+              e.value != WeakReason.residual && !skippedTargets.contains(e.key),
         )
         .length;
     final skippedCount = skippedTargets.length;

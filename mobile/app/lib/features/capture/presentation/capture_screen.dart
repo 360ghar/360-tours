@@ -12,6 +12,7 @@ import '../../../l10n/app_localizations.dart';
 import 'capture_controller.dart';
 import 'widgets/capture_error_text.dart';
 import 'widgets/capture_review_sheet.dart';
+import 'widgets/guided_controls.dart';
 import 'widgets/target_overlay.dart';
 
 /// Guided 360° capture: full-bleed camera, projected target dots, auto
@@ -66,7 +67,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
 
   Future<void> _start() async {
     final granted = await requestCameraWithRationale(
-        context, ref.read(permissionGateProvider));
+      context,
+      ref.read(permissionGateProvider),
+    );
     if (!mounted) return;
     if (!granted) {
       setState(() => _permissionDenied = true);
@@ -115,7 +118,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
         canPop: false,
         child: AlertDialog(
           title: Text(l.captureResumeOfferTitle),
-          content: Text(l.captureResumeOfferBody(offer.frameCount, offer.total)),
+          content: Text(
+            l.captureResumeOfferBody(offer.frameCount, offer.total),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
@@ -143,7 +148,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen>
     final user = ref.read(authRepositoryProvider).currentUser;
     if (user == null) return;
     final intoAssetId = widget.assetId;
-    await ref.read(captureControllerProvider.notifier).saveScan(
+    await ref
+        .read(captureControllerProvider.notifier)
+        .saveScan(
           name,
           user.id,
           defaultName: AppLocalizations.of(context).captureUntitledRoom,
@@ -253,12 +260,7 @@ class _CaptureBody extends StatelessWidget {
                       child: Text(
                         instructionFor(l, state),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          shadows: [Shadow(blurRadius: 8)],
-                        ),
+                        style: guidedShadowed(17, FontWeight.w600),
                       ),
                     ),
                     SizedBox(
@@ -266,12 +268,7 @@ class _CaptureBody extends StatelessWidget {
                       child: Text(
                         '${state.capturedTargets.length} / ${state.total}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
+                        style: guidedShadowed(15),
                       ),
                     ),
                   ],
@@ -338,10 +335,7 @@ class _CaptureBody extends StatelessWidget {
                       width: 72,
                       child: TextButton(
                         onPressed: controller.skipTarget,
-                        child: Text(
-                          l.captureSkip,
-                          style: const TextStyle(color: Colors.white70),
-                        ),
+                        child: Text(l.captureSkip, style: guidedShadowed(14)),
                       ),
                     ),
                   ],
