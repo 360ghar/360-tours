@@ -910,7 +910,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudActionFailed => 'Couldn’t save this change. Try again.';
 
   @override
-  String get cloudPrivateHint => 'Available after publication';
+  String get cloudPrivateHint =>
+      'You can view and share this tour once it is published.';
 
   @override
   String get cloudViewTour => 'View 360°';

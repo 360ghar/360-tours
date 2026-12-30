@@ -535,7 +535,7 @@
   "cloudFailure": "Couldn’t finish refining this panorama.",
   "cloudSignIn": "Sign in again to resume this upload.",
   "cloudActionFailed": "Couldn’t save this change. Try again.",
-  "cloudPrivateHint": "Available after publication",
+  "cloudPrivateHint": "You can view and share this tour once it is published.",
   "cloudViewTour": "View 360°",
   "cloudShareLink": "Share link",
   "cloudRooms": "Rooms & hotspots",

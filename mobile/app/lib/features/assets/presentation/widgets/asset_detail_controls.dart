@@ -117,51 +117,30 @@ class AssetAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.enabled = true,
-    this.disabledHint,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool enabled;
-  final String? disabledHint;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        onTap: enabled ? onTap : null,
-        enabled: enabled,
+        onTap: onTap,
         tileColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        leading: Icon(
-          icon,
-          color: enabled ? AppColors.ink : AppColors.inkFaint,
-          size: 24,
-        ),
+        leading: Icon(icon, color: AppColors.ink, size: 24),
         title: Text(
           label,
-          style: TextStyle(
-            color: enabled ? AppColors.ink : AppColors.inkFaint,
+          style: const TextStyle(
+            color: AppColors.ink,
             fontWeight: FontWeight.w600,
             fontSize: 15,
           ),
         ),
-        subtitle: enabled || disabledHint == null
-            ? null
-            : Text(
-                disabledHint!,
-                style: const TextStyle(
-                  color: AppColors.inkFaint,
-                  fontSize: 12.5,
-                ),
-              ),
-        trailing: Icon(
-          Icons.chevron_right,
-          color: enabled ? AppColors.inkDim : AppColors.inkFaint,
-        ),
+        trailing: const Icon(Icons.chevron_right, color: AppColors.inkDim),
       ),
     );
   }

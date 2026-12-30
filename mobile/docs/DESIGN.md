@@ -14,6 +14,7 @@ Mobile product UX principles for the Tours360 Flutter client. This is not a mark
 ## Hierarchy
 
 - Primary action per screen is obvious (Capture, Publish/Share, Sign in).
+- One filled button per screen. A second action beside it is outlined; the rest are rows. An action that cannot work yet is not drawn greyed out: one line says when it becomes available.
 - Destructive actions (delete tour) require clear labeling; do not bury next to navigation.
 - Loading and error states always show something readable (never an empty hung scaffold).
 

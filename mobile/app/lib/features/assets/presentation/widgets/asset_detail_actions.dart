@@ -31,7 +31,6 @@ class AssetDetailActions extends ConsumerWidget {
         ],
       );
     }
-    final viewable = asset.canViewTour;
     final editable =
         asset.remoteTourId != null && (!asset.galleryUpload || asset.published);
     return Column(
@@ -40,46 +39,54 @@ class AssetDetailActions extends ConsumerWidget {
         if (asset.type != AssetType.pano360)
           WorldActions(asset: asset)
         else ...[
+          if (asset.canViewTour) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => context.push('/asset/${asset.id}/view'),
+                    icon: const Icon(Icons.threesixty),
+                    label: Text(l.cloudViewTour),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => context.push('/asset/${asset.id}/share'),
+                    icon: const Icon(Icons.ios_share),
+                    label: Text(l.cloudShareLink),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ] else if (!asset.published)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(
+                l.cloudPrivateHint,
+                style: const TextStyle(color: AppColors.inkDim),
+              ),
+            ),
+          if (editable)
+            AssetAction(
+              icon: Icons.meeting_room_outlined,
+              label: l.cloudRooms,
+              onTap: () => context.push('/asset/${asset.id}/rooms'),
+            ),
+        ],
+        if (editable) ...[
           AssetAction(
-            icon: Icons.threesixty,
-            label: l.cloudViewTour,
-            enabled: viewable,
-            disabledHint: asset.hasPrivatePreview
-                ? l.cloudPrivateHint
-                : _viewDisabledHint(),
-            onTap: () => context.push('/asset/${asset.id}/view'),
+            icon: Icons.grid_on_outlined,
+            label: l.cloudFloorPlan,
+            onTap: () => context.push('/asset/${asset.id}/floorplan'),
           ),
           AssetAction(
-            icon: Icons.ios_share,
-            label: l.cloudShareLink,
-            enabled: viewable,
-            disabledHint: asset.hasPrivatePreview
-                ? l.cloudPrivateHint
-                : _viewDisabledHint(),
-            onTap: () => context.push('/asset/${asset.id}/share'),
-          ),
-          AssetAction(
-            icon: Icons.meeting_room_outlined,
-            label: l.cloudRooms,
-            enabled: editable,
-            disabledHint: l.cloudPrivateHint,
-            onTap: () => context.push('/asset/${asset.id}/rooms'),
+            icon: Icons.query_stats,
+            label: l.cloudAnalytics,
+            onTap: () => context.push('/asset/${asset.id}/analytics'),
           ),
         ],
-        AssetAction(
-          icon: Icons.grid_on_outlined,
-          label: l.cloudFloorPlan,
-          enabled: editable,
-          disabledHint: l.cloudPrivateHint,
-          onTap: () => context.push('/asset/${asset.id}/floorplan'),
-        ),
-        AssetAction(
-          icon: Icons.query_stats,
-          label: l.cloudAnalytics,
-          enabled: editable,
-          disabledHint: l.cloudPrivateHint,
-          onTap: () => context.push('/asset/${asset.id}/analytics'),
-        ),
         const SizedBox(height: 24),
         TextButton.icon(
           onPressed: () => _confirmDelete(context, ref, l),
@@ -91,14 +98,6 @@ class AssetDetailActions extends ConsumerWidget {
         ),
       ],
     );
-  }
-
-  String _viewDisabledHint() {
-    if (asset.published) return '';
-    if (asset.status == AssetStatus.failed) {
-      return 'Upload failed — retry upload above';
-    }
-    return 'Available after the tour is published';
   }
 
   Future<void> _confirmDelete(

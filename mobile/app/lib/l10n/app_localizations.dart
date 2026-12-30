@@ -1538,7 +1538,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudPrivateHint.
   ///
   /// In en, this message translates to:
-  /// **'Available after publication'**
+  /// **'You can view and share this tour once it is published.'**
   String get cloudPrivateHint;
 
   /// No description provided for @cloudViewTour.

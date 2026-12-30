@@ -117,12 +117,15 @@ class _Body extends ConsumerWidget {
         else if (guided)
           CloudRefineCard(asset: asset, state: CloudState.fromJob(asset, job))
         else ...[
-          Text(
-            job?['step'] == 'awaitingPrivacyProcessing'
-                ? AppLocalizations.of(context).capturePrivacyPending
-                : _statusLine(job),
-            style: const TextStyle(color: AppColors.inkDim),
-          ),
+          // A banner already says what the status line would repeat.
+          if (legacyBanner == null ||
+              job?['step'] == 'awaitingPrivacyProcessing')
+            Text(
+              job?['step'] == 'awaitingPrivacyProcessing'
+                  ? AppLocalizations.of(context).capturePrivacyPending
+                  : _statusLine(job),
+              style: const TextStyle(color: AppColors.inkDim),
+            ),
           if (_showProgress(job)) ...[
             const SizedBox(height: 12),
             _progressBar(job!),

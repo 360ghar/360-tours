@@ -905,7 +905,8 @@ class AppLocalizationsHi extends AppLocalizations {
   String get cloudActionFailed => 'बदलाव सेव नहीं हो सका। फिर कोशिश करें।';
 
   @override
-  String get cloudPrivateHint => 'टूर प्रकाशित होने पर उपलब्ध होगा';
+  String get cloudPrivateHint =>
+      'टूर प्रकाशित होने पर आप इसे देख और शेयर कर सकेंगे।';
 
   @override
   String get cloudViewTour => '360° में देखें';

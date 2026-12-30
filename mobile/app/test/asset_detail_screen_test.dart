@@ -135,7 +135,9 @@ void main() {
     cloudStitchFailed: cloudStitchFailed,
     cloudStitchPending: cloudStitchPending,
     panoramaPath: panoPath,
-    panoramaUrl: panoPath == null ? 'https://res.cloudinary.example/p.jpg' : null,
+    panoramaUrl: panoPath == null
+        ? 'https://res.cloudinary.example/p.jpg'
+        : null,
     model3dUrl: model3dUrl,
   );
 
@@ -155,19 +157,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   }
 
-  /// Scrolls the action list until the View tile is built, then reports its
-  /// enabled state (banners above push it below the lazy ListView viewport).
+  /// Scrolls to the end of the action list, then reports whether View is
+  /// offered. A tour that is not published shows one line instead.
   Future<bool> viewEnabled(WidgetTester tester) async {
-    final tileFinder = find.text('View 360°');
     await tester.scrollUntilVisible(
-      tileFinder,
+      find.text('Delete scan'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    final tile = tester.widget<ListTile>(
-      find.ancestor(of: tileFinder, matching: find.byType(ListTile)),
+    final view = find.widgetWithText(FilledButton, 'View 360°');
+    final hint = find.text(
+      'You can view and share this tour once it is published.',
     );
-    return tile.enabled;
+    expect(view.evaluate().length + hint.evaluate().length, 1);
+    return view.evaluate().isNotEmpty;
   }
 
   group('View 360 button predicate (spec §8)', () {
@@ -177,31 +180,36 @@ void main() {
     });
 
     testWidgets(
-        'enabled when refinement failed but the tour exists — the local '
-        'panorama is the fallback', (tester) async {
-      await pump(tester, asset(cloudStitchFailed: true));
-      expect(await viewEnabled(tester), isTrue);
-      expect(find.text('Retry refinement'), findsOneWidget);
-      expect(find.text('Use current panorama'), findsOneWidget);
-      expect(
-        find.textContaining('Panorama refinement could not be completed'),
-        findsWidgets,
-      );
-    });
+      'enabled when refinement failed but the tour exists — the local '
+      'panorama is the fallback',
+      (tester) async {
+        await pump(tester, asset(cloudStitchFailed: true));
+        expect(await viewEnabled(tester), isTrue);
+        expect(find.text('Retry refinement'), findsOneWidget);
+        expect(find.text('Use current panorama'), findsOneWidget);
+        expect(
+          find.textContaining('Panorama refinement could not be completed'),
+          findsWidgets,
+        );
+      },
+    );
 
     testWidgets(
-        'enabled while refinement is running in the background (publish '
-        'happened)', (tester) async {
-      await pump(tester, asset(cloudStitchPending: true));
-      expect(await viewEnabled(tester), isTrue);
-      expect(
-        find.textContaining('refinement is running in the background'),
-        findsOneWidget,
-      );
-    });
+      'enabled while refinement is running in the background (publish '
+      'happened)',
+      (tester) async {
+        await pump(tester, asset(cloudStitchPending: true));
+        expect(await viewEnabled(tester), isTrue);
+        expect(
+          find.textContaining('refinement is running in the background'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('disabled when no tour exists yet (still uploading)',
-        (tester) async {
+    testWidgets('not offered when no tour exists yet (still uploading)', (
+      tester,
+    ) async {
       await pump(
         tester,
         asset(status: AssetStatus.uploading, published: false, tourId: null),
@@ -211,8 +219,9 @@ void main() {
       expect(find.text('Retry refinement'), findsNothing);
     });
 
-    testWidgets('disabled when upload failed before the tour was created',
-        (tester) async {
+    testWidgets('not offered when upload failed before the tour was created', (
+      tester,
+    ) async {
       await pump(
         tester,
         asset(status: AssetStatus.failed, published: false, tourId: null),
@@ -223,8 +232,9 @@ void main() {
   });
 
   group('dead 3D paths (E4)', () {
-    testWidgets('no "3D world" action, also for a stored model3dUrl',
-        (tester) async {
+    testWidgets('no "3D world" action, also for a stored model3dUrl', (
+      tester,
+    ) async {
       await pump(tester, asset(model3dUrl: 'https://cdn.example/w.glb'));
       // The action list is lazy: scroll to its last item so every action
       // is built before the check.
@@ -239,16 +249,18 @@ void main() {
   });
 
   group('state-specific UX (spec §14)', () {
-    testWidgets('ready tour shows "Virtual tour ready" and no retry buttons',
-        (tester) async {
+    testWidgets('ready tour shows "Virtual tour ready" and no retry buttons', (
+      tester,
+    ) async {
       await pump(tester, asset());
       expect(find.text('Virtual tour ready'), findsOneWidget);
       expect(find.text('Retry upload'), findsNothing);
       expect(find.text('Retry refinement'), findsNothing);
     });
 
-    testWidgets('upload failed pre-publish shows the failure banner',
-        (tester) async {
+    testWidgets('upload failed pre-publish shows the failure banner', (
+      tester,
+    ) async {
       // NOTE: the "saved on this device" variant of this copy requires
       // rendering Image.file, and image decoding is unavailable in this
       // test environment (instantiateImageCodec stalls headless Windows
@@ -260,13 +272,14 @@ void main() {
       );
       expect(
         find.textContaining('Upload could not be completed'),
-        findsWidgets,
+        findsOneWidget,
       );
       expect(find.text('Retry upload'), findsOneWidget);
     });
 
-    testWidgets('published tour with a failed upload job still shows View',
-        (tester) async {
+    testWidgets('published tour with a failed upload job still shows View', (
+      tester,
+    ) async {
       // Legacy state: publish succeeded but the queue later failed.
       await pump(
         tester,
