@@ -32,7 +32,7 @@ Backend is the shared 360Ghar FastAPI monolith (`../../360ghar-backend`, i.e. a 
 npm ci                        # install from package-lock.json
 cp .env.example .env          # only VITE_* vars reach the client
 npm run dev                   # Vite dev server on http://localhost:3000
-npm run build                 # tsc -b && vite build → dist/ (no sourcemaps, manual chunking), then prerenders the SEO pages
+npm run build                 # tsc -b && vite build → dist/ (no sourcemaps), check:bundle, then prerenders the SEO pages
 npm run preview               # serve the production bundle
 npm run type-check            # tsc --noEmit
 npm run lint                  # eslint .
@@ -102,7 +102,7 @@ Outer → inner: `<ErrorBoundary>` → `<QueryProvider>` (TanStack + Devtools in
 
 **The router is never gated on `authStore.isLoading`.** Public routes (`/view/:id`, `/embed/:id`, the landing page) are anonymous by contract and must render while `checkAuth()` is still in flight — gating the whole router blanked the embedded viewer for the entire `/users/me` retry window. Routes that *do* depend on the session gate themselves: `ProtectedRoute` and `RootRedirect` render a `<PageLoader>` while `isLoading`.
 
-Router is `createBrowserRouter` (`src/lib/router.tsx`). Entry pages (`HomePage`, auth pages, layouts, `ProtectedRoute`, `NotFoundPage`) are eagerly imported; all dashboard/tour pages are `lazy()` + `<LazyPage>` (Suspense + `ChunkErrorBoundary`). Vite `manualChunks` groups: react-vendor, router, tanstack, charts, forms, viewer, ui-vendor, network.
+Router is `createBrowserRouter` (`src/lib/router.tsx`). Entry pages (`HomePage`, auth pages, layouts, `ProtectedRoute`, `NotFoundPage`) are eagerly imported; all dashboard/tour pages are `lazy()` + `<LazyPage>` (Suspense + `ChunkErrorBoundary`). Rolldown splits the code by route; there are no manual chunk groups. `sideEffects` in `package.json` keeps barrel files (`@/components/ui`, `@/hooks`) from pulling every member into the first load. `npm run check:bundle` (part of the build) fails when the first load, the dashboard, a public or embedded tour, or the panorama viewer needs more JavaScript than its limit.
 
 ## Routing (`src/constants/routes.ts` + `src/lib/router.tsx`)
 
@@ -159,7 +159,7 @@ Clients: `authApi` (`/auth/identifier-status`, `/auth/last-method`, `/users/me`)
 
 ## 360° Viewer — Photo-Sphere-Viewer (`src/components/features/PanoramaViewer.tsx`)
 
-Renders one panorama per `Scene`. Plugins: `MarkersPlugin` (always loaded, markers added after `isViewerReady` — PSV drops pre-ready markers), `GyroscopePlugin` + `StereoPlugin` (conditional on `tourSettings.enable_vr`). For positioned scenes, `ManualTour` extends `VirtualTourPlugin` in manual mode. The plugin and marker fallback use the same React selection and serialized panorama transitions. Tiled scenes use `EquirectangularTilesAdapter`. See [the web plan](docs/plans/2026-12-23-tours-v2-web.md) for depth and model playback.
+Renders one panorama per `Scene`. Public and embedded tours render it through `LazyPanoramaViewer.tsx`, which downloads it next to the page and shows the room picture meanwhile; do not import `PanoramaViewer` in those pages. Plugins: `MarkersPlugin` (always loaded, markers added after `isViewerReady` — PSV drops pre-ready markers), `GyroscopePlugin` + `StereoPlugin` (conditional on `tourSettings.enable_vr`). For positioned scenes, `ManualTour` extends `VirtualTourPlugin` in manual mode. The plugin and marker fallback use the same React selection and serialized panorama transitions. Tiled scenes use `EquirectangularTilesAdapter`. See [the web plan](docs/plans/2026-12-23-tours-v2-web.md) for depth and model playback.
 
 **Enter VR (headset).** Only `PublicTourPage` shows the link "Enter VR". It opens the `360-vr` app at `${VITE_VR_BASE_URL}/t/{tour.id}` in a new tab. It shows when `useImmersiveVrSupport()` is true (`utils/webxr.ts`, `navigator.xr.isSessionSupported('immersive-vr')`, checked again on each `navigator.xr` `devicechange` event), `readVrBaseUrl()` is set, and `enable_vr` is not `false`. A click tracks `vr_enter` with `{mode: 'headset'}` (no `vr_exit`). The web app starts no WebXR session; `PanoramaViewer` has no WebXR check. The stereo toggle is named "Enter VR mode"; query both by exact name.
 
