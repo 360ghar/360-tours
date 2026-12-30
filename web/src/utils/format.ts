@@ -48,15 +48,19 @@ export function formatRelativeTime(date: string | Date): string {
  * Format bytes to human-readable size
  */
 export function formatBytes(bytes: number, decimals: number = 2): string {
-  if (bytes === 0) return '0 Bytes';
-
   const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
   const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+  const rounded = (value: number) => Number(value.toFixed(decimals));
 
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  let value = bytes;
+  let i = 0;
+  // Compare the rounded number: just below 1 MB must read "1 MB", not "1024 KB".
+  while (i < sizes.length - 1 && rounded(value) >= k) {
+    value /= k;
+    i++;
+  }
 
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+  return `${rounded(value)} ${sizes[i]}`;
 }
 
 /**

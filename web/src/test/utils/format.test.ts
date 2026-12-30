@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  formatBytes,
   formatClock,
   formatDuration,
   formatDateOnly,
@@ -79,6 +80,38 @@ describe('formatClock', () => {
         const [minutes, rest] = text.split(':').map(Number);
         expect(minutes * 60 + rest).toBe(Math.floor(seconds));
       })
+    );
+  });
+});
+
+describe('formatBytes', () => {
+  it('names the size in the largest unit that fits', () => {
+    expect(formatBytes(0)).toBe('0 Bytes');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(1024 * 1024 - 1)).toBe('1 MB');
+    expect(formatBytes(2 * 1024 ** 5)).toBe('2048 TB');
+  });
+
+  it('never shows 1024 of a unit that has a larger one, and stays close to the size', async () => {
+    const units = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    // At most one smaller unit below 1 KB, 1 MB, 1 GB or 1 TB: there the rounding can reach 1024.
+    const justBelowUnit = fc
+      .tuple(fc.integer({ min: 1, max: 4 }), fc.integer({ min: 0, max: 1024 }))
+      .map(([power, part]) => 1024 ** power - Math.floor((part / 1024) * 1024 ** (power - 1)));
+    await fc.assert(
+      fc.property(
+        fc.oneof(justBelowUnit, fc.integer({ min: 0, max: 2 ** 49 })),
+        fc.integer({ min: 0, max: 2 }),
+        (bytes, decimals) => {
+          const [value, unit] = formatBytes(bytes, decimals).split(' ');
+          const power = units.indexOf(unit);
+          expect(power).toBeGreaterThanOrEqual(0);
+          if (power < 4) expect(Number(value)).toBeLessThan(1024);
+          expect(Math.abs(Number(value) - bytes / 1024 ** power)).toBeLessThanOrEqual(
+            0.5 / 10 ** decimals + 1e-9
+          );
+        }
+      )
     );
   });
 });

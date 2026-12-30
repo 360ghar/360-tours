@@ -18,7 +18,7 @@ import { uploadApi } from '@/api';
 import { QUERY_KEYS } from '@/constants';
 import { formatRelativeTime } from '@/utils/format';
 import type { MediaFile } from '@/types';
-import { cn } from '@/utils';
+import { cn, formatBytes } from '@/utils';
 import { useToast } from '@/hooks/useToast';
 import { useDebounce } from '@/hooks';
 import { confirm } from '@/stores';
@@ -151,12 +151,6 @@ export function MediaLibraryPage() {
         setDeletingId(null);
       }
     }
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   const isImage = (mime: string) => mime.startsWith('image/');
@@ -361,7 +355,7 @@ export function MediaLibraryPage() {
                   {file.original_filename || file.filename}
                 </p>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  {formatFileSize(file.file_size)}
+                  {formatBytes(file.file_size, 1)}
                 </p>
               </div>
               {/* Hover actions */}
@@ -438,7 +432,7 @@ export function MediaLibraryPage() {
                     {file.original_filename || file.filename}
                   </p>
                   <div className="mt-0.5 flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
-                    <span>{formatFileSize(file.file_size)}</span>
+                    <span>{formatBytes(file.file_size, 1)}</span>
                     <span>{file.mime_type}</span>
                     {file.width && file.height && (
                       <span>
@@ -540,7 +534,7 @@ export function MediaLibraryPage() {
                 {previewFile.original_filename || previewFile.filename}
               </p>
               <p className="text-sm text-[var(--color-text-muted)]">
-                {formatFileSize(previewFile.file_size)}
+                {formatBytes(previewFile.file_size, 1)}
                 {previewFile.width &&
                   previewFile.height &&
                   ` — ${previewFile.width}x${previewFile.height}`}
