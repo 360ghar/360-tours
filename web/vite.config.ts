@@ -5,43 +5,6 @@ import path from 'path';
 import { createReadStream } from 'fs';
 import { stat } from 'fs/promises';
 
-const chunkGroups: Record<string, string[]> = {
-  'react-vendor': ['react', 'react-dom'],
-  router: ['react-router', 'react-router-dom'],
-  tanstack: ['@tanstack/react-query', '@tanstack/react-query-devtools'],
-  charts: ['recharts'],
-  forms: ['@hookform/resolvers', 'react-hook-form', 'zod'],
-  viewer: [
-    '@photo-sphere-viewer/core',
-    '@photo-sphere-viewer/gyroscope-plugin',
-    '@photo-sphere-viewer/markers-plugin',
-    '@photo-sphere-viewer/stereo-plugin',
-  ],
-  'ui-vendor': ['@radix-ui', 'class-variance-authority', 'clsx', 'lucide-react', 'tailwind-merge'],
-  network: ['@supabase/supabase-js', 'axios'],
-};
-
-function matchesPackage(id: string, packageName: string): boolean {
-  const normalizedId = id.split(path.sep).join('/');
-  const packageRoot = `/node_modules/${packageName}`;
-
-  return normalizedId.includes(`${packageRoot}/`) || normalizedId.endsWith(packageRoot);
-}
-
-function manualChunks(id: string): string | undefined {
-  if (!id.includes('node_modules')) {
-    return undefined;
-  }
-
-  for (const [chunkName, packages] of Object.entries(chunkGroups)) {
-    if (packages.some(packageName => matchesPackage(id, packageName))) {
-      return chunkName;
-    }
-  }
-
-  return undefined;
-}
-
 // Dev-only: serve the local `seed_properties/` folder (panoramas, floor plans, and
 // generated tour.json files) over `/seed_properties/*` so the spatial-tour harness
 // (LocalTourPage at /local/:propertyId) can render real tours without uploading
@@ -118,10 +81,5 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     chunkSizeWarningLimit: 800,
-    rollupOptions: {
-      output: {
-        manualChunks,
-      },
-    },
   },
 });

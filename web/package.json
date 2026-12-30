@@ -3,13 +3,19 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "src/main.tsx",
+    "src/lib/initialUrl.ts"
+  ],
   "engines": {
     "node": ">=22.6"
   },
   "scripts": {
     "check:layout": "node --experimental-strip-types scripts/check-walkthrough.mjs",
     "dev": "vite",
-    "build": "tsc -b && vite build && node --experimental-strip-types scripts/prerender-seo-pages.mjs && npm run check:seo && node scripts/indexnow.mjs --prepare",
+    "build": "tsc -b && vite build && npm run check:bundle && node --experimental-strip-types scripts/prerender-seo-pages.mjs && npm run check:seo && node scripts/indexnow.mjs --prepare",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "check:seo": "node scripts/check-seo.mjs",
     "indexnow": "node scripts/indexnow.mjs",
     "lint": "eslint .",

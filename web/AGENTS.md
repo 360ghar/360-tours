@@ -23,6 +23,7 @@ This app lives at `web/` inside the `360-tours` monorepo; the Flutter mobile cli
 - `cp .env.example .env`: create local config (only `VITE_*` vars are exposed to the client)
 - `npm run dev`: start the Vite dev server (see `vite.config.ts` for port and `/api` proxy)
 - `npm run build`: run TypeScript build + Vite bundle to `dist/`
+- `npm run check:bundle`: part of the build; fails when the first load or a public tour page needs more JavaScript than its limit. `sideEffects` in `package.json` keeps barrel files (`@/components/ui`, `@/hooks`) from pulling every member into the first load, so add a file there if it must run on a bare `import './file'`
 - `npm run preview`: serve the production bundle locally
 - `npm run lint`: run ESLint
 - `npm run format`: run Prettier on `src/**/*.{ts,tsx,css}`
