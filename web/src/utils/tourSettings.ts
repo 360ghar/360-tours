@@ -7,6 +7,11 @@ import type {
   TourSettings,
 } from '@/types';
 
+/** A tenant font may not be loaded on the visitor's page, so the body stack always follows it. */
+export function brandFont(font: string | null | undefined): string | undefined {
+  return font ? `${font}, var(--font-body)` : undefined;
+}
+
 /**
  * Branding with every default applied. The backend stores branding as optional,
  * nullable keys, so a key can be missing or null on read.

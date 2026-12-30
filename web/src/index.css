@@ -120,7 +120,7 @@
   /* Typography */
   --font-sans: 'Satoshi', system-ui, -apple-system, sans-serif;
   /* System mono. JetBrains Mono was declared here but never loaded (index.html
-     only fetches Clash Display + Satoshi), so it rendered as whatever the
+     only fetches Clash Display), so it rendered as whatever the
      visitor happened to have installed. Mono is for real data only — share
      URLs, embed snippets, DNS records, hex values, key hints — never for
      running labels or captions. */

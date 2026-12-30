@@ -273,6 +273,15 @@ describe('PublicTourPage states', () => {
     ]);
   });
 
+  it('gives the branding font a fallback, so a missing font never falls to the browser serif', async () => {
+    vi.mocked(toursApi.getPublicTour).mockResolvedValue(makeTour());
+    const { container } = renderPage();
+    await screen.findByRole('heading', { name: 'Lakeside Villa' });
+    expect(container.querySelector<HTMLElement>('[style*="font-family"]')?.style.fontFamily).toBe(
+      'Satoshi, var(--font-body)'
+    );
+  });
+
   it('renders the floor plan overlay from the top-level tour.floor_plans', async () => {
     vi.mocked(toursApi.getPublicTour).mockResolvedValue(
       makeTour({

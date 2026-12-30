@@ -34,7 +34,7 @@ import {
 } from '@/components/ui';
 import { uploadApi } from '@/api';
 import { cn } from '@/utils';
-import { resolveBranding } from '@/utils/tourSettings';
+import { brandFont, resolveBranding } from '@/utils/tourSettings';
 import { API_LIMITS } from '@/lib/api/limits.gen';
 import type { BrandingSettings, ResolvedBranding } from '@/types';
 import { depsChanged } from '@/utils/depsChanged';
@@ -184,7 +184,9 @@ export function BrandingPanel({
       setLogoError(null);
       if (uploadResult.public_url.length > API_LIMITS.branding.logoUrlMax) {
         // The server rejects a logo_url longer than the limit with a 422.
-        throw new Error(`The logo URL is longer than ${API_LIMITS.branding.logoUrlMax} characters.`);
+        throw new Error(
+          `The logo URL is longer than ${API_LIMITS.branding.logoUrlMax} characters.`
+        );
       }
       updateSetting('logo_url', uploadResult.public_url);
     } catch (error) {
@@ -593,7 +595,7 @@ export function BrandingPanel({
                           <SelectItem
                             key={font.value}
                             value={font.value}
-                            style={{ fontFamily: font.value }}
+                            style={{ fontFamily: brandFont(font.value) }}
                           >
                             {font.label}
                           </SelectItem>
@@ -606,11 +608,11 @@ export function BrandingPanel({
                   <div className="p-4 rounded-lg bg-[var(--color-surface-elevated)]">
                     <p
                       className="text-lg font-semibold mb-2"
-                      style={{ fontFamily: settings.font_family }}
+                      style={{ fontFamily: brandFont(settings.font_family) }}
                     >
                       The quick brown fox jumps over the lazy dog
                     </p>
-                    <p className="text-sm" style={{ fontFamily: settings.font_family }}>
+                    <p className="text-sm" style={{ fontFamily: brandFont(settings.font_family) }}>
                       ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789
                     </p>
                   </div>
@@ -672,7 +674,7 @@ export function BrandingPanel({
                       className="text-sm font-semibold"
                       style={{
                         color: '#ffffff',
-                        fontFamily: settings.font_family,
+                        fontFamily: brandFont(settings.font_family),
                       }}
                     >
                       Virtual Tour
@@ -730,7 +732,7 @@ export function BrandingPanel({
                     )}
                     style={{
                       backgroundColor: settings.primary_color,
-                      fontFamily: settings.font_family,
+                      fontFamily: brandFont(settings.font_family),
                     }}
                   >
                     Sample Button

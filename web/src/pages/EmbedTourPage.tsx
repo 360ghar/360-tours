@@ -17,6 +17,7 @@ import { cn, parseBooleanParam } from '@/utils';
 import { parseEmbedInboundCommand, parseEmbedOriginParam } from '@/types/embedMessages';
 import { watermarkPositionClass } from '@/utils/publicViewer';
 import type { Hotspot } from '@/types';
+import { brandFont } from '@/utils/tourSettings';
 import type { EmbedOutboundMessage } from '@/types/embedMessages';
 
 export function EmbedTourPage() {
@@ -358,7 +359,7 @@ export function EmbedTourPage() {
   return (
     <div
       className="relative h-screen w-screen overflow-hidden bg-black"
-      style={{ fontFamily: viewerSettings?.branding?.font_family }}
+      style={{ fontFamily: brandFont(viewerSettings?.branding?.font_family) }}
     >
       <MetaTags noindex title="Embedded tour" />
       {/* Viewer */}
@@ -581,9 +582,7 @@ export function EmbedTourPage() {
       )}
 
       {/* Hotspot Content Modal */}
-      <HotspotContentModal
-        {...hotspotModal}
-      />
+      <HotspotContentModal {...hotspotModal} />
     </div>
   );
 }

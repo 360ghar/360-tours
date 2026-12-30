@@ -32,6 +32,7 @@ import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
 import { useImmersiveVrSupport, useTwoFingerSwipe } from '@/hooks';
+import { brandFont } from '@/utils/tourSettings';
 import { cn } from '@/utils';
 import { watermarkPositionClass } from '@/utils/publicViewer';
 import { buildVrTourUrl, readVrBaseUrl } from '@/utils/webxr';
@@ -291,7 +292,7 @@ export function PublicTourPage() {
   return (
     <div
       className="relative flex h-dvh w-full flex-col overflow-hidden bg-black sm:block"
-      style={{ fontFamily: branding?.font_family }}
+      style={{ fontFamily: brandFont(branding?.font_family) }}
     >
       {/* SEO Meta Tags */}
       {tour && (

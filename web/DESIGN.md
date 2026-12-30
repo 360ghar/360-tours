@@ -21,7 +21,7 @@
 | Variant system | `class-variance-authority` v0.7.1 |
 | Class merging | `clsx` + `tailwind-merge` via `cn()` utility |
 | Icons | `lucide-react` v0.562.0 |
-| Typography | Clash Display + Satoshi (Fontshare CDN); system mono for data |
+| Typography | Clash Display (Fontshare CDN); system face for body; system mono for data |
 
 **Configuration pattern:** Tailwind v4 uses CSS-based configuration — no `tailwind.config.ts`. All design tokens are CSS custom properties defined in `:root` and overridden in `.dark` within `src/index.css`.
 
@@ -175,7 +175,12 @@ Used for secondary actions, highlights, and warm accents.
 > Tracked here rather than silently substituted.
 
 - Clash Display: 400, 500, 600, 700
-- Satoshi: 400, 500, 700, 900
+
+Satoshi stays first in the body stacks, but nothing loads it: Fontshare answered
+the joint request with Clash Display only. A visitor who has it installed sees
+it; everyone else gets `system-ui`. Never use a family without a fallback: a
+tenant's branding font goes through `brandFont()` (`src/utils/tourSettings.ts`),
+which adds the body stack.
 
 ### Landing Utility Classes
 
