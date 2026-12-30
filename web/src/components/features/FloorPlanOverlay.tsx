@@ -13,6 +13,7 @@ interface FloorPlanOverlayProps {
   onSceneChange: (sceneId: string) => void;
   className?: string;
   position?: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+  startMinimized?: boolean;
 }
 
 export function FloorPlanOverlay({
@@ -22,9 +23,10 @@ export function FloorPlanOverlay({
   onSceneChange,
   className,
   position = 'bottom-left',
+  startMinimized = false,
 }: FloorPlanOverlayProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(startMinimized);
   const [manualFloorSelection, setManualFloorSelection] = useState<{
     index: number;
     sceneId: string;
@@ -125,11 +127,11 @@ export function FloorPlanOverlay({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-          <div className="flex items-center gap-2">
-            <Map className="h-4 w-4 text-[var(--color-text-muted)]" />
+          <div className="flex min-w-0 items-center gap-2">
+            <Map className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
             <span className="text-sm font-medium truncate">{currentFloorPlan.name}</span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon-sm"

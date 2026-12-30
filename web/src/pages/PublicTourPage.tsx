@@ -31,7 +31,7 @@ import { ShareModal } from '@/components/features/ShareModal';
 import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
-import { useImmersiveVrSupport, useTwoFingerSwipe } from '@/hooks';
+import { useImmersiveVrSupport, useIsMobile, useTwoFingerSwipe } from '@/hooks';
 import { brandFont } from '@/utils/tourSettings';
 import { cn } from '@/utils';
 import { watermarkPositionClass } from '@/utils/publicViewer';
@@ -78,6 +78,7 @@ export function PublicTourPage() {
   const variant = scope === style.scope ? style.key : '';
   const floorPlans = tour?.floor_plans ?? [];
   const branding = viewerSettings?.branding;
+  const isMobile = useIsMobile();
   // True only on a browser that supports a WebXR headset session (immersive-vr).
   const vrSupported = useImmersiveVrSupport();
 
@@ -391,6 +392,12 @@ export function PublicTourPage() {
           scenes={sortedScenes}
           onSceneChange={sceneId => setCurrentScene(sceneId)}
           position="bottom-left"
+          startMinimized={isMobile}
+          className={
+            showNavbar && sortedScenes.length > 1
+              ? 'bottom-44 sm:bottom-36'
+              : 'bottom-20 sm:bottom-12'
+          }
         />
       )}
 
@@ -470,7 +477,7 @@ export function PublicTourPage() {
           <Button
             variant="ghost"
             size="icon"
-            className="text-white hover:bg-white/20"
+            className="text-white hover:bg-white/20 pointer-coarse:hidden"
             onClick={() => setShowKeyboardHints(!showKeyboardHints)}
             aria-label={showKeyboardHints ? 'Hide keyboard shortcuts' : 'Show keyboard shortcuts'}
             aria-pressed={showKeyboardHints}
@@ -535,7 +542,7 @@ export function PublicTourPage() {
 
       {/* Current Scene Info */}
       {currentScene?.title && (
-        <div className="pointer-events-none order-[-1] z-10 min-w-0 px-3 pb-1 sm:absolute sm:inset-x-4 sm:bottom-28 sm:p-0">
+        <div className="pointer-events-none order-[-1] z-10 min-w-0 px-3 pb-1 sm:absolute sm:inset-x-4 sm:bottom-30 sm:p-0">
           <Badge variant="secondary" className="max-w-full bg-black/50 text-white">
             <span className="truncate">{currentScene.title}</span>
           </Badge>
@@ -627,11 +634,7 @@ export function PublicTourPage() {
       />
 
       {/* Hotspot Content Modal */}
-      <HotspotContentModal
-        {...hotspotModal}
-        muted={isMuted}
-        onMutedChange={setIsMuted}
-      />
+      <HotspotContentModal {...hotspotModal} muted={isMuted} onMutedChange={setIsMuted} />
     </div>
   );
 }
