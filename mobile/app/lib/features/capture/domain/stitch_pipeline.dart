@@ -102,8 +102,20 @@ class StitchPipeline {
       await assets.saveRoom(stitched);
       final asset = await assets.getAsset(assetId);
       if (asset != null) await queue.enqueueRoom(asset, stitched);
-    } catch (_) {
-      // Room stays without a panorama; user can delete and recapture.
+    } catch (e) {
+      debugPrint('StitchPipeline.stitchRoomAndUpload: $e');
+      // No queue job exists yet, so the room itself must carry the failure.
+      // Read it again: the user can delete it while the stitch runs.
+      final saved = (await assets.getRooms(assetId))
+          .where((r) => r.id == room.id)
+          .firstOrNull;
+      if (saved == null) return;
+      await assets.saveRoom(
+        saved.copyWith(
+          status: 'failed',
+          lastError: 'The panorama could not be stitched.',
+        ),
+      );
     }
   }
 }
