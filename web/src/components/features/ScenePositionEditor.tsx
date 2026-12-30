@@ -323,7 +323,6 @@ function Positions({
           <EstimatedBadge />
           <Button
             variant="outline"
-            size="sm"
             disabled={owner == null || !canConfirm || !plan.data.updated_at}
             onClick={() => {
               const version = plan.data?.updated_at;
@@ -406,7 +405,6 @@ function Positions({
                 ) : (
                   <Button
                     variant="outline"
-                    size="sm"
                     onClick={() => move(s.id, { x: left + width / 2, z: -top - height / 2 })}
                   >
                     Place
