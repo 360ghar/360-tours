@@ -214,7 +214,7 @@ describe the site and application.
 - **Pages/Components:** `components/features/ProtectedRoute.tsx`, `stores/authStore.ts`, `api/client.ts`, `lib/router.tsx`, `App.tsx`
 - **User flow:**
   1. On boot, `AuthInitializer` runs `checkAuth()` (restores Supabase session, subscribes to `onAuthStateChange`, hydrates `GET /users/me`) but the router mounts immediately — public routes must not wait on the session. Only auth-dependent routes gate: `ProtectedRoute` and `RootRedirect` render a `PageLoader` while `isLoading`.
-  2. Every protected route is wrapped in `ProtectedRoute`: loading → profile-hydration wait → redirect to `/login` (with `from` state) when unauthenticated → optional role check (`requiredRole`; non-matching non-admin users go to `/dashboard`).
+  2. Every protected route is wrapped in `ProtectedRoute`: loading → profile-hydration wait → a retry panel when the session is kept but `GET /users/me` failed (5xx/network) → redirect to `/login` (with `from` state) when unauthenticated → optional role check (`requiredRole`; non-matching non-admin users go to `/dashboard`).
   3. Axios attaches `Authorization: Bearer` to every request. On 401 the interceptor refreshes the token once and retries; if that fails (or the token retry budget is exhausted) it signs out and fires `onAuthExpired`. A 403 `USER_INACTIVE` (deactivated account) does the same without a refresh; any other 403 keeps the session. `App.tsx` answers `onAuthExpired` by clearing the auth store, so `ProtectedRoute` redirects to `/login` (step 2). A public page (`/view/:id`, `/embed/:id`, landing) stays open, and a sign-in page stays on its own error. 429s honor `Retry-After` (max 3) and 5xx/network retry with exponential backoff (max 3); both branches replay **idempotent methods only** and hold **separate** retry budgets.
   4. User clicks Logout in the header menu → `authStore.logout()` → redirect to `/login`.
 - **User story:** "As a user, I want my session to be restored, refreshed, and expired cleanly, so that I never see broken data and am never stuck on a dead page."
@@ -223,6 +223,7 @@ describe the site and application.
   - Given an unauthenticated visitor on `/tours`, when the page loads, then they are redirected to `/login` and after signing in return to `/tours`.
   - Given an expired access token on a protected API call, when the request is retried, then one refresh attempt happens before sign-out.
   - Given a 500 on a dashboard call, when the request completes, then the user stays signed in and sees an error state.
+  - Given a stored session and an unreachable `GET /users/me`, when a protected page loads, then it offers Retry and keeps the address; Retry opens the page once the server answers.
   - Given a stored session and an unreachable `GET /users/me`, when `/view/:id` or `/embed/:id` loads, then the tour still renders (the router is not gated on the auth bootstrap).
   - Given a stored session that the server refuses (401 with no refresh, or 403 `USER_INACTIVE`), when `/view/:id` or `/embed/:id` loads, then the session ends and the tour stays open.
   - Given a deactivated account, when the Google callback completes, then `/login` shows why the sign-in failed.

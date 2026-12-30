@@ -1,9 +1,10 @@
 /**
  * The whole app with the real API client, auth store and Supabase client, when
- * the server refuses the stored or new session.
+ * the server refuses the stored or new session, or fails for a moment.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
 import App from '@/App';
@@ -26,6 +27,9 @@ vi.mock('@/components/features/PanoramaViewer', () => ({
 
 const INACTIVE = { status: 403, code: 'USER_INACTIVE', message: 'This account is deactivated.' };
 const REVOKED = { status: 401, code: 'TOKEN_INVALID', message: 'Invalid token.' };
+
+/** Not an answer about the session: the account is fine. */
+const DOWN = { status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Try again later.' };
 
 const session = {
   access_token: 'access',
@@ -53,11 +57,11 @@ const accountAsked = vi.fn();
 const hardRedirect = vi.fn();
 
 async function answer(config: InternalAxiosRequestConfig) {
-  const reply = (status: number, data: unknown) => ({
+  const reply = (status: number, data: unknown, headers = {}) => ({
     status,
     data,
     statusText: '',
-    headers: {},
+    headers,
     config,
   });
   if (config.url?.startsWith('/public/tours/')) {
@@ -78,11 +82,14 @@ async function answer(config: InternalAxiosRequestConfig) {
     return reply(200, makeUser(user));
   }
   const { status, code, message } = refusal;
-  const response = reply(status, { error: { code, message } });
+  // Without the header the client waits seconds before each of its retries.
+  const response = reply(status, { error: { code, message } }, { 'retry-after': '0' });
   throw new axios.AxiosError(message, String(status), config, undefined, response);
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  // Its first load can take longer than a test waits.
+  await import('@/pages/PublicTourPage');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   apiClient.defaults.adapter = answer;
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -191,6 +198,56 @@ describe.each([
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
     expect(router.state.location.pathname).toBe('/login');
     expect(hardRedirect).not.toHaveBeenCalled();
+  });
+});
+
+describe('a server failure at start', () => {
+  const retry = () => screen.findByRole('button', { name: 'Retry' });
+  beforeEach(() => {
+    refusal = DOWN;
+  });
+
+  it.each(['/tours?status=draft', '/profile', '/tours/tour-1/edit'])(
+    'offers a retry at %s and signs in when the server is back',
+    async path => {
+      await openSignedIn(path);
+      await userEvent.click(await retry());
+      expect(await retry()).toBeInTheDocument();
+      const { pathname, search } = router.state.location;
+      expect(pathname + search).toBe(path);
+      expect(supabaseAuth.getTokens()).toMatchObject({ access_token: 'access' });
+
+      refusal = null;
+      await userEvent.click(await retry());
+      await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
+      expect(router.state.location.pathname).toBe(pathname);
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    }
+  );
+
+  it('opens the login page when the server then refuses the session', async () => {
+    await openSignedIn('/tours');
+    const button = await retry();
+    refusal = REVOKED;
+    await userEvent.click(button);
+    await signedOut();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+  });
+
+  it.each(['/view/tour-1', '/embed/tour-1'])('leaves the public tour at %s alone', async path => {
+    await openSignedIn(path);
+    await waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+
+    expect(await screen.findByTestId('panorama-viewer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('leaves the public home page alone', async () => {
+    await openSignedIn('/');
+    await waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 });
 

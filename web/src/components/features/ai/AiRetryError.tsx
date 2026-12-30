@@ -12,7 +12,8 @@ interface AiRetryErrorProps {
 
 /**
  * Shared inline error + retry block for the AI feature dialogs
- * (scene analysis, hotspot suggestions, description generation).
+ * (scene analysis, hotspot suggestions, description generation)
+ * and for an account that could not load (ProtectedRoute).
  */
 export function AiRetryError({
   error,
