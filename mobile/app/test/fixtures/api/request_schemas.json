@@ -2189,7 +2189,7 @@
     "$defs": {
       "SceneFromUpload": {
         "additionalProperties": false,
-        "description": "Body of POST /tours/{tour_id}/scenes/from-upload: a scene from an R2 panorama original.\n\noriginal_key is the key of a confirmed pano_original upload of this tour. The\nserver never guesses provenance: without it the scene stores null (unknown).",
+        "description": "One item of POST /tours/{tour_id}/scenes/from-uploads: a scene from an R2 panorama original.\n\noriginal_key is the key of a confirmed pano_original upload of this tour. The\nserver never guesses provenance: without it the scene stores null (unknown).",
         "properties": {
           "capture_meta": {
             "anyOf": [
@@ -2982,7 +2982,7 @@
       }
     },
     "additionalProperties": false,
-    "description": "Body of POST /tours/{tour_id}/scenes/from-upload: a scene from an R2 panorama original.\n\noriginal_key is the key of a confirmed pano_original upload of this tour. The\nserver never guesses provenance: without it the scene stores null (unknown).",
+    "description": "One item of POST /tours/{tour_id}/scenes/from-uploads: a scene from an R2 panorama original.\n\noriginal_key is the key of a confirmed pano_original upload of this tour. The\nserver never guesses provenance: without it the scene stores null (unknown).",
     "properties": {
       "capture_meta": {
         "anyOf": [
