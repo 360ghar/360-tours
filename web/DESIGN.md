@@ -130,7 +130,7 @@ Used for secondary actions, highlights, and warm accents.
 
 | Token | Value |
 |---|---|
-| `--color-border` | `#E5E5E5` (light) / `#2A2A2F` (dark) |
+| `--color-border` | `#E5E5E5` (light) / `#2A2A2F` (dark). Default of every `border` without a colour class |
 | `--color-border-focus` | `#FF5733` |
 | `--color-border-error` | `#ef4444` |
 

@@ -283,7 +283,7 @@ When a creator loads all rooms or reviews pending jobs, a missing page can hide 
 - **User flow:**
   1. User opens `/tours/:id`; `GET /tours/:id` and `GET /tours/:id/scenes` load in parallel.
   2. Header shows title/status/description with Analytics, Share (disabled until published, with tooltip), and Edit Tour buttons.
-  3. A live `PanoramaViewer` preview renders the first scene (with hotspots); stat cards show views/likes/shares/scenes; a scenes grid and details (created/updated/published, visibility, auto-rotate, VR mode) render below.
+  3. A live `PanoramaViewer` preview renders the first scene (with hotspots) with the room picker under it; stat cards show views/likes/shares/scenes; a scenes grid and details (created/updated/published, visibility, auto-rotate, VR mode) render below, with the build, clone and staging tools between the stats and the scenes. Rooms without a picture are counted in a line under the grid.
   4. Share opens the ShareModal; Analytics → `/tours/:id/analytics`; Edit Tour → `/tours/:id/edit`.
 - **User story:** "As a creator, I want a full read-only view of a tour with a working preview, so that I can check it before editing or sharing."
 - **Expected behavior:** Missing tour shows "Tour not found" with a back link; the preview uses the first scene; stats fall back to `tour.view_count` etc.

@@ -1,5 +1,14 @@
 @import 'tailwindcss';
 
+/* A border without a colour class uses the border token, not the text colour. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+}
+
 /* Design Tokens - 360 Viewer Theme */
 :root {
   /* Landing Page Typography */

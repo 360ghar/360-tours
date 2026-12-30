@@ -106,6 +106,7 @@ export function TourViewPage() {
     );
   }
 
+  const hiddenRooms = (scenes?.length ?? 0) - (sortedScenes?.length ?? 0);
   const firstScene = sortedScenes?.[0];
   const previewScene =
     sortedScenes?.find(s => s.id === (previewSceneId ?? params.get('scene'))) ?? firstScene;
@@ -151,7 +152,7 @@ export function TourViewPage() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           <Link to={`/tours/${id}/analytics`}>
             <Button variant="outline">
               <BarChart3 className="h-4 w-4" />
@@ -181,7 +182,7 @@ export function TourViewPage() {
           <Button variant="outline" asChild>
             <Link to={`/tours/${id}/edit?walkthrough=1`}>Edit walkthrough</Link>
           </Button>
-          <Link to={`/tours/${id}/edit`}>
+          <Link to={`/tours/${id}/edit`} className="max-sm:order-first">
             <Button>
               <Pencil className="h-4 w-4" />
               Edit Tour
@@ -190,6 +191,111 @@ export function TourViewPage() {
         </div>
       </div>
 
+      {/* Preview */}
+      <Card>
+        <CardContent className="p-0">
+          <div className="relative aspect-video min-h-72 w-full overflow-hidden rounded-t-xl">
+            <WorldLayer
+              scenes={tour.scenes}
+              worlds={readyWorlds(tour)}
+              standalone={!previewScene}
+            />
+            {previewScene ? (
+              <PanoramaViewer
+                scenes={sortedScenes}
+                key={variant}
+                scene={variant ? applyVariant(previewScene, variant) : previewScene}
+                hotspots={previewScene.hotspots.filter(
+                  h =>
+                    h.type !== 'navigation' || sortedScenes?.some(s => s.id === h.target_scene_id)
+                )}
+                onSceneChange={sceneId => setPreviewSceneId(sceneId)}
+                onHotspotClick={handlePreviewHotspotClick}
+              />
+            ) : readyWorlds(tour).length ? null : (
+              <div className="flex h-full min-h-[400px] items-center justify-center bg-[var(--color-surface)]">
+                <p className="text-[var(--color-text-muted)]">
+                  No scenes available. Add 360° images to view the tour.
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-4 p-4 empty:hidden">
+            {previewScene && sortedScenes && sortedScenes.length > 1 && (
+              <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                Preview room
+                <select
+                  className="max-w-full rounded border p-2"
+                  value={previewScene.id}
+                  onChange={event => setPreviewSceneId(event.target.value)}
+                >
+                  {sortedScenes.map((scene, index) => (
+                    <option key={scene.id} value={scene.id}>
+                      {scene.title || 'Scene ' + (index + 1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {previewScene && !!previewScene.assets?.variants?.length && (
+              <label>
+                Preview style{' '}
+                <select
+                  className="rounded border p-2"
+                  value={variant}
+                  onChange={e => chooseStyle({ scene: previewScene.id, key: e.target.value })}
+                >
+                  <option value="">Base view</option>
+                  {previewScene.assets.variants.map(v => (
+                    <option key={v.key} value={v.key}>
+                      {v.label} · {v.provenance.replaceAll('_', ' ')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {previewScene && !shareBlock && (
+        <HostPanel
+          key={'lead:' + tour.id}
+          tour={tour}
+          scene={previewScene.id}
+          select={setPreviewSceneId}
+        />
+      )}
+
+      {/* Tour Info */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-[var(--color-text-muted)]">Total Views</p>
+            <p className="mt-1 text-2xl font-bold">{formatCompactNumber(tour.view_count)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-[var(--color-text-muted)]">Likes</p>
+            <p className="mt-1 text-2xl font-bold">{formatCompactNumber(tour.like_count)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-[var(--color-text-muted)]">Shares</p>
+            <p className="mt-1 text-2xl font-bold">{formatCompactNumber(tour.share_count)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-sm text-[var(--color-text-muted)]">Scenes</p>
+            <p className="mt-1 text-2xl font-bold">{scenes?.length || 0}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Tools */}
       {tour.status === 'draft' && (
         <Card>
           <CardContent className="space-y-4 p-5">
@@ -232,108 +338,8 @@ export function TourViewPage() {
       {(tour.moderation_status === 'none' || tour.moderation_status === 'approved') && (
         <CloneUnit key={tour.id} tour={tour.id} />
       )}
-      {previewScene && sortedScenes && sortedScenes.length > 1 && (
-        <label className="flex flex-wrap items-center gap-2">
-          Preview room
-          <select
-            className="max-w-full rounded border p-2"
-            value={previewScene.id}
-            onChange={event => setPreviewSceneId(event.target.value)}
-          >
-            {sortedScenes.map((scene, index) => (
-              <option key={scene.id} value={scene.id}>
-                {scene.title || 'Scene ' + (index + 1)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {previewScene && <StreetViewExport tour={tour} scene={previewScene.id} />}
       {previewScene && tour.status === 'draft' && <StageRoom scene={previewScene} />}
-      {previewScene && !!previewScene.assets?.variants?.length && (
-        <label>
-          Preview style{' '}
-          <select
-            className="rounded border p-2"
-            value={variant}
-            onChange={e => chooseStyle({ scene: previewScene.id, key: e.target.value })}
-          >
-            <option value="">Base view</option>
-            {previewScene.assets.variants.map(v => (
-              <option key={v.key} value={v.key}>
-                {v.label} · {v.provenance.replaceAll('_', ' ')}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {previewScene && !shareBlock && (
-        <HostPanel
-          key={'lead:' + tour.id}
-          tour={tour}
-          scene={previewScene.id}
-          select={setPreviewSceneId}
-        />
-      )}
-      {/* Preview */}
-      <Card>
-        <CardContent className="p-0">
-          <div className="relative aspect-video min-h-72 w-full overflow-hidden rounded-t-xl">
-            <WorldLayer
-              scenes={tour.scenes}
-              worlds={readyWorlds(tour)}
-              standalone={!previewScene}
-            />
-            {previewScene ? (
-              <PanoramaViewer
-                scenes={sortedScenes}
-                key={variant}
-                scene={variant ? applyVariant(previewScene, variant) : previewScene}
-                hotspots={previewScene.hotspots.filter(
-                  h =>
-                    h.type !== 'navigation' || sortedScenes?.some(s => s.id === h.target_scene_id)
-                )}
-                onSceneChange={sceneId => setPreviewSceneId(sceneId)}
-                onHotspotClick={handlePreviewHotspotClick}
-              />
-            ) : readyWorlds(tour).length ? null : (
-              <div className="flex h-full min-h-[400px] items-center justify-center bg-[var(--color-surface)]">
-                <p className="text-[var(--color-text-muted)]">
-                  No scenes available. Add 360° images to view the tour.
-                </p>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Tour Info */}
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-[var(--color-text-muted)]">Total Views</p>
-            <p className="mt-1 text-2xl font-bold">{formatCompactNumber(tour.view_count)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-[var(--color-text-muted)]">Likes</p>
-            <p className="mt-1 text-2xl font-bold">{formatCompactNumber(tour.like_count)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-[var(--color-text-muted)]">Shares</p>
-            <p className="mt-1 text-2xl font-bold">{formatCompactNumber(tour.share_count)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-[var(--color-text-muted)]">Scenes</p>
-            <p className="mt-1 text-2xl font-bold">{scenes?.length || 0}</p>
-          </CardContent>
-        </Card>
-      </div>
 
       {ENABLE_AI_FEATURES && id && (
         <SpatialNavigationPanel
@@ -347,7 +353,7 @@ export function TourViewPage() {
       {sortedScenes && sortedScenes.length > 0 && (
         <div>
           <h2 className="mb-4 text-lg font-semibold">Scenes</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {sortedScenes.map(scene => (
               <Card key={scene.id} className="overflow-hidden">
                 <div className="aspect-video overflow-hidden bg-[var(--color-surface)]">
@@ -372,13 +378,21 @@ export function TourViewPage() {
                     {scene.title || `Scene ${scene.order_index + 1}`}
                   </p>
                   <p className="text-sm text-[var(--color-text-muted)]">
-                    {scene.hotspots?.length || 0} hotspots
+                    {scene.hotspots?.length || 0}{' '}
+                    {scene.hotspots?.length === 1 ? 'hotspot' : 'hotspots'}
                   </p>
                 </CardContent>
               </Card>
             ))}
           </div>
         </div>
+      )}
+
+      {hiddenRooms > 0 && (
+        <p className="text-sm text-[var(--color-text-muted)]">
+          {hiddenRooms === 1 ? '1 room has' : `${hiddenRooms} rooms have`} no picture yet: still
+          processing, or processing failed. Open the editor to check.
+        </p>
       )}
 
       {/* Tour Details */}

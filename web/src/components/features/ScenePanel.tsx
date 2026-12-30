@@ -155,7 +155,7 @@ function SortableSceneItem({
           {scene.title || `Scene ${index + 1}`}
         </p>
         <p className="text-xs text-[var(--color-text-muted)]">
-          {scene.hotspots?.length || 0} hotspots
+          {scene.hotspots?.length || 0} {scene.hotspots?.length === 1 ? 'hotspot' : 'hotspots'}
         </p>
         {!ready &&
           (checking || state === 'processing' ? (

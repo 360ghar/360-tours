@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TourViewPage } from '@/pages/tours/TourViewPage';
 import { toursApi } from '@/api';
 import { DEFAULT_TOUR_SETTINGS, QUERY_KEYS } from '@/constants';
-import { makeScene, makeTourWithScenes } from '@/test/fixtures';
+import { makeHotspot, makeScene, makeTourWithScenes } from '@/test/fixtures';
 import type { Scene, TourWithScenes } from '@/types';
 
 vi.mock('@/api', () => ({
@@ -140,6 +140,17 @@ describe('TourViewPage draft preview', () => {
     expect(screen.queryByRole('option', { name: 'Pending' })).toBeNull();
     fireEvent.change(select, { target: { value: 'k' } });
     expect(screen.getByTestId('panorama-viewer')).toHaveTextContent('k');
+  });
+
+  it('says how many rooms the list leaves out, so the count and the list agree', async () => {
+    vi.mocked(toursApi.getScenes).mockResolvedValue([
+      makeScene({ id: 'one', image_url: 'https://example.com/a.jpg', hotspots: [makeHotspot()] }),
+      makeScene({ id: 'pending', image_url: '' }),
+      makeScene({ id: 'failed', image_url: '' }),
+    ]);
+    renderView();
+    expect(await screen.findByText('1 hotspot')).toBeInTheDocument();
+    expect(screen.getByText(/^2 rooms have no picture yet/)).toBeInTheDocument();
   });
 
   it('plays a draft on the owner view and does not show Tour Not Found', async () => {
