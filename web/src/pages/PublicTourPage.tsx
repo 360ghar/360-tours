@@ -26,7 +26,7 @@ import {
 import { Button, PageLoader, Badge } from '@/components/ui';
 import { toursApi } from '@/api';
 import { ROUTES } from '@/constants';
-import { PanoramaViewer } from '@/components/features/PanoramaViewer';
+import { LazyPanoramaViewer } from '@/components/features/LazyPanoramaViewer';
 import { ShareModal } from '@/components/features/ShareModal';
 import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
@@ -358,7 +358,7 @@ export function PublicTourPage() {
       {/* Viewer */}
       {currentScene && (
         <div ref={viewerWrapRef} className="min-h-0 w-full flex-1 sm:h-full">
-          <PanoramaViewer
+          <LazyPanoramaViewer
             key={(tour.release_generation ?? tour.id) + ':' + variant}
             scenes={sortedScenes}
             plans={tour.plan_models}

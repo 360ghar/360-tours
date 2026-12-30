@@ -9,7 +9,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Expand, Minimize } from 'lucide-react';
 import { PageLoader, Button } from '@/components/ui';
 import { MetaTags } from '@/components/common/MetaTags';
-import { PanoramaViewer } from '@/components/features/PanoramaViewer';
+import { LazyPanoramaViewer } from '@/components/features/LazyPanoramaViewer';
 import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
@@ -383,7 +383,7 @@ export function EmbedTourPage() {
           onVariant={key => chooseStyle({ scope, key })}
         />
       )}
-      <PanoramaViewer
+      <LazyPanoramaViewer
         key={(tour.release_generation ?? tour.id) + ':' + variant}
         scenes={sortedScenes}
         plans={tour.plan_models}

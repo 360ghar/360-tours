@@ -8,8 +8,10 @@ const kb = 1024;
 const budgets = {
   index: 325 * kb,
   DashboardPage: 340 * kb,
-  PublicTourPage: 625 * kb,
-  EmbedTourPage: 595 * kb,
+  // Without the panorama viewer, which follows while the tour is requested.
+  PublicTourPage: 410 * kb,
+  EmbedTourPage: 380 * kb,
+  PanoramaViewer: 550 * kb,
 };
 
 const files = readdirSync(`${dist}/assets`).filter(name => name.endsWith('.js'));

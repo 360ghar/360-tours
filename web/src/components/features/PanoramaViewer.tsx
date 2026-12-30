@@ -1,8 +1,8 @@
 import { mediaHeaders } from '@/lib/previewMedia';
-import { MediaImage } from '@/components/features/viewer/MediaImage';
 import { ManualTour, manualLinks } from './viewer/ManualTour';
 import { EquirectangularTilesAdapter } from '@photo-sphere-viewer/equirectangular-tiles-adapter';
 import { tilePanorama } from '@/lib/viewerMedia';
+import { RoomLoading } from './viewer/RoomLoading';
 import { RoomTools, type ViewerPlan } from './viewer/RoomTools';
 import { coversSeam, partialPanoData } from '@/lib/partialPano';
 import { listenForMarkerDrag } from '@/lib/markerDrag';
@@ -18,7 +18,7 @@ import type { PublicScene, Hotspot, TourSettings } from '@/types';
 import { VIEWER_DEFAULTS } from '@/constants';
 import { cn, escapeHtml, viewerPositionToDegrees, degreesToViewerPosition } from '@/utils';
 import { Smartphone, Glasses, X } from 'lucide-react';
-import { Button, Spinner } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui';
 import { useLocalStorage } from '@/hooks';
 
@@ -988,23 +988,8 @@ function ReadyPanorama({
       {!isEditor && isViewerReady && readyViewer && (
         <RoomTools key={source.key} scene={scene} plans={plans} viewer={readyViewer} />
       )}
-      {isPanoramaLoading && scene.thumbnail_url && !panoramaError && (
-        <MediaImage
-          key={scene.id}
-          src={scene.thumbnail_url}
-          className="pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover blur-sm"
-          alt=""
-        />
-      )}
       {isPanoramaLoading && !panoramaError && (
-        <div
-          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/50"
-          role="status"
-          aria-live="polite"
-        >
-          <Spinner size="lg" />
-          <span className="text-sm font-medium text-white/80">Loading room…</span>
-        </div>
+        <RoomLoading key={scene.id} thumbnail={scene.thumbnail_url} />
       )}
       {panoramaError && (
         <div
