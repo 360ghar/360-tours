@@ -320,6 +320,7 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
           // The session does not count until the new password is saved.
           if (supabaseAuth.isPasswordPending()) return;
 
+          const isNewSession = !get().tokens;
           if (session) {
             set({
               tokens: {
@@ -335,6 +336,10 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
           // completeSession — if they already set isAuthenticated, skip to avoid
           // a second /users/me race that can 401 and wipe the session.
           if (event === 'SIGNED_IN' && session && !get().isAuthenticated) {
+            // Loading, not failed: ProtectedRoute tells the two apart. A login action or
+            // checkAuth that already runs ends its own loading state.
+            const startsLoading = isNewSession && !get().isLoading;
+            if (startsLoading) set({ isLoading: true });
             try {
               const user = await authApi.getCurrentUser();
               // Re-check: a concurrent loginWithPassword may have finished.
@@ -365,6 +370,7 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
                   'Transient error on SIGNED_IN (session preserved):',
                   error instanceof Error ? error.message : error
                 );
+                if (startsLoading) set({ isLoading: false });
               }
             }
           }

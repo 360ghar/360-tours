@@ -52,8 +52,10 @@ let refusal: typeof INACTIVE | null = INACTIVE;
 /** Each answer waits for its gate. */
 let tourGate: Promise<void> = Promise.resolve();
 let accountGate: Promise<void> = Promise.resolve();
+let secondGate: Promise<void> = Promise.resolve();
 const tourAsked = vi.fn();
 const accountAsked = vi.fn();
+const secondAsked = vi.fn();
 const hardRedirect = vi.fn();
 
 async function answer(config: InternalAxiosRequestConfig) {
@@ -73,10 +75,8 @@ async function answer(config: InternalAxiosRequestConfig) {
     );
   }
   const second = config.headers.Authorization === 'Bearer access-2';
-  if (!second) {
-    accountAsked();
-    await accountGate;
-  }
+  (second ? secondAsked : accountAsked)();
+  await (second ? secondGate : accountGate);
   if (!refusal) {
     const user = second ? { id: 2, supabase_user_id: 'user-2' } : { supabase_user_id: 'user-1' };
     return reply(200, makeUser(user));
@@ -130,7 +130,9 @@ beforeEach(() => {
   refusal = INACTIVE;
   tourGate = Promise.resolve();
   accountGate = Promise.resolve();
+  secondGate = Promise.resolve();
   accountAsked.mockClear();
+  secondAsked.mockClear();
   useAuthStore.setState(useAuthStore.getInitialState());
 });
 
@@ -248,6 +250,35 @@ describe('a server failure at start', () => {
 
     expect(router.state.location.pathname).toBe('/');
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+});
+
+describe('another tab signs in as another account', () => {
+  it.each([
+    ['the account is loaded', null],
+    ['the server fails', DOWN],
+  ])('says that it could not load the account only when it could not: %s', async (_, then) => {
+    refusal = null;
+    await openSignedIn('/tours');
+    await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
+
+    let send = () => {};
+    secondGate = new Promise(resolve => (send = resolve));
+    refusal = then;
+    // What the other tab stores and tells this one.
+    localStorage.setItem(STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(secondSession));
+    const channel = new BroadcastChannel(STORAGE_KEYS.AUTH_TOKENS);
+    channel.postMessage({ event: 'SIGNED_IN', session: secondSession });
+    await waitFor(() => expect(secondAsked).toHaveBeenCalled());
+    channel.close();
+
+    expect(await screen.findByText('Checking authentication...')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    send();
+    if (then) expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    else await waitFor(() => expect(useAuthStore.getState().user?.id).toBe(2));
+    expect(useAuthStore.getState().isLoading).toBe(false);
+    expect(router.state.location.pathname).toBe('/tours');
   });
 });
 
