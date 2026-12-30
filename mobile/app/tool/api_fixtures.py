@@ -43,12 +43,6 @@ from app.api.api_v1.endpoints.auth import AuthConfigResponse  # noqa: E402
 from app.infrastructure.errors import ErrorEnvelope, ValidationErrorEnvelope  # noqa: E402
 from app.schemas.pagination import CursorPage  # noqa: E402
 from app.schemas.property import Property  # noqa: E402
-from app.schemas.storage import (  # noqa: E402
-    PresignedUploadItem,
-    PresignedUploadRequest,
-    PresignedUploadResponse,
-    UploadConfirmResponse,
-)
 from app.schemas.tour import (  # noqa: E402
     AIJobResponse,
     AIJobStatusResponse,
@@ -59,8 +53,6 @@ from app.schemas.tour import (  # noqa: E402
     PublicScene,
     PublicTourWithScenes,
     Scene,
-    SceneCreate,
-    SceneStitchRequest,
     Tour,
     TourAnalytics,
     TourCreate,
@@ -176,24 +168,6 @@ def floor_plan(fid: str, **extra):
     return base
 
 
-def media(**extra):
-    base = {
-        "id": "9d3a5e4c-1f1e-4a3b-8c5d-7e6f5a4b3c2d",
-        "user_id": 7,
-        "tour_id": TOUR_ID,
-        "filename": "panorama.jpg",
-        "original_filename": "panorama.jpg",
-        "file_url": f"{CDN}/tours/{TOUR_ID}/originals/pano",
-        "file_size": 2_483_120,
-        "mime_type": "image/jpeg",
-        "visibility": "private",
-        "is_processed": True,
-        "created_at": NOW,
-    }
-    base.update(extra)
-    return base
-
-
 def job(status: str, **extra):
     base = {
         "id": "b7c4e1d2-93a8-4f60-a5b1-0c2d3e4f5a6b",
@@ -299,44 +273,6 @@ def fixtures():
                 FloorPlanResponse, [floor_plan("fp-2", name="First floor", floor_number=2)], limit=100
             ),
         },
-        "uploads": {
-            "presigned": dump(
-                PresignedUploadResponse,
-                {
-                    "items": [
-                        {
-                            "upload_id": "up-7f3e",
-                            "signed_url": "https://api.cloudinary.com/v1_1/demo/image/upload",
-                            "signature": "5f1a9c3e7b2d4a6c8e0f1a2b3c4d5e6f7a8b9c0d",
-                            "api_key": "123456789012345",
-                            "timestamp": 1760520600,
-                            "public_id": f"tours/{TOUR_ID}/originals/pano",
-                            "path": f"tours/{TOUR_ID}/originals/pano",
-                            "public_url": f"{CDN}/tours/{TOUR_ID}/originals/pano",
-                        }
-                    ]
-                },
-            ),
-            "presigned_authenticated": dump(
-                PresignedUploadResponse,
-                {
-                    "items": [
-                        {
-                            "upload_id": "up-9a1c",
-                            "signed_url": "https://api.cloudinary.com/v1_1/demo/raw/upload",
-                            "signature": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
-                            "api_key": "123456789012345",
-                            "timestamp": 1760520601,
-                            "public_id": "documents/lease.pdf",
-                            "path": "documents/lease.pdf",
-                            "public_url": f"{CDN}/documents/lease.pdf",
-                            "type": "authenticated",
-                        }
-                    ]
-                },
-            ),
-            "confirmed": dump(UploadConfirmResponse, {"media": media()}),
-        },
         "ai_jobs": {
             "stitch_started": dump(AIJobResponse, {"job": job("pending")}),
             "stitch_processing": dump(
@@ -412,12 +348,8 @@ def fixtures():
         "request_schemas": {
             **pipeline_fixtures.request_schemas(),
             "TourCreate": TourCreate.model_json_schema(),
-            "SceneCreate": SceneCreate.model_json_schema(),
             "HotspotCreate": HotspotCreate.model_json_schema(),
             "HotspotUpdate": HotspotUpdate.model_json_schema(),
-            "PresignedUploadRequest": PresignedUploadRequest.model_json_schema(),
-            "PresignedUploadItem": PresignedUploadItem.model_json_schema(),
-            "SceneStitchRequest": SceneStitchRequest.model_json_schema(),
         },
     }
 
