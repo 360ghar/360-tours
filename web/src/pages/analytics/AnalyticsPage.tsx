@@ -25,7 +25,12 @@ import {
 import { toursApi } from '@/api';
 import { ROUTES, QUERY_KEYS } from '@/constants';
 import { formatCompactNumber, formatDuration } from '@/utils/format';
-import { CHART_TOOLTIP_STYLE, deviceSlices, downloadAnalyticsCSV } from '@/utils/analytics';
+import {
+  CHART_LEGEND_TEXT,
+  CHART_TOOLTIP_STYLE,
+  deviceSlices,
+  downloadAnalyticsCSV,
+} from '@/utils/analytics';
 import type { Tour, TourAnalytics } from '@/types';
 import {
   BarChart,
@@ -33,6 +38,7 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
+  Legend,
   Tooltip,
   ResponsiveContainer,
   PieChart,
@@ -440,15 +446,14 @@ function TourAnalyticsDetail({ analytics, tour }: { analytics: TourAnalytics; to
                       outerRadius={90}
                       paddingAngle={4}
                       dataKey="value"
-                      label={({ name, percent }) =>
-                        `${name ?? 'Unknown'} ${((percent ?? 0) * 100).toFixed(0)}%`
-                      }
+                      nameKey="label"
                     >
                       {deviceData.map(({ name, color }) => (
                         <Cell key={name} fill={color} />
                       ))}
                     </Pie>
                     <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                    <Legend labelStyle={CHART_LEGEND_TEXT} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>

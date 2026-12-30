@@ -35,6 +35,7 @@ import { QUERY_KEYS, ROUTES } from '@/constants';
 import { formatCompactNumber, formatDateOnly, formatDuration } from '@/utils/format';
 import {
   CHART_TOOLTIP_STYLE,
+  CHART_LEGEND_TEXT,
   deviceSlices,
   downloadAnalyticsCSV,
   downloadAnalyticsJSON,
@@ -475,17 +476,14 @@ export function TourAnalyticsPage() {
                         outerRadius={100}
                         paddingAngle={2}
                         dataKey="value"
-                        label={({ name, percent }: { name?: string; percent?: number }) =>
-                          `${name ?? 'Unknown'} ${((percent ?? 0) * 100).toFixed(0)}%`
-                        }
-                        labelLine={false}
+                        nameKey="label"
                       >
                         {deviceData.map(({ name, color }) => (
                           <Cell key={name} fill={color} />
                         ))}
                       </Pie>
                       <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                      <Legend />
+                      <Legend labelStyle={CHART_LEGEND_TEXT} />
                     </PieChart>
                   </ResponsiveContainer>
                 ) : (

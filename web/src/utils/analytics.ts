@@ -191,14 +191,25 @@ const DEVICES = [
   { key: 'vr', name: 'VR', color: 'var(--color-info-500)' },
 ] as const;
 
-/** Pie slices of the devices that have views. A device keeps its colour on every tour. */
+/**
+ * Pie slices of the devices that have views. A device keeps its colour on every tour. The label
+ * carries the share for the legend: labels around the ring do not fit on a phone.
+ */
 export function deviceSlices(breakdown: TourAnalytics['device_breakdown'] | undefined) {
-  return DEVICES.map(({ key, name, color }) => ({
+  const slices = DEVICES.map(({ key, name, color }) => ({
     name,
     color,
     value: breakdown?.[key] ?? 0,
   })).filter(slice => slice.value > 0);
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  return slices.map(slice => ({
+    ...slice,
+    label: `${slice.name} ${((slice.value / total) * 100).toFixed(0)}%`,
+  }));
 }
+
+/** `labelStyle` of a chart legend: plain text, the swatch beside it carries the slice colour. */
+export const CHART_LEGEND_TEXT = { color: 'var(--color-text-secondary)' };
 
 /** `contentStyle` of every chart tooltip. */
 export const CHART_TOOLTIP_STYLE = {
