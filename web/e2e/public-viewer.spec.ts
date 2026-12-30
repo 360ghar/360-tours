@@ -139,6 +139,43 @@ test.describe('Public Tour Viewer — hermetic (mocked API)', () => {
     await expect(page.locator('[data-marker-id="hs-info-1"]')).toBeVisible({ timeout: 15000 });
   });
 
+  test('keeps the provenance label in view on a phone held sideways', async ({ page }) => {
+    await page.unroute(new RegExp(`/public/tours/${TOUR_ID}(\\?.*)?$`));
+    await mockPublicTourApi(page, {
+      tour: {
+        ...MOCK_TOUR,
+        id: TOUR_ID,
+        status: 'published',
+        visibility: 'public',
+        main_scene_id: 'scene-1',
+        scenes: [{ ...SCENE_LIVING, provenance: 'ai_edited' }, SCENE_KITCHEN],
+        floor_plans: [
+          {
+            id: 'fp-1',
+            tour_id: TOUR_ID,
+            name: 'Ground floor',
+            image_url: 'https://example.com/plan.png',
+            floor_number: 0,
+            markers: [],
+          },
+        ],
+      },
+    });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(`/view/${TOUR_ID}`);
+    const label = page.getByText('AI edited', { exact: true });
+    await expect(label).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /floor plan/i }).first()).toBeVisible();
+    // The label is the topmost element at its own centre: nothing covers it.
+    expect(
+      await label.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return el === top;
+      })
+    ).toBe(true);
+  });
+
   test('opens the content modal when an info hotspot is clicked', async ({ page }) => {
     await page.goto(`/view/${TOUR_ID}`);
 

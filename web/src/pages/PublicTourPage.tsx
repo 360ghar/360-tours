@@ -31,7 +31,8 @@ import { ShareModal } from '@/components/features/ShareModal';
 import { FloorPlanOverlay } from '@/components/features/FloorPlanOverlay';
 import { HotspotContentModal } from '@/components/features/HotspotContentModal';
 import { publicTourQuery, usePublicTourViewer } from './usePublicTourViewer';
-import { useImmersiveVrSupport, useIsMobile, useTwoFingerSwipe } from '@/hooks';
+import { useImmersiveVrSupport, useTwoFingerSwipe } from '@/hooks';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { brandFont } from '@/utils/tourSettings';
 import { cn } from '@/utils';
 import { watermarkPositionClass } from '@/utils/publicViewer';
@@ -78,7 +79,8 @@ export function PublicTourPage() {
   const variant = scope === style.scope ? style.key : '';
   const floorPlans = tour?.floor_plans ?? [];
   const branding = viewerSettings?.branding;
-  const isMobile = useIsMobile();
+  // A phone in either direction: an open floor plan would cover the room's provenance label.
+  const isSmall = useMediaQuery('(max-width: 768px), (max-height: 500px)');
   // True only on a browser that supports a WebXR headset session (immersive-vr).
   const vrSupported = useImmersiveVrSupport();
 
@@ -392,7 +394,7 @@ export function PublicTourPage() {
           scenes={sortedScenes}
           onSceneChange={sceneId => setCurrentScene(sceneId)}
           position="bottom-left"
-          startMinimized={isMobile}
+          startMinimized={isSmall}
           className={
             showNavbar && sortedScenes.length > 1
               ? 'bottom-44 sm:bottom-36'
