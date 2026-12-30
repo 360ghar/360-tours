@@ -80,7 +80,7 @@ void main() {
     await open(tester);
     expect(api.calls, contains('getHotspots:$mainScene'));
     expect(find.text('Kitchen'), findsOneWidget);
-    expect(find.textContaining('navigation'), findsOneWidget);
+    expect(find.text('Opens another room'), findsOneWidget);
   });
 
   testWidgets('the viewer opens on the edited scene', (tester) async {
@@ -256,6 +256,6 @@ void main() {
       ));
     await open(tester);
     expect(find.text('Untitled hotspot'), findsOneWidget);
-    expect(find.text('info'), findsOneWidget);
+    expect(find.text('Info'), findsOneWidget);
   });
 }

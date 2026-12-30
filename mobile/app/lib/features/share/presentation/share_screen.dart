@@ -128,7 +128,7 @@ class ShareScreen extends ConsumerWidget {
                             : AppLocalizations.of(context).cloudWorldOffline
                       : describeError(e),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.inkFaint),
+                  style: const TextStyle(color: AppColors.inkDim),
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
@@ -204,7 +204,7 @@ class _Body extends ConsumerWidget {
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.accent,
+                  color: AppColors.accentDim,
                 ),
               ),
               const SizedBox(height: 14),
@@ -263,7 +263,7 @@ class _Body extends ConsumerWidget {
                   child: Center(
                     child: Text(
                       'QR unavailable',
-                      style: TextStyle(color: AppColors.inkFaint),
+                      style: TextStyle(color: AppColors.inkDim),
                     ),
                   ),
                 ),

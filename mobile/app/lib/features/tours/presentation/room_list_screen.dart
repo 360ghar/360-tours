@@ -66,7 +66,7 @@ class RoomListScreen extends ConsumerWidget {
                 const SizedBox(height: 6),
                 const Text(
                   'Check your connection and try again.',
-                  style: TextStyle(color: AppColors.inkFaint),
+                  style: TextStyle(color: AppColors.inkDim),
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
@@ -232,7 +232,7 @@ class _RoomTile extends ConsumerWidget {
     if (uploaded) {
       return const Text(
         'Uploaded',
-        style: TextStyle(color: AppColors.inkFaint, fontSize: 13),
+        style: TextStyle(color: AppColors.inkDim, fontSize: 13),
       );
     }
     if (waitingForAuth) {
@@ -270,7 +270,7 @@ class _RoomTile extends ConsumerWidget {
     }
     return const Text(
       'Uploading…',
-      style: TextStyle(color: AppColors.accent, fontSize: 13),
+      style: TextStyle(color: AppColors.accentDim, fontSize: 13),
     );
   }
 

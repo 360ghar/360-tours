@@ -52,7 +52,7 @@ class AnalyticsScreen extends ConsumerWidget {
                               'Check your connection and try again.',
                               textAlign: TextAlign.center,
                               style:
-                                  TextStyle(color: AppColors.inkFaint),
+                                  TextStyle(color: AppColors.inkDim),
                             ),
                             const SizedBox(height: 18),
                             FilledButton.icon(
@@ -175,7 +175,7 @@ class _Stat extends StatelessWidget {
           const SizedBox(height: 4),
           Text(detail,
               style: const TextStyle(
-                  color: AppColors.inkFaint, fontSize: 13)),
+                  color: AppColors.inkDim, fontSize: 13)),
         ],
       ),
     );

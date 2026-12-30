@@ -100,7 +100,7 @@ class _FloorPlanScreenState extends ConsumerState<FloorPlanScreen> {
                         Text(
                           _reason(e),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.inkFaint),
+                          style: const TextStyle(color: AppColors.inkDim),
                         ),
                         const SizedBox(height: 18),
                         FilledButton.icon(
@@ -159,7 +159,7 @@ class _PlanCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             'Floor ${plan.floorNumber}',
-            style: const TextStyle(color: AppColors.inkFaint, fontSize: 13),
+            style: const TextStyle(color: AppColors.inkDim, fontSize: 13),
           ),
           const SizedBox(height: 10),
           ClipRRect(

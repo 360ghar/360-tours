@@ -14,6 +14,8 @@ Mobile product UX principles for the Tours360 Flutter client. This is not a mark
 ## Hierarchy
 
 - Primary action per screen is obvious (Capture, Publish/Share, Sign in).
+- Small text uses `inkDim`, or `accentDim` when it must stand out: `inkFaint` (2.5:1) and `accent` (3.2:1) are for icons, dots and disabled controls only.
+- A status on a photo is white text on a solid tag; a failed one is on `dangerStrong`.
 - One filled button per screen. A second action beside it is outlined; the rest are rows. An action that cannot work yet is not drawn greyed out: one line says when it becomes available.
 - Destructive actions (delete tour) require clear labeling; do not bury next to navigation.
 - Loading and error states always show something readable (never an empty hung scaffold).

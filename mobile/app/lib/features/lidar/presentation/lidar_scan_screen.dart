@@ -242,7 +242,7 @@ class _LidarScanScreenState extends ConsumerState<_OwnerScan> {
                             Text(
                               m.accuracy == 'lidar' ? '±2 cm' : 'estimate',
                               style: const TextStyle(
-                                color: AppColors.inkFaint,
+                                color: AppColors.inkDim,
                                 fontSize: 12,
                               ),
                             ),

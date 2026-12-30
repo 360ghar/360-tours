@@ -136,7 +136,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: 12),
                       child: Text('or',
-                          style: TextStyle(color: AppColors.inkFaint)),
+                          style: TextStyle(color: AppColors.inkDim)),
                     ),
                     Expanded(child: Divider()),
                   ],

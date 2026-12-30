@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/providers.dart';
-import '../../../../core/storage/guided_preview.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import 'asset_detail_controls.dart';

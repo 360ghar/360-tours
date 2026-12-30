@@ -443,16 +443,16 @@ class _HotspotListPanel extends StatelessWidget {
           child: Text(
             'No hotspots yet. Tap a doorway in the panorama above to '
             'link it to another room.',
-            style: TextStyle(color: AppColors.inkFaint, fontSize: 13),
+            style: TextStyle(color: AppColors.inkDim, fontSize: 13),
           ),
         ),
       );
     }
     return Container(
       constraints: const BoxConstraints(maxHeight: 230),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
-        border: Border(top: BorderSide(color: Color(0xFF232323))),
+        border: Border(top: Divider.createBorderSide(context)),
       ),
       child: loading && hotspots.isEmpty
           ? const Center(
@@ -475,7 +475,7 @@ class _HotspotListPanel extends StatelessWidget {
                     subtitle: Text(
                       _detail(h),
                       style: const TextStyle(
-                          color: AppColors.inkFaint, fontSize: 12),
+                          color: AppColors.inkDim, fontSize: 12),
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -503,13 +503,12 @@ class _HotspotListPanel extends StatelessWidget {
     );
   }
 
-  /// Type and angles. A hotspot whose stored position is invalid has none.
-  static String _detail(HotspotDto h) {
-    final type = h.type?.wire ?? 'unknown type';
-    final yaw = h.yawDeg;
-    final pitch = h.pitchDeg;
-    if (yaw == null || pitch == null) return type;
-    return '$type · yaw ${yaw.toStringAsFixed(0)}° · '
-        'pitch ${pitch.toStringAsFixed(0)}°';
-  }
+  static String _detail(HotspotDto h) => switch (h.type) {
+    HotspotType.navigation => 'Opens another room',
+    HotspotType.info => 'Info',
+    HotspotType.audio => 'Audio',
+    HotspotType.video => 'Video',
+    HotspotType.link => 'Web link',
+    HotspotType.custom || null => 'Other hotspot',
+  };
 }
