@@ -175,7 +175,7 @@ export function DashboardPage() {
         {/* Views Chart */}
         <Card>
           <CardHeader>
-            <CardTitle>Views This Week</CardTitle>
+            <CardTitle>Views in the Last Hour</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="h-[250px]">

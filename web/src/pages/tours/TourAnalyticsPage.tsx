@@ -613,8 +613,8 @@ export function TourAnalyticsPage() {
       {/* Interaction Heatmap */}
       {!isAnalyticsError && (
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div className="flex items-center gap-2">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <CardTitle>Interaction Heatmap</CardTitle>
               {!heatmapExpanded && (
                 <Button
@@ -632,7 +632,7 @@ export function TourAnalyticsPage() {
                 value={heatmapSceneId || ''}
                 onChange={e => setHeatmapSceneId(e.target.value || undefined)}
                 aria-label="Select scene for heatmap"
-                className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm"
+                className="min-w-0 max-w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm"
               >
                 <option value="">All Scenes</option>
                 {scenes.map(scene => (
@@ -704,10 +704,8 @@ export function TourAnalyticsPage() {
               </div>
             </CardContent>
           ) : (
-            <CardContent>
-              <div className="flex h-[350px] items-center justify-center text-[var(--color-text-muted)]">
-                Expand to load the interaction heatmap for this date range.
-              </div>
+            <CardContent className="text-sm text-[var(--color-text-muted)]">
+              Load the heatmap to see where viewers interact in this date range.
             </CardContent>
           )}
         </Card>

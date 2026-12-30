@@ -236,7 +236,7 @@ describe the site and application.
 - **User flow:**
   1. User lands on `/dashboard` after login.
   2. Page fetches `GET /dashboard/stats` (total/published tours, total views, storage used/limit), `GET /tours?limit=5` (recent tours), and `GET /dashboard/realtime` (recent daily views) in parallel; skeletons show while loading.
-  3. User reads the welcome header, four stat cards, storage progress bar, "Views This Week" line chart, and the recent-tours list (thumbnail, views, relative updated time, status badge).
+  3. User reads the welcome header, four stat cards, storage progress bar, "Views in the Last Hour" line chart, and the recent-tours list (thumbnail, views, relative updated time, status badge).
   4. "Create Tour" → `/tours/create`; a recent tour row → `/tours/:id`; "View all" → `/tours`. Error states offer "Try again" (refetch) per widget.
   5. User exits to any nav item; nothing persists locally.
 - **User story:** "As a tour creator, I want a snapshot of my tours and views at a glance, so that I know what needs attention."
