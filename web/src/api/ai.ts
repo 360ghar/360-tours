@@ -12,17 +12,6 @@ export type AIJobResponse = Schemas['AIJobResponse'];
 export type AIJobStatusResponse = Schemas['AIJobStatusResponse'];
 export type DescriptionOptions = Schemas['DescriptionOptions'];
 
-/** Metrics captured on the device and sent with spatial generation. */
-export interface CaptureMetricsEntry {
-  scene_id: string;
-  coverage_percent?: number;
-  seam_score?: number;
-  exposure_score?: number;
-  sharpness_score?: number;
-  low_quality?: { total: number; low_quality: number };
-  skipped?: { total: number; skipped: number };
-}
-
 /** Result returned by a completed spatial-generation job. */
 export interface SpatialGenerationResult {
   tour_id: string;
@@ -49,13 +38,7 @@ export interface SpatialGenerationResult {
 }
 
 /** Request spatial navigation for an existing tour. */
-export async function requestSpatialGeneration(
-  tourId: string,
-  captureMetrics?: CaptureMetricsEntry[]
-): Promise<AIJobResponse> {
-  // The backend currently exposes this pipeline as connect-spatial.
-  // Keep the metrics argument for callers that already collect it.
-  void captureMetrics;
+export async function requestSpatialGeneration(tourId: string): Promise<AIJobResponse> {
   const response = await apiClient.post<AIJobResponse>(`/ai/tours/${tourId}/connect-spatial`);
   return response.data;
 }

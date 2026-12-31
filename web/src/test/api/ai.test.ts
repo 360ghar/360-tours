@@ -17,33 +17,17 @@ describe('AI API', () => {
     vi.clearAllMocks();
   });
 
-  it('requests AI spatial navigation with optional capture metrics', async () => {
+  it('requests AI spatial navigation without a payload body', async () => {
     postMock.mockResolvedValue({
-      data: { job: { id: 'spatial-job-1', job_type: 'spatial_connect' } },
+      data: { job: { id: 'spatial-job-2', job_type: 'spatial_connect' } },
     });
 
-    const result = await requestSpatialGeneration('tour-9', [
-      {
-        scene_id: 'scene-1',
-        coverage_percent: 96.5,
-        low_quality: { total: 24, low_quality: 2 },
-        skipped: { total: 24, skipped: 1 },
-      },
-    ]);
+    const result = await requestSpatialGeneration('tour-9');
 
     const [path, body] = postMock.mock.calls[0] as [string, unknown];
     expect(path).toBe('/ai/tours/tour-9/connect-spatial');
     expect(body).toBeUndefined();
     expect(result.job.job_type).toBe('spatial_connect');
-  });
-
-  it('requests AI spatial navigation without a payload body', async () => {
-    postMock.mockResolvedValue({ data: { job: { id: 'spatial-job-2' } } });
-
-    await requestSpatialGeneration('tour-9');
-
-    const [, body] = postMock.mock.calls[0] as [string, unknown];
-    expect(body).toBeUndefined();
   });
 
   it('lists AI jobs filtered by tour', async () => {
