@@ -31,7 +31,7 @@ The public player MUST render branding consistently across share links and embed
 The editor includes a BrandingPanel dialog with three tabs:
 
 1. **Colors** — Quick preset themes (Default, Ocean, Forest, Sunset, Slate, Charcoal) plus custom color pickers for primary, secondary, accent, text, and background colors. Button style selector.
-2. **Logo** — Upload a custom logo via backend API (Cloudinary). Remove or replace. Accepted formats: PNG, SVG, JPG.
+2. **Logo** — Upload a custom logo via backend API (Cloudinary). Remove or replace. Accepted formats: PNG, JPG, WebP.
 3. **Typography** — Font family selector with live preview. Available fonts: Satoshi, Clash Display, Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Playfair Display, Source Sans Pro.
 
 The panel includes a live desktop/mobile preview showing how the branding looks in the viewer.

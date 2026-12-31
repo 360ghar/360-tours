@@ -33,6 +33,7 @@ import {
   Switch,
 } from '@/components/ui';
 import { uploadApi } from '@/api';
+import { errorText } from '@/api/errors';
 import { cn } from '@/utils';
 import { brandFont, resolveBranding } from '@/utils/tourSettings';
 import { API_LIMITS } from '@/lib/api/limits.gen';
@@ -103,7 +104,7 @@ const PRESET_THEMES = [
 ];
 
 const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024;
-const SUPPORTED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
+const SUPPORTED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 export function BrandingPanel({
   open,
@@ -154,7 +155,7 @@ export function BrandingPanel({
     if (!file) return;
 
     if (!SUPPORTED_LOGO_TYPES.includes(file.type)) {
-      setLogoError('Upload a PNG, SVG, JPG, or WebP logo.');
+      setLogoError('Upload a PNG, JPG, or WebP logo.');
       e.target.value = '';
       return;
     }
@@ -200,7 +201,12 @@ export function BrandingPanel({
       fallbackUrlRef.current = url;
       setPreviewLogoUrl(url);
       setLogoUploadFailed(true);
-      setLogoError('Logo upload failed. Re-upload the file or remove the preview before saving.');
+      setLogoError(
+        errorText(
+          error,
+          'Logo upload failed. Re-upload the file or remove the preview before saving.'
+        )
+      );
       if (previousUrl?.startsWith('blob:')) {
         URL.revokeObjectURL(previousUrl);
       }
@@ -502,7 +508,7 @@ export function BrandingPanel({
                             <Upload className="h-8 w-8 mx-auto text-[var(--color-text-muted)] mb-2" />
                             <p className="text-sm font-medium">Upload your logo</p>
                             <p className="text-xs text-[var(--color-text-muted)] mt-1">
-                              PNG, SVG, or JPG (max 200x50)
+                              PNG, JPG, or WebP (max 200x50)
                             </p>
                           </>
                         )}
@@ -512,7 +518,7 @@ export function BrandingPanel({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                      accept={SUPPORTED_LOGO_TYPES.join(',')}
                       onChange={handleLogoUpload}
                       aria-label="Upload branding logo"
                       className="hidden"

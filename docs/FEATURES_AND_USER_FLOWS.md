@@ -468,7 +468,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 #### Feature: Tour branding
 - **Pages/Components:** `components/features/BrandingPanel.tsx`
 - **User flow:**
-  1. User opens Branding (More menu). Options: logo upload (PNG/JPG/SVG/WebP ≤2MB → `POST /upload` folder `branding`), primary/secondary/accent colors (6 preset themes or custom), font (10 options), watermark position + visibility, custom viewer colors.
+  1. User opens Branding (More menu). Options: logo upload (PNG/JPG/WebP ≤2MB → `POST /upload` folder `branding`), primary/secondary/accent colors (6 preset themes or custom), font (10 options), watermark position + visibility, custom viewer colors.
   2. A desktop/mobile preview shows the result. "Save" → TourEditPage `handleBrandingSave` merges into tour settings and `PATCH /tours/:id` via `saveTourSettings` → toast.
 - **User story:** "As an agency, I want to brand tours with my logo, colors, and fonts, so that my clients see my identity."
 - **Expected behavior:** Uploaded logo URL persists only on successful upload (failed preview blobs never saved); settings reset on open.
