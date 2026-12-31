@@ -674,7 +674,7 @@ Creators can use AI to connect rooms in a private draft. See `components/feature
 #### Feature: Profile management
 - **Pages/Components:** `pages/settings/ProfilePage.tsx`, `api/users.ts`
 - **User flow:**
-  1. User opens `/profile`; profile photo card shows the current avatar; "Change Photo" validates (image type, ≤2MB) and uploads via `POST /users/me/profile-image` → `setUser(updatedUser)`.
+  1. User opens `/profile`; profile photo card shows the current avatar; "Change Photo" validates (PNG, JPG or WebP, ≤2MB) and uploads via `POST /users/me/profile-image` → `setUser(updatedUser)`.
   2. Personal info form: full name (≤100 chars), phone; email is read-only ("contact support to change"). Save (enabled only when dirty) → `PUT /users/me` → form resets to the saved values + toast.
   3. Account info card: account status (active/inactive) and role badge.
 - **User story:** "As a user, I want to keep my name, phone, and photo current, so that collaborators and tours show the right identity."

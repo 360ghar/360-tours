@@ -15,6 +15,8 @@ export const SUPABASE_PUBLISHABLE_KEY =
 // Upload Configuration
 export const MAX_UPLOAD_SIZE_MB = Number(import.meta.env.VITE_MAX_UPLOAD_SIZE_MB) || 50;
 export const MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024;
+/** Logo and profile photo types. The server refuses SVG, HEIC, AVIF and BMP. */
+export const UPLOAD_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 // App Configuration
 export const APP_NAME = import.meta.env.VITE_APP_NAME || '360 Tours';

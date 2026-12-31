@@ -17,7 +17,7 @@ import { useAuthStore } from '@/stores';
 import { E164_PHONE, isBlankPhone, buildProfileUpdate } from '@/utils/profileUpdate';
 import type { UserUpdate } from '@/types';
 import { useToast } from '@/hooks/useToast';
-import { QUERY_KEYS } from '@/constants';
+import { QUERY_KEYS, UPLOAD_IMAGE_TYPES } from '@/constants';
 import { useRef, useState } from 'react';
 
 const MAX_PROFILE_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
@@ -64,7 +64,7 @@ export function ProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    if (!UPLOAD_IMAGE_TYPES.includes(file.type)) {
       toast('error', 'Choose a JPG, PNG, or WebP image.', { title: 'Unsupported file' });
       e.target.value = '';
       return;
@@ -135,7 +135,7 @@ export function ProfilePage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={UPLOAD_IMAGE_TYPES.join(',')}
               onChange={handleImageUpload}
               aria-label="Upload profile photo"
               className="hidden"

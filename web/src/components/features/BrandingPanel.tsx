@@ -34,6 +34,7 @@ import {
 } from '@/components/ui';
 import { uploadApi } from '@/api';
 import { errorText } from '@/api/errors';
+import { UPLOAD_IMAGE_TYPES } from '@/constants';
 import { cn } from '@/utils';
 import { brandFont, resolveBranding } from '@/utils/tourSettings';
 import { API_LIMITS } from '@/lib/api/limits.gen';
@@ -104,7 +105,6 @@ const PRESET_THEMES = [
 ];
 
 const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024;
-const SUPPORTED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 export function BrandingPanel({
   open,
@@ -154,7 +154,7 @@ export function BrandingPanel({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!SUPPORTED_LOGO_TYPES.includes(file.type)) {
+    if (!UPLOAD_IMAGE_TYPES.includes(file.type)) {
       setLogoError('Upload a PNG, JPG, or WebP logo.');
       e.target.value = '';
       return;
@@ -518,7 +518,7 @@ export function BrandingPanel({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept={SUPPORTED_LOGO_TYPES.join(',')}
+                      accept={UPLOAD_IMAGE_TYPES.join(',')}
                       onChange={handleLogoUpload}
                       aria-label="Upload branding logo"
                       className="hidden"

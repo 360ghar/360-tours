@@ -79,6 +79,21 @@ describe('ProfilePage profile image upload', () => {
     });
   });
 
+  it.each(['image/svg+xml', 'image/heic', 'image/avif', 'image/bmp'])(
+    'does not offer or send %s',
+    async type => {
+      const uploadSpy = vi.spyOn(usersApi, 'uploadProfileImage');
+      render(<ProfilePage />);
+
+      const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+      expect(input.accept).toBe('image/png,image/jpeg,image/webp');
+      fireEvent.change(input, { target: { files: [new File(['x'], 'me', { type })] } });
+
+      expect(uploadSpy).not.toHaveBeenCalled();
+      uploadSpy.mockRestore();
+    }
+  );
+
   it('uploads the avatar and stores the returned profile_image_url in the auth store', async () => {
     vi.spyOn(usersApi, 'uploadProfileImage').mockResolvedValue(
       createMockUser({
