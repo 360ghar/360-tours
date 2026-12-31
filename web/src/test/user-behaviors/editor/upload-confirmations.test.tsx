@@ -184,4 +184,18 @@ describe('Upload confirmation behavior', () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
+
+  it('refuses a video over 50 MB, the most that POST /upload takes', async () => {
+    render(<VideoUploader open onOpenChange={vi.fn()} onUploadComplete={vi.fn()} />);
+    expect(screen.getByText(/max 50MB per file/i)).toBeInTheDocument();
+
+    const file = createVideoFile('long-tour.mp4');
+    Object.defineProperty(file, 'size', { value: 50 * 1024 * 1024 + 1 });
+    fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, {
+      target: { files: [file] },
+    });
+
+    expect(await screen.findByText('File exceeds 50MB size limit')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /upload videos/i })).toBeDisabled();
+  });
 });

@@ -26,6 +26,7 @@ import {
   AlertDescription,
 } from '@/components/ui';
 import { uploadApi } from '@/api';
+import { MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from '@/constants';
 import { cn, formatBytes, formatClock } from '@/utils';
 import { confirm } from '@/stores';
 
@@ -56,7 +57,6 @@ interface VideoUploaderProps {
   multiple?: boolean;
 }
 
-const MAX_SIZE_MB = 500;
 const ACCEPTED_FORMATS = ['video/mp4', 'video/webm', 'video/quicktime'];
 const ACCEPTED_FORMAT_LABEL = ACCEPTED_FORMATS.map(format =>
   format.replace('video/', '').replace('quicktime', 'mov').toUpperCase()
@@ -155,7 +155,7 @@ export function VideoUploader({
 
       for (const file of acceptedFiles) {
         // Validate file size
-        if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+        if (file.size > MAX_UPLOAD_SIZE_BYTES) {
           const id = createVideoId();
           newVideos.push({
             id,
@@ -164,7 +164,7 @@ export function VideoUploader({
             size: file.size,
             status: 'error',
             progress: 0,
-            error: `File exceeds ${MAX_SIZE_MB}MB size limit`,
+            error: `File exceeds ${MAX_UPLOAD_SIZE_MB}MB size limit`,
             canRetry: false,
           });
           continue;
@@ -213,7 +213,7 @@ export function VideoUploader({
         const isTooLarge = errors.some(error => error.code === 'file-too-large');
         const isInvalidType = errors.some(error => error.code === 'file-invalid-type');
         const error = isTooLarge
-          ? `File exceeds ${MAX_SIZE_MB}MB size limit`
+          ? `File exceeds ${MAX_UPLOAD_SIZE_MB}MB size limit`
           : isInvalidType
             ? `Unsupported video format. Use ${ACCEPTED_FORMAT_LABEL}.`
             : errors[0]?.message || 'This file could not be added.';
@@ -240,7 +240,7 @@ export function VideoUploader({
     onDropRejected,
     accept: ACCEPTED_FORMATS.reduce((acc, format) => ({ ...acc, [format]: [] }), {}),
     multiple,
-    maxSize: MAX_SIZE_MB * 1024 * 1024,
+    maxSize: MAX_UPLOAD_SIZE_BYTES,
     disabled: isUploading,
   });
 
@@ -421,7 +421,7 @@ export function VideoUploader({
                   Drag & drop 360° videos here
                 </p>
                 <p className="text-sm text-[var(--color-text-muted)] mt-1">
-                  or click to browse - {ACCEPTED_FORMAT_LABEL} - Max {MAX_SIZE_MB}MB per file
+                  or click to browse - {ACCEPTED_FORMAT_LABEL} - Max {MAX_UPLOAD_SIZE_MB}MB per file
                 </p>
               </>
             )}

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
+import * as fc from 'fast-check';
 
 vi.mock('@/lib/supabaseAuth', () => ({
   supabaseAuth: {
@@ -13,6 +14,7 @@ vi.mock('@/lib/supabaseAuth', () => ({
 import { apiClient } from '@/api/client';
 import { uploadApi } from '@/api/upload';
 import { usersApi } from '@/api/users';
+import { API_TIMEOUT } from '@/constants';
 
 /**
  * Regression guard for the JSON-instead-of-multipart upload bug.
@@ -91,5 +93,20 @@ describe('FormData requests', () => {
     expect(captured).toHaveLength(1);
     expect(contentTypeOf(captured[0])).toContain('application/json');
     expect(typeof captured[0].data).toBe('string');
+  });
+});
+
+describe('upload timeout', () => {
+  it('leaves a 1 Mbit/s line enough time for every file size up to the limit', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 0, max: 50 * 1024 * 1024 }), async size => {
+        captured.length = 0;
+        const file = panoramaFile();
+        Object.defineProperty(file, 'size', { value: size });
+        await uploadApi.uploadFile(file);
+        const sendMs = (size * 8) / 1000;
+        expect(captured[0].timeout).toBeGreaterThanOrEqual(API_TIMEOUT + sendMs);
+      })
+    );
   });
 });

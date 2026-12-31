@@ -1,5 +1,6 @@
 import { apiClient, extractData } from './client';
 import { clampLimit } from './pagination';
+import { API_TIMEOUT } from '@/constants';
 import { API_LIMITS } from '@/lib/api/limits.gen';
 import type { components } from '@/lib/api/schema.gen';
 import type {
@@ -13,6 +14,9 @@ import type {
 /** Every key is present: the schema marks them optional only because they default to `[]`. */
 export type BatchDeleteResponse = Required<components['schemas']['BatchDeleteResponse']>;
 type UploadStatus = components['schemas']['UploadStatus'];
+
+/** The slowest line an upload must survive: 1 Mbit/s, so 50 MB may take about 7.5 minutes. */
+const SLOWEST_BYTES_PER_MS = 125;
 
 export interface UploadOptions {
   /**
@@ -60,6 +64,7 @@ export const uploadApi = {
     // Setting it by hand here would send a boundary-less multipart header, and
     // leaving the instance default would make axios serialize the file to JSON.
     const response = await apiClient.post<FileUploadResponse>('/upload', formData, {
+      timeout: API_TIMEOUT + Math.ceil(file.size / SLOWEST_BYTES_PER_MS),
       onUploadProgress: progressEvent => {
         if (options.onProgress && progressEvent.total) {
           const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);

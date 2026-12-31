@@ -51,7 +51,7 @@ Only `VITE_*` vars are exposed to the client. Parsed in `src/constants/config.ts
 | Var | Default | Purpose |
 |-----|---------|---------|
 | `VITE_API_BASE_URL` | `http://localhost:3600/api/v1` | Backend base (falls back to deprecated `VITE_API_URL`) |
-| `VITE_API_TIMEOUT` | `30000` | Axios timeout (ms) |
+| `VITE_API_TIMEOUT` | `30000` | Axios timeout (ms). `uploadApi.uploadFile` adds the time its file needs at 1 Mbit/s |
 | `VITE_SUPABASE_URL` | _(empty, required)_ | Auth throws at load if unset (non-test) |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | _(empty, required)_ | Supabase anon key |
 | `VITE_MAX_UPLOAD_SIZE_MB` | `50` | Client upload cap |
