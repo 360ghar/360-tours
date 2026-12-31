@@ -29,7 +29,7 @@ angle -> pixel:   x   = ((yaw + 180) mod 360)/360 * W    y = (90 - pitch)/180 * 
 
 **Navigation hotspots are floor-anchored "pucks":** put `yaw` at the horizontal
 center of the doorway and `pitch ≈ -25 to -32` (the floor just inside the opening).
-Verified correct against real doorways via `.claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py`.
+Verified correct against real doorways via `.agents/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py`.
 
 ---
 
@@ -131,7 +131,7 @@ The file mirrors the API `Scene`/`Hotspot` so it ports 1:1 to the backend; only
 1. **Flat-projection overlay** (precise, no WebGL needed; the check for a draft):
 
    ```
-   python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py \
+   python3 .agents/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py \
      ../360ghar-backend/seed_data/hardcoded/properties/<id> \
      --tour <work>/tour.json --out <work>/_overlay
    ```
@@ -141,7 +141,7 @@ The file mirrors the API `Scene`/`Hotspot` so it ports 1:1 to the backend; only
    each puck sits on its doorway. Always pass `--tour` and `--out`: without
    `--out`, the script writes `_overlay/` into the seed property folder.
 2. **Interactive harness:** open `http://localhost:3000/local/<id>` (dev server;
-   setup in `.claude/skills/spatial-360-tour/SKILL.md`, Step 5). The harness shows
+   setup in `.agents/skills/spatial-360-tour/SKILL.md`, Step 5). The harness shows
    the seed `tour.json` only, never the draft. The panorama renders, orange floor
    pucks appear on the doorways, and clicking a puck walks you to the next room.
    Append `?calibrate=1` to click anywhere and read the yaw/pitch for fine-tuning.

@@ -67,7 +67,7 @@ doorway* and making every room reachable. Two ideas drive the whole procedure:
   script resolves it against the seed folder. The format mirrors the API `Scene`/`Hotspot`
   so it ports straight to the backend; only `image_url` differs (relative path locally, CDN
   URL in production). Full schema:
-  `.claude/skills/spatial-360-tour/references/tour-schema.md`.
+  `.agents/skills/spatial-360-tour/references/tour-schema.md`.
 
 ## Coordinate convention (memorize this)
 
@@ -199,7 +199,7 @@ are often open-plan with multiple links; an entrance/foyer is a hub.
   Omit `position_m` and `heading_deg` unless they are known.
 
 Write the draft to `<work>/tour.json`, never to the seed folder (see "Inputs and outputs").
-Copy the exact field shapes from `.claude/skills/spatial-360-tour/references/tour-schema.md`.
+Copy the exact field shapes from `.agents/skills/spatial-360-tour/references/tour-schema.md`.
 A real generated example to match is
 `../360ghar-backend/seed_data/hardcoded/properties/00173-aurelia-sky-residence/tour.json`.
 It is older than tours v2, so it has no `provenance`. Your draft must have it.
@@ -212,7 +212,7 @@ overlay is the check for a draft:
 1. **Overlay (precise, no browser; the check for a draft):**
 
    ```
-   python3 .claude/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py \
+   python3 .agents/skills/spatial-360-tour/scripts/overlay_tour_hotspots.py \
      ../360ghar-backend/seed_data/hardcoded/properties/<id> \
      --tour <work>/tour.json --out <work>/_overlay
    ```
