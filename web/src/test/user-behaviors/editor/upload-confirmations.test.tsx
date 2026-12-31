@@ -185,6 +185,23 @@ describe('Upload confirmation behavior', () => {
     });
   });
 
+  it('does not offer or take MOV, which POST /upload refuses', async () => {
+    render(<VideoUploader open onOpenChange={vi.fn()} onUploadComplete={vi.fn()} />);
+
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.accept).not.toContain('quicktime');
+    expect(screen.queryByText(/\bmov\b/i)).not.toBeInTheDocument();
+
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'walk.mov', { type: 'video/quicktime' })] },
+    });
+
+    expect(
+      await screen.findByText('Unsupported video format. Use MP4, WEBM.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /upload videos/i })).toBeDisabled();
+  });
+
   it('refuses a video over 50 MB, the most that POST /upload takes', async () => {
     render(<VideoUploader open onOpenChange={vi.fn()} onUploadComplete={vi.fn()} />);
     expect(screen.getByText(/max 50MB per file/i)).toBeInTheDocument();

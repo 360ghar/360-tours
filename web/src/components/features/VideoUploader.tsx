@@ -57,9 +57,10 @@ interface VideoUploaderProps {
   multiple?: boolean;
 }
 
-const ACCEPTED_FORMATS = ['video/mp4', 'video/webm', 'video/quicktime'];
+// No MOV: POST /upload refuses the files that phones and cameras write.
+const ACCEPTED_FORMATS = ['video/mp4', 'video/webm'];
 const ACCEPTED_FORMAT_LABEL = ACCEPTED_FORMATS.map(format =>
-  format.replace('video/', '').replace('quicktime', 'mov').toUpperCase()
+  format.replace('video/', '').toUpperCase()
 ).join(', ');
 
 const createVideoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
@@ -393,7 +394,7 @@ export function VideoUploader({
             Upload 360° Video
           </DialogTitle>
           <DialogDescription>
-            Upload 360° videos to create immersive video tours. Supported formats: MP4, WebM, MOV.
+            Upload 360° videos to create immersive video tours. Supported formats: MP4, WebM.
           </DialogDescription>
         </DialogHeader>
 
